@@ -1,0 +1,44 @@
+"""
+The "Examiners" group: staff users who may create and manage exams in the
+admin and view (but not edit) student attempts, without being superusers.
+"""
+from django.apps import apps as global_apps
+from django.contrib.auth.management import create_permissions
+
+EXAMINER_GROUP = "Examiners"
+
+# (app_label, model) -> actions
+EXAMINER_PERMISSIONS = {
+    ("exams", "examcategory"): ["view"],
+    ("exams", "subject"): ["add", "change", "view"],
+    ("exams", "exam"): ["add", "change", "delete", "view"],
+    ("exams", "question"): ["add", "change", "delete", "view"],
+    ("exams", "choice"): ["add", "change", "delete", "view"],
+    ("results", "attempt"): ["view"],
+    ("results", "answer"): ["view"],
+}
+
+
+def ensure_examiner_group(sender=None, apps=global_apps, using="default", **kwargs):
+    """post_migrate handler; safe to run any number of times."""
+    try:
+        Group = apps.get_model("auth", "Group")
+        Permission = apps.get_model("auth", "Permission")
+    except LookupError:
+        return
+    # Permissions are normally created by a post_migrate handler of their own,
+    # which may not have run yet for these apps.
+    for label in ("exams", "results"):
+        try:
+            create_permissions(global_apps.get_app_config(label), verbosity=0, using=using)
+        except LookupError:
+            return
+
+    group, _ = Group.objects.using(using).get_or_create(name=EXAMINER_GROUP)
+    wanted = []
+    for (app_label, model), actions in EXAMINER_PERMISSIONS.items():
+        codenames = [f"{action}_{model}" for action in actions]
+        wanted += Permission.objects.using(using).filter(
+            content_type__app_label=app_label, codename__in=codenames
+        )
+    group.permissions.add(*wanted)

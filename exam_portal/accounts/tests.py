@@ -10,6 +10,9 @@ class RegistrationTests(TestCase):
             "first_name": "Rahul",
             "last_name": "Das",
             "email": "rahul@example.com",
+            "learner_type": "aspirant",
+            "institution": "Presidency College",
+            "state": "West Bengal",
             "password1": "S3cure-pass-123",
             "password2": "S3cure-pass-123",
         }
@@ -21,6 +24,9 @@ class RegistrationTests(TestCase):
         self.assertRedirects(response, reverse("dashboard"))
         user = User.objects.get(username="rahul")
         self.assertEqual(user.email, "rahul@example.com")
+        self.assertEqual(user.profile.learner_type, "aspirant")
+        self.assertEqual(user.profile.institution, "Presidency College")
+        self.assertEqual(user.profile.state, "West Bengal")
         self.assertEqual(int(self.client.session["_auth_user_id"]), user.pk)
 
     def test_duplicate_email_rejected(self):
@@ -40,3 +46,40 @@ class RegistrationTests(TestCase):
     def test_dashboard_requires_login(self):
         response = self.client.get(reverse("dashboard"))
         self.assertRedirects(response, f"{reverse('login')}?next={reverse('dashboard')}")
+
+
+class ProfileTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user("meera", "m@example.com", "Old-pass-12345", first_name="Meera")
+        self.client.force_login(self.user)
+
+    def test_profile_created_automatically(self):
+        self.assertEqual(self.user.profile.learner_type, "other")
+
+    def test_update_profile(self):
+        response = self.client.post(reverse("profile"), {
+            "user-first_name": "Meera", "user-last_name": "Roy", "user-email": "meera@example.com",
+            "profile-learner_type": "professional", "profile-institution": "Infosys", "profile-state": "Karnataka",
+        })
+        self.assertRedirects(response, reverse("profile"))
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.last_name, "Roy")
+        self.assertEqual(self.user.profile.learner_type, "professional")
+
+    def test_cannot_take_another_users_email(self):
+        User.objects.create_user("other", "taken@example.com", "x")
+        response = self.client.post(reverse("profile"), {
+            "user-first_name": "Meera", "user-last_name": "Roy", "user-email": "TAKEN@example.com",
+            "profile-learner_type": "other",
+        })
+        self.assertContains(response, "already exists")
+
+    def test_change_password(self):
+        response = self.client.post(reverse("password_change"), {
+            "old_password": "Old-pass-12345",
+            "new_password1": "Brand-new-pass-678",
+            "new_password2": "Brand-new-pass-678",
+        })
+        self.assertRedirects(response, reverse("profile"))
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password("Brand-new-pass-678"))

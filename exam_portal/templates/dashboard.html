@@ -17,15 +17,27 @@
 
 <div class="row g-4">
   <div class="col-lg-8">
+    <div class="category-chips mb-3">
+      <a href="{% url 'dashboard' %}" class="chip {% if not selected_category %}active{% endif %}"><i class="bi bi-grid"></i> All</a>
+      {% for c in categories %}
+        <a href="?category={{ c.slug }}" class="chip {% if selected_category == c %}active{% endif %}"><i class="bi {{ c.icon }}"></i> {{ c.name }} <span class="chip-count">{{ c.open_exams }}</span></a>
+      {% endfor %}
+    </div>
+
     <div class="d-flex flex-wrap align-items-center justify-content-between mb-3 gap-2">
-      <h2 class="h5 fw-bold mb-0">Available exams</h2>
+      <h2 class="h5 fw-bold mb-0">{% if selected_category %}{{ selected_category.name }}{% else %}Available exams{% endif %}</h2>
       {% if subjects %}
-      <div class="subject-filter">
-        <a href="{% url 'dashboard' %}" class="btn btn-sm {% if not selected_subject %}btn-brand{% else %}btn-outline-secondary{% endif %}">All</a>
-        {% for s in subjects %}
-          <a href="?subject={{ s.id }}" class="btn btn-sm {% if selected_subject == s.id|stringformat:'s' %}btn-brand{% else %}btn-outline-secondary{% endif %}">{{ s.name }}</a>
-        {% endfor %}
-      </div>
+      <form method="get" class="d-flex gap-2 align-items-center">
+        {% if selected_category %}<input type="hidden" name="category" value="{{ selected_category.slug }}">{% endif %}
+        <label for="subject-filter" class="small text-muted text-nowrap">Subject</label>
+        <select id="subject-filter" name="subject" class="form-select form-select-sm" onchange="this.form.submit()">
+          <option value="">All subjects</option>
+          {% for s in subjects %}
+            <option value="{{ s.id }}" {% if selected_subject == s.id|stringformat:'s' %}selected{% endif %}>{{ s.name }}</option>
+          {% endfor %}
+        </select>
+        <noscript><button class="btn btn-sm btn-outline-secondary">Go</button></noscript>
+      </form>
       {% endif %}
     </div>
 
@@ -33,6 +45,7 @@
       <div class="card exam-card mb-3 border-0 shadow-sm">
         <div class="card-body d-flex flex-wrap gap-3 align-items-center">
           <div class="flex-grow-1">
+            {% if row.exam.category %}<span class="badge bg-brand-soft text-brand mb-1"><i class="bi {{ row.exam.category.icon }}"></i> {{ row.exam.category }}</span>{% endif %}
             <span class="badge text-bg-light border mb-1">{{ row.exam.subject }}</span>
             <h3 class="h6 fw-bold mb-1">{{ row.exam.title }}</h3>
             <div class="small text-muted">
@@ -41,6 +54,7 @@
               <i class="bi bi-award"></i> {{ row.exam.total_marks }} marks
               {% if row.exam.negative_marks %} · <span class="text-danger">−{{ row.exam.negative_marks|floatformat:"-2" }} per wrong answer</span>{% endif %}
             </div>
+            {% if row.exam.available_until %}<div class="small text-warning-emphasis mt-1"><i class="bi bi-hourglass-split"></i> Closes {{ row.exam.available_until|date:"d M Y, H:i" }}</div>{% endif %}
             {% if row.best is not None %}<div class="small mt-1">Best score: <strong>{{ row.best|floatformat:"-2" }}</strong></div>{% endif %}
           </div>
           <div>
@@ -57,12 +71,23 @@
     {% empty %}
       <div class="text-center text-muted py-5 bg-white rounded-3 shadow-sm">
         <i class="bi bi-inbox fs-1"></i>
-        <p class="mt-2 mb-0">No exams are available right now. Please check back later.</p>
+        <p class="mt-2 mb-0">No exams are open here right now. Please check back later.</p>
       </div>
     {% endfor %}
   </div>
 
   <div class="col-lg-4">
+    {% if upcoming_exams %}
+      <h2 class="h5 fw-bold mb-3">Upcoming exams</h2>
+      <div class="list-group shadow-sm mb-4">
+        {% for exam in upcoming_exams %}
+          <a href="{% url 'exam_detail' exam.pk %}" class="list-group-item list-group-item-action">
+            <div class="fw-semibold small">{{ exam.title }}</div>
+            <div class="text-muted small"><i class="bi bi-calendar-event"></i> Opens {{ exam.available_from|date:"d M Y, H:i" }}</div>
+          </a>
+        {% endfor %}
+      </div>
+    {% endif %}
     <h2 class="h5 fw-bold mb-3">Recent results</h2>
     <div class="list-group shadow-sm">
       {% for a in recent_attempts %}

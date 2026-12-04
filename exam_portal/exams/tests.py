@@ -9,14 +9,16 @@ from django.utils import timezone
 
 from results.models import Attempt
 
-from .models import Choice, Exam, Question, Subject
+from .models import Choice, Exam, ExamCategory, Question, Subject
+from .roles import EXAMINER_GROUP
 
 
-def make_exam(negative="0", allow_retake=False, duration=10):
+def make_exam(negative="0", allow_retake=False, duration=10, category="school", **extra):
     subject = Subject.objects.create(name=f"Subject {Subject.objects.count()}")
     exam = Exam.objects.create(
-        title="Test exam", subject=subject, duration=duration,
+        title=extra.pop("title", "Test exam"), subject=subject, duration=duration,
         negative_marks=Decimal(negative), allow_retake=allow_retake,
+        category=ExamCategory.objects.get(slug=category), **extra,
     )
     questions = []
     for i, marks in enumerate([1, 2, 1]):
@@ -139,6 +141,89 @@ class SeedCommandTests(TestCase):
     def test_seed_is_idempotent(self):
         call_command("seed_demo", stdout=open("/dev/null", "w"))
         call_command("seed_demo", stdout=open("/dev/null", "w"))
-        self.assertEqual(Exam.objects.count(), 3)
+        self.assertEqual(Exam.objects.count(), 5)
+        self.assertFalse(Exam.objects.filter(category__isnull=True).exists())
         for q in Question.objects.all():
             self.assertEqual(q.choices.filter(is_correct=True).count(), 1)
+
+
+class CategoryAndScheduleTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user("stu", "s@example.com", "pw")
+        self.client.force_login(self.user)
+
+    def test_default_categories_exist(self):
+        self.assertEqual(
+            list(ExamCategory.objects.values_list("slug", flat=True)),
+            ["school", "college", "competitive", "general-knowledge", "skill-assessment"],
+        )
+
+    def test_dashboard_category_filter(self):
+        make_exam(category="school", title="School test")
+        make_exam(category="competitive", title="Competitive test")
+        response = self.client.get(reverse("dashboard") + "?category=competitive")
+        self.assertContains(response, "Competitive test")
+        self.assertNotContains(response, "School test")
+
+    def test_upcoming_exam_listed_but_cannot_start(self):
+        exam, _ = make_exam(title="Future test", available_from=timezone.now() + timedelta(days=1))
+        response = self.client.get(reverse("dashboard"))
+        self.assertContains(response, "Upcoming exams")
+        self.assertContains(response, "Future test")
+        response = self.client.get(reverse("exam_detail", args=[exam.pk]))
+        self.assertContains(response, "This exam opens on")
+        response = self.client.post(reverse("start_exam", args=[exam.pk]))
+        self.assertRedirects(response, reverse("exam_detail", args=[exam.pk]))
+        self.assertFalse(Attempt.objects.exists())
+
+    def test_closed_exam_cannot_start(self):
+        exam, _ = make_exam(available_until=timezone.now() - timedelta(minutes=1))
+        self.client.post(reverse("start_exam", args=[exam.pk]))
+        self.assertFalse(Attempt.objects.exists())
+
+    def test_attempt_in_progress_can_finish_after_window_closes(self):
+        exam, qs = make_exam(available_until=timezone.now() + timedelta(minutes=5))
+        self.client.post(reverse("start_exam", args=[exam.pk]))
+        attempt = Attempt.objects.get()
+        Exam.objects.filter(pk=exam.pk).update(available_until=timezone.now() - timedelta(seconds=1))
+        self.assertEqual(self.client.get(reverse("take_exam", args=[attempt.pk])).status_code, 200)
+        q0, r0, _ = qs[0]
+        self.client.post(reverse("submit_exam", args=[attempt.pk]), {f"question_{q0.id}": r0.id})
+        attempt.refresh_from_db()
+        self.assertEqual(attempt.score, 1)
+
+    def test_window_must_be_in_order(self):
+        from django.core.exceptions import ValidationError
+        exam, _ = make_exam()
+        exam.available_from = timezone.now()
+        exam.available_until = exam.available_from - timedelta(hours=1)
+        with self.assertRaises(ValidationError):
+            exam.full_clean()
+
+
+class ExaminerRoleTests(TestCase):
+    def test_examiner_group_permissions(self):
+        from django.contrib.auth.models import Group
+        group = Group.objects.get(name=EXAMINER_GROUP)
+        codenames = set(group.permissions.values_list("codename", flat=True))
+        self.assertIn("add_exam", codenames)
+        self.assertIn("add_question", codenames)
+        self.assertIn("view_attempt", codenames)
+        self.assertNotIn("change_attempt", codenames)
+        self.assertNotIn("delete_attempt", codenames)
+
+    def test_examiner_can_use_exam_admin_but_not_users(self):
+        from django.contrib.auth.models import Group
+        teacher = User.objects.create_user("teacher", "t@example.com", "pw", is_staff=True)
+        teacher.groups.add(Group.objects.get(name=EXAMINER_GROUP))
+        self.client.force_login(teacher)
+        self.assertEqual(self.client.get("/admin/exams/exam/add/").status_code, 200)
+        self.assertEqual(self.client.get("/admin/results/attempt/").status_code, 200)
+        self.assertEqual(self.client.get("/admin/auth/user/").status_code, 403)
+
+
+class CategoryOrderTests(TestCase):
+    def test_home_lists_categories_in_configured_order(self):
+        response = self.client.get(reverse("home"))
+        names = [c.slug for c in response.context["categories"]]
+        self.assertEqual(names, ["school", "college", "competitive", "general-knowledge", "skill-assessment"])

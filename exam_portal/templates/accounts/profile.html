@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}My Profile{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-md-8 col-lg-6">
+    <div class="card shadow-sm border-0">
+      <div class="card-body p-4 p-md-5">
+        <h1 class="h3 fw-bold mb-1">My Profile</h1>
+        <p class="text-muted mb-4">Username: <strong>{{ user.username }}</strong></p>
+        <form method="post" novalidate>
+          {% csrf_token %}
+          {% include "accounts/_form_fields.html" with form=user_form %}
+          {% include "accounts/_form_fields.html" with form=profile_form %}
+          <button type="submit" class="btn btn-brand w-100 py-2">Save changes</button>
+        </form>
+        <hr class="my-4">
+        <a href="{% url 'password_change' %}" class="btn btn-outline-secondary w-100"><i class="bi bi-shield-lock"></i> Change password</a>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

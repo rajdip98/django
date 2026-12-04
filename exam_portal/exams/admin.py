@@ -4,7 +4,7 @@ from django.forms.models import BaseInlineFormSet
 from django.urls import reverse
 from django.utils.html import format_html
 
-from .models import Choice, Exam, Question, Subject
+from .models import Choice, Exam, ExamCategory, Question, Subject
 
 
 class ChoiceInlineFormSet(BaseInlineFormSet):
@@ -56,12 +56,18 @@ class QuestionInline(admin.TabularInline):
 
 @admin.register(Exam)
 class ExamAdmin(admin.ModelAdmin):
-    list_display = ("title", "subject", "duration", "question_count", "total_marks",
-                    "negative_marks", "is_active")
-    list_filter = ("subject", "is_active")
+    list_display = ("title", "category", "subject", "duration", "question_count", "total_marks",
+                    "negative_marks", "available_from", "available_until", "is_active")
+    list_filter = ("category", "subject", "is_active")
     list_editable = ("is_active",)
     search_fields = ("title",)
     inlines = [QuestionInline]
+    fieldsets = [
+        (None, {"fields": ["title", "category", "subject", "description", "is_active"]}),
+        ("Rules", {"fields": ["duration", "negative_marks", "pass_percentage", "allow_retake"]}),
+        ("Schedule", {"fields": ["available_from", "available_until"],
+                      "description": "Optional. Students can only start the exam inside this window."}),
+    ]
 
     @admin.display(description="Questions")
     def question_count(self, obj):
@@ -71,3 +77,14 @@ class ExamAdmin(admin.ModelAdmin):
 @admin.register(Subject)
 class SubjectAdmin(admin.ModelAdmin):
     search_fields = ("name",)
+
+
+@admin.register(ExamCategory)
+class ExamCategoryAdmin(admin.ModelAdmin):
+    list_display = ("name", "slug", "order", "exam_count")
+    list_editable = ("order",)
+    prepopulated_fields = {"slug": ("name",)}
+
+    @admin.display(description="Exams")
+    def exam_count(self, obj):
+        return obj.exams.count()

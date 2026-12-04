@@ -78,3 +78,15 @@ main { flex: 1; }
   body { background: #fff; }
   .certificate { box-shadow: none; }
 }
+
+/* Categories */
+.bg-brand-soft { background: var(--brand-soft); }
+.category-chips { display: flex; gap: .5rem; overflow-x: auto; padding-bottom: .25rem; scrollbar-width: thin; }
+.chip { display: inline-flex; align-items: center; gap: .35rem; white-space: nowrap; padding: .4rem .85rem; border-radius: 999px; background: #fff; border: 1px solid #dee2e6; color: #495057; text-decoration: none; font-size: .9rem; }
+.chip:hover { border-color: var(--brand); color: var(--brand); }
+.chip.active { background: var(--brand); border-color: var(--brand); color: #fff; }
+.chip-count { font-size: .75rem; background: rgba(0,0,0,.08); border-radius: 999px; padding: 0 .45rem; }
+.chip.active .chip-count { background: rgba(255,255,255,.25); }
+.category-card { background: #fff; border-radius: 1rem; padding: 1.25rem; text-align: center; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+.category-card > i { font-size: 1.8rem; color: var(--brand); }
+@media (min-width: 992px) { .category-chips { flex-wrap: wrap; overflow: visible; } }

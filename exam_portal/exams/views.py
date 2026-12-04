@@ -4,38 +4,61 @@ from django.contrib.auth.decorators import login_required
 from django.db import IntegrityError
 from django.db.models import Count, Max, Q
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from results.models import Attempt
 
-from .models import Exam, Subject
+from .models import Exam, ExamCategory, Subject
+
+
+def _published_exams():
+    """Active exams that have at least one question (whether open yet or not)."""
+    return (
+        Exam.objects.filter(is_active=True)
+        .select_related("subject", "category")
+        .annotate(num_questions=Count("questions"))
+        .filter(num_questions__gt=0)
+    )
+
+
+def _available_exams():
+    """Exams a student can start right now."""
+    return _published_exams().filter(Exam.open_filter())
+
+
+def _categories_with_counts():
+    open_ids = _available_exams().values("id")
+    return ExamCategory.objects.annotate(
+        open_exams=Count("exams", filter=Q(exams__id__in=open_ids), distinct=True)
+    ).order_by("order", "name")  # Meta.ordering is not applied to GROUP BY queries
 
 
 def home(request):
     if request.user.is_authenticated:
         return redirect("dashboard")
     stats = {
-        "exams": Exam.objects.filter(is_active=True).count(),
+        "exams": _available_exams().count(),
         "subjects": Subject.objects.count(),
     }
-    return render(request, "home.html", {"stats": stats})
-
-
-def _available_exams():
-    return (
-        Exam.objects.filter(is_active=True)
-        .select_related("subject")
-        .annotate(num_questions=Count("questions"))
-        .filter(num_questions__gt=0)
-    )
+    return render(request, "home.html", {"stats": stats, "categories": _categories_with_counts()})
 
 
 @login_required
 def dashboard(request):
     exams = _available_exams()
-    subject_id = request.GET.get("subject")
-    if subject_id and subject_id.isdigit():
+    upcoming = _published_exams().filter(available_from__gt=timezone.now()).order_by("available_from")
+
+    category_slug = request.GET.get("category", "")
+    selected_category = ExamCategory.objects.filter(slug=category_slug).first() if category_slug else None
+    if selected_category:
+        exams = exams.filter(category=selected_category)
+        upcoming = upcoming.filter(category=selected_category)
+
+    subject_id = request.GET.get("subject", "")
+    if subject_id.isdigit():
         exams = exams.filter(subject_id=subject_id)
+        upcoming = upcoming.filter(subject_id=subject_id)
 
     attempts = Attempt.objects.filter(student=request.user)
     summary = attempts.values("exam_id").annotate(
@@ -60,7 +83,10 @@ def dashboard(request):
     recent = list(finished[:5])
     context = {
         "exam_rows": exam_rows,
-        "subjects": Subject.objects.filter(exams__is_active=True).distinct(),
+        "upcoming_exams": upcoming[:5],
+        "categories": _categories_with_counts(),
+        "selected_category": selected_category,
+        "subjects": Subject.objects.filter(exams__in=_available_exams().values("id")).distinct(),
         "selected_subject": subject_id,
         "recent_attempts": recent,
         "stats": {
@@ -74,14 +100,18 @@ def dashboard(request):
 
 @login_required
 def exam_detail(request, pk):
-    exam = get_object_or_404(_available_exams(), pk=pk)
+    exam = get_object_or_404(_published_exams(), pk=pk)
+    is_open = _available_exams().filter(pk=pk).exists()
     attempts = Attempt.objects.filter(student=request.user, exam=exam)
     open_attempt = attempts.filter(status=Attempt.Status.IN_PROGRESS).first()
     already_submitted = attempts.exclude(status=Attempt.Status.IN_PROGRESS).exists()
     return render(request, "exams/exam_detail.html", {
         "exam": exam,
+        "is_open": is_open,
         "open_attempt": open_attempt,
-        "can_start": open_attempt is not None or exam.allow_retake or not already_submitted,
+        "can_start": open_attempt is not None or (
+            is_open and (exam.allow_retake or not already_submitted)
+        ),
         "last_attempt": attempts.exclude(status=Attempt.Status.IN_PROGRESS).first(),
     })
 
@@ -89,12 +119,16 @@ def exam_detail(request, pk):
 @login_required
 @require_POST
 def start_exam(request, pk):
-    exam = get_object_or_404(_available_exams(), pk=pk)
+    exam = get_object_or_404(_published_exams(), pk=pk)
     attempts = Attempt.objects.filter(student=request.user, exam=exam)
 
     open_attempt = attempts.filter(status=Attempt.Status.IN_PROGRESS).first()
     if open_attempt:
         return redirect("take_exam", attempt_id=open_attempt.pk)
+
+    if not _available_exams().filter(pk=exam.pk).exists():
+        messages.error(request, "This exam is not open right now.")
+        return redirect("exam_detail", pk=exam.pk)
 
     if not exam.allow_retake and attempts.exists():
         messages.info(request, "You have already taken this exam.")

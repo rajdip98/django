@@ -7,6 +7,8 @@ environment variables, with safe-for-development defaults.
 import os
 from pathlib import Path
 
+from django.core.exceptions import ImproperlyConfigured
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 SECRET_KEY = os.environ.get(
@@ -15,6 +17,9 @@ SECRET_KEY = os.environ.get(
 )
 
 DEBUG = os.environ.get("DEBUG", "True").lower() in ("1", "true", "yes")
+
+if not DEBUG and SECRET_KEY.startswith("django-insecure-"):
+    raise ImproperlyConfigured("Set the DJANGO_SECRET_KEY environment variable when DEBUG is off.")
 
 ALLOWED_HOSTS = [
     h.strip()
@@ -116,3 +121,20 @@ LOGOUT_REDIRECT_URL = "home"
 # Seconds allowed after the timer runs out for the browser's auto-submit
 # to reach the server (network delay). Later submissions are not graded.
 EXAM_SUBMIT_GRACE_SECONDS = 30
+
+# ---- Security (production) ---------------------------------------------
+if not DEBUG:
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SECURE_CONTENT_TYPE_NOSNIFF = True
+    SECURE_REFERRER_POLICY = "same-origin"
+    X_FRAME_OPTIONS = "DENY"
+    # Set SECURE_SSL_REDIRECT=True when the app itself receives HTTPS traffic,
+    # and BEHIND_HTTPS_PROXY=True when a load balancer terminates TLS.
+    SECURE_SSL_REDIRECT = os.environ.get("SECURE_SSL_REDIRECT", "False").lower() in ("1", "true", "yes")
+    if os.environ.get("BEHIND_HTTPS_PROXY", "False").lower() in ("1", "true", "yes"):
+        SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SECURE_HSTS_SECONDS = int(os.environ.get("SECURE_HSTS_SECONDS", "0"))
+
+# Log students out after 8 hours of inactivity.
+SESSION_COOKIE_AGE = 60 * 60 * 8
