@@ -1,7 +1,8 @@
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db import IntegrityError
+from django.http import Http404
+from django.db import IntegrityError, transaction
 from django.db.models import Count, Max, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -9,15 +10,15 @@ from django.views.decorators.http import require_POST
 
 from results.models import Attempt
 
-from .models import Exam, ExamCategory, Subject
+from .models import Chapter, Exam, ExamCategory, Question, Subject
 
 
 def _published_exams():
-    """Active exams that have at least one question (whether open yet or not)."""
+    """Active exams with at least one approved, auto-graded question (open yet or not)."""
     return (
         Exam.objects.filter(is_active=True)
-        .select_related("subject", "category")
-        .annotate(num_questions=Count("questions"))
+        .select_related("subject", "category", "chapter")
+        .annotate(num_questions=Count("questions", filter=Question.exam_ready_q("questions__")))
         .filter(num_questions__gt=0)
     )
 
@@ -60,6 +61,15 @@ def dashboard(request):
         exams = exams.filter(subject_id=subject_id)
         upcoming = upcoming.filter(subject_id=subject_id)
 
+    chapter_id = request.GET.get("chapter", "")
+    if chapter_id.isdigit():
+        exams = exams.filter(chapter_id=chapter_id)
+        upcoming = upcoming.filter(chapter_id=chapter_id)
+
+    chapters = Chapter.objects.filter(exams__in=_available_exams().values("id")).select_related("subject")
+    if subject_id.isdigit():
+        chapters = chapters.filter(subject_id=subject_id)
+
     attempts = Attempt.objects.filter(student=request.user)
     summary = attempts.values("exam_id").annotate(
         best=Max("score", filter=~Q(status=Attempt.Status.IN_PROGRESS)),
@@ -88,6 +98,8 @@ def dashboard(request):
         "selected_category": selected_category,
         "subjects": Subject.objects.filter(exams__in=_available_exams().values("id")).distinct(),
         "selected_subject": subject_id,
+        "chapters": chapters.distinct(),
+        "selected_chapter": chapter_id,
         "recent_attempts": recent,
         "stats": {
             "taken": finished.count(),
@@ -113,7 +125,18 @@ def exam_detail(request, pk):
             is_open and (exam.allow_retake or not already_submitted)
         ),
         "last_attempt": attempts.exclude(status=Attempt.Status.IN_PROGRESS).first(),
+        "revision_count": exam.revision_questions.count(),
     })
+
+
+@login_required
+def revision(request, pk):
+    """Short and conceptual questions with model answers, for study rather than grading."""
+    exam = get_object_or_404(_published_exams(), pk=pk)
+    questions = exam.revision_questions
+    if not questions.exists():
+        raise Http404("This exam has no revision questions.")
+    return render(request, "exams/revision.html", {"exam": exam, "questions": questions})
 
 
 @login_required
@@ -135,7 +158,9 @@ def start_exam(request, pk):
         return redirect("result_detail", attempt_id=attempts.first().pk)
 
     try:
-        attempt = Attempt.objects.create(student=request.user, exam=exam)
+        with transaction.atomic():
+            attempt = Attempt.objects.create(student=request.user, exam=exam)
+            attempt.assign_questions()
     except IntegrityError:
         # A double click started an attempt in parallel; resume that one.
         attempt = attempts.get(status=Attempt.Status.IN_PROGRESS)
@@ -161,11 +186,11 @@ def take_exam(request, attempt_id):
     attempt, response = _get_open_attempt(request, attempt_id)
     if response:
         return response
-    questions = attempt.exam.questions.prefetch_related("choices")
+    attempt.ensure_paper()
     return render(request, "exams/exam.html", {
         "attempt": attempt,
         "exam": attempt.exam,
-        "questions": questions,
+        "slots": attempt.paper(),
         "seconds_left": attempt.seconds_left,
     })
 
@@ -177,12 +202,17 @@ def submit_exam(request, attempt_id):
     if response:
         return response
 
+    # Read answers only for questions on this attempt's paper. Choice questions
+    # post a choice id; fill-in-the-blank questions post the typed text.
+    types = dict(attempt.slots.values_list("question_id", "question__question_type"))
     selected = {}
-    for key, value in request.POST.items():
-        if key.startswith("question_"):
-            q_id, c_id = key.removeprefix("question_"), value
-            if q_id.isdigit() and c_id.isdigit():
-                selected[int(q_id)] = int(c_id)
+    for q_id, q_type in types.items():
+        value = request.POST.get(f"question_{q_id}", "")
+        if q_type in Question.CHOICE_TYPES:
+            if value.isdigit():
+                selected[q_id] = int(value)
+        elif value.strip():
+            selected[q_id] = value
 
     attempt.finalize(selected)
     messages.success(request, "Your answers have been submitted.")

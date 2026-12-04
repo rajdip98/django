@@ -90,3 +90,16 @@ main { flex: 1; }
 .category-card { background: #fff; border-radius: 1rem; padding: 1.25rem; text-align: center; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
 .category-card > i { font-size: 1.8rem; color: var(--brand); }
 @media (min-width: 992px) { .category-chips { flex-wrap: wrap; overflow: visible; } }
+
+/* ---- question bank ------------------------------------------------------ */
+.blank-answer { max-width: 28rem; }
+.explanation {
+  background: #fff8e1;
+  border-left: 3px solid #f0ad4e;
+  border-radius: .5rem;
+  padding: .6rem .8rem;
+}
+.difficulty-easy { background: #d1f2df; color: #146c43; }
+.difficulty-medium { background: #fff3cd; color: #8a6100; }
+.difficulty-hard { background: #f8d7da; color: #a52834; }
+details > summary { cursor: pointer; }

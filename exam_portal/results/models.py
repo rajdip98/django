@@ -1,3 +1,5 @@
+import random
+from collections import Counter
 from datetime import timedelta
 from decimal import Decimal
 
@@ -78,13 +80,67 @@ class Attempt(models.Model):
     def passed(self):
         return self.is_finished and self.percentage >= self.exam.pass_percentage
 
+    # ---- question paper -----------------------------------------------
+    def assign_questions(self, rng=None):
+        """
+        Draw this attempt's questions from the exam's question bank and fix
+        their order (and the order of each question's options).
+
+        Questions the student has seen least often in earlier attempts of this
+        exam are drawn first, so a retake gives a different set while the bank
+        lasts. Called once, right after the attempt is created.
+        """
+        rng = rng or random.SystemRandom()
+        exam = self.exam
+        pool = list(exam.exam_questions().prefetch_related("choices"))
+        count = min(exam.questions_per_attempt or len(pool), len(pool))
+
+        seen = Counter(
+            AttemptQuestion.objects.filter(attempt__student=self.student, attempt__exam=exam)
+            .exclude(attempt=self)
+            .values_list("question_id", flat=True)
+        )
+        rng.shuffle(pool)
+        pool.sort(key=lambda q: seen[q.id])  # stable: random order among equally-seen questions
+        chosen = pool[:count]
+        if exam.shuffle_questions:
+            rng.shuffle(chosen)
+        else:
+            chosen.sort(key=lambda q: (q.order, q.id))
+
+        slots = []
+        for position, q in enumerate(chosen, start=1):
+            choice_ids = [c.id for c in q.choices.all()]
+            if exam.shuffle_options and q.question_type == Question.Type.MCQ:
+                rng.shuffle(choice_ids)
+            slots.append(AttemptQuestion(attempt=self, question=q, position=position, choice_order=choice_ids))
+        AttemptQuestion.objects.bulk_create(slots)
+        return slots
+
+    def ensure_paper(self):
+        """Assign questions to an attempt that has none yet (e.g. one created in the shell)."""
+        if not self.is_finished and not self.slots.exists():
+            self.assign_questions()
+
+    def paper(self):
+        """The attempt's questions in order, each with ``ordered_choices`` set."""
+        slots = list(self.slots.select_related("question").prefetch_related("question__choices"))
+        for slot in slots:
+            choices = {c.id: c for c in slot.question.choices.all()}
+            ordered = [choices.pop(cid) for cid in slot.choice_order if cid in choices]
+            ordered += sorted(choices.values(), key=lambda c: c.id)  # options added after the start
+            slot.question.ordered_choices = ordered
+        return slots
+
     def finalize(self, selected=None, expired=False):
         """
         Grade the attempt and close it.
 
-        ``selected`` maps question id -> choice id (both ints). Choices that do
-        not belong to the question are ignored. Safe to call twice: an attempt
-        that is already finished is left as it is.
+        ``selected`` maps question id (int) -> the answer: a choice id (int) for
+        multiple choice and true/false, the typed text (str) for fill in the
+        blank. Only questions on this attempt's paper are graded; choices that
+        do not belong to the question are ignored. Safe to call twice: an
+        attempt that is already finished is left as it is.
         """
         selected = selected or {}
         with transaction.atomic():
@@ -93,20 +149,30 @@ class Attempt(models.Model):
                 self.refresh_from_db()
                 return self
 
-            questions = list(Question.objects.filter(exam=attempt.exam).prefetch_related("choices"))
+            attempt.ensure_paper()
             negative = attempt.exam.negative_marks
             score = Decimal("0")
             total = correct = wrong = unanswered = 0
             answers = []
 
-            for q in questions:
+            for slot in attempt.paper():
+                q = slot.question
                 total += q.marks
-                choices = {c.id: c for c in q.choices.all()}
-                choice = choices.get(selected.get(q.id))
-                if choice is None:
+                given = selected.get(q.id)
+                choice, text = None, ""
+                if q.uses_choices:
+                    choice = {c.id: c for c in q.ordered_choices}.get(given) if isinstance(given, int) else None
+                    answered = choice is not None
+                    is_correct = answered and choice.is_correct
+                else:
+                    text = " ".join(given.split())[:300] if isinstance(given, str) else ""
+                    answered = bool(text)
+                    is_correct = answered and q.is_text_answer_correct(text)
+
+                if not answered:
                     unanswered += 1
                     awarded = Decimal("0")
-                elif choice.is_correct:
+                elif is_correct:
                     correct += 1
                     awarded = Decimal(q.marks)
                 else:
@@ -117,7 +183,8 @@ class Attempt(models.Model):
                     attempt=attempt,
                     question=q,
                     selected_choice=choice,
-                    is_correct=bool(choice and choice.is_correct),
+                    text_answer=text,
+                    is_correct=is_correct,
                     marks_awarded=awarded,
                 ))
 
@@ -135,10 +202,29 @@ class Attempt(models.Model):
         return self
 
 
+class AttemptQuestion(models.Model):
+    """One question on an attempt's paper: which question, where, and its option order."""
+
+    attempt = models.ForeignKey(Attempt, on_delete=models.CASCADE, related_name="slots")
+    question = models.ForeignKey(Question, on_delete=models.CASCADE, related_name="+")
+    position = models.PositiveIntegerField()
+    choice_order = models.JSONField(default=list, blank=True)
+
+    class Meta:
+        ordering = ["position"]
+        constraints = [
+            models.UniqueConstraint(fields=["attempt", "question"], name="question_once_per_attempt"),
+        ]
+
+    def __str__(self):
+        return f"{self.attempt} – #{self.position}"
+
+
 class Answer(models.Model):
     attempt = models.ForeignKey(Attempt, on_delete=models.CASCADE, related_name="answers")
     question = models.ForeignKey(Question, on_delete=models.CASCADE)
     selected_choice = models.ForeignKey(Choice, on_delete=models.SET_NULL, null=True, blank=True)
+    text_answer = models.CharField(max_length=300, blank=True)
     is_correct = models.BooleanField(default=False)
     marks_awarded = models.DecimalField(max_digits=6, decimal_places=2, default=Decimal("0"))
 

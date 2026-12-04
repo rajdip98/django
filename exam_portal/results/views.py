@@ -23,12 +23,15 @@ def _finished_attempt_for(request, attempt_id):
 @login_required
 def result_detail(request, attempt_id):
     attempt = _finished_attempt_for(request, attempt_id)
-    answers = attempt.answers.select_related("question", "selected_choice").prefetch_related(
-        "question__choices"
-    )
+    answers = {a.question_id: a for a in attempt.answers.all()}
+    review = []
+    for slot in attempt.paper():
+        slot.answer = answers.get(slot.question_id)
+        if slot.answer:
+            review.append(slot)
     return render(request, "result.html", {
         "attempt": attempt,
-        "answers": answers,
+        "review": review,
         "rank": _rank_of(attempt),
     })
 

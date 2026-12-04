@@ -25,6 +25,9 @@
     form.querySelectorAll("input[type=radio]:checked").forEach(function (r) {
       data[r.name] = r.value;
     });
+    form.querySelectorAll("input.blank-answer").forEach(function (t) {
+      if (t.value.trim()) data[t.name] = t.value;
+    });
     try { localStorage.setItem(storageKey, JSON.stringify(data)); } catch (e) { /* storage full or disabled */ }
   }
 
@@ -32,7 +35,8 @@
     let answered = 0;
     cards.forEach(function (card) {
       const qid = card.dataset.question;
-      const isAnswered = !!card.querySelector("input[type=radio]:checked");
+      const blank = card.querySelector("input.blank-answer");
+      const isAnswered = blank ? blank.value.trim() !== "" : !!card.querySelector("input[type=radio]:checked");
       if (isAnswered) answered++;
       const nav = document.querySelector('.qnav-btn[data-question="' + qid + '"]');
       if (nav) nav.classList.toggle("answered", isAnswered);
@@ -46,15 +50,26 @@
 
   const saved = loadSaved();
   Object.keys(saved).forEach(function (name) {
-    const input = form.querySelector('input[name="' + name + '"][value="' + saved[name] + '"]');
+    const blank = form.querySelector('input.blank-answer[name="' + CSS.escape(name) + '"]');
+    if (blank) { blank.value = saved[name]; return; }
+    const input = form.querySelector('input[name="' + CSS.escape(name) + '"][value="' + CSS.escape(saved[name]) + '"]');
     if (input) input.checked = true;
   });
 
   form.addEventListener("change", function () { saveAnswers(); refreshProgress(); });
+  form.addEventListener("input", function (e) {
+    if (e.target.classList.contains("blank-answer")) { saveAnswers(); refreshProgress(); }
+  });
+  // Enter in an answer box must not submit the exam without the confirmation step.
+  form.addEventListener("keydown", function (e) {
+    if (e.key === "Enter" && e.target.classList.contains("blank-answer")) e.preventDefault();
+  });
 
   form.querySelectorAll(".clear-answer").forEach(function (btn) {
     btn.addEventListener("click", function () {
-      btn.closest(".card").querySelectorAll("input[type=radio]").forEach(function (r) { r.checked = false; });
+      const card = btn.closest(".card");
+      card.querySelectorAll("input[type=radio]").forEach(function (r) { r.checked = false; });
+      card.querySelectorAll("input.blank-answer").forEach(function (t) { t.value = ""; });
       saveAnswers();
       refreshProgress();
     });

@@ -9,7 +9,7 @@
   <div class="container d-flex align-items-center justify-content-between py-2 gap-2">
     <div class="text-truncate">
       <div class="fw-bold text-truncate">{{ exam.title }}</div>
-      <div class="small opacity-75"><span id="answered-count">0</span> / {{ questions|length }} answered</div>
+      <div class="small opacity-75"><span id="answered-count">0</span> / {{ slots|length }} answered</div>
     </div>
     <div id="timer" class="timer" role="timer" aria-live="off" title="Time left">
       <i class="bi bi-stopwatch"></i> <span id="timer-text">--:--</span>
@@ -23,24 +23,33 @@
       <form method="post" action="{% url 'submit_exam' attempt.pk %}" id="exam-form"
             data-seconds-left="{{ seconds_left }}" data-storage-key="exam-attempt-{{ attempt.pk }}">
         {% csrf_token %}
-        {% for q in questions %}
-          <div class="card question-card border-0 shadow-sm mb-3" id="q{{ forloop.counter }}" data-question="{{ q.id }}">
+        {% for slot in slots %}{% with q=slot.question %}
+          <div class="card question-card border-0 shadow-sm mb-3" id="q{{ slot.position }}" data-question="{{ q.id }}">
             <div class="card-body">
-              <div class="d-flex justify-content-between mb-2">
-                <span class="fw-bold text-brand">Question {{ forloop.counter }}</span>
-                <span class="badge text-bg-light border">{{ q.marks }} mark{{ q.marks|pluralize }}</span>
+              <div class="d-flex justify-content-between mb-2 gap-2">
+                <span class="fw-bold text-brand">Question {{ slot.position }}</span>
+                <span>
+                  {% if q.question_type != "mcq" %}<span class="badge bg-brand-soft text-brand">{{ q.get_question_type_display }}</span>{% endif %}
+                  <span class="badge text-bg-light border">{{ q.marks }} mark{{ q.marks|pluralize }}</span>
+                </span>
               </div>
               <p class="question-text">{{ q.question_text|linebreaksbr }}</p>
-              {% for c in q.choices.all %}
-                <label class="choice">
-                  <input type="radio" class="form-check-input" name="question_{{ q.id }}" value="{{ c.id }}">
-                  <span>{{ c.choice_text }}</span>
-                </label>
-              {% endfor %}
+              {% if q.uses_choices %}
+                {% for c in q.ordered_choices %}
+                  <label class="choice">
+                    <input type="radio" class="form-check-input" name="question_{{ q.id }}" value="{{ c.id }}">
+                    <span>{{ c.choice_text }}</span>
+                  </label>
+                {% endfor %}
+              {% else %}
+                <label class="visually-hidden" for="answer-{{ q.id }}">Your answer to question {{ slot.position }}</label>
+                <input type="text" class="form-control blank-answer" id="answer-{{ q.id }}" name="question_{{ q.id }}"
+                       maxlength="300" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Type your answer">
+              {% endif %}
               <button type="button" class="btn btn-link btn-sm px-0 clear-answer">Clear answer</button>
             </div>
           </div>
-        {% endfor %}
+        {% endwith %}{% endfor %}
         <button type="button" class="btn btn-brand btn-lg w-100 d-lg-none" data-bs-toggle="modal" data-bs-target="#confirmSubmit">Submit exam</button>
       </form>
     </div>
@@ -50,8 +59,8 @@
         <div class="card-body">
           <h2 class="h6 fw-bold">Questions</h2>
           <div class="question-nav">
-            {% for q in questions %}
-              <a href="#q{{ forloop.counter }}" class="qnav-btn" data-question="{{ q.id }}">{{ forloop.counter }}</a>
+            {% for slot in slots %}
+              <a href="#q{{ slot.position }}" class="qnav-btn" data-question="{{ slot.question_id }}">{{ slot.position }}</a>
             {% endfor %}
           </div>
           <div class="small text-muted mt-3">
@@ -73,7 +82,7 @@
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
       <div class="modal-body">
-        <p class="mb-1">You have answered <strong id="modal-answered">0</strong> of {{ questions|length }} questions.</p>
+        <p class="mb-1">You have answered <strong id="modal-answered">0</strong> of {{ slots|length }} questions.</p>
         <p class="text-danger mb-0" id="modal-unanswered-warning" hidden><span id="modal-unanswered">0</span> question(s) are still unanswered.</p>
         <p class="small text-muted mt-2 mb-0">You cannot change your answers after submitting.</p>
       </div>

@@ -1,5 +1,6 @@
 Django>=5.0,<7.0
 whitenoise>=6.6
 gunicorn>=22.0
+anthropic>=2.17  # AI question generator (needs ANTHROPIC_API_KEY)
 # Uncomment for a PostgreSQL production database:
 # psycopg[binary]>=3.1

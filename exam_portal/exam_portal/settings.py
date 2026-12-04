@@ -44,6 +44,7 @@ INSTALLED_APPS = [
     "accounts",
     "exams",
     "results",
+    "questionbank",
 ]
 
 MIDDLEWARE = [
@@ -111,6 +112,19 @@ USE_TZ = True
 STATIC_URL = "static/"
 STATICFILES_DIRS = [BASE_DIR / "static"]
 STATIC_ROOT = BASE_DIR / "staticfiles"
+
+# Uploaded chapter PDFs for the AI question generator. They are only read by
+# the server; no URL serves them.
+MEDIA_ROOT = Path(os.environ.get("DJANGO_MEDIA_ROOT", BASE_DIR / "media"))
+
+# ---- AI question generator ---------------------------------------------------
+# Needs the ANTHROPIC_API_KEY environment variable (or an `ant auth login` profile).
+QUESTION_AI_MODEL = os.environ.get("QUESTION_AI_MODEL", "claude-opus-5-5")
+QUESTION_AI_MAX_PDF_MB = 20
+# Generation runs in a background thread started from the admin. Set this to
+# "0" to leave new jobs pending and run them with `manage.py generate_questions`
+# (for example from cron) instead.
+QUESTION_AI_RUN_IN_BACKGROUND = os.environ.get("QUESTION_AI_RUN_IN_BACKGROUND", "1") == "1"
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 

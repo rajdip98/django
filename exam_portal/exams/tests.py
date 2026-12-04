@@ -141,10 +141,14 @@ class SeedCommandTests(TestCase):
     def test_seed_is_idempotent(self):
         call_command("seed_demo", stdout=open("/dev/null", "w"))
         call_command("seed_demo", stdout=open("/dev/null", "w"))
-        self.assertEqual(Exam.objects.count(), 5)
+        self.assertEqual(Exam.objects.count(), 6)
         self.assertFalse(Exam.objects.filter(category__isnull=True).exists())
-        for q in Question.objects.all():
+        for q in Question.objects.filter(question_type__in=Question.CHOICE_TYPES):
             self.assertEqual(q.choices.filter(is_correct=True).count(), 1)
+        bank = Exam.objects.get(chapter__name="Plant Kingdom")
+        self.assertEqual(bank.attempt_question_count, 8)
+        self.assertGreater(bank.pool_size, 8)
+        self.assertTrue(bank.revision_questions.exists())
 
 
 class CategoryAndScheduleTests(TestCase):

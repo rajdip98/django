@@ -40,28 +40,46 @@
 </div>
 
 <h2 class="h5 fw-bold mb-3">Answer review</h2>
-{% for ans in answers %}
-  <div class="card border-0 shadow-sm mb-3 review-card {% if ans.is_correct %}correct{% elif ans.selected_choice %}wrong{% else %}skipped{% endif %}">
+{% for slot in review %}{% with ans=slot.answer q=slot.question %}
+  {% with answered=ans.selected_choice_id|default:ans.text_answer %}
+  <div class="card border-0 shadow-sm mb-3 review-card {% if ans.is_correct %}correct{% elif answered %}wrong{% else %}skipped{% endif %}">
     <div class="card-body">
-      <div class="d-flex justify-content-between mb-2">
-        <span class="fw-bold">Question {{ forloop.counter }}</span>
+      <div class="d-flex justify-content-between mb-2 gap-2">
+        <span class="fw-bold">Question {{ slot.position }}{% if q.question_type != "mcq" %} <span class="badge text-bg-light border fw-normal">{{ q.get_question_type_display }}</span>{% endif %}</span>
         <span class="small fw-semibold">
           {% if ans.is_correct %}<span class="text-success">+{{ ans.marks_awarded|floatformat:"-2" }}</span>
-          {% elif ans.selected_choice %}<span class="text-danger">{{ ans.marks_awarded|floatformat:"-2" }}</span>
+          {% elif answered %}<span class="text-danger">{{ ans.marks_awarded|floatformat:"-2" }}</span>
           {% else %}<span class="text-secondary">Not answered</span>{% endif %}
         </span>
       </div>
-      <p>{{ ans.question.question_text|linebreaksbr }}</p>
-      <ul class="list-unstyled mb-0">
-        {% for c in ans.question.choices.all %}
-          <li class="review-choice {% if c.is_correct %}is-correct{% elif c.id == ans.selected_choice_id %}is-wrong{% endif %}">
-            {% if c.is_correct %}<i class="bi bi-check-circle-fill"></i>{% elif c.id == ans.selected_choice_id %}<i class="bi bi-x-circle-fill"></i>{% else %}<i class="bi bi-circle"></i>{% endif %}
-            {{ c.choice_text }}
-            {% if c.id == ans.selected_choice_id %}<span class="badge text-bg-light border ms-1">Your answer</span>{% endif %}
-          </li>
-        {% endfor %}
-      </ul>
+      <p>{{ q.question_text|linebreaksbr }}</p>
+      {% if q.uses_choices %}
+        <ul class="list-unstyled mb-0">
+          {% for c in q.ordered_choices %}
+            <li class="review-choice {% if c.is_correct %}is-correct{% elif c.id == ans.selected_choice_id %}is-wrong{% endif %}">
+              {% if c.is_correct %}<i class="bi bi-check-circle-fill"></i>{% elif c.id == ans.selected_choice_id %}<i class="bi bi-x-circle-fill"></i>{% else %}<i class="bi bi-circle"></i>{% endif %}
+              {{ c.choice_text }}
+              {% if c.id == ans.selected_choice_id %}<span class="badge text-bg-light border ms-1">Your answer</span>{% endif %}
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <div class="review-choice {% if ans.is_correct %}is-correct{% elif answered %}is-wrong{% endif %}">
+          {% if ans.is_correct %}<i class="bi bi-check-circle-fill"></i>{% elif answered %}<i class="bi bi-x-circle-fill"></i>{% else %}<i class="bi bi-dash-circle"></i>{% endif %}
+          Your answer: <strong>{{ ans.text_answer|default:"(blank)" }}</strong>
+        </div>
+        {% if not ans.is_correct %}
+          <div class="review-choice is-correct"><i class="bi bi-check-circle-fill"></i> Correct answer: <strong>{{ q.accepted_answers|join:" / " }}</strong></div>
+        {% endif %}
+      {% endif %}
+      {% if q.explanation or q.source_reference %}
+        <div class="explanation small mt-3">
+          {% if q.explanation %}<i class="bi bi-lightbulb"></i> {{ q.explanation|linebreaksbr }}{% endif %}
+          {% if q.source_reference %}<div class="text-muted mt-1"><i class="bi bi-book"></i> {{ q.source_reference }}</div>{% endif %}
+        </div>
+      {% endif %}
     </div>
   </div>
-{% endfor %}
+  {% endwith %}
+{% endwith %}{% endfor %}
 {% endblock %}

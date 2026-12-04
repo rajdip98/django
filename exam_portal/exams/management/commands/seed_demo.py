@@ -3,7 +3,8 @@ from decimal import Decimal
 from django.core.management.base import BaseCommand
 from django.db import transaction
 
-from exams.models import Choice, Exam, ExamCategory, Question, Subject
+from exams.models import Chapter, Choice, Exam, ExamCategory, Question, Subject
+from questionbank.importer import import_items
 
 # (category slug, subject, title, duration, negative marks,
 #  [(question, marks, [choices], correct index)])
@@ -55,10 +56,83 @@ DEMO_EXAMS = [
 ]
 
 
+def _q(q_type, question, answer, options=(), explanation="", difficulty="medium", page=""):
+    return {"type": q_type, "question": question, "answer": answer, "options": list(options),
+            "explanation": explanation, "difficulty": difficulty, "page": page}
+
+
+BANK_EXAM = {
+    "subject": "Biology",
+    "chapter": "Plant Kingdom",
+    "title": "Class 11 Biology – Plant Kingdom (Chapter Test)",
+    "questions": [
+        _q("mcq", "Which plant group has vascular tissue but does not produce seeds?", "Pteridophytes",
+           ["Algae", "Bryophytes", "Pteridophytes", "Gymnosperms"],
+           "Ferns and other pteridophytes have xylem and phloem but reproduce by spores.", "medium", "Page 34"),
+        _q("mcq", "Bryophytes are called the 'amphibians of the plant kingdom' because they:",
+           "Need water for sexual reproduction", ["Live only in water", "Need water for sexual reproduction",
+           "Have gills", "Grow only on rocks"],
+           "They live on land but their sperm must swim to the egg through water.", "easy", "Page 32"),
+        _q("mcq", "Which pigment gives red algae their colour?", "r-phycoerythrin",
+           ["Chlorophyll b", "Fucoxanthin", "r-phycoerythrin", "Carotene"], "", "medium", "Page 31"),
+        _q("mcq", "In which group are the seeds not enclosed in a fruit?", "Gymnosperms",
+           ["Angiosperms", "Gymnosperms", "Bryophytes", "Algae"],
+           "'Gymnosperm' means naked seed: the ovules are not covered by an ovary wall.", "easy", "Page 36"),
+        _q("mcq", "The main plant body of a moss is a:", "Gametophyte",
+           ["Sporophyte", "Gametophyte", "Prothallus", "Protonema only"], "", "hard", "Page 33"),
+        _q("mcq", "Food is stored as floridean starch in:", "Red algae",
+           ["Green algae", "Brown algae", "Red algae", "Mosses"], "", "hard", "Page 31"),
+        _q("mcq", "Which of these is a brown alga?", "Laminaria",
+           ["Spirogyra", "Laminaria", "Polysiphonia", "Chlamydomonas"], "", "medium", "Page 30"),
+        _q("true_false", "All algae are multicellular.", "False",
+           explanation="Chlamydomonas, for example, is a unicellular alga.", difficulty="easy", page="Page 29"),
+        _q("true_false", "Angiosperms produce seeds enclosed inside fruits.", "True", difficulty="easy", page="Page 37"),
+        _q("true_false", "Pteridophytes were the first land plants to have xylem and phloem.", "True",
+           difficulty="medium", page="Page 34"),
+        _q("true_false", "In gymnosperms, the male and female gametophytes live independently in the soil.",
+           "False", explanation="They stay inside the sporangia on the sporophyte.", difficulty="hard",
+           page="Page 36"),
+        _q("fill_blank", "Plants that produce seeds but no fruits are called ____.", "gymnosperms | gymnosperm",
+           difficulty="easy", page="Page 36"),
+        _q("fill_blank", "The green pigment needed for photosynthesis is ____.", "chlorophyll",
+           difficulty="easy", page="Page 29"),
+        _q("fill_blank", "The heart-shaped gametophyte of a fern is called the ____.", "prothallus",
+           difficulty="medium", page="Page 35"),
+        _q("short", "What are bryophytes?", "Simple, non-vascular land plants such as mosses and liverworts. "
+           "They need water for fertilisation and the gametophyte is the main plant body.", page="Page 32"),
+        _q("short", "Name the three main classes of algae.", "Chlorophyceae (green algae), Phaeophyceae "
+           "(brown algae) and Rhodophyceae (red algae).", page="Page 30"),
+        _q("conceptual", "What is alternation of generations? Explain with an example.",
+           "The life cycle alternates between a haploid, gamete-producing gametophyte and a diploid, "
+           "spore-producing sporophyte. In a fern the large leafy plant is the sporophyte; its spores grow "
+           "into a small prothallus (gametophyte) that makes gametes, and the fertilised egg grows into a new "
+           "sporophyte.", difficulty="hard", page="Page 38"),
+    ],
+}
+
+
 class Command(BaseCommand):
     help = "Create sample subjects, exams, questions and choices (skips exams that already exist)."
 
     @transaction.atomic
+    def seed_chapter_bank(self):
+        """A chapter exam whose attempts each draw 8 random questions from a bigger bank."""
+        if Exam.objects.filter(title=BANK_EXAM["title"]).exists():
+            self.stdout.write(f"Skipping existing exam: {BANK_EXAM['title']}")
+            return 0
+        subject, _ = Subject.objects.get_or_create(name=BANK_EXAM["subject"])
+        chapter, _ = Chapter.objects.get_or_create(subject=subject, name=BANK_EXAM["chapter"])
+        exam = Exam.objects.create(
+            title=BANK_EXAM["title"], subject=subject, chapter=chapter,
+            category=ExamCategory.objects.filter(slug="school").first(),
+            description="Every attempt draws 8 questions at random from this chapter's question bank, "
+                        "in a new order with shuffled options.",
+            duration=10, negative_marks=Decimal("0.25"), allow_retake=True, questions_per_attempt=8,
+        )
+        result = import_items(exam, BANK_EXAM["questions"], origin=Question.Origin.MANUAL, approved=True)
+        self.stdout.write(self.style.SUCCESS(f"Created exam: {exam.title} ({result.created} questions in the bank)"))
+        return 1
+
     def handle(self, *args, **options):
         created = 0
         for category_slug, subject_name, title, duration, negative, questions in DEMO_EXAMS:
@@ -88,4 +162,5 @@ class Command(BaseCommand):
                 )
             created += 1
             self.stdout.write(self.style.SUCCESS(f"Created exam: {title}"))
+        created += self.seed_chapter_bank()
         self.stdout.write(self.style.SUCCESS(f"Done. {created} exam(s) created."))
