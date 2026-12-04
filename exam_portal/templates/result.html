@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% load result_extras %}
+{% block title %}Result · {{ attempt.exam.title }}{% endblock %}
+{% block content %}
+<div class="card border-0 shadow-sm mb-4">
+  <div class="card-body p-4">
+    <div class="d-flex flex-wrap justify-content-between gap-3 align-items-center">
+      <div>
+        <span class="badge text-bg-light border">{{ attempt.exam.subject }}</span>
+        <h1 class="h3 fw-bold mt-2 mb-1">{{ attempt.exam.title }}</h1>
+        <div class="text-muted small">
+          {% if attempt.student != user %}Student: <strong>{{ attempt.student.get_full_name|default:attempt.student.username }}</strong> · {% endif %}
+          Submitted {{ attempt.submitted_at|date:"d M Y, H:i" }}
+          {% if attempt.time_taken %} · Time taken {{ attempt.time_taken|duration_mmss }}{% endif %}
+          {% if attempt.status == "expired" %} · <span class="text-danger">Time expired</span>{% endif %}
+        </div>
+      </div>
+      <div class="text-center">
+        <div class="score-ring {% if attempt.passed %}pass{% else %}fail{% endif %}" style="--pct: {{ attempt.percentage|floatformat:0 }}">
+          <span>{{ attempt.percentage|floatformat:0 }}%</span>
+        </div>
+        <div class="fw-bold mt-2 {% if attempt.passed %}text-success{% else %}text-danger{% endif %}">{% if attempt.passed %}PASSED{% else %}NOT PASSED{% endif %}</div>
+      </div>
+    </div>
+
+    <div class="row g-3 mt-2 text-center">
+      <div class="col-6 col-md"><div class="stat-card"><div class="stat-value">{{ attempt.score|floatformat:"-2" }}<small class="text-muted fs-6"> / {{ attempt.total_marks }}</small></div><div class="stat-label">Score</div></div></div>
+      <div class="col-6 col-md"><div class="stat-card"><div class="stat-value text-success">{{ attempt.correct_count }}</div><div class="stat-label">Correct</div></div></div>
+      <div class="col-6 col-md"><div class="stat-card"><div class="stat-value text-danger">{{ attempt.wrong_count }}</div><div class="stat-label">Wrong</div></div></div>
+      <div class="col-6 col-md"><div class="stat-card"><div class="stat-value text-secondary">{{ attempt.unanswered_count }}</div><div class="stat-label">Unanswered</div></div></div>
+      <div class="col-12 col-md"><div class="stat-card"><div class="stat-value">{% if rank %}#{{ rank }}{% else %}–{% endif %}</div><div class="stat-label">Leaderboard rank</div></div></div>
+    </div>
+
+    <div class="d-flex flex-wrap gap-2 mt-4">
+      {% if attempt.passed %}<a href="{% url 'certificate' attempt.pk %}" class="btn btn-success"><i class="bi bi-award"></i> Download certificate</a>{% endif %}
+      <a href="{% url 'leaderboard' attempt.exam.pk %}" class="btn btn-outline-secondary"><i class="bi bi-trophy"></i> Leaderboard</a>
+      <a href="{% url 'dashboard' %}" class="btn btn-outline-secondary">Back to dashboard</a>
+    </div>
+  </div>
+</div>
+
+<h2 class="h5 fw-bold mb-3">Answer review</h2>
+{% for ans in answers %}
+  <div class="card border-0 shadow-sm mb-3 review-card {% if ans.is_correct %}correct{% elif ans.selected_choice %}wrong{% else %}skipped{% endif %}">
+    <div class="card-body">
+      <div class="d-flex justify-content-between mb-2">
+        <span class="fw-bold">Question {{ forloop.counter }}</span>
+        <span class="small fw-semibold">
+          {% if ans.is_correct %}<span class="text-success">+{{ ans.marks_awarded|floatformat:"-2" }}</span>
+          {% elif ans.selected_choice %}<span class="text-danger">{{ ans.marks_awarded|floatformat:"-2" }}</span>
+          {% else %}<span class="text-secondary">Not answered</span>{% endif %}
+        </span>
+      </div>
+      <p>{{ ans.question.question_text|linebreaksbr }}</p>
+      <ul class="list-unstyled mb-0">
+        {% for c in ans.question.choices.all %}
+          <li class="review-choice {% if c.is_correct %}is-correct{% elif c.id == ans.selected_choice_id %}is-wrong{% endif %}">
+            {% if c.is_correct %}<i class="bi bi-check-circle-fill"></i>{% elif c.id == ans.selected_choice_id %}<i class="bi bi-x-circle-fill"></i>{% else %}<i class="bi bi-circle"></i>{% endif %}
+            {{ c.choice_text }}
+            {% if c.id == ans.selected_choice_id %}<span class="badge text-bg-light border ms-1">Your answer</span>{% endif %}
+          </li>
+        {% endfor %}
+      </ul>
+    </div>
+  </div>
+{% endfor %}
+{% endblock %}

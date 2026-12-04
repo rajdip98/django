@@ -1,0 +1,104 @@
+/* Exam page behaviour: countdown timer, auto-submit, answer tracking,
+   and saving answers in the browser so a page refresh does not lose them. */
+(function () {
+  "use strict";
+
+  const form = document.getElementById("exam-form");
+  if (!form) return;
+
+  const storageKey = form.dataset.storageKey;
+  const endTime = Date.now() + parseInt(form.dataset.secondsLeft, 10) * 1000;
+  const timerBox = document.getElementById("timer");
+  const timerText = document.getElementById("timer-text");
+  const cards = Array.from(form.querySelectorAll("[data-question]"));
+  const total = cards.length;
+  let submitting = false;
+
+  // ---- answers: restore, track, persist ---------------------------------
+  function loadSaved() {
+    try { return JSON.parse(localStorage.getItem(storageKey)) || {}; }
+    catch (e) { return {}; }
+  }
+
+  function saveAnswers() {
+    const data = {};
+    form.querySelectorAll("input[type=radio]:checked").forEach(function (r) {
+      data[r.name] = r.value;
+    });
+    try { localStorage.setItem(storageKey, JSON.stringify(data)); } catch (e) { /* storage full or disabled */ }
+  }
+
+  function refreshProgress() {
+    let answered = 0;
+    cards.forEach(function (card) {
+      const qid = card.dataset.question;
+      const isAnswered = !!card.querySelector("input[type=radio]:checked");
+      if (isAnswered) answered++;
+      const nav = document.querySelector('.qnav-btn[data-question="' + qid + '"]');
+      if (nav) nav.classList.toggle("answered", isAnswered);
+    });
+    document.getElementById("answered-count").textContent = answered;
+    document.getElementById("modal-answered").textContent = answered;
+    const unanswered = total - answered;
+    document.getElementById("modal-unanswered").textContent = unanswered;
+    document.getElementById("modal-unanswered-warning").hidden = unanswered === 0;
+  }
+
+  const saved = loadSaved();
+  Object.keys(saved).forEach(function (name) {
+    const input = form.querySelector('input[name="' + name + '"][value="' + saved[name] + '"]');
+    if (input) input.checked = true;
+  });
+
+  form.addEventListener("change", function () { saveAnswers(); refreshProgress(); });
+
+  form.querySelectorAll(".clear-answer").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      btn.closest(".card").querySelectorAll("input[type=radio]").forEach(function (r) { r.checked = false; });
+      saveAnswers();
+      refreshProgress();
+    });
+  });
+
+  refreshProgress();
+
+  // ---- submitting ---------------------------------------------------------
+  function submitExam() {
+    if (submitting) return;
+    submitting = true;
+    try { localStorage.removeItem(storageKey); } catch (e) { /* ignore */ }
+    form.submit();
+  }
+
+  document.getElementById("confirm-submit-btn").addEventListener("click", function () {
+    this.disabled = true;
+    this.textContent = "Submitting…";
+    submitExam();
+  });
+
+  window.addEventListener("beforeunload", function (e) {
+    if (!submitting) { e.preventDefault(); e.returnValue = ""; }
+  });
+
+  // ---- countdown ----------------------------------------------------------
+  function pad(n) { return String(n).padStart(2, "0"); }
+
+  function tick() {
+    const left = Math.max(0, Math.round((endTime - Date.now()) / 1000));
+    const h = Math.floor(left / 3600);
+    const m = Math.floor((left % 3600) / 60);
+    const s = left % 60;
+    timerText.textContent = (h ? h + ":" + pad(m) : pad(m)) + ":" + pad(s);
+    timerBox.classList.toggle("warning", left <= 300 && left > 60);
+    timerBox.classList.toggle("danger", left <= 60);
+
+    if (left === 0) {
+      clearInterval(interval);
+      timerText.textContent = "Time up!";
+      submitExam();
+    }
+  }
+
+  const interval = setInterval(tick, 1000);
+  tick();
+})();

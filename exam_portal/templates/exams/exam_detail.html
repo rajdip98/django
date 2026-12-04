@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}{{ exam.title }}{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-8">
+    <div class="card border-0 shadow-sm">
+      <div class="card-body p-4 p-md-5">
+        <span class="badge text-bg-light border">{{ exam.subject }}</span>
+        <h1 class="h3 fw-bold mt-2">{{ exam.title }}</h1>
+        {% if exam.description %}<p class="text-muted">{{ exam.description|linebreaksbr }}</p>{% endif %}
+
+        <div class="row g-3 my-3 text-center">
+          <div class="col-6 col-md-3"><div class="stat-card"><div class="stat-value">{{ exam.num_questions }}</div><div class="stat-label">Questions</div></div></div>
+          <div class="col-6 col-md-3"><div class="stat-card"><div class="stat-value">{{ exam.duration }}</div><div class="stat-label">Minutes</div></div></div>
+          <div class="col-6 col-md-3"><div class="stat-card"><div class="stat-value">{{ exam.total_marks }}</div><div class="stat-label">Total marks</div></div></div>
+          <div class="col-6 col-md-3"><div class="stat-card"><div class="stat-value">{{ exam.pass_percentage }}%</div><div class="stat-label">To pass</div></div></div>
+        </div>
+
+        <h2 class="h6 fw-bold">Instructions</h2>
+        <ul class="small">
+          <li>The timer starts as soon as you click <strong>Start</strong> and cannot be paused.</li>
+          <li>Each question has exactly one correct answer.</li>
+          {% if exam.negative_marks %}
+            <li class="text-danger">Negative marking: <strong>{{ exam.negative_marks|floatformat:"-2" }}</strong> mark{{ exam.negative_marks|pluralize }} deducted for each wrong answer. Unanswered questions are not penalised.</li>
+          {% else %}
+            <li>There is no negative marking.</li>
+          {% endif %}
+          <li>Your answers are submitted automatically when the time runs out.</li>
+          {% if not exam.allow_retake %}<li>You can take this exam <strong>only once</strong>.</li>{% endif %}
+        </ul>
+
+        {% if can_start %}
+          <form method="post" action="{% url 'start_exam' exam.pk %}" class="mt-4">
+            {% csrf_token %}
+            <button class="btn btn-brand btn-lg w-100">
+              {% if open_attempt %}Resume exam{% else %}Start exam{% endif %}
+            </button>
+          </form>
+        {% else %}
+          <div class="alert alert-info mt-4 mb-0">
+            You have already taken this exam.
+            {% if last_attempt %}<a href="{% url 'result_detail' last_attempt.pk %}">View your result</a>.{% endif %}
+          </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

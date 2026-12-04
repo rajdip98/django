@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% block title %}{{ exam.title }}{% endblock %}
+{% block body_class %}exam-page{% endblock %}
+{% block navbar %}{% endblock %}
+{% block footer %}{% endblock %}
+{% block main_class %}container-fluid px-0{% endblock %}
+{% block content %}
+<div class="exam-topbar sticky-top bg-brand text-white shadow-sm">
+  <div class="container d-flex align-items-center justify-content-between py-2 gap-2">
+    <div class="text-truncate">
+      <div class="fw-bold text-truncate">{{ exam.title }}</div>
+      <div class="small opacity-75"><span id="answered-count">0</span> / {{ questions|length }} answered</div>
+    </div>
+    <div id="timer" class="timer" role="timer" aria-live="off" title="Time left">
+      <i class="bi bi-stopwatch"></i> <span id="timer-text">--:--</span>
+    </div>
+  </div>
+</div>
+
+<div class="container py-4">
+  <div class="row g-4">
+    <div class="col-lg-9">
+      <form method="post" action="{% url 'submit_exam' attempt.pk %}" id="exam-form"
+            data-seconds-left="{{ seconds_left }}" data-storage-key="exam-attempt-{{ attempt.pk }}">
+        {% csrf_token %}
+        {% for q in questions %}
+          <div class="card question-card border-0 shadow-sm mb-3" id="q{{ forloop.counter }}" data-question="{{ q.id }}">
+            <div class="card-body">
+              <div class="d-flex justify-content-between mb-2">
+                <span class="fw-bold text-brand">Question {{ forloop.counter }}</span>
+                <span class="badge text-bg-light border">{{ q.marks }} mark{{ q.marks|pluralize }}</span>
+              </div>
+              <p class="question-text">{{ q.question_text|linebreaksbr }}</p>
+              {% for c in q.choices.all %}
+                <label class="choice">
+                  <input type="radio" class="form-check-input" name="question_{{ q.id }}" value="{{ c.id }}">
+                  <span>{{ c.choice_text }}</span>
+                </label>
+              {% endfor %}
+              <button type="button" class="btn btn-link btn-sm px-0 clear-answer">Clear answer</button>
+            </div>
+          </div>
+        {% endfor %}
+        <button type="button" class="btn btn-brand btn-lg w-100 d-lg-none" data-bs-toggle="modal" data-bs-target="#confirmSubmit">Submit exam</button>
+      </form>
+    </div>
+
+    <div class="col-lg-3">
+      <div class="card border-0 shadow-sm sticky-lg-top question-nav-card">
+        <div class="card-body">
+          <h2 class="h6 fw-bold">Questions</h2>
+          <div class="question-nav">
+            {% for q in questions %}
+              <a href="#q{{ forloop.counter }}" class="qnav-btn" data-question="{{ q.id }}">{{ forloop.counter }}</a>
+            {% endfor %}
+          </div>
+          <div class="small text-muted mt-3">
+            <span class="legend answered"></span> Answered
+            <span class="legend ms-2"></span> Not answered
+          </div>
+          <button type="button" class="btn btn-brand w-100 mt-3" data-bs-toggle="modal" data-bs-target="#confirmSubmit">Submit exam</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="confirmSubmit" tabindex="-1" aria-labelledby="confirmSubmitLabel" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 class="modal-title h5" id="confirmSubmitLabel">Submit exam?</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <p class="mb-1">You have answered <strong id="modal-answered">0</strong> of {{ questions|length }} questions.</p>
+        <p class="text-danger mb-0" id="modal-unanswered-warning" hidden><span id="modal-unanswered">0</span> question(s) are still unanswered.</p>
+        <p class="small text-muted mt-2 mb-0">You cannot change your answers after submitting.</p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Keep working</button>
+        <button type="button" class="btn btn-brand" id="confirm-submit-btn">Yes, submit</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
