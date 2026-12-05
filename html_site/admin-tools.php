@@ -16,7 +16,7 @@ const WEBSITE_PAGES = [
 ];
 /* The other files the website needs. */
 const WEBSITE_FILES = ['contact.php', 'register.php', 'contact-storage.php', 'admin.php', 'admin-tools.php',
-                       'admin-exams.php', 'exam.php', 'student.php', 'exam-store.php', 'site-layout.php',
+                       'admin-exams.php', 'exam.php', 'student.php', 'exam-store.php', 'site-layout.php', 'site-db.php',
                        'contact-messages.php', 'assets/site.js', 'assets/style.css', 'assets/favicon.svg',
                        'assets/admin-exams.js', 'assets/pdfjs/pdf.min.js', 'assets/pdfjs/pdf.worker.min.js',
                        '.htaccess', 'robots.txt', 'sitemap.xml'];
@@ -88,7 +88,7 @@ function tools_check($settings) {
     $walk(__DIR__, 0);
     // Settings worth a look.
     $htaccess = @file_get_contents(__DIR__ . '/.htaccess');
-    if ($htaccess !== false && (strpos($htaccess, 'contact-settings') === false || strpos($htaccess, 'exam-store') === false)) {
+    if ($htaccess !== false && (strpos($htaccess, 'contact-settings') === false || strpos($htaccess, 'site-db') === false)) {
         $result['notes'][] = ['bad', 'The .htaccess file is an old version: upload the website zip again.'];
     }
     $site = tools_site_values();
@@ -209,13 +209,15 @@ function tools_restore_site_values() {
 
 function tools_save_settings($settings) {
     $keep = [];
-    foreach (['to', 'from', 'site_name', 'salt', 'password_sha256', 'password', 'anthropic_key'] as $key) {
+    foreach (['to', 'from', 'site_name', 'salt', 'password_sha256', 'password', 'anthropic_key',
+              'db_driver', 'db_host', 'db_port', 'db_name', 'db_user', 'db_password'] as $key) {
         if (isset($settings[$key]) && (string) $settings[$key] !== '') {
             $keep[$key] = (string) $settings[$key];
         }
     }
     $php = "<?php\n// Website settings (private): \"to\" receives the contact and registration emails\n" .
-           "// (several: separate with commas); \"anthropic_key\" is the AI key for PDF questions.\n" .
+           "// (several: separate with commas); \"anthropic_key\" is the AI key for PDF questions;\n" .
+           "// \"db_...\" is the MySQL database (student2_exam_portal) the website keeps its data in.\n" .
            "// Changed in the website admin, Settings.\n" .
            'return ' . var_export($keep, true) . ";\n";
     $file = __DIR__ . '/contact-settings.php';

@@ -324,9 +324,27 @@ student) and adds questions by hand, from a pasted question paper, from a PDF
 read in the browser (pdf.js), or with **Read with AI** (Claude reads any PDF,
 scanned ones too, once an AI key is added in **Settings**); **Results** shows
 every attempt with the marked answers and a CSV download; **Students** sets a
-new password for a student. Everything is kept as files in the private
-`contact-messages` folder next to `public_html` (`students.json`, `exams.json`,
-`attempts/`, `results.csv`): back that folder up.
+new password for a student.
+
+**The website's database, `student2_exam_portal`.** Students, exams and
+their questions, attempts and results, contact messages and registrations are
+kept in SQL tables (`site_students`, `site_exams`, `site_questions`,
+`site_attempts`, `site_messages`, `site_registrations`; `html_site/site-db.php`).
+Out of the box they are in a database file (SQLite),
+`contact-messages/student2_exam_portal.sqlite` next to `public_html`: nothing to
+set up. For MySQL / MariaDB: cPanel → **MySQL® Databases** → create
+`student2_exam_portal` (cPanel names it `youruser_student2_exam_portal`) and a
+user, add the user to the database with **ALL PRIVILEGES**, then website admin
+→ **Settings → Database** → **Connect and move the data**: the tables are made
+and everything is copied in. (Or give the package builder `SITE_DB_NAME`,
+`SITE_DB_USER` and `SITE_DB_PASSWORD`.) PostgreSQL works too. The same tables
+as SQL files, for phpMyAdmin → Import, are in `database/`
+(`student2_exam_portal.mysql.sql`, `student2_exam_portal.pgsql.sql`); after
+changing the tables in `site-db.php`, write them again with
+`cd html_site && php -r "require 'site-db.php'; echo db_schema_file('mysql');" > ../database/student2_exam_portal.mysql.sql`.
+Data that an older version kept in files (`students.json`, `exams.json`,
+`attempts/`, `messages.csv`, `registrations.csv`) is copied into the database
+the first time it is used; the files are left as they were.
 
 The contact form is sent by `contact.php` (PHP, on every cPanel plan): each
 message is saved privately and emailed to you. Read, answer, delete and

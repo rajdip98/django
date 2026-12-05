@@ -1,5 +1,5 @@
 <?php
-/* Shared by contact.php, register.php and admin.php: settings and the private folder for messages. */
+/* Shared by contact.php, register.php and admin.php: settings, the private folder, and (site-db.php) the database. */
 
 if (basename($_SERVER['SCRIPT_FILENAME'] ?? '') === basename(__FILE__)) {
     http_response_code(404);
@@ -107,23 +107,6 @@ function form_csv_safe($value) {
     return preg_match('/^[=+\-@\t\r]/', $value) && !preg_match('/^\+?[\d\s()\-]+$/', $value) ? "'" . $value : $value;
 }
 
-function form_csv_append($file, $header, $row) {
-    $isNew = !file_exists($file);
-    $out = fopen($file, 'a');
-    if (!$out) {
-        return false;
-    }
-    flock($out, LOCK_EX);
-    if ($isNew) {
-        fputcsv($out, $header);
-    }
-    fputcsv($out, array_map('form_csv_safe', $row));
-    flock($out, LOCK_UN);
-    fclose($out);
-    @chmod($file, 0600);
-    return true;
-}
-
 /* The site's own address (with port) and its domain without www. */
 function form_site_host() {
     $site = strtolower(preg_replace('/[^A-Za-z0-9.:\-]/', '', $_SERVER['HTTP_HOST'] ?? 'localhost'));
@@ -142,3 +125,5 @@ function form_mail($settings, $to, $subject, $body, $replyTo = '') {
         "MIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: 8bit";
     return @mail($to, '=?UTF-8?B?' . base64_encode($subject) . '?=', $body, $headers, '-f' . $from);
 }
+
+require_once __DIR__ . '/site-db.php';

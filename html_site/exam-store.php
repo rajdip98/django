@@ -2,12 +2,12 @@
 /*
  * Online exams on the website itself (no separate exam portal needed).
  *
- * Students, exams, attempts and results are kept as files in the private contact-messages
- * folder next to public_html (visitors cannot open it):
- *   students.json   accounts (passwords are stored only as password_hash() fingerprints)
- *   exams.json      exams and their questions (with the answers)
- *   attempts/*.json one file per exam attempt: the questions the student got, their answers, the score
- *   results.csv     one line per finished attempt (the admin's Results page and its download)
+ * Students, exams, attempts and results are kept in the website's SQL database,
+ * "student2_exam_portal" (site-db.php: MySQL / MariaDB, or a private database file):
+ *   site_students   accounts (passwords are stored only as password_hash() fingerprints)
+ *   site_exams      exams, and site_questions their questions (with the answers)
+ *   site_attempts   one row per exam attempt: the questions the student got, their answers, the
+ *                   score; the finished ones are the admin's Results page and its download
  *
  * Used by register.php, student.php, exam.php and admin.php. Not a page of its own.
  */
@@ -30,52 +30,7 @@ if (!defined('AI_URL')) {
 }
 const AI_BATCH = 40;                 // questions per AI request (each request stays well inside PHP's time limit)
 
-/* ---------------------------------------------------------------- storage ---- */
-
-function store_path($name) {
-    $dir = contact_storage_dir();
-    return $dir ? $dir . '/' . $name : null;
-}
-
-function store_read($name, $default = []) {
-    $file = store_path($name);
-    if (!$file || !is_file($file) || !($fh = @fopen($file, 'r'))) {
-        return $default;
-    }
-    flock($fh, LOCK_SH);
-    $data = json_decode(stream_get_contents($fh), true);
-    flock($fh, LOCK_UN);
-    fclose($fh);
-    return is_array($data) ? $data : $default;
-}
-
-/* Read, change and write a JSON file under one lock. $change returns the new data, or null to
-   leave the file as it was. Returns what $change returned (or false when the file cannot be used). */
-function store_update($name, $change, $default = []) {
-    $file = store_path($name);
-    if (!$file) {
-        return false;
-    }
-    if (strpos($name, '/') !== false && !is_dir(dirname($file))) {
-        @mkdir(dirname($file), 0700, true);
-    }
-    if (!($fh = @fopen($file, 'c+'))) {
-        return false;
-    }
-    flock($fh, LOCK_EX);
-    $data = json_decode(stream_get_contents($fh), true);
-    $new = $change(is_array($data) ? $data : $default);
-    if ($new !== null) {
-        ftruncate($fh, 0);
-        rewind($fh);
-        fwrite($fh, json_encode($new, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
-        fflush($fh);
-    }
-    flock($fh, LOCK_UN);
-    fclose($fh);
-    @chmod($file, 0600);
-    return $new;
-}
+/* ---------------------------------------------------------------- helpers ---- */
 
 function store_id($bytes = 10) { return bin2hex(random_bytes($bytes)); }
 
@@ -86,34 +41,43 @@ function text_cut($value, $max) {
 
 /* --------------------------------------------------------------- students ---- */
 
+/* The account, with 'open' => [exam id => attempt id] for the exams the student has started and not finished. */
 function student_get($email) {
     $email = strtolower(trim((string) $email));
-    $data = store_read('students.json');
-    return $data['students'][$email] ?? null;
+    $row = $email === '' ? null : db_one('SELECT * FROM site_students WHERE email = ?', [$email]);
+    if (!$row) {
+        return null;
+    }
+    $student = db_student_from_row($row);
+    $student['open'] = [];
+    foreach (db_all("SELECT id, exam_id FROM site_attempts WHERE email = ? AND status = 'open' ORDER BY started", [$email]) as $a) {
+        $student['open'][(string) $a['exam_id']] = $a['id'];
+    }
+    return $student;
 }
 
 function students_all() {
-    return store_read('students.json')['students'] ?? [];
+    $all = [];
+    foreach (db_all('SELECT * FROM site_students ORDER BY created_at') as $row) {
+        $all[$row['email']] = db_student_from_row($row);
+    }
+    return $all;
 }
 
 /* Creates the account. Returns '' when done, or why not. */
 function student_create($fields, $password) {
-    $email = strtolower($fields['email']);
-    $result = 'The account could not be saved on the server. Please try again later.';
-    store_update('students.json', function ($data) use ($fields, $password, $email, &$result) {
-        if (isset($data['students'][$email])) {
-            $result = 'exists';
-            return null;
-        }
-        $data['students'][$email] = $fields + [
-            'password' => password_hash($password, PASSWORD_DEFAULT),
-            'created' => date('Y-m-d H:i:s'),
-            'open' => [],
-        ];
-        $result = '';
-        return $data;
-    });
-    return $result;
+    $row = db_student_row($fields + ['password' => password_hash($password, PASSWORD_DEFAULT), 'created' => db_now()]);
+    try {
+        return db_tx(function ($pdo) use ($row) {
+            if (db_value('SELECT 1 FROM site_students WHERE email = ?' . db_for_update($pdo), [$row['email']], $pdo)) {
+                return 'exists';
+            }
+            db_insert('site_students', $row, $pdo);
+            return '';
+        });
+    } catch (PDOException $e) {
+        return db_is_duplicate($e) ? 'exists' : 'The account could not be saved on the server. Please try again later.';
+    }
 }
 
 function student_check_password($email, $password) {
@@ -125,61 +89,26 @@ function student_check_password($email, $password) {
 }
 
 function student_set_password($email, $password) {
-    $email = strtolower($email);
-    return (bool) store_update('students.json', function ($data) use ($email, $password) {
-        if (!isset($data['students'][$email])) {
-            return null;
-        }
-        $data['students'][$email]['password'] = password_hash($password, PASSWORD_DEFAULT);
-        unset($data['resets'][$email]);
-        return $data;
-    });
+    return db_update('site_students', ['password_hash' => password_hash($password, PASSWORD_DEFAULT), 'reset_hash' => null,
+                                       'reset_until' => null], ['email' => strtolower($email)]) > 0;
 }
 
 function student_delete($email) {
-    $email = strtolower($email);
-    return (bool) store_update('students.json', function ($data) use ($email) {
-        if (!isset($data['students'][$email])) {
-            return null;
-        }
-        unset($data['students'][$email], $data['resets'][$email]);
-        return $data;
-    });
+    return db_run('DELETE FROM site_students WHERE email = ?', [strtolower($email)])->rowCount() > 0;
 }
 
 /* A link to set a new password, valid for one hour. Returns the token (only its fingerprint is kept). */
 function student_reset_token($email) {
-    $email = strtolower($email);
     $token = store_id(24);
-    $saved = store_update('students.json', function ($data) use ($email, $token) {
-        if (!isset($data['students'][$email])) {
-            return null;
-        }
-        $data['resets'][$email] = ['hash' => hash('sha256', $token), 'until' => time() + 3600];
-        return $data;
-    });
+    $saved = db_update('site_students', ['reset_hash' => hash('sha256', $token), 'reset_until' => time() + 3600],
+                       ['email' => strtolower($email)]);
     return $saved ? $token : null;
 }
 
 function student_token_ok($email, $token) {
-    $data = store_read('students.json');
-    $reset = $data['resets'][strtolower($email)] ?? null;
-    return $reset && $token !== '' && $reset['until'] >= time() && hash_equals($reset['hash'], hash('sha256', $token));
-}
-
-function student_set_open($email, $examId, $attemptId) {
-    $email = strtolower($email);
-    store_update('students.json', function ($data) use ($email, $examId, $attemptId) {
-        if (!isset($data['students'][$email])) {
-            return null;
-        }
-        if ($attemptId === null) {
-            unset($data['students'][$email]['open'][(string) $examId]);
-        } else {
-            $data['students'][$email]['open'][(string) $examId] = $attemptId;
-        }
-        return $data;
-    });
+    $reset = db_one('SELECT reset_hash, reset_until FROM site_students WHERE email = ?', [strtolower($email)]);
+    return $reset && $reset['reset_hash'] && $token !== '' && (int) $reset['reset_until'] >= time() &&
+           hash_equals((string) $reset['reset_hash'], hash('sha256', $token));
 }
 
 /* ------------------------------------------------------------------ exams ---- */
@@ -193,65 +122,85 @@ function exam_defaults() {
     ];
 }
 
-function exams_all() {
-    $exams = store_read('exams.json')['exams'] ?? [];
-    foreach ($exams as $id => $exam) {
-        $exams[$id] = $exam + exam_defaults();
+/* The questions of the exams in $ids, by exam id. */
+function exam_questions_of($ids, $pdo = null) {
+    $by = array_fill_keys($ids, []);
+    if ($ids) {
+        $marks = implode(', ', array_fill(0, count($ids), '?'));
+        foreach (db_all("SELECT * FROM site_questions WHERE exam_id IN ($marks) ORDER BY exam_id, sort_order", $ids, $pdo) as $r) {
+            $by[(int) $r['exam_id']][] = db_question_from_row($r);
+        }
     }
-    krsort($exams, SORT_NUMERIC);
+    return $by;
+}
+
+/* All exams, newest first, by id. */
+function exams_all() {
+    $rows = db_all('SELECT * FROM site_exams ORDER BY id DESC');
+    $questions = exam_questions_of(array_map(function ($r) { return (int) $r['id']; }, $rows));
+    $exams = [];
+    foreach ($rows as $r) {
+        $exams[(int) $r['id']] = db_exam_from_row($r, $questions[(int) $r['id']]);
+    }
     return $exams;
 }
 
-function exam_get($id) {
-    $id = (int) $id;
-    $exams = store_read('exams.json')['exams'] ?? [];
-    return isset($exams[$id]) ? $exams[$id] + exam_defaults() : null;
+function exam_get($id, $pdo = null, $lock = false) {
+    $row = db_one('SELECT * FROM site_exams WHERE id = ?' . ($lock ? db_for_update($pdo) : ''), [(int) $id], $pdo);
+    return $row ? db_exam_from_row($row, exam_questions_of([(int) $row['id']], $pdo)[(int) $row['id']]) : null;
 }
 
-/* Saves the exam (a new one gets an id). Returns the saved exam, or null. */
+/* Writes the exam's row and its questions (in their order). */
+function exam_write($exam, $pdo, $new) {
+    $row = db_exam_row($exam);
+    if ($new) {
+        db_insert('site_exams', $row, $pdo);
+    } else {
+        unset($row['id'], $row['created_at']);
+        db_update('site_exams', $row, ['id' => (int) $exam['id']], $pdo);
+        db_run('DELETE FROM site_questions WHERE exam_id = ?', [(int) $exam['id']], $pdo);
+    }
+    foreach (array_values($exam['questions']) as $i => $q) {
+        db_insert('site_questions', db_question_row($exam['id'], $i, $q), $pdo);
+    }
+}
+
+/* Saves a new exam (it gets the next id; ids of deleted exams are not used again). Returns the saved exam, or null. */
 function exam_save($exam) {
-    $saved = null;
-    store_update('exams.json', function ($data) use ($exam, &$saved) {
-        $data += ['next' => 1, 'exams' => []];
-        if (empty($exam['id'])) {
-            $exam['id'] = (int) $data['next'];
-            $exam['created'] = date('Y-m-d H:i:s');
-            $data['next'] = $exam['id'] + 1;
-        }
-        $data['exams'][(string) $exam['id']] = $exam;
-        $saved = $exam;
-        return $data;
+    if (!empty($exam['id'])) {
+        return exam_change($exam['id'], function () use ($exam) { return $exam; });
+    }
+    return db_tx(function ($pdo) use ($exam) {
+        $next = db_value("SELECT value FROM site_meta WHERE name = 'next_exam_id'" . db_for_update($pdo), [], $pdo);
+        $exam['id'] = max((int) $next, 1, (int) db_value('SELECT MAX(id) FROM site_exams', [], $pdo) + 1);
+        $exam['created'] = db_now();
+        exam_write($exam, $pdo, true);
+        db_meta_set('next_exam_id', $exam['id'] + 1, $pdo);
+        return $exam;
     });
-    return $saved;
 }
 
-/* Changes one exam under the lock: $change gets the exam and returns it changed (or null for no change). */
+/* Changes one exam in one transaction: $change gets the exam and returns it changed (or null for no change). */
 function exam_change($id, $change) {
-    $saved = null;
-    store_update('exams.json', function ($data) use ($id, $change, &$saved) {
-        $key = (string) (int) $id;
-        if (!isset($data['exams'][$key])) {
+    return db_tx(function ($pdo) use ($id, $change) {
+        $exam = exam_get($id, $pdo, true);
+        if (!$exam) {
             return null;
         }
-        $exam = $change($data['exams'][$key] + exam_defaults());
-        if ($exam === null) {
+        $changed = $change($exam);
+        if ($changed === null) {
             return null;
         }
-        $data['exams'][$key] = $exam;
-        $saved = $exam;
-        return $data;
+        $changed['id'] = $exam['id'];
+        exam_write($changed, $pdo, false);
+        return $changed;
     });
-    return $saved;
 }
 
 function exam_delete($id) {
-    return (bool) store_update('exams.json', function ($data) use ($id) {
-        $key = (string) (int) $id;
-        if (!isset($data['exams'][$key])) {
-            return null;
-        }
-        unset($data['exams'][$key]);
-        return $data;
+    return db_tx(function ($pdo) use ($id) {
+        db_run('DELETE FROM site_questions WHERE exam_id = ?', [(int) $id], $pdo);
+        return db_run('DELETE FROM site_exams WHERE id = ?', [(int) $id], $pdo)->rowCount() > 0;
     });
 }
 
@@ -380,83 +329,63 @@ function exam_add_items($examId, $items, $startNumber = 1) {
 
 /* --------------------------------------------------------------- attempts ---- */
 
-function attempt_file($id) {
-    return preg_match('/^[a-f0-9]{20}$/', (string) $id) ? 'attempts/' . $id . '.json' : null;
+function attempt_id_ok($id) {
+    return (bool) preg_match('/^[a-f0-9]{20}$/', (string) $id);
 }
 
-function attempt_get($id) {
-    $file = attempt_file($id);
-    return $file ? (store_read($file, null) ?: null) : null;
-}
-
-function attempt_put($attempt) {
-    return store_update(attempt_file($attempt['id']), function () use ($attempt) { return $attempt; });
-}
-
-/* Finished attempts of one student (newest first), from results.csv. */
-function results_all() {
-    $rows = [];
-    $file = store_path('results.csv');
-    if ($file && is_file($file) && ($fh = fopen($file, 'r'))) {
-        flock($fh, LOCK_SH);
-        fgetcsv($fh, null, ',', '"', '\\');
-        while (($row = fgetcsv($fh, null, ',', '"', '\\')) !== false) {
-            if ($row === [null]) {
-                continue;
-            }
-            $row = array_pad($row, count(RESULT_HEADER), '');
-            $rows[] = array_combine(RESULT_HEADER, array_map(function ($v) {
-                return $v !== '' && $v[0] === "'" ? substr($v, 1) : $v;
-            }, $row));
-        }
-        flock($fh, LOCK_UN);
-        fclose($fh);
+function attempt_get($id, $pdo = null, $lock = false) {
+    if (!attempt_id_ok($id)) {
+        return null;
     }
-    return array_reverse($rows);
+    $row = db_one('SELECT * FROM site_attempts WHERE id = ?' . ($lock ? db_for_update($pdo) : ''), [$id], $pdo);
+    return $row ? db_attempt_from_row($row) : null;
 }
 
+/* Saves an attempt (a new one, or all of an old one). */
+function attempt_put($attempt) {
+    $row = db_attempt_row($attempt);
+    return db_tx(function ($pdo) use ($row) {
+        if (db_value('SELECT 1 FROM site_attempts WHERE id = ?' . db_for_update($pdo), [$row['id']], $pdo)) {
+            $id = $row['id'];
+            unset($row['id']);
+            return db_update('site_attempts', $row, ['id' => $id], $pdo) > 0;
+        }
+        return db_insert('site_attempts', $row, $pdo) > 0;
+    });
+}
+
+/* A finished attempt as a line of the Results page and its download (the columns of RESULT_HEADER). */
+function result_from_row($r) {
+    $taken = max(0, (int) $r['submitted'] - (int) $r['started']);
+    $num = function ($v) { return (string) (0 + (float) $v); };   // 8.00 → 8, 7.50 → 7.5
+    return array_combine(RESULT_HEADER, [
+        date('Y-m-d H:i:s', (int) $r['submitted']), $r['id'], $r['name'], $r['email'], (string) (int) $r['exam_id'], $r['exam_title'],
+        $num($r['score']), (string) (int) $r['total_marks'], $num($r['percentage']), $r['passed'] ? 'Passed' : 'Not passed',
+        (string) (int) $r['correct'], (string) (int) $r['wrong'], (string) (int) $r['unanswered'],
+        sprintf('%d min %02d s', intdiv($taken, 60), $taken % 60), (string) $r['note'],
+    ]);
+}
+
+const RESULT_COLUMNS = 'id, name, email, exam_id, exam_title, score, total_marks, percentage, passed, correct, wrong, unanswered, started, submitted, note';
+
+/* All finished attempts, newest first. */
+function results_all() {
+    return array_map('result_from_row', db_all("SELECT " . RESULT_COLUMNS . " FROM site_attempts WHERE status = 'done' ORDER BY submitted DESC, id DESC"));
+}
+
+/* Finished attempts of one student (newest first), of one exam or of all. */
 function results_for($email, $examId = null) {
-    $email = strtolower($email);
-    return array_values(array_filter(results_all(), function ($r) use ($email, $examId) {
-        return strtolower($r['Email']) === $email && ($examId === null || (int) $r['Exam ID'] === (int) $examId);
-    }));
+    $sql = "SELECT " . RESULT_COLUMNS . " FROM site_attempts WHERE status = 'done' AND email = ?";
+    $params = [strtolower($email)];
+    if ($examId !== null) {
+        $sql .= ' AND exam_id = ?';
+        $params[] = (int) $examId;
+    }
+    return array_map('result_from_row', db_all($sql . ' ORDER BY submitted DESC, id DESC', $params));
 }
 
 function result_delete($attemptId) {
-    $file = store_path('results.csv');
-    $removed = false;
-    if ($file && is_file($file) && ($fh = fopen($file, 'r+'))) {
-        flock($fh, LOCK_EX);
-        $header = fgetcsv($fh, null, ',', '"', '\\');
-        $keep = [];
-        while (($row = fgetcsv($fh, null, ',', '"', '\\')) !== false) {
-            if ($row === [null]) {
-                continue;
-            }
-            if (($row[1] ?? '') === $attemptId) {
-                $removed = true;
-                continue;
-            }
-            $keep[] = $row;
-        }
-        if ($removed) {
-            ftruncate($fh, 0);
-            rewind($fh);
-            fputcsv($fh, $header ?: RESULT_HEADER, ',', '"', '\\');
-            foreach ($keep as $row) {
-                fputcsv($fh, $row, ',', '"', '\\');
-            }
-            fflush($fh);
-        }
-        flock($fh, LOCK_UN);
-        fclose($fh);
-    }
-    $attempt = attempt_file($attemptId) ? store_path(attempt_file($attemptId)) : null;
-    if ($attempt && is_file($attempt)) {
-        @unlink($attempt);
-        $removed = true;
-    }
-    return $removed;
+    return attempt_id_ok($attemptId) && db_run('DELETE FROM site_attempts WHERE id = ?', [$attemptId])->rowCount() > 0;
 }
 
 /*
@@ -506,7 +435,7 @@ function attempt_start($exam, $student) {
     if (!attempt_put($attempt)) {
         return [null, 'The exam could not be started on the server. Please try again.'];
     }
-    student_set_open($student['email'], $exam['id'], $attempt['id']);
+    $attempt['answers'] = [];
     return [$attempt, ''];
 }
 
@@ -540,14 +469,8 @@ function attempt_save_answers($attempt, $posted) {
         return false;
     }
     $answers = attempt_clean_answers($attempt, $posted);
-    $saved = store_update(attempt_file($attempt['id']), function ($a) use ($answers) {
-        if (($a['status'] ?? '') !== 'open') {
-            return null;
-        }
-        $a['answers'] = $answers ?: new stdClass();
-        return $a;
-    });
-    return (bool) $saved;
+    return db_run("UPDATE site_attempts SET answers = ? WHERE id = ? AND status = 'open'",
+                  [json_encode((object) $answers, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), $attempt['id']])->rowCount() > 0;
 }
 
 function exam_text_answer_ok($given, $accepted) {
@@ -565,11 +488,10 @@ function exam_text_answer_ok($given, $accepted) {
 
 /* Marks the attempt and records the result. $posted: answers sent with the last click (or null). */
 function attempt_finish($attempt, $posted = null, $note = '') {
-    $result = null;
-    $finished = store_update(attempt_file($attempt['id']), function ($a) use ($posted, $note, &$result) {
-        if (($a['status'] ?? '') !== 'open') {
-            $result = $a;
-            return null;
+    $finished = db_tx(function ($pdo) use ($attempt, $posted, $note) {
+        $a = attempt_get($attempt['id'], $pdo, true);
+        if (!$a || $a['status'] !== 'open') {
+            return $a;
         }
         $now = time();
         $answers = (array) $a['answers'];
@@ -597,7 +519,7 @@ function attempt_finish($attempt, $posted = null, $note = '') {
                 $score -= (float) $a['negative'];
             }
         }
-        $a['answers'] = $answers ?: new stdClass();
+        $a['answers'] = $answers;
         $a['status'] = 'done';
         $a['submitted'] = min($now, $a['deadline'] + EXAM_GRACE_SECONDS);
         $a['score'] = round($score, 2);
@@ -608,20 +530,12 @@ function attempt_finish($attempt, $posted = null, $note = '') {
         $a['percent'] = $total ? round(max(0, $score) / $total * 100, 1) : 0;
         $a['passed'] = $a['percent'] >= $a['pass_percent'];
         $a['note'] = $note;
-        $result = $a;
+        $row = db_attempt_row($a);
+        unset($row['id']);
+        db_update('site_attempts', $row, ['id' => $a['id']], $pdo);
         return $a;
     });
-    if ($finished) {
-        $a = $finished;
-        $taken = max(0, $a['submitted'] - $a['started']);
-        form_csv_append(store_path('results.csv'), RESULT_HEADER, [
-            date('Y-m-d H:i:s', $a['submitted']), $a['id'], $a['name'], $a['email'], $a['exam_id'], $a['exam_title'],
-            $a['score'], $a['total'], $a['percent'], $a['passed'] ? 'Passed' : 'Not passed', $a['correct'], $a['wrong'],
-            $a['unanswered'], sprintf('%d min %02d s', intdiv($taken, 60), $taken % 60), $a['note'],
-        ]);
-        student_set_open($a['email'], $a['exam_id'], null);
-    }
-    return $result ?: $attempt;
+    return $finished ?: $attempt;
 }
 
 function attempt_finish_if_expired($attempt) {

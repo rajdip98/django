@@ -3,7 +3,7 @@ Build a zip for cPanel with the settings already filled in.
 
     python deploy/make_cpanel_package.py --domain studentcartonline.in --out exam_portal_cpanel.zip
 
-The zip is extracted in the cPanel home folder and holds two folders:
+The zip is extracted in the cPanel home folder and holds these folders:
 
 * public_html/: the website (html_site) for the domain, with a working contact
   form (contact.php saves each message and emails it) and contact-settings.php.
@@ -15,11 +15,16 @@ The zip is extracted in the cPanel home folder and holds two folders:
     in once the database exists in cPanel; until then SQLite is used;
   - requirements.txt without gunicorn, which cPanel does not need;
   - CPANEL-SETUP.txt: the steps.
+* database/: the tables of the website's database (student2_exam_portal) as
+  SQL files, for phpMyAdmin (optional: the website makes them by itself).
 
 Secrets come from the environment and are written only into the zip:
 ADMIN_PASSWORD (admin account, also opens the website's message list),
 CONTACT_EMAIL (where contact messages are emailed) and, optionally,
-DATABASE_NAME / DATABASE_USER / DATABASE_PASSWORD.
+DATABASE_NAME / DATABASE_USER / DATABASE_PASSWORD (the portal's PostgreSQL) and
+SITE_DB_NAME / SITE_DB_USER / SITE_DB_PASSWORD (the website's MySQL database,
+student2_exam_portal; without them the website uses a database file until the
+admin connects one in Settings → Database).
 
 The zip contains secrets: give it only to the site owner, never commit it.
 """
@@ -69,7 +74,18 @@ A. WEBSITE AND CONTACT FORM (2 minutes)
       (password: {password_note})
       Not in your inbox? Look in the spam folder. To change the address,
       edit public_html/contact-settings.php.
-   3. EXAMS: website admin → Exams → "+ New exam". Give it a title and a time,
+   3. DATABASE "student2_exam_portal": the website keeps students, exams,
+      results and messages in an SQL database. It works straight away with a
+      database file in the private contact-messages folder. To use MySQL
+      (recommended: phpMyAdmin, cPanel backups):
+        cPanel → MySQL® Databases → Create New Database: student2_exam_portal
+        (cPanel names it CPANELUSER_student2_exam_portal) → add a MySQL user
+        with a strong password → "Add User To Database" with ALL PRIVILEGES.
+        Then website admin → Settings → Database: fill in the two names and
+        the password → "Connect and move the data". The tables are made and
+        everything is copied in. (database/student2_exam_portal.mysql.sql in
+        the project is the same tables, for phpMyAdmin → Import: optional.)
+   4. EXAMS: website admin → Exams → "+ New exam". Give it a title and a time,
       then add its questions: type them, paste a question paper, or upload a
       PDF ("Read the questions" for typed papers with an answer key; "Read with
       AI" for any paper, scanned ones too, after you add an AI key in Settings –
@@ -168,7 +184,7 @@ def _clean_domain(value):
     return value.strip().lower().removeprefix("https://").removeprefix("http://").strip("/")
 
 
-def build(domain, out, admin_user, admin_password, portal_domain=None, contact_email="", database=None):
+def build(domain, out, admin_user, admin_password, portal_domain=None, contact_email="", database=None, site_db=None):
     domain = _clean_domain(domain)
     bare = domain.removeprefix("www.")
     portal = _clean_domain(portal_domain or f"exam.{bare}")
@@ -216,8 +232,8 @@ def build(domain, out, admin_user, admin_password, portal_domain=None, contact_e
         "GOOGLE_OAUTH_CLIENT_ID=",
         "GOOGLE_OAUTH_CLIENT_SECRET=",
     ]
-    contact_settings = _contact_settings(bare, admin_password, contact_email)
-    files = subprocess.run(["git", "ls-files", "exam_portal", "html_site"], cwd=ROOT, check=True,
+    contact_settings = _contact_settings(bare, admin_password, contact_email, site_db)
+    files = subprocess.run(["git", "ls-files", "exam_portal", "html_site", "database"], cwd=ROOT, check=True,
                            capture_output=True, text=True).stdout.split()
     requirements = "".join(
         line + "\n" for line in (ROOT / "exam_portal/requirements.txt").read_text().splitlines()
@@ -246,6 +262,9 @@ def build(domain, out, admin_user, admin_password, portal_domain=None, contact_e
                 continue
             top, rel = name.split("/", 1)
             rel = Path(rel)
+            if top == "database":
+                add_file(name, name)
+                continue
             if top == "html_site":
                 if rel.name not in SITE_SKIP:
                     add_file(name, f"{SITE}/{rel.as_posix()}")
@@ -262,24 +281,30 @@ def build(domain, out, admin_user, admin_password, portal_domain=None, contact_e
     return out
 
 
-def _contact_settings(bare, admin_password, contact_email):
+def _contact_settings(bare, admin_password, contact_email, site_db=None):
     salt = secrets.token_hex(8)
     fingerprint = hashlib.sha256((salt + admin_password).encode()).hexdigest() if admin_password else ""
+    db_lines = "".join(f"    \"db_{key}\" => {_php_string(value)},\n"
+                       for key, value in (site_db or {}).items() if value)
+    if db_lines:
+        db_lines = "    \"db_driver\" => \"mysql\",\n    \"db_host\" => \"localhost\",\n" + db_lines
     return (
         "<?php\n// Website settings (private). \"to\": where contact and registration emails go (several:\n"
         "// separate with commas). The password opens the website admin, /admin.html (stored as a\n"
-        "// fingerprint). Change both in the website admin → Settings.\n"
+        "// fingerprint). \"db_...\": the MySQL database student2_exam_portal (without it, a database\n"
+        "// file is used). Change them in the website admin → Settings.\n"
         "return [\n"
         f"    \"to\" => {_php_string(contact_email)},\n"
         f"    \"from\" => {_php_string('noreply@' + bare)},\n"
         "    \"site_name\" => \"Student Cart Online\",\n"
         f"    \"salt\" => {_php_string(salt)},\n"
         f"    \"password_sha256\" => {_php_string(fingerprint)},\n"
+        + db_lines +
         "];\n"
     )
 
 
-def build_website(domain, out, admin_password, contact_email=""):
+def build_website(domain, out, admin_password, contact_email="", site_db=None):
     """Only the website, with every file at the top of the zip: extract it INSIDE public_html."""
     bare = _clean_domain(domain).removeprefix("www.")
     files = subprocess.run(["git", "ls-files", "html_site"], cwd=ROOT, capture_output=True, text=True,
@@ -295,7 +320,7 @@ def build_website(domain, out, admin_password, contact_email=""):
         info = zipfile.ZipInfo("contact-settings.php")
         info.compress_type = zipfile.ZIP_DEFLATED
         info.external_attr = (0o100000 | 0o600) << 16
-        z.writestr(info, _contact_settings(bare, admin_password, contact_email))
+        z.writestr(info, _contact_settings(bare, admin_password, contact_email, site_db))
     return out
 
 
@@ -312,13 +337,15 @@ def main():
     parser.add_argument("--website-out", help="also write a zip of only the website, to extract inside public_html")
     args = parser.parse_args()
     database = {key: os.environ.get(f"DATABASE_{key.upper()}", "") for key in ("name", "user", "password")}
+    site_db = {key: os.environ.get(f"SITE_DB_{key.upper()}", "") for key in ("name", "user", "password")}
+    site_db = site_db if site_db["name"] else None
     out = build(args.domain, args.out, args.admin_user, os.environ.get("ADMIN_PASSWORD", ""),
                 portal_domain=args.portal_domain, contact_email=os.environ.get("CONTACT_EMAIL", ""),
-                database=database)
+                database=database, site_db=site_db)
     print(f"Wrote {out}. It contains secrets: share it only with the site owner.", file=sys.stderr)
     if args.website_out:
         site = build_website(args.domain, args.website_out, os.environ.get("ADMIN_PASSWORD", ""),
-                             contact_email=os.environ.get("CONTACT_EMAIL", ""))
+                             contact_email=os.environ.get("CONTACT_EMAIL", ""), site_db=site_db)
         print(f"Wrote {site} (extract it inside public_html).", file=sys.stderr)
 
 

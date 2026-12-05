@@ -4,8 +4,8 @@
  * (every cPanel host), with no other setup.
  *
  * Each message is:
- *   1. saved in a private file (contact-messages/messages.csv, next to public_html
- *      when possible, so that the web cannot reach it), and
+ *   1. saved in the website's database (site-db.php, table site_messages: MySQL / MariaDB,
+ *      or a private database file next to public_html), and
  *   2. emailed to the address in contact-settings.php ("to"), when that file exists.
  *
  * Read and answer the saved messages in the website admin (/admin.html or /admin.php)
@@ -49,8 +49,7 @@ if ($dir === null) {
 if (form_rate_limited($dir, 'contact', 5)) {
     form_reply(429, false, 'You have sent several messages in the last hour. Please wait a little before sending another one.');
 }
-if (!form_csv_append($dir . '/messages.csv', MESSAGE_HEADER,
-                     [date('Y-m-d H:i:s'), $name, $email, $phone, $topic, $message])) {
+if (!form_save('messages', [date('Y-m-d H:i:s'), $name, $email, $phone, $topic, $message])) {
     form_reply(500, false, 'The message could not be saved on the server. Please try again later.');
 }
 

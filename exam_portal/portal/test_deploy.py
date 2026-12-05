@@ -204,6 +204,17 @@ class CpanelPackageTests(TestCase):
         self.assertIn("DATABASE_USER=cp_exam", env)
         self.assertIn("DATABASE_PASSWORD=pw#1", env)
 
+    def test_website_database_from_environment(self):
+        files = self.build(site_db={"name": "cp_student2_exam_portal", "user": "cp_web", "password": "p'w#1"})
+        php = files["public_html/contact-settings.php"]
+        for line in ('"db_driver" => "mysql"', '"db_name" => \'cp_student2_exam_portal\'', '"db_user" => \'cp_web\'',
+                     '"db_password" => \'p\\\'w#1\''):
+            self.assertIn(line, php)
+        self.assertIn("database/student2_exam_portal.mysql.sql", files)
+        self.assertIn("public_html/site-db.php", files)
+        self.assertIn("student2_exam_portal", files["CPANEL-SETUP.txt"])
+        self.assertNotIn("db_name", self.build()["public_html/contact-settings.php"])  # a database file until then
+
     def test_env_file_is_read_by_settings(self):
         """The .env written by the package parses as the settings expect (quotes, #, spaces)."""
         import tempfile

@@ -1,0 +1,833 @@
+<?php
+/*
+ * The website's SQL database, "student2_exam_portal": student accounts, exams and their questions,
+ * exam attempts and results, contact messages and registrations.
+ *
+ * Which database:
+ *   - MySQL / MariaDB (cPanel → MySQL Databases), or PostgreSQL, when contact-settings.php names one:
+ *       'db_name' => 'cpaneluser_student2_exam_portal', 'db_user' => '…', 'db_password' => '…',
+ *       optional: 'db_host' => 'localhost', 'db_port' => '', 'db_driver' => 'mysql' (or 'pgsql').
+ *     The website admin → Settings → Database fills these in for you.
+ *   - Otherwise a database file (SQLite) with the same tables:
+ *       contact-messages/student2_exam_portal.sqlite, in the private folder next to public_html.
+ *
+ * The first time a database is used its tables are made (the same as database/*.sql in the
+ * project), and what the website kept in files before (students.json, exams.json, attempts/,
+ * messages.csv, registrations.csv) is copied into it. Those files are left as they were.
+ *
+ * Used by contact-storage.php (and so by every PHP page). Not a page of its own.
+ */
+
+if (basename($_SERVER['SCRIPT_FILENAME'] ?? '') === basename(__FILE__)) {
+    http_response_code(404);
+    exit;
+}
+
+require_once __DIR__ . '/contact-storage.php';
+
+const DB_NAME = 'student2_exam_portal';
+const DB_SCHEMA_VERSION = '1';
+const DB_DRIVERS = ['mysql' => 'MySQL / MariaDB', 'pgsql' => 'PostgreSQL', 'sqlite' => 'Database file (SQLite)'];
+
+/* Where the database cannot be used: the pages show a short "try again later" instead of an error. */
+class DbUnavailable extends RuntimeException {}
+
+/*
+ * The tables. Types are written once for all three databases: {DATETIME} and {LONGTEXT} become
+ * the right type for each. Every table name starts with site_ so the tables can share a database
+ * with other programs (for example the old Django exam portal).
+ */
+function db_tables() {
+    return [
+        'site_meta' => [
+            'columns' => [
+                'name' => 'VARCHAR(50) NOT NULL',
+                'value' => 'VARCHAR(255) NOT NULL',
+            ],
+            'primary' => 'name',
+        ],
+        'site_students' => [
+            'columns' => [
+                'email' => 'VARCHAR(191) NOT NULL',
+                'first_name' => 'VARCHAR(150) NOT NULL',
+                'last_name' => 'VARCHAR(150) NOT NULL',
+                'phone' => 'VARCHAR(40) NOT NULL',
+                'learner_type' => 'VARCHAR(20) NOT NULL',
+                'board' => 'VARCHAR(60) NOT NULL',
+                'class_level' => 'VARCHAR(20) NOT NULL',
+                'institution' => 'VARCHAR(200) NOT NULL',
+                'guardian_email' => 'VARCHAR(254) NOT NULL',
+                'password_hash' => 'VARCHAR(255) NOT NULL',
+                'reset_hash' => 'CHAR(64) NULL',
+                'reset_until' => 'BIGINT NULL',
+                'created_at' => '{DATETIME} NOT NULL',
+            ],
+            'primary' => 'email',
+        ],
+        'site_exams' => [
+            'columns' => [
+                'id' => 'INTEGER NOT NULL',
+                'title' => 'VARCHAR(200) NOT NULL',
+                'subject' => 'VARCHAR(100) NOT NULL',
+                'class_level' => 'VARCHAR(40) NOT NULL',
+                'description' => 'TEXT NOT NULL',
+                'duration_minutes' => 'INTEGER NOT NULL',
+                'pass_percent' => 'INTEGER NOT NULL',
+                'attempts_allowed' => 'INTEGER NOT NULL',
+                'questions_per_attempt' => 'INTEGER NOT NULL',
+                'shuffle_questions' => 'SMALLINT NOT NULL',
+                'shuffle_options' => 'SMALLINT NOT NULL',
+                'negative_marks' => 'DECIMAL(6,2) NOT NULL',
+                'show_answers' => 'SMALLINT NOT NULL',
+                'published' => 'SMALLINT NOT NULL',
+                'created_at' => '{DATETIME} NOT NULL',
+            ],
+            'primary' => 'id',
+        ],
+        'site_questions' => [
+            'columns' => [
+                'exam_id' => 'INTEGER NOT NULL',
+                'id' => 'VARCHAR(20) NOT NULL',
+                'sort_order' => 'INTEGER NOT NULL',
+                'question_type' => 'VARCHAR(20) NOT NULL',
+                'question' => 'TEXT NOT NULL',
+                'options' => 'TEXT NOT NULL',
+                'answer' => 'VARCHAR(300) NOT NULL',
+                'explanation' => 'TEXT NOT NULL',
+                'marks' => 'INTEGER NOT NULL',
+                'page' => 'VARCHAR(40) NOT NULL',
+            ],
+            'primary' => 'exam_id, id',
+            'foreign' => 'FOREIGN KEY (exam_id) REFERENCES site_exams (id) ON DELETE CASCADE',
+            'keys' => ['site_questions_order' => 'exam_id, sort_order'],
+        ],
+        'site_attempts' => [
+            'columns' => [
+                'id' => 'CHAR(20) NOT NULL',
+                'exam_id' => 'INTEGER NOT NULL',
+                'exam_title' => 'VARCHAR(200) NOT NULL',
+                'email' => 'VARCHAR(191) NOT NULL',
+                'name' => 'VARCHAR(301) NOT NULL',
+                'status' => 'VARCHAR(10) NOT NULL',
+                'started' => 'BIGINT NOT NULL',
+                'deadline' => 'BIGINT NOT NULL',
+                'submitted' => 'BIGINT NULL',
+                'negative_marks' => 'DECIMAL(6,2) NOT NULL',
+                'pass_percent' => 'INTEGER NOT NULL',
+                'show_answers' => 'SMALLINT NOT NULL',
+                'questions' => '{LONGTEXT} NOT NULL',
+                'answers' => '{LONGTEXT} NOT NULL',
+                'score' => 'DECIMAL(10,2) NULL',
+                'total_marks' => 'INTEGER NULL',
+                'correct' => 'INTEGER NULL',
+                'wrong' => 'INTEGER NULL',
+                'unanswered' => 'INTEGER NULL',
+                'percentage' => 'DECIMAL(5,1) NULL',
+                'passed' => 'SMALLINT NULL',
+                'note' => 'VARCHAR(255) NULL',
+            ],
+            'primary' => 'id',
+            'keys' => ['site_attempts_student' => 'email, exam_id', 'site_attempts_done' => 'status, submitted'],
+        ],
+        'site_messages' => [
+            'columns' => [
+                'id' => 'VARCHAR(24) NOT NULL',
+                'seq' => 'BIGINT NOT NULL',
+                'created_at' => '{DATETIME} NOT NULL',
+                'name' => 'VARCHAR(100) NOT NULL',
+                'email' => 'VARCHAR(254) NOT NULL',
+                'phone' => 'VARCHAR(40) NOT NULL',
+                'topic' => 'VARCHAR(100) NOT NULL',
+                'message' => 'TEXT NOT NULL',
+                'answered_at' => '{DATETIME} NULL',
+            ],
+            'primary' => 'id',
+            'keys' => ['site_messages_seq' => 'seq'],
+        ],
+        'site_registrations' => [
+            'columns' => [
+                'id' => 'VARCHAR(24) NOT NULL',
+                'seq' => 'BIGINT NOT NULL',
+                'created_at' => '{DATETIME} NOT NULL',
+                'first_name' => 'VARCHAR(150) NOT NULL',
+                'last_name' => 'VARCHAR(150) NOT NULL',
+                'email' => 'VARCHAR(191) NOT NULL',
+                'phone' => 'VARCHAR(40) NOT NULL',
+                'learner_type' => 'VARCHAR(20) NOT NULL',
+                'board' => 'VARCHAR(60) NOT NULL',
+                'class_level' => 'VARCHAR(20) NOT NULL',
+                'institution' => 'VARCHAR(200) NOT NULL',
+                'guardian_email' => 'VARCHAR(254) NOT NULL',
+            ],
+            'primary' => 'id',
+            'keys' => ['site_registrations_email' => 'email', 'site_registrations_seq' => 'seq'],
+        ],
+    ];
+}
+
+/* The tables that hold the website's data (site_meta only keeps the database's own notes). */
+const DB_DATA_TABLES = ['site_students', 'site_exams', 'site_questions', 'site_attempts', 'site_messages', 'site_registrations'];
+
+/* The SQL that makes the tables, one statement per item. */
+function db_schema($driver) {
+    $types = [
+        'mysql' => ['{DATETIME}' => 'DATETIME', '{LONGTEXT}' => 'MEDIUMTEXT'],
+        'pgsql' => ['{DATETIME}' => 'TIMESTAMP(0)', '{LONGTEXT}' => 'TEXT'],
+        'sqlite' => ['{DATETIME}' => 'TEXT', '{LONGTEXT}' => 'TEXT'],
+    ][$driver];
+    $out = [];
+    foreach (db_tables() as $table => $t) {
+        $lines = [];
+        foreach ($t['columns'] as $name => $type) {
+            $lines[] = '  ' . $name . ' ' . strtr($type, $types);
+        }
+        $lines[] = '  PRIMARY KEY (' . $t['primary'] . ')';
+        if ($driver === 'mysql') {
+            foreach ($t['keys'] ?? [] as $key => $cols) {
+                $lines[] = '  KEY ' . $key . ' (' . $cols . ')';
+            }
+        }
+        if (!empty($t['foreign'])) {
+            $lines[] = '  ' . $t['foreign'];
+        }
+        $out[] = "CREATE TABLE IF NOT EXISTS $table (\n" . implode(",\n", $lines) . "\n)" .
+                 ($driver === 'mysql' ? ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci' : '');
+        if ($driver !== 'mysql') {
+            foreach ($t['keys'] ?? [] as $key => $cols) {
+                $out[] = "CREATE INDEX IF NOT EXISTS $key ON $table ($cols)";
+            }
+        }
+    }
+    return $out;
+}
+
+/* The tables as one SQL file (database/student2_exam_portal.<driver>.sql in the project). */
+function db_schema_file($driver) {
+    $head = [
+        'mysql' => "-- MySQL / MariaDB. In cPanel → phpMyAdmin: choose the database, then Import this file.\n" .
+                   "-- (The website makes these tables by itself the first time it connects: importing is optional.)\n" .
+                   "SET NAMES utf8mb4;\n",
+        'pgsql' => "-- PostgreSQL: psql -d student2_exam_portal -f student2_exam_portal.pgsql.sql\n" .
+                   "-- (The website makes these tables by itself the first time it connects: importing is optional.)\n",
+    ][$driver];
+    return "-- Student Cart Online: the website's database \"" . DB_NAME . "\" (html_site/site-db.php).\n" .
+           "-- Made by db_schema('$driver'): change the tables there, then write this file again.\n" .
+           $head . "\n" . implode(";\n\n", db_schema($driver)) . ";\n";
+}
+
+/* --------------------------------------------------------------- connecting ---- */
+
+const DB_SETTING_KEYS = ['db_driver', 'db_host', 'db_port', 'db_name', 'db_user', 'db_password'];
+const DB_SAVED = 'database-settings.php';   // a private copy, used when a new zip replaced contact-settings.php
+
+/* Which database the settings name (or, when they name none, the private copy of the last one used). */
+function db_config($settings = null) {
+    $settings = $settings ?? contact_settings();
+    if (trim((string) ($settings['db_name'] ?? '')) === '') {
+        $settings = db_saved_settings() + $settings;
+    }
+    $name = trim((string) ($settings['db_name'] ?? ''));
+    if ($name !== '') {
+        $driver = ($settings['db_driver'] ?? '') === 'pgsql' ? 'pgsql' : 'mysql';
+        return [
+            'driver' => $driver, 'name' => $name,
+            'host' => trim((string) ($settings['db_host'] ?? '')) ?: 'localhost',
+            'port' => preg_replace('/\D/', '', (string) ($settings['db_port'] ?? '')),
+            'user' => (string) ($settings['db_user'] ?? ''), 'password' => (string) ($settings['db_password'] ?? ''),
+        ];
+    }
+    $dir = contact_storage_dir();
+    return ['driver' => 'sqlite', 'name' => DB_NAME, 'file' => $dir ? $dir . '/' . DB_NAME . '.sqlite' : null];
+}
+
+function db_saved_settings() {
+    $dir = contact_storage_dir();
+    $saved = $dir && is_file($dir . '/' . DB_SAVED) ? include $dir . '/' . DB_SAVED : null;
+    return is_array($saved) ? array_intersect_key($saved, array_flip(DB_SETTING_KEYS)) : [];
+}
+
+/* Keeps the private copy of a database's settings in step (after it worked). */
+function db_remember($cfg) {
+    $dir = contact_storage_dir();
+    if (!$dir || $cfg['driver'] === 'sqlite') {
+        return;
+    }
+    $keep = ['db_driver' => $cfg['driver'], 'db_host' => $cfg['host'], 'db_port' => $cfg['port'], 'db_name' => $cfg['name'],
+             'db_user' => $cfg['user'], 'db_password' => $cfg['password']];
+    if (db_saved_settings() != $keep) {
+        $file = $dir . '/' . DB_SAVED;
+        @file_put_contents($file, "<?php\n// The website's database (a copy of contact-settings.php, written by site-db.php).\nreturn " .
+                                  var_export($keep, true) . ";\n", LOCK_EX);
+        @chmod($file, 0600);
+        if (function_exists('opcache_invalidate')) {
+            @opcache_invalidate($file, true);
+        }
+    }
+}
+
+function db_describe($cfg) {
+    if ($cfg['driver'] === 'sqlite') {
+        return 'the database file contact-messages/' . basename((string) $cfg['file']);
+    }
+    return DB_DRIVERS[$cfg['driver']] . ' database “' . $cfg['name'] . '” on ' . $cfg['host'] . ($cfg['port'] !== '' ? ':' . $cfg['port'] : '');
+}
+
+/* Opens the database (throws DbUnavailable when it cannot). Does not make the tables. */
+function db_connect($cfg) {
+    if (!class_exists('PDO') || !in_array($cfg['driver'], PDO::getAvailableDrivers(), true)) {
+        throw new DbUnavailable('PHP cannot use ' . DB_DRIVERS[$cfg['driver']] . ' on this server (the pdo_' . $cfg['driver'] .
+                                ' extension is missing: turn it on in cPanel → Select PHP Version → Extensions).');
+    }
+    $options = [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+                PDO::ATTR_TIMEOUT => 10];
+    try {
+        if ($cfg['driver'] === 'sqlite') {
+            if (!$cfg['file']) {
+                throw new DbUnavailable('There is no private folder for the database file (contact-messages could not be made).');
+            }
+            $pdo = new PDO('sqlite:' . $cfg['file'], null, null, $options);
+            $pdo->exec('PRAGMA foreign_keys = ON');
+            @chmod($cfg['file'], 0600);
+        } elseif ($cfg['driver'] === 'mysql') {
+            $options[PDO::MYSQL_ATTR_FOUND_ROWS] = true;    // an UPDATE that changes nothing still counts its row
+            $options[PDO::MYSQL_ATTR_INIT_COMMAND] = "SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci";
+            $pdo = new PDO('mysql:host=' . $cfg['host'] . ($cfg['port'] !== '' ? ';port=' . $cfg['port'] : '') .
+                           ';dbname=' . $cfg['name'] . ';charset=utf8mb4', $cfg['user'], $cfg['password'], $options);
+        } else {
+            $pdo = new PDO('pgsql:host=' . $cfg['host'] . ($cfg['port'] !== '' ? ';port=' . $cfg['port'] : '') .
+                           ';dbname=' . $cfg['name'], $cfg['user'], $cfg['password'], $options);
+            $pdo->exec("SET client_encoding TO 'UTF8'");
+        }
+    } catch (PDOException $e) {
+        throw new DbUnavailable(db_describe($cfg) . ' cannot be opened: ' . $e->getMessage());
+    }
+    return $pdo;
+}
+
+/* The website's database, opened once per request (tables made, and old files copied in, the first time). */
+function db($set = null) {
+    static $pdo = null;
+    if ($set !== null) {
+        $pdo = $set ?: null;
+        return $pdo;
+    }
+    if ($pdo === null) {
+        $cfg = db_config();
+        $new = db_connect($cfg);
+        db_prepare($new, true);
+        db_remember($cfg);
+        $pdo = $new;
+    }
+    return $pdo;
+}
+
+function db_driver($pdo = null) {
+    return ($pdo ?: db())->getAttribute(PDO::ATTR_DRIVER_NAME);
+}
+
+/* Makes the tables when they are not there yet; then (when $import) copies the old files in. */
+function db_prepare($pdo, $import) {
+    try {
+        $version = $pdo->query("SELECT value FROM site_meta WHERE name = 'schema'")->fetchColumn();
+    } catch (PDOException $e) {
+        $version = false;
+    }
+    if ($version !== false) {
+        return false;
+    }
+    try {
+        foreach (db_schema(db_driver($pdo)) as $sql) {
+            $pdo->exec($sql);
+        }
+    } catch (PDOException $e) {
+        throw new DbUnavailable('The tables could not be made in ' . db_describe(db_config()) . ': ' . $e->getMessage());
+    }
+    try {
+        db_tx(function ($pdo) use ($import) {
+            db_insert('site_meta', ['name' => 'schema', 'value' => DB_SCHEMA_VERSION], $pdo);   // only one request gets past this
+            db_insert('site_meta', ['name' => 'created', 'value' => date('Y-m-d H:i:s')], $pdo);
+            if ($import) {
+                db_import_files($pdo);
+            }
+        }, $pdo);
+    } catch (PDOException $e) {
+        if (!db_is_duplicate($e)) {
+            throw $e;
+        }
+    }
+    return true;
+}
+
+/* ------------------------------------------------------------------ helpers ---- */
+
+/*
+ * Runs $work($pdo) in one transaction and returns what it returns. Rows read with
+ * db_for_update() stay locked until the end, so two requests cannot change them at once.
+ */
+function db_tx($work, $pdo = null) {
+    $pdo = $pdo ?: db();
+    static $depth = 0;
+    if ($depth > 0) {
+        return $work($pdo);
+    }
+    $sqlite = db_driver($pdo) === 'sqlite';
+    $sqlite ? $pdo->exec('BEGIN IMMEDIATE') : $pdo->beginTransaction();
+    $depth++;
+    try {
+        $result = $work($pdo);
+        $sqlite ? $pdo->exec('COMMIT') : $pdo->commit();
+        return $result;
+    } catch (Throwable $e) {
+        try {
+            $sqlite ? $pdo->exec('ROLLBACK') : $pdo->rollBack();
+        } catch (Throwable $ignored) {
+        }
+        throw $e;
+    } finally {
+        $depth--;
+    }
+}
+
+/* Added to a SELECT inside db_tx() to lock the rows it reads (a database file is locked as a whole). */
+function db_for_update($pdo = null) {
+    return db_driver($pdo) === 'sqlite' ? '' : ' FOR UPDATE';
+}
+
+function db_run($sql, $params = [], $pdo = null) {
+    $st = ($pdo ?: db())->prepare($sql);
+    $st->execute(array_values($params));
+    return $st;
+}
+
+function db_one($sql, $params = [], $pdo = null) {
+    $row = db_run($sql, $params, $pdo)->fetch();
+    return $row ?: null;
+}
+
+function db_all($sql, $params = [], $pdo = null) {
+    return db_run($sql, $params, $pdo)->fetchAll();
+}
+
+function db_value($sql, $params = [], $pdo = null) {
+    return db_run($sql, $params, $pdo)->fetchColumn();
+}
+
+/* Text cut to fit its column (a strict MySQL refuses text that is too long). */
+function db_fit($table, $row) {
+    static $sizes = [];
+    if (!isset($sizes[$table])) {
+        $sizes[$table] = [];
+        foreach (db_tables()[$table]['columns'] as $name => $type) {
+            if (preg_match('/CHAR\((\d+)\)/', $type, $m)) {
+                $sizes[$table][$name] = (int) $m[1];
+            }
+        }
+    }
+    foreach ($row as $name => $value) {
+        if (isset($sizes[$table][$name]) && is_string($value)) {
+            $row[$name] = function_exists('mb_substr') ? mb_substr($value, 0, $sizes[$table][$name]) : substr($value, 0, $sizes[$table][$name]);
+        }
+    }
+    return $row;
+}
+
+function db_insert($table, $row, $pdo = null) {
+    $row = db_fit($table, $row);
+    $sql = 'INSERT INTO ' . $table . ' (' . implode(', ', array_keys($row)) . ') VALUES (' .
+           implode(', ', array_fill(0, count($row), '?')) . ')';
+    return db_run($sql, $row, $pdo)->rowCount();
+}
+
+function db_update($table, $row, $where, $pdo = null) {
+    $row = db_fit($table, $row);
+    $set = implode(', ', array_map(function ($c) { return "$c = ?"; }, array_keys($row)));
+    $cond = implode(' AND ', array_map(function ($c) { return "$c = ?"; }, array_keys($where)));
+    return db_run("UPDATE $table SET $set WHERE $cond", array_merge(array_values($row), array_values($where)), $pdo)->rowCount();
+}
+
+function db_is_duplicate($e) {
+    return $e instanceof PDOException && substr((string) $e->getCode(), 0, 2) === '23';
+}
+
+function db_now($time = null) {
+    return date('Y-m-d H:i:s', $time ?? time());
+}
+
+/* A date written by the old files, as the database keeps it. */
+function db_date_from($text) {
+    $text = trim((string) $text);
+    if (preg_match('/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/', $text)) {
+        return $text;
+    }
+    $t = strtotime($text);
+    return db_now($t ?: time());
+}
+
+function db_meta($name, $pdo = null) {
+    $v = db_value('SELECT value FROM site_meta WHERE name = ?', [$name], $pdo);
+    return $v === false ? null : (string) $v;
+}
+
+function db_meta_set($name, $value, $pdo = null) {
+    if (db_update('site_meta', ['value' => (string) $value], ['name' => $name], $pdo) === 0) {
+        db_insert('site_meta', ['name' => $name, 'value' => (string) $value], $pdo);
+    }
+}
+
+/* How many rows each table has. */
+function db_counts($pdo = null) {
+    $out = [];
+    foreach (DB_DATA_TABLES as $table) {
+        $out[$table] = (int) db_value("SELECT COUNT(*) FROM $table", [], $pdo);
+    }
+    return $out;
+}
+
+/* -------------------------------------------------- rows ⇄ what the pages use ---- */
+
+function db_student_from_row($r) {
+    return [
+        'email' => $r['email'], 'first_name' => $r['first_name'], 'last_name' => $r['last_name'], 'phone' => $r['phone'],
+        'learner_type' => $r['learner_type'], 'board' => $r['board'], 'class_level' => $r['class_level'],
+        'institution' => $r['institution'], 'guardian_email' => $r['guardian_email'],
+        'password' => $r['password_hash'], 'created' => (string) $r['created_at'],
+    ];
+}
+
+function db_student_row($s) {
+    return [
+        'email' => strtolower((string) $s['email']), 'first_name' => (string) ($s['first_name'] ?? ''),
+        'last_name' => (string) ($s['last_name'] ?? ''), 'phone' => (string) ($s['phone'] ?? ''),
+        'learner_type' => (string) ($s['learner_type'] ?? ''), 'board' => (string) ($s['board'] ?? ''),
+        'class_level' => (string) ($s['class_level'] ?? ''), 'institution' => (string) ($s['institution'] ?? ''),
+        'guardian_email' => (string) ($s['guardian_email'] ?? ''), 'password_hash' => (string) ($s['password'] ?? ''),
+        'reset_hash' => null, 'reset_until' => null, 'created_at' => db_date_from($s['created'] ?? ''),
+    ];
+}
+
+function db_exam_row($e) {
+    return [
+        'id' => (int) $e['id'], 'title' => (string) $e['title'], 'subject' => (string) $e['subject'],
+        'class_level' => (string) $e['class_level'], 'description' => (string) $e['description'],
+        'duration_minutes' => (int) $e['duration'], 'pass_percent' => (int) $e['pass_percent'],
+        'attempts_allowed' => (int) $e['attempts'], 'questions_per_attempt' => (int) $e['per_attempt'],
+        'shuffle_questions' => $e['shuffle'] ? 1 : 0, 'shuffle_options' => $e['shuffle_options'] ? 1 : 0,
+        'negative_marks' => round((float) $e['negative'], 2), 'show_answers' => $e['show_answers'] ? 1 : 0,
+        'published' => $e['published'] ? 1 : 0, 'created_at' => db_date_from($e['created'] ?? ''),
+    ];
+}
+
+function db_exam_from_row($r, $questions) {
+    return [
+        'id' => (int) $r['id'], 'title' => $r['title'], 'subject' => $r['subject'], 'class_level' => $r['class_level'],
+        'description' => $r['description'], 'duration' => (int) $r['duration_minutes'], 'pass_percent' => (int) $r['pass_percent'],
+        'attempts' => (int) $r['attempts_allowed'], 'per_attempt' => (int) $r['questions_per_attempt'],
+        'shuffle' => (bool) $r['shuffle_questions'], 'shuffle_options' => (bool) $r['shuffle_options'],
+        'negative' => (float) $r['negative_marks'], 'show_answers' => (bool) $r['show_answers'],
+        'published' => (bool) $r['published'], 'questions' => $questions, 'created' => (string) $r['created_at'],
+    ];
+}
+
+function db_question_row($examId, $i, $q) {
+    return [
+        'exam_id' => (int) $examId, 'id' => (string) $q['id'], 'sort_order' => $i + 1, 'question_type' => (string) $q['type'],
+        'question' => (string) $q['text'], 'options' => json_encode(array_values((array) ($q['options'] ?? [])), JSON_UNESCAPED_UNICODE),
+        'answer' => (string) $q['answer'], 'explanation' => (string) ($q['explanation'] ?? ''),
+        'marks' => (int) ($q['marks'] ?? 1), 'page' => (string) ($q['page'] ?? ''),
+    ];
+}
+
+function db_question_from_row($r) {
+    $type = $r['question_type'];
+    return [
+        'id' => $r['id'], 'type' => $type, 'text' => $r['question'], 'options' => json_decode($r['options'], true) ?: [],
+        'answer' => $type === 'fill_blank' ? (string) $r['answer'] : (int) $r['answer'],
+        'explanation' => $r['explanation'], 'marks' => (int) $r['marks'], 'page' => $r['page'],
+    ];
+}
+
+function db_attempt_row($a) {
+    $done = ($a['status'] ?? '') === 'done';
+    return [
+        'id' => (string) $a['id'], 'exam_id' => (int) $a['exam_id'], 'exam_title' => (string) $a['exam_title'],
+        'email' => strtolower((string) $a['email']), 'name' => (string) $a['name'], 'status' => (string) $a['status'],
+        'started' => (int) $a['started'], 'deadline' => (int) $a['deadline'],
+        'submitted' => $done ? (int) $a['submitted'] : null,
+        'negative_marks' => round((float) $a['negative'], 2), 'pass_percent' => (int) $a['pass_percent'],
+        'show_answers' => !empty($a['show_answers']) ? 1 : 0,
+        'questions' => json_encode(array_values((array) $a['questions']), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+        'answers' => json_encode((object) (array) $a['answers'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+        'score' => $done ? round((float) $a['score'], 2) : null, 'total_marks' => $done ? (int) $a['total'] : null,
+        'correct' => $done ? (int) $a['correct'] : null, 'wrong' => $done ? (int) $a['wrong'] : null,
+        'unanswered' => $done ? (int) $a['unanswered'] : null, 'percentage' => $done ? round((float) $a['percent'], 1) : null,
+        'passed' => $done ? (!empty($a['passed']) ? 1 : 0) : null, 'note' => $done ? (string) ($a['note'] ?? '') : null,
+    ];
+}
+
+function db_attempt_from_row($r) {
+    $a = [
+        'id' => $r['id'], 'exam_id' => (int) $r['exam_id'], 'exam_title' => $r['exam_title'], 'email' => $r['email'],
+        'name' => $r['name'], 'started' => (int) $r['started'], 'deadline' => (int) $r['deadline'],
+        'negative' => (float) $r['negative_marks'], 'pass_percent' => (int) $r['pass_percent'],
+        'show_answers' => (bool) $r['show_answers'], 'questions' => json_decode($r['questions'], true) ?: [],
+        'answers' => json_decode($r['answers'], true) ?: [], 'status' => $r['status'],
+    ];
+    if ($r['status'] === 'done') {
+        $a += [
+            'submitted' => (int) $r['submitted'], 'score' => (float) $r['score'], 'total' => (int) $r['total_marks'],
+            'correct' => (int) $r['correct'], 'wrong' => (int) $r['wrong'], 'unanswered' => (int) $r['unanswered'],
+            'percent' => (float) $r['percentage'], 'passed' => (bool) $r['passed'], 'note' => (string) $r['note'],
+        ];
+    }
+    return $a;
+}
+
+/* ------------------------------------------------ messages and registrations ---- */
+
+/* The columns of each kind, in the order of MESSAGE_HEADER / REGISTRATION_HEADER. */
+const FORM_COLUMNS = [
+    'messages' => ['site_messages', ['created_at', 'name', 'email', 'phone', 'topic', 'message']],
+    'registrations' => ['site_registrations', ['created_at', 'first_name', 'last_name', 'email', 'phone', 'learner_type',
+                                               'board', 'class_level', 'institution', 'guardian_email']],
+];
+
+/* The id the admin pages gave a line of the old CSV files (kept, so "answered" marks carry over). */
+function db_row_id($cells) {
+    return substr(hash('sha256', implode("\x1f", $cells)), 0, 24);
+}
+
+function form_sequence() {
+    return (int) floor(microtime(true) * 1000);
+}
+
+/* Saves a contact message or a registration: $cells in the order of its header, the date first. */
+function form_save($kind, $cells, $pdo = null) {
+    list($table, $columns) = FORM_COLUMNS[$kind];
+    $seq = max(form_sequence(), (int) db_value("SELECT MAX(seq) FROM $table", [], $pdo) + 1);   // always after the last one
+    $row = ['id' => bin2hex(random_bytes(12)), 'seq' => $seq] + array_combine($columns, array_map('strval', array_pad(array_values($cells), count($columns), '')));
+    $row['created_at'] = db_date_from($row['created_at']);
+    if ($kind === 'registrations') {
+        $row['email'] = strtolower($row['email']);
+    }
+    return db_insert($table, $row, $pdo) === 1;
+}
+
+/* All messages or registrations, newest first: [['id' => …, 'c' => [cells], 'answered' => bool], …]. */
+function form_rows($kind) {
+    list($table, $columns) = FORM_COLUMNS[$kind];
+    $extra = $kind === 'messages' ? ', answered_at' : '';
+    $rows = [];
+    foreach (db_all("SELECT id, " . implode(', ', $columns) . "$extra FROM $table ORDER BY seq DESC, id DESC") as $r) {
+        $cells = [];
+        foreach ($columns as $c) {
+            $cells[] = (string) $r[$c];
+        }
+        $rows[] = ['id' => $r['id'], 'c' => $cells, 'answered' => !empty($r['answered_at'])];
+    }
+    return $rows;
+}
+
+function form_row_delete($kind, $id) {
+    return db_run('DELETE FROM ' . FORM_COLUMNS[$kind][0] . ' WHERE id = ?', [(string) $id])->rowCount() > 0;
+}
+
+function form_mark_answered($id, $answered) {
+    return db_update('site_messages', ['answered_at' => $answered ? db_now() : null], ['id' => (string) $id]) > 0;
+}
+
+function form_registration_listed($email) {
+    return (bool) db_value('SELECT 1 FROM site_registrations WHERE email = ?', [strtolower($email)]);
+}
+
+/* A spreadsheet (CSV) of all messages or registrations, oldest first, as the old files were. */
+function form_csv_download($kind, $rows = null) {
+    $out = fopen('php://output', 'w');
+    fputcsv($out, $kind === 'messages' ? MESSAGE_HEADER : REGISTRATION_HEADER, ',', '"', '\\');
+    foreach (array_reverse($rows ?? form_rows($kind)) as $row) {
+        fputcsv($out, array_map('form_csv_safe', $row['c']), ',', '"', '\\');
+    }
+    fclose($out);
+}
+
+/* ------------------------------------------------- moving data into a database ---- */
+
+function db_plain($v) {
+    $v = (string) $v;
+    return $v !== '' && $v[0] === "'" ? substr($v, 1) : $v;   // undo the spreadsheet formula guard of the old files
+}
+
+function db_read_json($file) {
+    $data = is_file($file) ? json_decode((string) @file_get_contents($file), true) : null;
+    return is_array($data) ? $data : [];
+}
+
+function db_read_csv($file) {
+    $rows = [];
+    if (is_file($file) && ($fh = fopen($file, 'r'))) {
+        fgetcsv($fh, null, ',', '"', '\\');
+        while (($row = fgetcsv($fh, null, ',', '"', '\\')) !== false) {
+            if ($row !== [null]) {
+                $rows[] = $row;
+            }
+        }
+        fclose($fh);
+    }
+    return $rows;
+}
+
+/*
+ * Copies what the website kept in files before it had a database. Runs once, inside the
+ * transaction that makes the database. Returns how many rows were copied.
+ */
+function db_import_files($pdo) {
+    require_once __DIR__ . '/exam-store.php';
+    $dir = contact_storage_dir();
+    if (!$dir) {
+        return 0;
+    }
+    $count = 0;
+    $students = db_read_json($dir . '/students.json');
+    foreach ((array) ($students['students'] ?? []) as $email => $s) {
+        if (is_array($s) && filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            $count += db_insert('site_students', db_student_row(['email' => $email] + $s), $pdo);
+        }
+    }
+    $exams = db_read_json($dir . '/exams.json');
+    $next = (int) ($exams['next'] ?? 1);
+    foreach ((array) ($exams['exams'] ?? []) as $id => $e) {
+        if (!is_array($e) || (int) $id < 1) {
+            continue;
+        }
+        $e = ['id' => (int) $id] + $e + exam_defaults();
+        $count += db_insert('site_exams', db_exam_row($e), $pdo);
+        foreach (array_values((array) $e['questions']) as $i => $q) {
+            db_insert('site_questions', db_question_row($e['id'], $i, $q), $pdo);
+        }
+        $next = max($next, (int) $id + 1);
+    }
+    foreach (glob($dir . '/attempts/*.json') ?: [] as $file) {
+        $a = db_read_json($file);
+        if (preg_match('/^[a-f0-9]{20}$/', (string) ($a['id'] ?? '')) && isset($a['exam_id'], $a['email'], $a['status'])) {
+            $a += ['answers' => [], 'questions' => [], 'exam_title' => '', 'name' => '', 'negative' => 0, 'pass_percent' => 0];
+            $count += db_insert('site_attempts', db_attempt_row($a), $pdo);
+            $next = max($next, (int) $a['exam_id'] + 1);
+        }
+    }
+    db_meta_set('next_exam_id', $next, $pdo);
+    $answered = db_read_json($dir . '/admin-state.json')['answered'] ?? [];
+    foreach (FORM_COLUMNS as $kind => list($table, $columns)) {
+        $seen = [];
+        foreach (db_read_csv($dir . '/' . $kind . '.csv') as $i => $line) {
+            $line = array_pad($line, count($columns), '');
+            $id = db_row_id($line);
+            if (isset($seen[$id])) {
+                continue;
+            }
+            $seen[$id] = true;
+            $row = ['id' => $id, 'seq' => $i + 1] + array_combine($columns, array_map('db_plain', array_slice($line, 0, count($columns))));
+            $row['created_at'] = db_date_from($row['created_at']);
+            if ($kind === 'messages') {
+                $row['answered_at'] = isset($answered[$id]) ? db_now((int) $answered[$id]) : null;
+            } else {
+                $row['email'] = strtolower($row['email']);
+            }
+            $count += db_insert($table, $row, $pdo);
+        }
+    }
+    db_meta_set('imported_files', db_now() . ' (' . $count . ' rows)', $pdo);
+    return $count;
+}
+
+/* Copies every row of one database into another, empty one (when the admin moves to a new database). */
+function db_copy($from, $to) {
+    return db_tx(function ($to) use ($from) {
+        $count = 0;
+        foreach (DB_DATA_TABLES as $table) {
+            $st = $from->query("SELECT * FROM $table");
+            while ($row = $st->fetch(PDO::FETCH_ASSOC)) {
+                $count += db_insert($table, $row, $to);
+            }
+        }
+        $next = db_meta('next_exam_id', $from);
+        if ($next !== null) {
+            db_meta_set('next_exam_id', $next, $to);
+        }
+        db_meta_set('copied', db_now() . ' (' . $count . ' rows)', $to);
+        return $count;
+    }, $to);
+}
+
+/*
+ * Moves the website to the database in $settings: opens it, makes the tables, and copies the
+ * data in when it is empty (from the database used until now, or else from the old files).
+ * Returns [true, what happened] or [false, why not].
+ */
+function db_move_to($settings) {
+    $cfg = db_config($settings);
+    try {
+        $new = db_connect($cfg);
+        db_prepare($new, false);
+        $counts = db_counts($new);
+        if (array_sum($counts) > 0) {
+            return [true, 'The database already had data (' . db_count_text($counts) . '): the website now uses it as it is.'];
+        }
+        $old = null;
+        try {
+            $oldCfg = db_config();
+            if ($oldCfg != $cfg) {
+                $old = db_connect($oldCfg);
+                db_prepare($old, true);
+            }
+        } catch (Throwable $e) {
+            $old = null;
+        }
+        if ($old && array_sum(db_counts($old)) > 0) {
+            db_copy($old, $new);
+            return [true, 'The data was copied into the new database (' . db_count_text(db_counts($new)) . ').'];
+        }
+        db_tx(function ($pdo) { db_import_files($pdo); }, $new);
+        return [true, 'The database is ready (' . db_count_text(db_counts($new)) . ').'];
+    } catch (DbUnavailable $e) {
+        return [false, $e->getMessage()];
+    } catch (PDOException $e) {
+        return [false, 'The data could not be copied: ' . $e->getMessage()];
+    }
+}
+
+function db_count_text($counts) {
+    $names = ['site_students' => 'students', 'site_exams' => 'exams', 'site_questions' => 'questions',
+              'site_attempts' => 'exam attempts', 'site_messages' => 'messages', 'site_registrations' => 'registrations'];
+    $out = [];
+    foreach ($names as $table => $name) {
+        $out[] = (int) ($counts[$table] ?? 0) . ' ' . $name;
+    }
+    return implode(', ', $out);
+}
+
+/* ------------------------------------------- when the database cannot be used ---- */
+
+set_exception_handler(function ($e) {
+    error_log('Student Cart Online: ' . get_class($e) . ': ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
+    $db = $e instanceof DbUnavailable || $e instanceof PDOException;
+    $text = $db ? 'The website’s database cannot be reached at the moment. Please try again in a few minutes.'
+                : 'Something went wrong on the server. Please try again in a few minutes.';
+    if (!headers_sent()) {
+        http_response_code($db ? 503 : 500);
+        header('Cache-Control: no-store');
+    }
+    $json = false;
+    foreach (headers_list() as $h) {
+        $json = $json || stripos($h, 'Content-Type: application/json') === 0;
+    }
+    if ($json) {
+        echo json_encode(['ok' => false, 'message' => $text]);
+    } else {
+        if (!headers_sent()) {
+            header('Content-Type: text/html; charset=utf-8');
+        }
+        echo '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">',
+             '<title>Please try again – Student Cart Online</title><link rel="stylesheet" href="assets/style.css"></head>',
+             '<body><main class="section"><div class="container narrow"><div class="card"><h1>Please try again soon</h1><p>',
+             htmlspecialchars($text), '</p><p><a class="btn btn-primary" href="index.html">Home page</a></p></div></div></main></body></html>';
+    }
+});

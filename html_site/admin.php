@@ -93,88 +93,7 @@ function admin_redirect($params = []) {
 
 function admin_flash($text) { $_SESSION['flash'] = $text; }
 
-/* ---- Data: the CSV files written by contact.php and register.php ---- */
-
-function admin_row_id($cells) { return substr(hash('sha256', implode("\x1f", $cells)), 0, 24); }
-
-function admin_plain($v) {
-    $v = (string) $v;
-    return $v !== '' && $v[0] === "'" ? substr($v, 1) : $v;   // undo the spreadsheet formula guard
-}
-
-function admin_rows($file, $width) {
-    $rows = [];
-    if ($file && is_file($file) && ($fh = fopen($file, 'r'))) {
-        flock($fh, LOCK_SH);
-        fgetcsv($fh, null, ',', '"', '\\');
-        while (($row = fgetcsv($fh, null, ',', '"', '\\')) !== false) {
-            if ($row === [null]) {
-                continue;
-            }
-            $row = array_pad($row, $width, '');
-            $rows[] = ['id' => admin_row_id($row), 'c' => array_map('admin_plain', $row)];
-        }
-        flock($fh, LOCK_UN);
-        fclose($fh);
-    }
-    return array_reverse($rows);    // newest first
-}
-
-function admin_delete_row($file, $width, $id) {
-    if (!$file || !is_file($file) || !($fh = fopen($file, 'r+'))) {
-        return false;
-    }
-    flock($fh, LOCK_EX);
-    $header = fgetcsv($fh, null, ',', '"', '\\');
-    $keep = [];
-    $removed = false;
-    while (($row = fgetcsv($fh, null, ',', '"', '\\')) !== false) {
-        if ($row === [null]) {
-            continue;
-        }
-        if (!$removed && admin_row_id(array_pad($row, $width, '')) === $id) {
-            $removed = true;
-            continue;
-        }
-        $keep[] = $row;
-    }
-    if ($removed) {
-        ftruncate($fh, 0);
-        rewind($fh);
-        fputcsv($fh, $header ?: [], ',', '"', '\\');
-        foreach ($keep as $row) {
-            fputcsv($fh, $row, ',', '"', '\\');
-        }
-        fflush($fh);
-    }
-    flock($fh, LOCK_UN);
-    fclose($fh);
-    return $removed;
-}
-
-/* Which messages were answered: admin-state.json in the private folder. */
-function admin_state($dir, $change = null) {
-    $state = ['answered' => []];
-    if (!$dir || !($fh = @fopen($dir . '/admin-state.json', 'c+'))) {
-        return $state;
-    }
-    flock($fh, $change ? LOCK_EX : LOCK_SH);
-    $data = json_decode(stream_get_contents($fh), true);
-    if (is_array($data) && isset($data['answered']) && is_array($data['answered'])) {
-        $state = $data;
-    }
-    if ($change) {
-        $state = $change($state);
-        ftruncate($fh, 0);
-        rewind($fh);
-        fwrite($fh, json_encode($state));
-        fflush($fh);
-    }
-    flock($fh, LOCK_UN);
-    fclose($fh);
-    @chmod($dir . '/admin-state.json', 0600);
-    return $state;
-}
+/* ---- Data: messages and registrations are in the website's database (site-db.php) ---- */
 
 function admin_matches($row, $q) {
     return $q === '' || stripos(implode(' ', $row['c']), $q) !== false;
@@ -191,8 +110,6 @@ admin_session_start();
 $settings = contact_settings();
 $hasPassword = contact_password_set($settings);
 $dir = contact_storage_dir();
-$files = $dir ? ['messages' => $dir . '/messages.csv', 'registrations' => $dir . '/registrations.csv'] : [];
-$widths = ['messages' => count(MESSAGE_HEADER), 'registrations' => count(REGISTRATION_HEADER)];
 $signedIn = !empty($_SESSION['admin']);
 $error = '';
 
@@ -239,26 +156,46 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         admin_redirect();
     } elseif (in_array($action, ['answered', 'waiting'], true)) {
         $id = (string) ($_POST['id'] ?? '');
-        admin_state($dir, function ($s) use ($id, $action) {
-            if ($action === 'answered') {
-                $s['answered'][$id] = time();
-            } else {
-                unset($s['answered'][$id]);
-            }
-            return $s;
-        });
+        form_mark_answered($id, $action === 'answered');
         admin_flash($action === 'answered' ? 'Marked as answered.' : 'Marked as waiting for a reply.');
         admin_redirect($back);
-    } elseif ($action === 'delete' && isset($files[$_POST['kind'] ?? ''])) {
+    } elseif ($action === 'delete' && isset(FORM_COLUMNS[$_POST['kind'] ?? ''])) {
         $kind = $_POST['kind'];
-        $id = (string) ($_POST['id'] ?? '');
-        $done = admin_delete_row($files[$kind], $widths[$kind], $id);
-        if ($done && $kind === 'messages') {
-            admin_state($dir, function ($s) use ($id) { unset($s['answered'][$id]); return $s; });
-        }
+        $done = form_row_delete($kind, (string) ($_POST['id'] ?? ''));
         admin_flash($done ? ($kind === 'messages' ? 'The message was deleted.' : 'The registration was deleted.')
                           : 'That entry was already gone.');
         admin_redirect($back);
+    } elseif ($action === 'save_db') {
+        $new = $settings;
+        $new['db_driver'] = ($_POST['db_driver'] ?? '') === 'pgsql' ? 'pgsql' : 'mysql';
+        $new['db_host'] = form_one_line($_POST['db_host'] ?? '', 200) ?: 'localhost';
+        $new['db_port'] = substr(preg_replace('/\D/', '', (string) ($_POST['db_port'] ?? '')), 0, 5);
+        $new['db_name'] = form_one_line($_POST['db_name'] ?? '', 64);
+        $new['db_user'] = form_one_line($_POST['db_user'] ?? '', 80);
+        if ((string) ($_POST['db_password'] ?? '') !== '') {
+            $new['db_password'] = (string) $_POST['db_password'];
+        } elseif ((string) ($new['db_password'] ?? '') === '') {
+            $new['db_password'] = db_config($settings)['password'] ?? '';
+        }
+        if (!preg_match('/^[A-Za-z0-9_$\-]{1,64}$/', $new['db_name'])) {
+            $message = 'The database name may only contain letters, digits and _ (for example youruser_' . DB_NAME . ').';
+        } elseif ($new['db_user'] === '' || !preg_match('/^[A-Za-z0-9.\-:\[\]]+$/', $new['db_host'])) {
+            $message = 'Please fill in the database user and the server (on cPanel: localhost).';
+        } else {
+            list($ok, $message) = db_move_to($new);
+            if ($ok) {
+                db_remember(db_config($new));
+            }
+            if ($ok && !tools_save_settings($new)) {
+                $message = 'The database works, but contact-settings.php could not be saved: check its permissions in cPanel → File Manager.';
+            } elseif ($ok) {
+                $message = 'Connected: the website now keeps its data in ' . db_describe(db_config($new)) . '. ' . $message;
+            } else {
+                $message = 'Nothing was changed. ' . $message;
+            }
+        }
+        admin_flash($message);
+        admin_redirect(['view' => 'settings', '#' => 'database']);
     } elseif ($action === 'fix_files') {
         list($moved, $folder, $errors) = tools_fix($dir, $settings);
         admin_flash(($moved ? "$moved file(s) or folder(s) were moved off the website, into the private folder " .
@@ -340,15 +277,12 @@ if ($signedIn && ($_GET['download'] ?? '') === 'results') {
 }
 
 // Download a spreadsheet of all messages or registrations.
-if ($signedIn && isset($files[$_GET['download'] ?? ''])) {
+if ($signedIn && isset(FORM_COLUMNS[$_GET['download'] ?? ''])) {
     $kind = $_GET['download'];
+    $rows = form_rows($kind);        // read before the headers, so a database error shows as a page
     header('Content-Type: text/csv; charset=utf-8');
     header('Content-Disposition: attachment; filename="' . $kind . '-' . date('Y-m-d') . '.csv"');
-    if (is_file($files[$kind])) {
-        readfile($files[$kind]);
-    } else {
-        echo implode(',', $kind === 'messages' ? MESSAGE_HEADER : REGISTRATION_HEADER), "\n";
-    }
+    form_csv_download($kind, $rows);
     exit;
 }
 
@@ -357,23 +291,26 @@ unset($_SESSION['flash']);
 $csrf = $_SESSION['csrf'];
 list($site, $domain) = form_site_host();
 
+$dbError = '';
 if ($signedIn) {
-    $answered = admin_state($dir)['answered'];
-    $messages = admin_rows($files['messages'] ?? null, $widths['messages']);
-    foreach ($messages as &$m) {
-        $m['answered'] = isset($answered[$m['id']]);
-    }
-    unset($m);
-    $registrations = admin_rows($files['registrations'] ?? null, $widths['registrations']);
-    $waiting = count(array_filter($messages, function ($m) { return !$m['answered']; }));
     $check = tools_check($settings);
     $siteValues = tools_site_values();
-    $newRegs = count(array_filter($registrations, function ($r) { return admin_recent($r, 7); }));
     tools_restore_site_values();
-    $examList = exams_all();
+    $dbConfig = db_config($settings);
+    try {
+        $messages = form_rows('messages');
+        $registrations = form_rows('registrations');
+        $examList = exams_all();
+        $results = results_all();
+        $students = students_all();
+        $dbCounts = db_counts();
+    } catch (DbUnavailable | PDOException $e) {
+        $dbError = $e->getMessage();
+        $messages = $registrations = $examList = $results = $students = $dbCounts = [];
+    }
+    $waiting = count(array_filter($messages, function ($m) { return !$m['answered']; }));
+    $newRegs = count(array_filter($registrations, function ($r) { return admin_recent($r, 7); }));
     $openExams = count(array_filter($examList, function ($e) { return $e['published'] && $e['questions']; }));
-    $results = results_all();
-    $students = students_all();
 }
 
 function admin_hidden($csrf, $back) {
@@ -517,7 +454,7 @@ function admin_registration_rows($rows, $csrf, $back, $actions = true) {
             'messages' => ['Contact messages', 'Sent with the form on the contact page. Reply by email, then mark them answered.'],
             'registrations' => ['Students', 'Everyone who registered on the website. “Account: Yes” means they can log in and take exams.'],
             'check' => ['Website check', 'Finds pages that are missing or broken, and files that should not be on the website.'],
-            'settings' => ['Settings', 'Contact details on the website, the notice bar, form emails, the AI key and your admin password.']]; ?>
+            'settings' => ['Settings', 'Contact details on the website, the notice bar, form emails, the AI key, the database and your admin password.']]; ?>
         <h1><?= h($titles[$view][0]) ?></h1>
         <p><?= h($titles[$view][1]) ?></p>
       </div>
@@ -528,7 +465,11 @@ function admin_registration_rows($rows, $csrf, $back, $actions = true) {
         <?php if (!$dir): ?><p class="notice admin-error">The private <code>contact-messages</code> folder could not be
           created next to <code>public_html</code>. Create it in cPanel → File Manager (permissions 700).</p><?php endif; ?>
 
-<?php if ($view === 'overview'): ?>
+        <?php if ($dbError): ?><div class="notice admin-error admin-alert"><strong>The database cannot be used.</strong>
+          <?= h($dbError) ?><br><a href="admin.php?view=settings#database">Settings → Database</a></div><?php endif; ?>
+
+<?php if ($dbError && !in_array($view, ['settings', 'check'], true)): ?>
+<?php elseif ($view === 'overview'): ?>
         <?php if ($check['problems']): ?>
         <div class="notice admin-error admin-alert"><strong><?= $check['problems'] ?> problem(s) on your website.</strong>
           Some pages are broken, missing or show program code to visitors.
@@ -582,7 +523,7 @@ function admin_registration_rows($rows, $csrf, $back, $actions = true) {
               <li><strong>Form emails go to:</strong>
                 <?= trim((string) ($settings['to'] ?? '')) !== '' ? h($settings['to'])
                     : '<span class="tag tag-orange">not set</span> add <code>"to" =&gt; "you@example.com"</code> to <code>contact-settings.php</code>' ?></li>
-              <li><strong>Saved in:</strong> <code><?= h($dir ? basename(dirname($dir)) . '/' . basename($dir) : '–') ?></code> (private, cPanel → File Manager)</li>
+              <li><strong>Database:</strong> <?= h(db_describe($dbConfig)) ?> · <a href="admin.php?view=settings#database"><?= $dbConfig['driver'] === 'sqlite' ? 'use MySQL' : 'change' ?></a></li>
               <li><strong>AI for PDF questions:</strong> <?= trim((string) ($settings['anthropic_key'] ?? '')) !== '' ? '<span class="tag tag-green">key added</span>'
                     : '<span class="tag">no key</span> <a href="admin.php?view=settings#ai">add it</a> (optional)' ?></li>
               <li><strong>Download:</strong> <a href="admin.php?download=results">results.csv</a> · <a href="admin.php?download=messages">messages.csv</a> ·
@@ -664,7 +605,52 @@ function admin_registration_rows($rows, $csrf, $back, $actions = true) {
           <button class="btn btn-ghost">Check again</button></form>
 
 <?php elseif ($view === 'settings'): ?>
-        <div class="grid grid-2 admin-settings">
+        <div class="card admin-section-first" id="database">
+          <h2>Database</h2>
+          <?php $usingFile = $dbConfig['driver'] === 'sqlite';
+                $dbForm = trim((string) ($settings['db_name'] ?? '')) !== '' ? $settings : db_saved_settings() + $settings; ?>
+          <p><?= $dbError ? '<span class="tag tag-red">Not working</span>' : '<span class="tag tag-green">Working</span>' ?>
+            Students, exams, results, messages and registrations are kept in <strong><?= h(db_describe($dbConfig)) ?></strong>.
+            <?php if (!$dbError): ?><span class="muted small"><?= h(db_count_text($dbCounts)) ?>.</span><?php endif; ?></p>
+          <?php if ($usingFile): ?>
+          <p class="muted small">That file is in the private folder next to public_html and works as it is. To keep the data in a
+            MySQL database named <strong><?= h(DB_NAME) ?></strong> instead (you can then open it in cPanel → phpMyAdmin, and cPanel
+            backs it up with the other databases):</p>
+          <ol class="small">
+            <li>cPanel → <strong>MySQL® Databases</strong> → Create New Database: <code><?= h(DB_NAME) ?></code>. cPanel puts your
+              user name in front of it, e.g. <code>youruser_<?= h(DB_NAME) ?></code>.</li>
+            <li>On the same page, under MySQL Users, add a user with a strong password.</li>
+            <li>Under “Add User To Database”, add that user to the database and tick <strong>ALL PRIVILEGES</strong>.</li>
+            <li>Fill in the full names below and click “Connect and move the data”: the tables are made and everything is copied in.</li>
+          </ol>
+          <?php else: ?>
+          <p class="muted small">To use another database, fill in its details and click “Connect and move the data”. When the new
+            database is empty, everything is copied into it.</p>
+          <?php endif; ?>
+          <form method="post" action="admin.php" class="admin-db-form">
+            <input type="hidden" name="csrf" value="<?= h($csrf) ?>">
+            <div class="grid grid-2">
+              <div class="field"><label for="db-name">Database name</label>
+                <input id="db-name" name="db_name" required maxlength="64" value="<?= h($dbForm['db_name'] ?? '') ?>" placeholder="youruser_<?= h(DB_NAME) ?>" autocomplete="off"></div>
+              <div class="field"><label for="db-user">Database user</label>
+                <input id="db-user" name="db_user" required maxlength="80" value="<?= h($dbForm['db_user'] ?? '') ?>" placeholder="youruser_examweb" autocomplete="off"></div>
+              <div class="field"><label for="db-pass">Password of the database user</label>
+                <input type="password" id="db-pass" name="db_password" autocomplete="new-password"<?= ($dbForm['db_password'] ?? '') !== '' ? ' placeholder="(unchanged)"' : ' required' ?>></div>
+              <div class="field"><label for="db-host">Server</label>
+                <input id="db-host" name="db_host" maxlength="200" value="<?= h($dbForm['db_host'] ?? 'localhost') ?>" placeholder="localhost">
+                <span class="small muted">On cPanel: localhost.</span></div>
+              <div class="field"><label for="db-type">Type</label>
+                <select id="db-type" name="db_driver">
+                  <option value="mysql">MySQL / MariaDB</option>
+                  <option value="pgsql"<?= ($dbForm['db_driver'] ?? '') === 'pgsql' ? ' selected' : '' ?>>PostgreSQL</option>
+                </select></div>
+              <div class="field"><label for="db-port">Port (optional)</label>
+                <input id="db-port" name="db_port" inputmode="numeric" maxlength="5" value="<?= h($dbForm['db_port'] ?? '') ?>" placeholder="3306"></div>
+            </div>
+            <button class="btn btn-primary" name="action" value="save_db">Connect and move the data</button>
+          </form>
+        </div>
+        <div class="grid grid-2 admin-settings" style="margin-top:24px">
           <div class="card">
             <h2>Contact details on the website</h2>
             <p class="muted small">Shown on the contact page and at the bottom of every page. Leave a box empty to hide it.</p>

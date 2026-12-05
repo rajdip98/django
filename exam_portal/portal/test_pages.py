@@ -185,8 +185,12 @@ class HtmlSiteTests(TestCase):
         exams = (HTML_SITE / "exams.html").read_text(encoding="utf-8")
         self.assertIn("data-exam-list", exams)
         store = (HTML_SITE / "exam-store.php").read_text(encoding="utf-8")
-        for needle in ("password_hash(", "flock(", "EXAM_GRACE_SECONDS", "random_bytes("):
+        for needle in ("password_hash(", "db_tx(", "db_for_update(", "EXAM_GRACE_SECONDS", "random_bytes("):
             self.assertIn(needle, store)
+        db = (HTML_SITE / "site-db.php").read_text(encoding="utf-8")
+        for needle in ("PDO::ERRMODE_EXCEPTION", "->prepare(", "student2_exam_portal", "BEGIN IMMEDIATE", " FOR UPDATE"):
+            self.assertIn(needle, db)
+        self.assertNotIn("->query(\"SELECT * FROM $table WHERE", db)
         exam = (HTML_SITE / "exam.php").read_text(encoding="utf-8")
         self.assertIn("student_csrf_ok()", exam)
         self.assertIn("exam_owned_attempt(", exam)
@@ -225,12 +229,14 @@ class HtmlSiteTests(TestCase):
             self.assertIn(needle, php)
         # Every change (answer, delete, sign out) checks the form token.
         self.assertLess(php.index("admin_csrf_ok()"), php.index("$action === 'logout'"))
-        self.assertLess(php.index("admin_csrf_ok()"), php.index("admin_delete_row($files[$kind]"))
+        self.assertLess(php.index("admin_csrf_ok()"), php.index("form_row_delete($kind"))
+        self.assertLess(php.index("admin_csrf_ok()"), php.index("db_move_to($new)"))
         # The private state file and the data files are never served directly.
         denied = re.search(r'<FilesMatch "(.+)">', (HTML_SITE / ".htaccess").read_text()).group(1)
         for name in ("admin-state.json", "registrations.csv", "messages.csv", "admin-tools.php", "CPANEL-SETUP.txt",
                      "website_public_html.zip", "students.json", "exams.json", "results.csv", "exam-store.php",
-                     "site-layout.php", "admin-exams.php", "site-settings.json"):
+                     "site-layout.php", "admin-exams.php", "site-settings.json", "site-db.php",
+                     "student2_exam_portal.sqlite", "student2_exam_portal.mysql.sql"):
             self.assertRegex(name, denied)
         self.assertIn("Disallow: /admin", (HTML_SITE / "robots.txt").read_text())
         self.assertNotIn("admin", (HTML_SITE / "sitemap.xml").read_text())
@@ -279,6 +285,89 @@ class HtmlSiteTests(TestCase):
         self.assertEqual(data["questions"][3][0], "not added")
         self.assertEqual(data["blank"], [True, True, False])
 
+    @skipUnless(shutil.which("php"), "PHP is not installed")
+    def test_database_schema_files_are_up_to_date(self):
+        """database/*.sql (for phpMyAdmin) are the tables the website makes by itself."""
+        for driver in ("mysql", "pgsql"):
+            result = subprocess.run(["php", "-r", f"require 'site-db.php'; echo db_schema_file('{driver}');"],
+                                    capture_output=True, text=True, cwd=HTML_SITE)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            committed = (HTML_SITE.parent / "database" / f"student2_exam_portal.{driver}.sql").read_text(encoding="utf-8")
+            self.assertEqual(result.stdout, committed,
+                             f"database/student2_exam_portal.{driver}.sql is out of date: write it again with "
+                             f"(cd html_site && php -r \"require 'site-db.php'; echo db_schema_file('{driver}');\")")
+            for table in ("site_students", "site_exams", "site_questions", "site_attempts", "site_messages",
+                          "site_registrations", "site_meta"):
+                self.assertIn(f"CREATE TABLE IF NOT EXISTS {table} (", committed)
+        self.assertIn("ENGINE=InnoDB DEFAULT CHARSET=utf8mb4", committed if driver == "mysql" else
+                      (HTML_SITE.parent / "database" / "student2_exam_portal.mysql.sql").read_text(encoding="utf-8"))
+
+    @skipUnless(shutil.which("php"), "PHP is not installed")
+    def test_exams_and_forms_in_a_database(self):
+        """Accounts, an exam, an attempt, its marks and a contact message, in an SQLite database in memory."""
+        check = subprocess.run(["php", "-r", "exit(class_exists('PDO') && in_array('sqlite', PDO::getAvailableDrivers()) ? 0 : 1);"])
+        if check.returncode:
+            self.skipTest("PHP has no pdo_sqlite")
+        script = r"""
+        require 'exam-store.php';
+        db(new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]));
+        db_prepare(db(), false);
+        $out = [];
+        $fields = ['email' => 'rina@example.test', 'first_name' => 'Rina', 'last_name' => 'Das', 'phone' => '', 'learner_type' => 'school',
+                   'board' => 'WBBSE', 'class_level' => '9', 'institution' => '', 'guardian_email' => ''];
+        $out['create'] = [student_create($fields, 'secret-pass-1'), student_create($fields, 'other-pass-2')];
+        $out['login'] = [(bool) student_check_password('RINA@example.test', 'secret-pass-1'), student_check_password('rina@example.test', 'nope')];
+        $exam = exam_save(['title' => 'Science – Test 1', 'duration' => 5, 'shuffle' => false, 'shuffle_options' => false, 'negative' => 0.25] + exam_defaults());
+        $out['added'] = exam_add_items($exam['id'], [
+            ['type' => 'mcq', 'question' => '2 + 2 = ?', 'options' => ['3', '4', '5'], 'answer' => 'b'],
+            ['type' => 'true_false', 'question' => 'The Sun is a star.', 'answer' => 'True'],
+            ['type' => 'fill_blank', 'question' => 'Water boils at ____ °C.', 'answer' => '100'],
+            ['type' => 'mcq', 'question' => 'Only one option', 'options' => ['x'], 'answer' => 'a', 'number' => 9]]);
+        exam_change($exam['id'], function ($e) { $e['published'] = true; return $e; });
+        $second = exam_save(['title' => 'Deleted'] + exam_defaults());
+        exam_delete($second['id']);
+        $out['ids'] = [$exam['id'], $second['id'], exam_save(['title' => 'Third'] + exam_defaults())['id'], count(exams_all())];
+        $exam = exam_get($exam['id']);
+        list($attempt, $why) = attempt_start($exam, student_get('rina@example.test'));
+        $q = $attempt['questions'];
+        $out['open'] = student_get('rina@example.test')['open'];
+        $out['saved'] = attempt_save_answers($attempt, [$q[0]['id'] => '1', $q[1]['id'] => '1']);
+        $done = attempt_finish(attempt_get($attempt['id']), [$q[2]['id'] => ' 100 ']);
+        $out['marks'] = [$done['score'], $done['total'], $done['correct'], $done['wrong'], $done['percent'], $done['passed']];
+        $r = results_for('rina@example.test', $exam['id']);
+        $out['result'] = [count($r), $r[0]['Score'], $r[0]['Out of'], $r[0]['Percent'], $r[0]['Result'], $r[0]['Exam']];
+        $out['again'] = attempt_start($exam, student_get('rina@example.test'))[1];
+        $out['open_after'] = student_get('rina@example.test')['open'];
+        form_save('messages', ['2026-01-02 10:00:00', 'Asha', 'asha@example.test', '', 'Help', '=1+1 is two']);
+        form_save('messages', ['2026-01-02 10:05:00', 'Bikash', 'b@example.test', '', 'Help', 'Second']);
+        $rows = form_rows('messages');
+        form_mark_answered($rows[1]['id'], true);
+        form_row_delete('messages', $rows[0]['id']);
+        $out['messages'] = array_map(function ($m) { return [$m['c'][1], $m['c'][5], $m['answered']]; }, form_rows('messages'));
+        ob_start();
+        form_csv_download('messages');
+        $out['csv'] = ob_get_clean();
+        $out['deleted'] = [result_delete($attempt['id']), count(results_all())];
+        echo json_encode($out, JSON_UNESCAPED_UNICODE);
+        """
+        result = subprocess.run(["php", "-r", script], capture_output=True, text=True, cwd=HTML_SITE)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        import json
+        data = json.loads(result.stdout)
+        self.assertEqual(data["create"], ["", "exists"])
+        self.assertEqual(data["login"], [True, None])
+        self.assertEqual(data["added"], [3, [[9, "a multiple choice question needs 2 to 6 options"]]])
+        self.assertEqual(data["ids"], [1, 2, 3, 2])  # the id of a deleted exam is not used again
+        self.assertEqual(list(data["open"].keys()), ["1"])
+        self.assertTrue(data["saved"])
+        self.assertEqual(data["marks"], [1.75, 3, 2, 1, 58.3, True])  # 2 right, 1 wrong (−0.25)
+        self.assertEqual(data["result"], [1, "1.75", "3", "58.3", "Passed", "Science – Test 1"])
+        self.assertEqual(data["again"], "You have already taken this exam.")
+        self.assertEqual(data["open_after"], [])
+        self.assertEqual(data["messages"], [["Asha", "=1+1 is two", True]])
+        self.assertIn("\"'=1+1 is two\"", data["csv"])  # a spreadsheet does not run it as a formula
+        self.assertEqual(data["deleted"], [True, 0])
+
 
 class ProjectHtaccessTests(TestCase):
     """The top-level .htaccess, for when the whole project was uploaded into public_html."""
@@ -292,7 +381,7 @@ class ProjectHtaccessTests(TestCase):
         pattern = re.search(r"RewriteRule \^\((.+)\)\$ html_site/\$1 \[L\]", self.text).group(1)
         public = [f.relative_to(HTML_SITE).as_posix() for f in HTML_SITE.rglob("*")
                   if f.is_file() and f.name not in {".htaccess", "UPLOAD-INSTRUCTIONS.txt", "contact-storage.php", "admin-tools.php",
-                                                    "admin-exams.php", "exam-store.php", "site-layout.php"}]
+                                                    "admin-exams.php", "exam-store.php", "site-layout.php", "site-db.php"}]
         self.assertIn("index.html", public)
         for path in public:
             self.assertRegex(path, rf"^({pattern})$")

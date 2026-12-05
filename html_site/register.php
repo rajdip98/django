@@ -3,10 +3,10 @@
  * Registration on the website (register.html): creates the student's account and logs them in,
  * so they can take exams straight away (exam.php).
  *
- * The account is kept in contact-messages/students.json (private, next to public_html; the
- * password only as a password_hash() fingerprint). Each registration is also added to
- * registrations.csv (the admin's Registrations page and its download), you get an email,
- * and the student gets a welcome email.
+ * The account is kept in the website's database (site-db.php, table site_students; the password
+ * only as a password_hash() fingerprint). Each registration is also added to site_registrations
+ * (the admin's Students page and its download), you get an email, and the student gets a
+ * welcome email.
  */
 
 header('Content-Type: application/json; charset=utf-8');
@@ -40,7 +40,7 @@ $password = (string) ($_POST['password'] ?? '');
 if (trim((string) ($_POST['website'] ?? '')) !== '') {
     form_reply(200, true, 'Thank you for registering.');
 }
-if ($first === '' || $last === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+if ($first === '' || $last === '' || !filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 191) {
     form_reply(400, false, 'Please fill in your first name, last name and a valid email address.');
 }
 if (strlen($password) < 8) {
@@ -80,21 +80,8 @@ if ($why !== '') {
 }
 
 // The admin's list of registrations (people who registered before accounts existed are in it already).
-$file = $dir . '/registrations.csv';
-$listed = false;
-if (is_file($file) && ($fh = fopen($file, 'r'))) {
-    fgetcsv($fh);
-    while (($row = fgetcsv($fh)) !== false) {
-        if (strtolower($row[3] ?? '') === $email) {
-            $listed = true;
-            break;
-        }
-    }
-    fclose($fh);
-}
-if (!$listed) {
-    form_csv_append($file, REGISTRATION_HEADER,
-                    [date('Y-m-d H:i:s'), $first, $last, $email, $phone, $type, $board, $class, $school, $guardian]);
+if (!form_registration_listed($email)) {
+    form_save('registrations', [date('Y-m-d H:i:s'), $first, $last, $email, $phone, $type, $board, $class, $school, $guardian]);
 }
 
 student_sign_in($email);

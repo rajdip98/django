@@ -2,8 +2,9 @@ STUDENT CART ONLINE – HTML WEBSITE
 ==================================
 
 The website, with online exams built in. It works on any hosting plan that runs
-PHP (Hostinger, GoDaddy, Bluehost, cPanel, hPanel...): no Python, no database,
-no separate exam portal.
+PHP (Hostinger, GoDaddy, Bluehost, cPanel, hPanel...): no Python, no separate
+exam portal. Its data is kept in an SQL database, "student2_exam_portal": a
+database file that works straight away, or MySQL (part 5).
 Uploading them replaces the "403 Forbidden – Proudly powered by LiteSpeed Web
 Server" page on studentcartonline.in.
 
@@ -34,8 +35,10 @@ Pages
                   (finds broken pages and moves away files that do not belong
                   here), Settings (contact details, notice bar, form emails,
                   AI key, admin password)
-  admin-tools.php, admin-exams.php, exam-store.php, site-layout.php
-                  Used by the pages above (visitors cannot open them)
+  admin-tools.php, admin-exams.php, exam-store.php, site-layout.php, site-db.php
+                  Used by the pages above (visitors cannot open them).
+                  site-db.php is the database: its tables are in the project's
+                  database/ folder as SQL files
   contact-messages.php   Old address of the admin page (opens admin.php)
   contact-storage.php    Shared by the PHP files above
   privacy.html    Privacy policy
@@ -66,8 +69,10 @@ with (your own email address and a password of your choice):
   <?php return ["to" => "you@example.com", "password" => "choose-a-password"];
 
 Messages are emailed to "to" (look in the spam folder too) and saved in the
-folder contact-messages next to public_html. Students, exams and results are
-kept in the same private folder: download a copy of it now and then (backup). Read, answer and download them
+website's database. Until you connect MySQL (part 5), that is the file
+student2_exam_portal.sqlite in the private folder contact-messages next to
+public_html, with the students, exams and results: download a copy of the
+folder now and then (backup). Read, answer and download them
 in the website admin, https://studentcartonline.in/admin.html (the "Admin" link
 at the bottom of every page), with the password.
 (The ready-made cPanel package from deploy/make_cpanel_package.py makes this
@@ -120,3 +125,25 @@ file for you.)
   3. Check the questions, then click "Open for students".
   4. Students open https://studentcartonline.in/exams.html, register, and take
      the exam. Their results are in the admin → Results.
+
+
+5. MySQL database "student2_exam_portal" (recommended)
+-----------------------------------------------------
+The website works without this step (a database file). With MySQL you can see
+and export the data in phpMyAdmin, and cPanel backs it up with your other
+databases.
+  1. cPanel → MySQL® Databases → Create New Database: student2_exam_portal.
+     cPanel puts your user name in front: youruser_student2_exam_portal.
+  2. On the same page, under MySQL Users, add a user with a strong password.
+  3. Under "Add User To Database", add that user to the database and tick
+     ALL PRIVILEGES.
+  4. Website admin → Settings → Database: the database name and the user as
+     cPanel shows them, the password, server localhost → "Connect and move
+     the data". The tables are made, and everything the website had (students,
+     exams, results, messages, registrations) is copied in.
+The settings are kept in contact-settings.php (and a private copy in
+contact-messages, so a new upload of the website keeps using the database).
+Only want the tables? database/student2_exam_portal.mysql.sql in the project
+is the same tables: phpMyAdmin → choose the database → Import (optional).
+Messages and registrations saved in .csv files by an older version of the
+website are copied into the database the first time it is used.
