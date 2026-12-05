@@ -3,3 +3,16 @@
   {% if perms.results.add_marksheet %}<li><a href="{% url 'admin:results_marksheet_create' %}" class="addlink">Create marksheets</a></li>{% endif %}
   {{ block.super }}
 {% endblock %}
+{% block content %}
+  {% if not email_configured %}
+    <p class="errornote">Email is not set up on this server: marksheet emails are only written to the server log.
+      Set <code>EMAIL_HOST</code>, <code>EMAIL_HOST_USER</code> and <code>EMAIL_HOST_PASSWORD</code> (see DEPLOY.md, “Sending email”), then
+      {% if user.is_superuser %}<a href="{% url 'admin:portal_sitesettings_test_email' %}">send a test email</a>{% else %}ask a super admin to send a test email{% endif %}.</p>
+  {% endif %}
+  <p class="help">
+    {% if auto_email %}Marksheets are emailed to students automatically when they are ready.{% else %}Automatic emails are off.{% endif %}
+    Links in emails point to <strong>{{ email_site_url }}</strong>{% if not site_url_set %} (worked out from the server's settings){% endif %}.
+    {% if user.is_superuser %}<a href="{% url 'admin:portal_sitesettings_changelist' %}">Change in Site settings</a>.{% endif %}
+  </p>
+  {{ block.super }}
+{% endblock %}

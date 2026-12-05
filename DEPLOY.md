@@ -32,6 +32,8 @@ next to `manage.py` (copy `exam_portal/.env.example`).
 | `DATABASE_URL` | Your PostgreSQL address, `postgres://USER:PASSWORD@HOST:5432/NAME`. Leave it out to use SQLite (fine on cPanel, PythonAnywhere and a VPS). |
 | `ADMIN_USERNAME`, `ADMIN_PASSWORD` | The admin account. It is created the first time the site starts. **Never put the password in the code or on GitHub.** |
 | `ANTHROPIC_API_KEY` | Optional: turns on the AI question generator, AI marksheet remarks and the AI control centre. |
+| `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `DEFAULT_FROM_EMAIL` | Optional but recommended: a mail server, so the site can email marksheets and password-reset links. See [Sending email](#sending-email). |
+| `SITE_URL` | Optional: your site's address, e.g. `https://exam.studentcartonline.in`, used for links in emails. You can also set it in **Site settings → Website address**. |
 
 After the site is live:
 
@@ -41,8 +43,9 @@ After the site is live:
    `python manage.py ensure_admin` on the server: it sets the password back to
    `ADMIN_PASSWORD`.)
 3. **Wallets and fees → UPI payment accounts → Add**: enter your UPI ID and upload your UPI QR code.
-4. **Website → Site settings**: site name, contact details.
-5. Add exams (or use the six sample exams), and try a test student account.
+4. **Website → Site settings**: site name, contact details, and under **Email** your website address.
+5. If you set up email: on **Site settings**, click **send a test email** to check it works.
+6. Add exams (or use the six sample exams), and try a test student account.
 
 ---
 
@@ -272,6 +275,53 @@ The policies are a starting point, not legal advice: read them and change what
 does not match how you run the site.
 
 ---
+
+## Sending email
+
+The portal emails each student their marksheet as soon as it is ready (published, with its teacher's
+remark written), with a copy to the parent or guardian email in the student's profile. It also sends
+password-reset links. For that it needs a mail server; without one, emails are only written to the
+server log and the admin shows a red note.
+
+Add these settings (on your host's settings page, or in `.env`):
+
+| Setting | Gmail | Your hosting's email (cPanel) |
+|---|---|---|
+| `EMAIL_HOST` | `smtp.gmail.com` | `mail.YOUR-DOMAIN` (cPanel → Email Accounts → Connect Devices) |
+| `EMAIL_PORT` | `587` | `587` (or what cPanel shows) |
+| `EMAIL_HOST_USER` | your Gmail address | the full mailbox address, e.g. `results@studentcartonline.in` |
+| `EMAIL_HOST_PASSWORD` | an **App password** (below), not your normal password | the mailbox password |
+| `DEFAULT_FROM_EMAIL` | `Student Cart Online <you@gmail.com>` | `Student Cart Online <results@studentcartonline.in>` |
+
+**Gmail App password:** turn on 2-Step Verification in your Google account, then open
+*Security → App passwords*, create one named "Exam portal" and copy the 16 letters into
+`EMAIL_HOST_PASSWORD`. Gmail sends up to about 500 emails a day; for more, use your domain's mailbox
+or a service such as Brevo, Mailgun or Amazon SES (they give you the same five settings).
+
+**Never put the password in the code or on GitHub.** It belongs only in the host's settings or `.env`.
+
+Then, in the admin:
+
+1. **Website → Site settings → Email**: set **Website address** (e.g.
+   `https://exam.studentcartonline.in`) so the "View marksheet" button in the email opens your site.
+   Leave **Email marksheets automatically** and **Also send a copy to the parent / guardian** on, or
+   turn them off.
+2. Click **Check that email works: send a test email** on that page and send one to yourself.
+3. **Results → Marksheets** shows an *Email* column (Emailed, Email failed with the reason, No email
+   address…). Select marksheets and choose **Email selected marksheets to the students (and parents)** to send
+   them again. Students can press
+   **Email me this marksheet** on their marksheet.
+
+Marksheets that existed before this feature are not emailed automatically. To send them, or to retry
+failed emails, run on the server (or add it to cron):
+
+```bash
+python manage.py send_marksheet_emails --failed       # retry the ones that failed
+python manage.py send_marksheet_emails --all-unsent   # every published marksheet not yet emailed
+python manage.py send_marksheet_emails --ids 12 15    # these marksheets, again
+```
+
+Add `--dry-run` to see the list without sending.
 
 ## Use your own domain (for example studentcartonline.in)
 

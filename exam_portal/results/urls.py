@@ -9,6 +9,7 @@ urlpatterns = [
     path("marksheets/", views.my_marksheets, name="my_marksheets"),
     path("marksheets/<int:pk>/", views.marksheet_detail, name="marksheet_detail"),
     path("marksheets/<int:pk>/refresh/", views.marksheet_refresh, name="marksheet_refresh"),
+    path("marksheets/<int:pk>/email/", views.marksheet_email, name="marksheet_email"),
     path("marksheets/verify/<str:code>/", views.marksheet_verify, name="marksheet_verify"),
     path("leaderboard/", views.leaderboard_index, name="leaderboard_index"),
     path("leaderboard/<int:exam_id>/", views.leaderboard, name="leaderboard"),

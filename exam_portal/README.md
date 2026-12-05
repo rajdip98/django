@@ -162,6 +162,12 @@ payment checkers), so in production keep that folder on a persistent disk.
 - **Automatically:** ask the AI control centre ("Create half-yearly marksheets for Class 10 CBSE"), add
   it as a daily scheduled task, or run `python manage.py create_marksheets --board cbse --class 10
   --title "Term 1"` from cron.
+- **By email:** each marksheet is emailed to the student (and the parent/guardian email in their profile)
+  as soon as it is published and its remark is written, with a button that opens it on the site. Staff can
+  resend with the action **Email selected marksheets to the students (and parents)**; students can press
+  **Email me this marksheet**. Switch it off in **Site settings → Email**, or untick *Email each marksheet*
+  when creating them. Needs a mail server: see DEPLOY.md, "Sending email".
+  `python manage.py send_marksheet_emails --failed` retries failed emails.
 
 Grades follow the CBSE scale (A1 91%+, A2 81%+, B1 71%+, B2 61%+, C1 51%+, C2 41%+, D 33%+, E below 33).
 A subject is passed at 33%. Without `ANTHROPIC_API_KEY` the automatic remark is kept and the admin

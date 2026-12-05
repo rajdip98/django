@@ -18,6 +18,9 @@ class SiteSettingsAdmin(admin.ModelAdmin):
         ("Contact details", {"fields": ["support_email", "support_phone"]}),
         ("Maintenance", {"fields": ["maintenance_mode", "maintenance_message"]}),
         ("Staff security", {"fields": ["require_staff_2fa"]}),
+        ("Email", {"fields": ["site_url", "email_marksheets", "email_marksheets_to_guardian"],
+                   "description": 'Marksheets are emailed to students when they are ready. '
+                                  '<a href="../../test-email/">Check that email works: send a test email</a>.'}),
     ]
 
     def has_add_permission(self, request):
@@ -40,6 +43,48 @@ class SiteSettingsAdmin(admin.ModelAdmin):
 
         obj = SiteSettings.get()
         return redirect("admin:portal_sitesettings_change", obj.pk)
+
+    def get_urls(self):
+        return [path("test-email/", self.admin_site.admin_view(self.test_email_view),
+                     name="portal_sitesettings_test_email")] + super().get_urls()
+
+    def test_email_view(self, request):
+        """Show how email is set up and send a test email to the signed-in super admin."""
+        from django.conf import settings
+        from django.core.mail import send_mail
+
+        from results import mailing
+
+        if not request.user.is_superuser:
+            raise PermissionDenied
+        site = SiteSettings.get(request)
+        to = (request.POST.get("to") or request.user.email or "").strip()
+        if request.method == "POST":
+            if not to:
+                messages.error(request, "Enter an email address.")
+            else:
+                try:
+                    send_mail(f"Test email from {site.site_name}",
+                              f"This is a test email from {site.site_name}. Email works: marksheets can be "
+                              f"sent to students.\n\n{mailing.site_url(site)}",
+                              settings.DEFAULT_FROM_EMAIL, [to])
+                except Exception as exc:  # noqa: BLE001 - the admin needs to see the reason
+                    messages.error(request, f"The email could not be sent: {type(exc).__name__}: {exc}")
+                else:
+                    if mailing.email_configured():
+                        messages.success(request, f"Test email sent to {to}. Check the inbox (and the spam folder).")
+                    else:
+                        messages.warning(request, "Email is not set up, so the test email was only written to "
+                                                  "the server log.")
+            return redirect("admin:portal_sitesettings_test_email")
+        context = {
+            **self.admin_site.each_context(request), "title": "Send a test email", "opts": SiteSettings._meta,
+            "configured": mailing.email_configured(), "backend": settings.EMAIL_BACKEND,
+            "host": getattr(settings, "EMAIL_HOST", ""), "port": getattr(settings, "EMAIL_PORT", ""),
+            "user": getattr(settings, "EMAIL_HOST_USER", ""), "from_email": settings.DEFAULT_FROM_EMAIL,
+            "site_url": mailing.site_url(site), "to": to,
+        }
+        return TemplateResponse(request, "admin/portal/sitesettings/test_email.html", context)
 
 
 @admin.register(Notice)

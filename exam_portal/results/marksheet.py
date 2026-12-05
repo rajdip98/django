@@ -21,6 +21,7 @@ from django.utils import timezone
 
 from exams.models import language_name
 
+from . import mailing
 from .models import Attempt, Marksheet
 
 log = logging.getLogger(__name__)
@@ -142,8 +143,13 @@ def automatic_remark(sheet):
 
 
 def create_marksheet(student, *, title="", board=None, class_level=None, date_from=None, date_to=None,
-                     language=None, by=None, published=True, ai=True):
-    """Make and save a marksheet. Raises MarksheetError if the student has no finished exam that matches."""
+                     language=None, by=None, published=True, ai=True, email=True):
+    """
+    Make and save a marksheet. Raises MarksheetError if the student has no finished exam that matches.
+
+    With ``email`` (and "Email marksheets automatically" on in site settings) it is emailed to the
+    student once it is ready; ``email=False`` leaves it to be sent by hand.
+    """
     rows, counted = build_rows(attempts_for(student, board, class_level, date_from, date_to))
     if not rows:
         raise MarksheetError(f"{student.username} has no finished exams that match, so there is nothing to put "
@@ -160,9 +166,12 @@ def create_marksheet(student, *, title="", board=None, class_level=None, date_fr
     _fill(sheet, rows, counted)
     sheet.remark, sheet.subject_comments = automatic_remark(sheet)
     sheet.remark_status = Marksheet.RemarkStatus.PENDING if ai else Marksheet.RemarkStatus.AUTO
+    sheet.email_status = Marksheet.EmailStatus.WAITING if email else Marksheet.EmailStatus.MANUAL
     sheet.save()
     if ai:
         start_remark_in_background(sheet)
+    else:
+        mailing.queue_auto_send([sheet.pk])
     return sheet
 
 
@@ -179,6 +188,8 @@ def refresh(sheet, ai=True):
     sheet.save()
     if ai:
         start_remark_in_background(sheet)
+    else:
+        mailing.queue_auto_send([sheet.pk])
     return sheet
 
 
@@ -300,13 +311,15 @@ def write_remark(sheet_id, client=None):
         error = _describe_api_error(exc) if known else str(exc)
         Marksheet.objects.filter(pk=sheet_id).update(remark_status=Marksheet.RemarkStatus.AUTO,
                                                      remark_error=error[:300])
+        mailing.auto_send(sheet_id)
         return Marksheet.objects.get(pk=sheet_id)
     sheet.remark = remark
     sheet.subject_comments = {**sheet.subject_comments, **comments}
     sheet.remark_status = Marksheet.RemarkStatus.AI
     sheet.remark_error = ""
     sheet.save(update_fields=["remark", "subject_comments", "remark_status", "remark_error", "updated_at"])
-    return sheet
+    mailing.auto_send(sheet_id)
+    return Marksheet.objects.get(pk=sheet_id)
 
 
 def _run(sheet_id):
@@ -321,6 +334,7 @@ def start_remark_in_background(sheet):
     if not settings.MARKSHEET_AI_ENABLED:
         Marksheet.objects.filter(pk=sheet.pk).update(remark_status=Marksheet.RemarkStatus.AUTO)
         sheet.remark_status = Marksheet.RemarkStatus.AUTO
+        mailing.queue_auto_send([sheet.pk])
         return
     if settings.MARKSHEET_AI_RUN_IN_BACKGROUND:
         thread = threading.Thread(target=_run, args=(sheet.pk,), name=f"marksheet-{sheet.pk}", daemon=True)

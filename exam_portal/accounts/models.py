@@ -42,6 +42,10 @@ class Profile(models.Model):
         "Exam language", max_length=10, blank=True, choices=settings.EXAM_LANGUAGES,
         help_text="Exams start in this language when it is available. You can switch during the exam.",
     )
+    guardian_email = models.EmailField(
+        "Parent / guardian email (optional)", blank=True,
+        help_text="Marksheets are emailed to this address too.",
+    )
     google_admin_login_allowed = models.BooleanField(
         "May open the admin after a Google sign-in", default=False,
         help_text="Staff only, set by a super admin. When off, a staff member who signed in with Google "

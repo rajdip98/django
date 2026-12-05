@@ -849,6 +849,8 @@ def create_marksheets_prepare(params):
         raise ToolError(f"{count} students match; at most 500 at a time. Choose a board and class.")
     title = _text(params, "title", required=False, max_length=200) or "an automatic title"
     shown = "students see them at once" if params.get("publish", True) else "hidden until published"
+    if params.get("email", True) and SiteSettings.get().email_marksheets:
+        shown += "; each is emailed to the student when ready"
     return Plan(f"Create AI marksheets (“{title}”) for {count} student(s); {shown}", MEDIUM if count <= 100 else HIGH)
 
 
@@ -857,7 +859,7 @@ def create_marksheets_execute(params, ctx):
         _marksheet_students(params), by=ctx.user, title=_text(params, "title", required=False, max_length=200),
         board=_board(params.get("board")), class_level=_class_level(params.get("class_level")),
         date_from=_date(params, "date_from"), date_to=_date(params, "date_to"),
-        published=bool(params.get("publish", True)),
+        published=bool(params.get("publish", True)), email=bool(params.get("email", True)),
     )
     result = {"created": len(created), "skipped_no_results": skipped[:50],
               "average_percent": _rupees(sum(m.percentage for m in created) / len(created)) if created else None,
@@ -972,7 +974,10 @@ TOOLS = [
           "title": {"type": "string", "description": "e.g. 'Half-yearly marksheet 2026'."},
           "date_from": {"type": "string", "description": "YYYY-MM-DD"},
           "date_to": {"type": "string", "description": "YYYY-MM-DD"},
-          "publish": {"type": "boolean", "description": "Students see them at once (default true)."}},
+          "publish": {"type": "boolean", "description": "Students see them at once (default true)."},
+          "email": {"type": "boolean", "description": "Email each marksheet to the student (and parent) when it "
+                                                      "is ready (default true; needs automatic emails on in site "
+                                                      "settings)."}},
          [], prepare=create_marksheets_prepare, execute=create_marksheets_execute, undo=create_marksheets_undo),
     Tool("schedule_task", "Run an instruction for you every day at a set time (Indian time), e.g. 'Write "
          "today's exam report' at 22:00. Each run is saved as a conversation and the super admins are notified.",

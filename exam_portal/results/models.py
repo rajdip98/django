@@ -270,6 +270,14 @@ class Marksheet(models.Model):
         AI = "ai", "Written by AI"
         AUTO = "auto", "Automatic remark (AI not available)"
 
+    class EmailStatus(models.TextChoices):
+        WAITING = "", "Not emailed yet"
+        MANUAL = "manual", "Not sent automatically"
+        SENDING = "sending", "Sending"
+        SENT = "sent", "Emailed"
+        FAILED = "failed", "Email failed"
+        NO_ADDRESS = "no_address", "No email address"
+
     student = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="marksheets")
     title = models.CharField(max_length=200)
     board = models.ForeignKey("exams.Board", on_delete=models.SET_NULL, null=True, blank=True, related_name="+",
@@ -295,6 +303,11 @@ class Marksheet(models.Model):
     remark_error = models.CharField(max_length=300, blank=True)
 
     is_published = models.BooleanField("Student can see it", default=True)
+    email_status = models.CharField("Email", max_length=12, choices=EmailStatus.choices, blank=True, default="",
+                                    db_index=True)
+    emailed_at = models.DateTimeField("Emailed at", null=True, blank=True)
+    emailed_to = models.CharField("Emailed to", max_length=300, blank=True)
+    email_error = models.CharField(max_length=300, blank=True)
     verify_code = models.CharField(max_length=12, unique=True, default=_verify_code, editable=False)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
                                    related_name="+")

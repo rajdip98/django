@@ -7,9 +7,15 @@
   <form method="post" action="{% url 'marksheet_refresh' sheet.pk %}">{% csrf_token %}
     <button class="btn btn-outline-primary"><i class="bi bi-arrow-repeat"></i> Update with latest results</button>
   </form>
+  {% if sheet.is_published %}<form method="post" action="{% url 'marksheet_email' sheet.pk %}">{% csrf_token %}
+    <button class="btn btn-outline-primary"><i class="bi bi-envelope"></i> {% if is_owner %}Email me this marksheet{% else %}Email to student{% endif %}</button>
+  </form>{% endif %}
   {% if is_owner %}<a href="{% url 'my_marksheets' %}" class="btn btn-outline-secondary">All my marksheets</a>
   {% else %}<a href="{% url 'admin:results_marksheet_change' sheet.pk %}" class="btn btn-outline-secondary">Back to admin</a>{% endif %}
 </div>
+{% if sheet.email_status == "sent" and sheet.emailed_at %}<p class="text-center text-muted small no-print mb-2"><i class="bi bi-envelope-check"></i> Emailed to {{ sheet.emailed_to }} on {{ sheet.emailed_at|date:"j M Y, H:i" }}.</p>
+{% elif sheet.email_status == "failed" and not is_owner %}<div class="alert alert-danger no-print small"><i class="bi bi-envelope-x"></i> The last email failed: {{ sheet.email_error }}</div>
+{% elif sheet.email_status == "sending" %}<p class="text-center text-muted small no-print mb-2"><i class="bi bi-envelope"></i> Sending by email…</p>{% endif %}
 {% if newer %}<div class="alert alert-warning no-print small"><i class="bi bi-info-circle"></i> {{ newer }} exam result{{ newer|pluralize }} {{ newer|pluralize:"is,are" }} newer than this marksheet. Click <strong>Update with latest results</strong> to add {{ newer|pluralize:"it,them" }}.</div>{% endif %}
 {% if waiting %}<div class="alert alert-info no-print small"><span class="spinner-border spinner-border-sm"></span> The AI is writing the teacher's remark. This page updates by itself.</div>{% endif %}
 

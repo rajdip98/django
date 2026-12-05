@@ -10,6 +10,9 @@ from django.utils.html import format_html, format_html_join
 from accounts.models import CLASS_LEVELS
 from portal.admin_tools import csv_export_action
 
+from portal.models import SiteSettings
+
+from . import mailing
 from . import marksheet as ms
 from .models import Answer, Attempt, Marksheet
 
@@ -68,6 +71,10 @@ class MarksheetCreateForm(forms.Form):
                                  required=False, label="Remark language")
     publish = forms.BooleanField(required=False, initial=True, label="Students can see them straight away")
     ai_remark = forms.BooleanField(required=False, initial=True, label="Ask AI to write each teacher's remark")
+    email = forms.BooleanField(required=False, initial=True, label="Email each marksheet to the student when it is ready",
+                               help_text="A copy goes to the parent / guardian email in the student's profile, when "
+                                         "that is switched on in Site settings. Marksheets are only emailed once "
+                                         "students can see them.")
 
     MAX_STUDENTS = 500
 
@@ -103,30 +110,39 @@ def marksheet_create_view(model_admin, request):
     initial = {}
     if request.GET.get("usernames"):
         initial["usernames"] = request.GET["usernames"]
+    site = SiteSettings.get(request)
+    initial["email"] = site.email_marksheets
     form = MarksheetCreateForm(request.POST or None, initial=initial)
     if request.method == "POST" and form.is_valid():
         d = form.cleaned_data
         created, skipped = ms.create_for_students(
             d["students"], by=request.user, title=d["title"], board=d["board"], class_level=d["class_level"],
             date_from=d["date_from"], date_to=d["date_to"], language=d["language"] or None,
-            published=d["publish"], ai=d["ai_remark"],
+            published=d["publish"], ai=d["ai_remark"], email=d["email"] and site.email_marksheets,
         )
         messages.success(request, f"Created {len(created)} marksheet(s)."
                          + (" The AI is writing the remarks; they appear in a minute or two." if d["ai_remark"] else ""))
+        if created and d["email"] and site.email_marksheets:
+            if d["publish"]:
+                messages.info(request, "Each marksheet is emailed to its student as soon as it is ready.")
+            else:
+                messages.info(request, "They will be emailed when you let students see them.")
         if skipped:
             messages.warning(request, f"Skipped {len(skipped)} student(s) with no matching finished exam: "
                              + ", ".join(skipped[:20]))
         return redirect("admin:results_marksheet_changelist")
     context = {**model_admin.admin_site.each_context(request), "title": "Create marksheets automatically",
-               "form": form, "opts": Marksheet._meta}
+               "form": form, "opts": Marksheet._meta, "email_configured": mailing.email_configured(),
+               "auto_email_off": not site.email_marksheets}
     return TemplateResponse(request, "admin/results/marksheet/create.html", context)
 
 
 @admin.register(Marksheet)
 class MarksheetAdmin(admin.ModelAdmin):
     list_display = ("serial_no", "student", "title", "percentage", "grade", "cgpa", "result", "remark_status",
-                    "is_published", "created_at", "open_link")
-    list_filter = ("result", "grade", "remark_status", "is_published", "board", "class_level", "created_at")
+                    "is_published", "email_badge", "created_at", "open_link")
+    list_filter = ("result", "grade", "remark_status", "is_published", "email_status", "board", "class_level",
+                   "created_at")
     search_fields = ("student__username", "student__first_name", "student__last_name", "title", "verify_code")
     list_select_related = ("student",)
     list_editable = ("is_published",)
@@ -135,7 +151,7 @@ class MarksheetAdmin(admin.ModelAdmin):
     readonly_fields = ("serial_no", "student", "board", "class_level", "date_from", "date_to", "marks_table",
                        "total_score", "total_out_of", "percentage", "grade", "cgpa", "result", "exams_counted",
                        "remark_status", "remark_error", "verify_code", "created_by", "created_at", "updated_at",
-                       "open_link")
+                       "open_link", "email_status", "emailed_at", "emailed_to", "email_error")
     fieldsets = [
         (None, {"fields": ["serial_no", "title", "student", "is_published", "open_link"]}),
         ("Which exams", {"fields": ["board", "class_level", "date_from", "date_to"]}),
@@ -143,10 +159,12 @@ class MarksheetAdmin(admin.ModelAdmin):
                               "result", "exams_counted"]}),
         ("Teacher's remark", {"fields": ["language", "remark", "remark_status", "remark_error"],
                               "description": "You can edit the remark before students see it."}),
+        ("Email", {"fields": ["email_status", "emailed_at", "emailed_to", "email_error"],
+                   "description": "Use the action “Email selected marksheets” on the list to send it (again)."}),
         ("Record", {"fields": ["verify_code", "created_by", "created_at", "updated_at"]}),
     ]
     change_list_template = "admin/results/marksheet/change_list.html"
-    actions = ["publish", "unpublish", "update_marks", "rewrite_remark", csv_export_action("marksheets", [
+    actions = ["publish", "unpublish", "send_email", "update_marks", "rewrite_remark", csv_export_action("marksheets", [
         ("Serial", lambda m: m.serial), ("Student", lambda m: m.student.username),
         ("Name", lambda m: m.student.get_full_name()), ("Title", lambda m: m.title),
         ("Percent", lambda m: m.percentage), ("Grade", lambda m: m.grade), ("CGPA", lambda m: m.cgpa),
@@ -179,9 +197,46 @@ class MarksheetAdmin(admin.ModelAdmin):
         return format_html('<table><tr><th>Subject</th><th>Marks</th><th>Out of</th><th>%</th><th>Grade</th></tr>'
                            '{}</table>', rows)
 
+    def changelist_view(self, request, extra_context=None):
+        site = SiteSettings.get(request)
+        extra_context = {**(extra_context or {}), "email_configured": mailing.email_configured(),
+                         "auto_email": site.email_marksheets, "email_site_url": mailing.site_url(site),
+                         "site_url_set": bool(site.site_url or settings.SITE_URL)}
+        return super().changelist_view(request, extra_context)
+
+    @admin.display(description="Email", ordering="email_status")
+    def email_badge(self, obj):
+        colours = {"sent": "#198754", "failed": "#dc3545", "no_address": "#dc3545", "sending": "#0d6efd"}
+        label = obj.get_email_status_display()
+        title = obj.email_error or obj.emailed_to or ""
+        return format_html('<span style="color:{}" title="{}">{}</span>', colours.get(obj.email_status, "#6c757d"),
+                           title, label)
+
+    def save_model(self, request, obj, form, change):
+        super().save_model(request, obj, form, change)
+        if "is_published" in form.changed_data and obj.is_published:
+            mailing.queue_auto_send([obj.pk])
+
     @admin.action(description="Let students see selected marksheets", permissions=["change"])
     def publish(self, request, queryset):
+        ids = list(queryset.filter(is_published=False).values_list("pk", flat=True))
         self.message_user(request, f"{queryset.update(is_published=True)} marksheet(s) published.", messages.SUCCESS)
+        mailing.queue_auto_send(ids)
+
+    @admin.action(description="Email selected marksheets to the students (and parents)", permissions=["change"])
+    def send_email(self, request, queryset):
+        hidden = queryset.filter(is_published=False).count()
+        ids = list(queryset.filter(is_published=True).values_list("pk", flat=True))
+        if ids:
+            mailing.queue_send(ids, base_url=request.build_absolute_uri("/"))
+            self.message_user(request, f"Sending {len(ids)} marksheet(s) by email. The Email column shows the result "
+                                       "when you reload the page.", messages.SUCCESS)
+        if hidden:
+            self.message_user(request, f"{hidden} hidden marksheet(s) not sent: let students see them first.",
+                              messages.WARNING)
+        if not mailing.email_configured():
+            self.message_user(request, "Email is not set up on this server, so emails are only written to the "
+                                       "server log. See “Email” in Site settings.", messages.WARNING)
 
     @admin.action(description="Hide selected marksheets from students", permissions=["change"])
     def unpublish(self, request, queryset):

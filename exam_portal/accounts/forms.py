@@ -37,6 +37,10 @@ class SignupDetailsForm(forms.Form):
         label="State / UT (optional)", required=False,
         choices=[("", "Select…")] + Profile._meta.get_field("state").choices,
     )
+    guardian_email = forms.EmailField(
+        label="Parent / guardian email (optional)", required=False,
+        help_text="We email your marksheets to this address too.",
+    )
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -54,6 +58,7 @@ class SignupDetailsForm(forms.Form):
         profile.class_level = self.cleaned_data["class_level"]
         profile.institution = self.cleaned_data["institution"]
         profile.state = self.cleaned_data["state"]
+        profile.guardian_email = (self.cleaned_data.get("guardian_email") or "").lower()
         profile.save()
 
 
@@ -74,7 +79,8 @@ class UserDetailsForm(BootstrapMixin, forms.ModelForm):
 class ProfileForm(BootstrapMixin, forms.ModelForm):
     class Meta:
         model = Profile
-        fields = ("learner_type", "board", "class_level", "preferred_language", "institution", "state")
+        fields = ("learner_type", "board", "class_level", "preferred_language", "institution", "state",
+                  "guardian_email")
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

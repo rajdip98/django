@@ -29,6 +29,19 @@ class SiteSettings(models.Model):
         "Require two-factor authentication for staff", default=False,
         help_text="Staff must set up an authenticator app before they can open the admin or the AI control centre.",
     )
+    site_url = models.URLField(
+        "Website address", blank=True,
+        help_text="Used for links in emails, e.g. https://exam.studentcartonline.in. "
+                  "Leave empty to use the hosting address.",
+    )
+    email_marksheets = models.BooleanField(
+        "Email marksheets automatically", default=True,
+        help_text="When a marksheet is ready (and students can see it), email it to the student.",
+    )
+    email_marksheets_to_guardian = models.BooleanField(
+        "Also send a copy to the parent / guardian", default=True,
+        help_text="If the student has added a parent or guardian email in their profile.",
+    )
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:

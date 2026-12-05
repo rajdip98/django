@@ -12,6 +12,7 @@ from django.views.decorators.http import require_POST
 
 from exams.models import Exam
 
+from . import mailing
 from . import marksheet as ms
 from .models import Attempt, Marksheet
 
@@ -185,6 +186,33 @@ def marksheet_refresh(request, pk):
         messages.success(request, "Marksheet updated with your latest results.")
     except ms.MarksheetError as exc:
         messages.error(request, str(exc))
+    return redirect("marksheet_detail", pk=pk)
+
+
+EMAIL_AGAIN_AFTER = timedelta(minutes=10)
+
+
+@require_POST
+@login_required
+def marksheet_email(request, pk):
+    """Email the marksheet to the student (and their parent / guardian) now."""
+    sheet, is_owner = _sheet_for(request, pk)
+    if not (is_owner or request.user.has_perm("results.change_marksheet")):
+        raise Http404
+    if not sheet.is_published:
+        messages.error(request, "Let the student see this marksheet before emailing it.")
+        return redirect("marksheet_detail", pk=pk)
+    to, cc = mailing.recipients(sheet)
+    if not to and not cc:
+        messages.error(request, "There is no email address to send it to. Add one on the profile page."
+                       if is_owner else "This student has no email address.")
+        return redirect("marksheet_detail", pk=pk)
+    if is_owner and sheet.emailed_at and sheet.emailed_at > timezone.now() - EMAIL_AGAIN_AFTER:
+        messages.info(request, "This marksheet was emailed a few minutes ago. Please check your inbox and spam "
+                               "folder, or try again later.")
+        return redirect("marksheet_detail", pk=pk)
+    mailing.queue_send([sheet.pk], base_url=request.build_absolute_uri("/"))
+    messages.success(request, f"Sending the marksheet to {', '.join(to + cc)}. It should arrive in a minute.")
     return redirect("marksheet_detail", pk=pk)
 
 

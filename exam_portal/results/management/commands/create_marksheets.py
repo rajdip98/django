@@ -17,6 +17,7 @@ class Command(BaseCommand):
         parser.add_argument("--to", dest="date_to", help="Only exams taken until this date (YYYY-MM-DD)")
         parser.add_argument("--hidden", action="store_true", help="Do not show them to students yet")
         parser.add_argument("--no-ai", action="store_true", help="Use the automatic remark only")
+        parser.add_argument("--no-email", action="store_true", help="Do not email them to the students")
 
     def handle(self, *args, **opts):
         board = None
@@ -31,13 +32,15 @@ class Command(BaseCommand):
                 dates[key] = parse_date(opts[key])
                 if dates[key] is None:
                     raise CommandError(f"--{key[5:]} must be a date like 2026-12-05.")
-        # Run the AI in this process, one marksheet after another, instead of background threads.
+        # Run the AI and the emails in this process, one marksheet after another, instead of background
+        # threads (which would stop when the command ends).
         from django.test.utils import override_settings
 
-        with override_settings(MARKSHEET_AI_RUN_IN_BACKGROUND=False):
+        with override_settings(MARKSHEET_AI_RUN_IN_BACKGROUND=False, MARKSHEET_EMAIL_RUN_IN_BACKGROUND=False):
             created, skipped = ms.create_for_students(
                 ms.students_for(board, opts["class_level"]), title=opts["title"], board=board,
-                class_level=opts["class_level"], published=not opts["hidden"], ai=not opts["no_ai"], **dates,
+                class_level=opts["class_level"], published=not opts["hidden"], ai=not opts["no_ai"],
+                email=not opts["no_email"], **dates,
             )
         self.stdout.write(self.style.SUCCESS(f"Created {len(created)} marksheet(s)."))
         if skipped:
