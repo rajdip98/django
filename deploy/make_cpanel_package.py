@@ -84,7 +84,10 @@ A. WEBSITE AND CONTACT FORM (2 minutes)
         Then website admin → Settings → Database: fill in the two names and
         the password → "Connect and move the data". The tables are made and
         everything is copied in. (database/student2_exam_portal.mysql.sql in
-        the project is the same tables, for phpMyAdmin → Import: optional.)
+        the project is the same tables, for phpMyAdmin → Import: optional;
+        database/student2_exam_portal_full.mysql.sql has a note on every
+        table and column.) Backup: Settings → Database → "Download the
+        database (.sql)": all the data as one MySQL file. Keep it private.
    4. EXAMS: website admin → Exams → "+ New exam". Give it a title and a time,
       then add its questions: type them, paste a question paper, or upload
       PDFs: box 1 is the question paper, box 2 its answer key when the answers

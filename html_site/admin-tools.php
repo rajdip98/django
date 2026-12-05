@@ -16,7 +16,7 @@ const WEBSITE_PAGES = [
 ];
 /* The other files the website needs. */
 const WEBSITE_FILES = ['contact.php', 'register.php', 'contact-storage.php', 'admin.php', 'admin-tools.php',
-                       'admin-exams.php', 'admin-extras.php', 'admin-shop.php', 'cert-store.php', 'reply-store.php', 'shop-store.php', 'certificate.php', 'shop.php', 'order.php', 'exam.php', 'student.php', 'exam-store.php', 'site-layout.php', 'site-db.php',
+                       'admin-exams.php', 'admin-extras.php', 'admin-shop.php', 'cert-store.php', 'reply-store.php', 'shop-store.php', 'db-export.php', 'certificate.php', 'shop.php', 'order.php', 'exam.php', 'student.php', 'exam-store.php', 'site-layout.php', 'site-db.php',
                        'contact-messages.php', 'assets/site.js', 'assets/style.css', 'assets/favicon.svg',
                        'assets/admin-exams.js', 'assets/admin-shop.js', 'assets/pdfjs/pdf.min.js', 'assets/pdfjs/pdf.worker.min.js',
                        '.htaccess', 'robots.txt', 'sitemap.xml'];

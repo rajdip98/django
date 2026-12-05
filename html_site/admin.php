@@ -17,6 +17,7 @@ require __DIR__ . '/admin-tools.php';
 require __DIR__ . '/admin-exams.php';
 require __DIR__ . '/admin-extras.php';
 require __DIR__ . '/admin-shop.php';
+require __DIR__ . '/db-export.php';
 
 const ADMIN_IDLE_SECONDS = 7200;      // signed out after 2 hours without a click
 const ADMIN_MAX_WRONG = 10;           // wrong passwords per hour, per visitor
@@ -282,6 +283,16 @@ if ($signedIn && $view === 'shop') {
 
 if ($signedIn && ($_GET['download'] ?? '') === 'results') {
     admin_results_download();
+}
+
+// The whole database as a MySQL file (.sql): a backup, or to move the website to a MySQL database.
+if ($signedIn && ($_GET['download'] ?? '') === 'database') {
+    try {
+        db_mysql_download();
+    } catch (DbUnavailable | PDOException $e) {
+        admin_flash('The database could not be read: ' . $e->getMessage());
+        admin_redirect(['view' => 'settings']);
+    }
 }
 
 // Download a spreadsheet of all messages or registrations.
@@ -676,6 +687,13 @@ function admin_registration_rows($rows, $csrf, $back, $actions = true) {
             </div>
             <button class="btn btn-primary" name="action" value="save_db">Connect and move the data</button>
           </form>
+          <h3 id="database-file" style="margin-top:24px">Download the database as a MySQL file</h3>
+          <p class="muted small">One <code>.sql</code> file with every table and all the data (students, exams, questions, results,
+            certificates, messages, shop items and orders). Use it as a backup, or open it in another MySQL / MariaDB database:
+            cPanel → phpMyAdmin → choose the database → <strong>Import</strong>, then connect to that database above.
+            It holds students' emails, phone numbers and scrambled passwords: keep it private. (Uploaded files such as shop
+            items and payment screenshots are not in it: they stay in the private folder.)</p>
+          <p><a class="btn btn-ghost" href="admin.php?download=database" download>⬇ Download the database (.sql)</a></p>
         </div>
         <div class="grid grid-2 admin-settings" style="margin-top:24px">
           <div class="card">

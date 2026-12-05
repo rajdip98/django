@@ -405,6 +405,19 @@ as SQL files, for phpMyAdmin → Import, are in `database/`
 (`student2_exam_portal.mysql.sql`, `student2_exam_portal.pgsql.sql`); after
 changing the tables in `site-db.php`, write them again with
 `cd html_site && php -r "require 'site-db.php'; echo db_schema_file('mysql');" > ../database/student2_exam_portal.mysql.sql`.
+`database/student2_exam_portal_full.mysql.sql` is the whole database for
+MySQL / MariaDB in one file: every table with a note on each table and column
+(shown as comments in phpMyAdmin), the keys and the version row, with the cPanel
+steps at the top. Import it into a new empty database, then **Connect and move
+the data**: the website copies its data in. Write it again with
+`cd html_site && php -r "require 'db-export.php'; echo db_mysql_export_text();" > ../database/student2_exam_portal_full.mysql.sql`.
+Website admin → **Settings → Database → Download the database (.sql)** gives
+the same file with all the data in it (students, exams, questions, results,
+certificates, messages, shop items and orders), from whichever database the
+website uses: a backup, or a way to move to another MySQL database (Import it
+there, then connect to it: a database that already has data is used as it is).
+It holds students' emails and scrambled passwords, so keep it private; uploaded
+files (shop items, payment screenshots) are not in it.
 Data that an older version kept in files (`students.json`, `exams.json`,
 `attempts/`, `messages.csv`, `registrations.csv`) is copied into the database
 the first time it is used; the files are left as they were.

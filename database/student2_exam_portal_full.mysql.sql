@@ -1,0 +1,285 @@
+-- =====================================================================================
+-- Student Cart Online (studentcartonline.in) – the website's database "student2_exam_portal"
+-- MySQL / MariaDB, schema version 5, no data yet.
+-- =====================================================================================
+-- Made by html_site/db-export.php from html_site/site-db.php; write it again after changing the tables.
+--
+-- HOW TO USE IT ON CPANEL
+--  1. cPanel → MySQL® Databases → Create New Database: student2_exam_portal
+--     (cPanel adds your account name in front, e.g. youruser_student2_exam_portal).
+--  2. Same page → Add New User: a user name and a strong password (write them down).
+--     Then "Add User To Database": choose that user and database → ALL PRIVILEGES → Make Changes.
+--  3. cPanel → phpMyAdmin → click the database on the left → Import → choose this file → Import.
+--  4. Website admin (https://studentcartonline.in/admin.html) → Settings → Database:
+--       Database: MySQL / MariaDB   Server: localhost   Port: 3306 (or empty)
+--       Database name: youruser_student2_exam_portal   User: youruser_…   Password: the user's password
+--     → Connect. The website copies its data (students, exams, results, orders…) into it.
+--  (Importing is optional: the website also makes these tables by itself when it connects.)
+--
+-- TABLES
+--   site_meta            The database's own notes: its version (schema), when it was made, the next exam number.
+--   site_students        Student accounts (register.php). Students log in with their email and password.
+--   site_exams           Exams written in Admin → Exams.
+--   site_questions       The questions of each exam.
+--   site_attempts        Every exam a student started or finished, with the questions they got and their answers.
+--   site_messages        Messages sent with the contact page form.
+--   site_registrations   Every registration form sent (a copy, kept even if the account is removed).
+--   site_certificates    Certificates (Admin → Certificates). Anyone can check one at certificate.php with its code.
+--   site_replies         Replies to contact messages: the AI's drafts and the emails sent.
+--   site_products        Shop items: e-books, notes and question banks (Admin → Shop).
+--   site_orders          Shop orders. The download opens only when the admin has approved the payment.
+-- =====================================================================================
+
+SET NAMES utf8mb4;
+SET time_zone = '+00:00';
+SET FOREIGN_KEY_CHECKS = 0;
+SET SQL_MODE = 'NO_AUTO_VALUE_ON_ZERO';
+
+-- -------------------------------------------------------------------------------------
+-- site_meta: The database's own notes: its version (schema), when it was made, the next exam number.
+-- -------------------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `site_meta` (
+  `name` VARCHAR(50) NOT NULL COMMENT 'schema, created, next_exam_id, copied…',
+  `value` VARCHAR(255) NOT NULL COMMENT 'Its value',
+  PRIMARY KEY (`name`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='The database''s own notes: its version (schema), when it was made, the next exam number.';
+
+INSERT IGNORE INTO `site_meta` (`name`, `value`) VALUES
+('schema', '5');
+
+-- -------------------------------------------------------------------------------------
+-- site_students: Student accounts (register.php). Students log in with their email and password.
+-- -------------------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `site_students` (
+  `email` VARCHAR(191) NOT NULL COMMENT 'Log-in email, in small letters',
+  `first_name` VARCHAR(150) NOT NULL,
+  `last_name` VARCHAR(150) NOT NULL,
+  `phone` VARCHAR(40) NOT NULL,
+  `learner_type` VARCHAR(20) NOT NULL COMMENT 'student, teacher, parent…',
+  `board` VARCHAR(60) NOT NULL COMMENT 'CBSE, ICSE, WBBSE…',
+  `class_level` VARCHAR(20) NOT NULL COMMENT 'Class, e.g. 10',
+  `institution` VARCHAR(200) NOT NULL,
+  `guardian_email` VARCHAR(254) NOT NULL COMMENT 'Parent / guardian email (optional)',
+  `password_hash` VARCHAR(255) NOT NULL COMMENT 'The password, scrambled with password_hash() (never the password itself)',
+  `reset_hash` CHAR(64) NULL COMMENT '"Forgot password" link (SHA-256 of its token)',
+  `reset_until` BIGINT NULL COMMENT 'When that link stops working (Unix time)',
+  `created_at` DATETIME NOT NULL,
+  PRIMARY KEY (`email`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Student accounts (register.php). Students log in with their email and password.';
+
+-- -------------------------------------------------------------------------------------
+-- site_exams: Exams written in Admin → Exams.
+-- -------------------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `site_exams` (
+  `id` INTEGER NOT NULL COMMENT 'Exam number (exam.php?id=…)',
+  `title` VARCHAR(200) NOT NULL,
+  `subject` VARCHAR(100) NOT NULL,
+  `class_level` VARCHAR(40) NOT NULL,
+  `chapter` VARCHAR(150) NOT NULL DEFAULT '' COMMENT 'Chapter (used on certificates)',
+  `description` TEXT NOT NULL,
+  `duration_minutes` INTEGER NOT NULL COMMENT 'Time allowed',
+  `pass_percent` INTEGER NOT NULL COMMENT 'Percentage needed to pass',
+  `attempts_allowed` INTEGER NOT NULL COMMENT '0 = any number',
+  `questions_per_attempt` INTEGER NOT NULL COMMENT '0 = all questions',
+  `shuffle_questions` SMALLINT NOT NULL COMMENT '1 = mixed order for each student',
+  `shuffle_options` SMALLINT NOT NULL COMMENT '1 = options in mixed order',
+  `negative_marks` DECIMAL(6,2) NOT NULL COMMENT 'Marks taken away for a wrong answer',
+  `show_answers` SMALLINT NOT NULL COMMENT '1 = students see the right answers after the exam',
+  `published` SMALLINT NOT NULL COMMENT '1 = open for students',
+  `created_at` DATETIME NOT NULL,
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Exams written in Admin → Exams.';
+
+-- -------------------------------------------------------------------------------------
+-- site_questions: The questions of each exam.
+-- -------------------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `site_questions` (
+  `exam_id` INTEGER NOT NULL COMMENT 'site_exams.id',
+  `id` VARCHAR(20) NOT NULL COMMENT 'Question id inside the exam',
+  `sort_order` INTEGER NOT NULL COMMENT 'Position in the exam',
+  `question_type` VARCHAR(20) NOT NULL COMMENT 'mcq, true_false or fill_blank',
+  `question` TEXT NOT NULL,
+  `options` TEXT NOT NULL COMMENT 'The choices (JSON list)',
+  `answer` VARCHAR(300) NOT NULL COMMENT 'Right option number, or the right text (several separated by |)',
+  `explanation` TEXT NOT NULL,
+  `marks` INTEGER NOT NULL,
+  `page` VARCHAR(40) NOT NULL COMMENT 'Page of the PDF it came from',
+  PRIMARY KEY (`exam_id`, `id`),
+  KEY `site_questions_order` (`exam_id`, `sort_order`),
+  FOREIGN KEY (exam_id) REFERENCES site_exams (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='The questions of each exam.';
+
+-- -------------------------------------------------------------------------------------
+-- site_attempts: Every exam a student started or finished, with the questions they got and their answers.
+-- -------------------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `site_attempts` (
+  `id` CHAR(20) NOT NULL COMMENT 'Attempt id (exam.php?result=…)',
+  `exam_id` INTEGER NOT NULL,
+  `exam_title` VARCHAR(200) NOT NULL,
+  `email` VARCHAR(191) NOT NULL,
+  `name` VARCHAR(301) NOT NULL,
+  `status` VARCHAR(10) NOT NULL COMMENT 'running or done',
+  `started` BIGINT NOT NULL COMMENT 'Unix time',
+  `deadline` BIGINT NOT NULL COMMENT 'Unix time',
+  `submitted` BIGINT NULL COMMENT 'Unix time',
+  `negative_marks` DECIMAL(6,2) NOT NULL,
+  `pass_percent` INTEGER NOT NULL,
+  `show_answers` SMALLINT NOT NULL,
+  `questions` MEDIUMTEXT NOT NULL COMMENT 'The questions as given to the student (JSON)',
+  `answers` MEDIUMTEXT NOT NULL COMMENT 'The student''s answers (JSON)',
+  `score` DECIMAL(10,2) NULL,
+  `total_marks` INTEGER NULL,
+  `correct` INTEGER NULL,
+  `wrong` INTEGER NULL,
+  `unanswered` INTEGER NULL,
+  `percentage` DECIMAL(5,1) NULL COMMENT 'Score in %',
+  `passed` SMALLINT NULL COMMENT '1 = passed',
+  `note` VARCHAR(255) NULL COMMENT 'e.g. "time ran out"',
+  PRIMARY KEY (`id`),
+  KEY `site_attempts_student` (`email`, `exam_id`),
+  KEY `site_attempts_done` (`status`, `submitted`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Every exam a student started or finished, with the questions they got and their answers.';
+
+-- -------------------------------------------------------------------------------------
+-- site_messages: Messages sent with the contact page form.
+-- -------------------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `site_messages` (
+  `id` VARCHAR(24) NOT NULL,
+  `seq` BIGINT NOT NULL COMMENT 'Running number',
+  `created_at` DATETIME NOT NULL,
+  `name` VARCHAR(100) NOT NULL,
+  `email` VARCHAR(254) NOT NULL,
+  `phone` VARCHAR(40) NOT NULL,
+  `topic` VARCHAR(100) NOT NULL,
+  `message` TEXT NOT NULL,
+  `answered_at` DATETIME NULL COMMENT 'When the admin marked it answered (empty: waiting)',
+  PRIMARY KEY (`id`),
+  KEY `site_messages_seq` (`seq`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Messages sent with the contact page form.';
+
+-- -------------------------------------------------------------------------------------
+-- site_registrations: Every registration form sent (a copy, kept even if the account is removed).
+-- -------------------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `site_registrations` (
+  `id` VARCHAR(24) NOT NULL,
+  `seq` BIGINT NOT NULL COMMENT 'Running number',
+  `created_at` DATETIME NOT NULL,
+  `first_name` VARCHAR(150) NOT NULL,
+  `last_name` VARCHAR(150) NOT NULL,
+  `email` VARCHAR(191) NOT NULL,
+  `phone` VARCHAR(40) NOT NULL,
+  `learner_type` VARCHAR(20) NOT NULL,
+  `board` VARCHAR(60) NOT NULL,
+  `class_level` VARCHAR(20) NOT NULL,
+  `institution` VARCHAR(200) NOT NULL,
+  `guardian_email` VARCHAR(254) NOT NULL,
+  PRIMARY KEY (`id`),
+  KEY `site_registrations_email` (`email`),
+  KEY `site_registrations_seq` (`seq`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Every registration form sent (a copy, kept even if the account is removed).';
+
+-- -------------------------------------------------------------------------------------
+-- site_certificates: Certificates (Admin → Certificates). Anyone can check one at certificate.php with its code.
+-- -------------------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `site_certificates` (
+  `code` VARCHAR(20) NOT NULL COMMENT 'Certificate number, e.g. SCO-7K3M-Q9XP',
+  `email` VARCHAR(191) NOT NULL COMMENT 'Student''s email (it shows in their account)',
+  `name` VARCHAR(200) NOT NULL,
+  `title` VARCHAR(120) NOT NULL COMMENT 'e.g. Certificate of Merit',
+  `line` VARCHAR(400) NOT NULL COMMENT 'e.g. "for outstanding performance in"',
+  `course` VARCHAR(200) NOT NULL COMMENT 'Exam, course or event',
+  `score` VARCHAR(80) NOT NULL COMMENT 'Grade or rank (older certificates)',
+  `issued_on` VARCHAR(10) NOT NULL COMMENT 'Date (YYYY-MM-DD)',
+  `design` VARCHAR(20) NOT NULL COMMENT 'classic, modern…',
+  `signer` VARCHAR(100) NOT NULL,
+  `signer_role` VARCHAR(100) NOT NULL,
+  `attempt_id` VARCHAR(20) NULL COMMENT 'site_attempts.id when made from a result',
+  `exam_id` INTEGER NULL COMMENT 'site_exams.id',
+  `revoked_at` DATETIME NULL COMMENT 'When it was cancelled (empty: valid)',
+  `created_at` DATETIME NOT NULL,
+  `class_level` VARCHAR(40) NOT NULL DEFAULT '',
+  `subject` VARCHAR(100) NOT NULL DEFAULT '',
+  `chapter` VARCHAR(150) NOT NULL DEFAULT '',
+  `marks` VARCHAR(40) NOT NULL DEFAULT '',
+  `percent` VARCHAR(12) NOT NULL DEFAULT '',
+  `message` VARCHAR(600) NOT NULL DEFAULT '' COMMENT 'Short message for the student (written by the AI or the admin)',
+  `ai_name` VARCHAR(20) NOT NULL DEFAULT '' COMMENT 'Gemini or Claude when the AI wrote the wording',
+  PRIMARY KEY (`code`),
+  KEY `site_certificates_email` (`email`),
+  KEY `site_certificates_attempt` (`attempt_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Certificates (Admin → Certificates). Anyone can check one at certificate.php with its code.';
+
+-- -------------------------------------------------------------------------------------
+-- site_replies: Replies to contact messages: the AI's drafts and the emails sent.
+-- -------------------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `site_replies` (
+  `id` VARCHAR(24) NOT NULL,
+  `message_id` VARCHAR(24) NOT NULL COMMENT 'site_messages.id',
+  `created_at` DATETIME NOT NULL,
+  `status` VARCHAR(10) NOT NULL COMMENT 'draft, sent or failed',
+  `source` VARCHAR(10) NOT NULL COMMENT 'ai or admin',
+  `ai_name` VARCHAR(20) NOT NULL,
+  `category` VARCHAR(30) NOT NULL COMMENT 'exam, account, payment, complaint…',
+  `need` VARCHAR(300) NOT NULL COMMENT 'What the person needs, in one line (by the AI)',
+  `needs_human` SMALLINT NOT NULL COMMENT '1 = the AI said a person must answer',
+  `subject` VARCHAR(200) NOT NULL,
+  `body` TEXT NOT NULL,
+  `error` VARCHAR(300) NOT NULL,
+  `sent_at` DATETIME NULL,
+  PRIMARY KEY (`id`),
+  KEY `site_replies_message` (`message_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Replies to contact messages: the AI''s drafts and the emails sent.';
+
+-- -------------------------------------------------------------------------------------
+-- site_products: Shop items: e-books, notes and question banks (Admin → Shop).
+-- -------------------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `site_products` (
+  `id` VARCHAR(20) NOT NULL,
+  `kind` VARCHAR(20) NOT NULL COMMENT 'ebook, notes or questionbank',
+  `title` VARCHAR(200) NOT NULL,
+  `description` TEXT NOT NULL,
+  `class_level` VARCHAR(40) NOT NULL DEFAULT '',
+  `subject` VARCHAR(100) NOT NULL DEFAULT '',
+  `price_paise` INTEGER NOT NULL COMMENT 'Price in paise (4900 = ₹49)',
+  `file_name` VARCHAR(200) NOT NULL COMMENT 'Name the buyer''s download gets',
+  `file_path` VARCHAR(255) NOT NULL COMMENT 'Stored file in contact-messages/shop/files (outside public_html)',
+  `file_size` BIGINT NOT NULL COMMENT 'Bytes',
+  `pages` VARCHAR(20) NOT NULL DEFAULT '',
+  `published` SMALLINT NOT NULL COMMENT '1 = on sale',
+  `sort_order` INTEGER NOT NULL COMMENT 'Smaller first in the shop',
+  `created_at` DATETIME NOT NULL,
+  `updated_at` DATETIME NOT NULL,
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Shop items: e-books, notes and question banks (Admin → Shop).';
+
+-- -------------------------------------------------------------------------------------
+-- site_orders: Shop orders. The download opens only when the admin has approved the payment.
+-- -------------------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `site_orders` (
+  `id` VARCHAR(24) NOT NULL COMMENT 'Order id (order.php?id=…; shown as SC-XXXXXXXX)',
+  `product_id` VARCHAR(20) NOT NULL COMMENT 'site_products.id',
+  `product_title` VARCHAR(200) NOT NULL,
+  `email` VARCHAR(191) NOT NULL,
+  `name` VARCHAR(200) NOT NULL,
+  `amount_paise` INTEGER NOT NULL COMMENT 'Amount in paise',
+  `status` VARCHAR(20) NOT NULL COMMENT 'awaiting_payment, submitted, approved or rejected',
+  `utr` VARCHAR(40) NOT NULL COMMENT 'The 12-digit UPI reference number the buyer sent',
+  `paid_from` VARCHAR(100) NOT NULL DEFAULT '' COMMENT 'Buyer''s UPI ID or bank name (optional)',
+  `screenshot` VARCHAR(80) NOT NULL COMMENT 'Payment screenshot in contact-messages/shop/shots',
+  `submitted_at` DATETIME NULL,
+  `ai_verdict` VARCHAR(20) NOT NULL COMMENT 'ok, suspicious, fake or unchecked (the AI''s look at the screenshot)',
+  `ai_notes` VARCHAR(1000) NOT NULL COMMENT 'What the AI and the UTR rules found',
+  `ai_name` VARCHAR(20) NOT NULL,
+  `admin_note` VARCHAR(500) NOT NULL COMMENT 'Note or reason sent to the buyer',
+  `decided_at` DATETIME NULL,
+  `downloads` INTEGER NOT NULL COMMENT 'Times downloaded',
+  `created_at` DATETIME NOT NULL,
+  `admin_mail` VARCHAR(10) NOT NULL DEFAULT '' COMMENT 'The email asking the admins to check the UTR: sent, failed or none',
+  PRIMARY KEY (`id`),
+  KEY `site_orders_email` (`email`),
+  KEY `site_orders_utr` (`utr`),
+  KEY `site_orders_status` (`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Shop orders. The download opens only when the admin has approved the payment.';
+
+SET FOREIGN_KEY_CHECKS = 1;
+-- End of file (tables only).

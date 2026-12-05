@@ -1,4 +1,5 @@
 """About, contact, FAQ and policy pages in the portal, and the plain-HTML website in html_site/."""
+import json
 import re
 import shutil
 import subprocess
@@ -238,7 +239,8 @@ class HtmlSiteTests(TestCase):
                      "website_public_html.zip", "students.json", "exams.json", "results.csv", "exam-store.php",
                      "site-layout.php", "admin-exams.php", "site-settings.json", "site-db.php",
                      "student2_exam_portal.sqlite", "student2_exam_portal.mysql.sql", "admin-extras.php",
-                     "cert-store.php", "reply-store.php", "shop-store.php", "admin-shop.php"):
+                     "cert-store.php", "reply-store.php", "shop-store.php", "admin-shop.php", "db-export.php",
+                     "student2_exam_portal-2026-12-05-101500.sql"):
             self.assertRegex(name, denied)
         self.assertIn("Disallow: /admin", (HTML_SITE / "robots.txt").read_text())
         self.assertNotIn("admin", (HTML_SITE / "sitemap.xml").read_text())
@@ -429,6 +431,80 @@ class HtmlSiteTests(TestCase):
                 self.assertIn(f"CREATE TABLE IF NOT EXISTS {table} (", committed)
         self.assertIn("ENGINE=InnoDB DEFAULT CHARSET=utf8mb4", committed if driver == "mysql" else
                       (HTML_SITE.parent / "database" / "student2_exam_portal.mysql.sql").read_text(encoding="utf-8"))
+
+    @skipUnless(shutil.which("php"), "PHP is not installed")
+    def test_full_mysql_database_file(self):
+        """database/student2_exam_portal_full.mysql.sql: every table with notes; and the admin's "Download the database"."""
+        result = subprocess.run(["php", "-r", "require 'db-export.php'; echo db_mysql_export_text();"],
+                                capture_output=True, text=True, cwd=HTML_SITE)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        committed = (HTML_SITE.parent / "database" / "student2_exam_portal_full.mysql.sql").read_text(encoding="utf-8")
+        self.assertEqual(result.stdout, committed,
+                         "database/student2_exam_portal_full.mysql.sql is out of date: write it again with "
+                         "(cd html_site && php -r \"require 'db-export.php'; echo db_mysql_export_text();\")")
+        for table in ("site_meta", "site_students", "site_exams", "site_questions", "site_attempts", "site_messages",
+                      "site_registrations", "site_certificates", "site_replies", "site_products", "site_orders"):
+            self.assertIn(f"CREATE TABLE IF NOT EXISTS `{table}` (", committed)
+        self.assertIn("INSERT IGNORE INTO `site_meta` (`name`, `value`) VALUES\n('schema', ", committed)
+        self.assertIn("FOREIGN KEY (exam_id) REFERENCES site_exams (id) ON DELETE CASCADE", committed)
+        self.assertIn("COMMENT 'The 12-digit UPI reference number the buyer sent'", committed)
+        self.assertNotIn("DROP ", committed)                      # importing never removes anything
+        # Every column has the same type as in the tables the website makes by itself.
+        schema = (HTML_SITE.parent / "database" / "student2_exam_portal.mysql.sql").read_text(encoding="utf-8")
+        columns = 0
+        for line in schema.splitlines():
+            m = re.match(r"  (\w+) (.+?),?$", line)
+            if m and m.group(1) not in ("PRIMARY", "KEY", "FOREIGN"):
+                self.assertIn(f"  `{m.group(1)}` {m.group(2)}", committed)
+                columns += 1
+        self.assertGreater(columns, 150)
+
+        # The admin's download: the rows of the database now, written so that MySQL reads them back unchanged.
+        check = subprocess.run(["php", "-r", "exit(class_exists('PDO') && in_array('sqlite', PDO::getAvailableDrivers()) ? 0 : 1);"])
+        if check.returncode:
+            self.skipTest("PHP has no pdo_sqlite")
+        script = r"""
+require 'db-export.php';
+$pdo = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
+db($pdo);
+db_prepare($pdo, false);
+$fill = function ($table, $row) {
+    foreach (db_tables()[$table]['columns'] as $c => $type) {
+        if (!array_key_exists($c, $row)) {
+            $row[$c] = strpos($type, 'NOT NULL') === false ? null : (preg_match('/^(INTEGER|BIGINT|SMALLINT|DECIMAL)/', $type) ? 0 : '');
+        }
+    }
+    return $row;
+};
+db_insert('site_students', $fill('site_students', ['email' => 'a@example.com', 'first_name' => "O'Neil \\ \"x\"\nline2\0end",
+    'last_name' => 'हिंदी ₹49', 'created_at' => '2026-12-01 10:00:00']));
+db_insert('site_exams', $fill('site_exams', ['id' => 7, 'title' => 'Maths', 'negative_marks' => 0.25, 'created_at' => '2026-12-01 10:00:00']));
+for ($i = 0; $i < 150; $i++) {
+    db_insert('site_questions', $fill('site_questions', ['exam_id' => 7, 'id' => "q$i", 'sort_order' => $i, 'question' => "Q$i"]));
+}
+db_insert('site_orders', $fill('site_orders', ['id' => str_repeat('ab', 12), 'amount_paise' => 4900, 'status' => 'submitted',
+    'utr' => '412345678901', 'created_at' => '2026-12-01 10:00:00', 'admin_mail' => 'sent']));
+$out = '';
+$parts = 0;
+$rows = db_mysql_export($pdo, function ($s) use (&$out, &$parts) { $out .= $s; $parts++; });
+echo json_encode(['rows' => $rows, 'parts' => $parts, 'sql' => $out]);
+"""
+        result = subprocess.run(["php", "-r", script], capture_output=True, text=True, cwd=HTML_SITE)
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        data = json.loads(result.stdout)
+        sql = data["sql"]
+        self.assertEqual(data["rows"], 2 + 1 + 1 + 150 + 1)          # meta (schema, created), student, exam, questions, order
+        self.assertIn("A FULL BACKUP", sql)
+        self.assertIn("--   site_questions       The questions of each exam. [150 rows]", sql)
+        self.assertEqual(sql.count("INSERT IGNORE INTO `site_questions`"), 2)   # at most 100 rows in one INSERT
+        self.assertIn(r"""('a@example.com', 'O\'Neil \\ "x"\nline2\0end', 'हिंदी ₹49', """, sql)
+        self.assertIn("(7, 'Maths', ", sql)
+        self.assertIn("4900, 'submitted', '412345678901', '', '', NULL, ", sql)
+        self.assertTrue(sql.rstrip().endswith("-- End of file (155 rows)."))
+        self.assertGreater(data["parts"], 20)                         # written piece by piece, never all at once
+        admin = (HTML_SITE / "admin.php").read_text(encoding="utf-8")
+        self.assertIn("admin.php?download=database", admin)
+        self.assertLess(admin.index("if ($signedIn && ($_GET['download'] ?? '') === 'database')"), admin.index("db_mysql_download();"))
 
     @skipUnless(shutil.which("php"), "PHP is not installed")
     def test_exams_and_forms_in_a_database(self):
@@ -736,7 +812,7 @@ class ProjectHtaccessTests(TestCase):
                   if f.is_file() and f.name not in {".htaccess", "UPLOAD-INSTRUCTIONS.txt", "contact-storage.php", "admin-tools.php",
                                                     "admin-exams.php", "exam-store.php", "site-layout.php", "site-db.php",
                                                     "admin-extras.php", "cert-store.php", "reply-store.php",
-                                                    "admin-shop.php", "shop-store.php"}]
+                                                    "admin-shop.php", "shop-store.php", "db-export.php"}]
         self.assertIn("index.html", public)
         for path in public:
             self.assertRegex(path, rf"^({pattern})$")

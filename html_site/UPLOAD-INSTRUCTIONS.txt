@@ -45,7 +45,7 @@ Pages
                   the admin has approved the payment
   admin-tools.php, admin-exams.php, admin-extras.php, exam-store.php,
   site-layout.php, site-db.php, cert-store.php, reply-store.php,
-  admin-shop.php, shop-store.php
+  admin-shop.php, shop-store.php, db-export.php
                   Used by the pages above (visitors cannot open them).
                   site-db.php is the database: its tables are in the project's
                   database/ folder as SQL files
@@ -204,5 +204,14 @@ The settings are kept in contact-settings.php (and a private copy in
 contact-messages, so a new upload of the website keeps using the database).
 Only want the tables? database/student2_exam_portal.mysql.sql in the project
 is the same tables: phpMyAdmin → choose the database → Import (optional).
+database/student2_exam_portal_full.mysql.sql is the whole database in one
+file, with a note on every table and column and the steps at the top: Import
+it into the new empty database, then "Connect and move the data".
+BACKUP / MOVE: admin → Settings → Database → "Download the database (.sql)"
+gives one MySQL file with all the data (students, exams, results,
+certificates, messages, shop items, orders). Import it in phpMyAdmin into
+another database and connect to that database: its data is used as it is.
+Keep the file private (it has students' emails and scrambled passwords).
+Shop files and payment screenshots are not in it: back up contact-messages.
 Messages and registrations saved in .csv files by an older version of the
 website are copied into the database the first time it is used.
