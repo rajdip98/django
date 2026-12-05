@@ -12,23 +12,28 @@ from .translate import run_translation_job
 
 @admin.register(GenerationJob)
 class GenerationJobAdmin(admin.ModelAdmin):
-    list_display = ("__str__", "exam", "status", "questions_created", "review_link", "created_at")
-    list_filter = ("status", "exam__subject")
+    list_display = ("__str__", "exam", "mode", "status", "questions_created", "review_link", "created_at")
+    list_filter = ("status", "mode", "exam__subject")
+    radio_fields = {"mode": admin.VERTICAL}
     list_select_related = ("exam",)
     actions = ["run_again"]
     change_form_template = "admin/questionbank/generationjob/change_form.html"
     add_fieldsets = [
         (None, {
-            "fields": ["exam", "pdf"],
-            "description": "Upload one chapter of the book. The AI reads it and writes questions with answers, "
-                           "explanations, a difficulty level and the page each answer is on. The questions are "
-                           "added to the exam unapproved: check them in the question list, fix any mistakes, "
-                           "then approve them. Large jobs take several minutes; this page shows the progress.",
+            "fields": ["exam", "mode", "pdf"],
+            "description": "Upload a PDF and choose what is in it. <b>A chapter or notes</b>: the AI writes new "
+                           "questions with answers, explanations, a difficulty level and the page each answer is "
+                           "on. <b>A question paper</b>: every question in it is copied into the exam, with the "
+                           "answer from its answer key (the AI works out answers the paper does not give). "
+                           "Students see the questions once they are approved (or straight away, if you tick "
+                           "that below). Large PDFs take several minutes; this page shows the progress.",
         }),
-        ("How many questions of each type", {
+        ("How many questions of each type (only for “Write new questions”)", {
             "fields": [("mcq_count", "true_false_count", "fill_blank_count"), ("short_count", "conceptual_count")],
+            "description": "Timed exams use multiple-choice and true/false questions, which the portal marks "
+                           "by itself. The other types are for practice and printed papers.",
         }),
-        ("Options", {"fields": ["language", "instructions"]}),
+        ("Options", {"fields": ["language", "instructions", "approve"]}),
     ]
     result_fields = ["status", "progress", "questions_created", "questions_skipped", "error",
                      "review_link", "created_by", "created_at", "finished_at"]
@@ -38,8 +43,8 @@ class GenerationJobAdmin(admin.ModelAdmin):
             return self.add_fieldsets
         return [
             ("Result", {"fields": self.result_fields}),
-            ("Request", {"fields": ["exam", "pdf", "mcq_count", "true_false_count", "fill_blank_count",
-                                    "short_count", "conceptual_count", "language", "instructions"]}),
+            ("Request", {"fields": ["exam", "mode", "pdf", "mcq_count", "true_false_count", "fill_blank_count",
+                                    "short_count", "conceptual_count", "language", "instructions", "approve"]}),
         ]
 
     def get_readonly_fields(self, request, obj=None):
@@ -54,12 +59,15 @@ class GenerationJobAdmin(admin.ModelAdmin):
 
     @admin.display(description="Review")
     def review_link(self, obj):
-        waiting = obj.exam.questions.filter(origin=Question.Origin.AI, is_approved=False).count()
-        if not waiting:
-            return "–"
         url = reverse("admin:exams_question_changelist")
+        waiting = obj.exam.questions.filter(
+            origin__in=[Question.Origin.AI, Question.Origin.IMPORT], is_approved=False).count()
+        if not waiting:
+            if not obj.questions_created:
+                return "–"
+            return format_html('<a href="{}?exam__id__exact={}">See the exam’s questions</a>', url, obj.exam_id)
         return format_html(
-            '<a href="{}?exam__id__exact={}&amp;origin__exact=ai&amp;is_approved__exact=0">{} waiting for review</a>',
+            '<a href="{}?exam__id__exact={}&amp;is_approved__exact=0">{} waiting for review</a>',
             url, obj.exam_id, waiting,
         )
 
@@ -69,8 +77,10 @@ class GenerationJobAdmin(admin.ModelAdmin):
         super().save_model(request, obj, form, change)
         if not change:
             if start_in_background(obj):
-                self.message_user(request, f"Generating {obj.total_requested} questions. This page updates "
-                                           "itself; you can leave it and come back.", messages.INFO)
+                what = ("Copying the questions of the paper" if obj.is_extract
+                        else f"Generating {obj.total_requested} questions")
+                self.message_user(request, f"{what}. This page updates itself; you can leave it and come back.",
+                                  messages.INFO)
             else:
                 self.message_user(request, "The job is waiting. Run `python manage.py generate_questions` "
                                            "on the server to process it.", messages.WARNING)

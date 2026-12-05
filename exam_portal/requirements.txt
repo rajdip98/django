@@ -4,4 +4,5 @@ gunicorn>=22.0
 anthropic>=2.17  # AI question generator and AI control centre (needs ANTHROPIC_API_KEY)
 django-allauth[socialaccount,mfa]>=65.23,<66  # Google sign-in, two-factor, sessions
 Pillow>=10.0  # UPI QR code and payment screenshot images
+pypdf>=4.0  # read question papers from PDFs when no AI key is set
 psycopg[binary]>=3.1  # PostgreSQL (DATABASE_URL) in production

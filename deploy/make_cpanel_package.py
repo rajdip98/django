@@ -127,6 +127,19 @@ D. GOOGLE SIGN-IN (optional)
    d. Setup Python App → RESTART. "Continue with Google" appears on the
       login and register pages.
 
+E. AI PDF QUESTION UPLOAD (admin panel → "AI: upload a PDF of questions")
+   * A question paper (exam paper, worksheet): choose "Copy the questions of a
+     question paper", pick the exam, upload the PDF. Every question is added,
+     with the answer from the paper's answer key. Works without an AI key for
+     typed papers written like "1. Question (a) .. (b) .. Answer: b".
+   * A chapter or notes: choose "Write new questions" and the counts; the AI
+     writes the questions. This, and scanned papers, need an AI key:
+       get one at https://console.anthropic.com → API keys, put it in
+       {app}/.env as ANTHROPIC_API_KEY=... and RESTART.
+   * New questions wait for your check (Questions → filter "not approved"),
+     unless you tick "Show the questions to students straight away".
+   Students then see the exam on https://{portal}/ → Start exam.
+
 IF SOMETHING IS WRONG
   * "The site could not start" page: it names the problem. The full error
     is in {app}/stderr.log (also shown in Setup Python App).

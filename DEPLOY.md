@@ -31,7 +31,7 @@ next to `manage.py` (copy `exam_portal/.env.example`).
 | `ALLOWED_HOSTS` | Your web address without `https://`, e.g. `exam.example.com,www.exam.example.com`. Render, Railway, Vercel, Fly.io and Koyeb addresses are added automatically. |
 | `DATABASE_URL` | Your PostgreSQL address, `postgres://USER:PASSWORD@HOST:5432/NAME`. Leave it out to use SQLite (fine on cPanel, PythonAnywhere and a VPS). |
 | `ADMIN_USERNAME`, `ADMIN_PASSWORD` | The admin account. It is created the first time the site starts. **Never put the password in the code or on GitHub.** |
-| `ANTHROPIC_API_KEY` | Optional: turns on the AI question generator, AI marksheet remarks and the AI control centre. |
+| `ANTHROPIC_API_KEY` | Optional: turns on the AI question generator (question papers in typed PDFs are read without it), AI marksheet remarks and the AI control centre. |
 | `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `DEFAULT_FROM_EMAIL` | Optional but recommended: a mail server, so the site can email marksheets and password-reset links. See [Sending email](#sending-email). |
 | `SITE_URL` | Optional: your site's address, e.g. `https://exam.studentcartonline.in`, used for links in emails. You can also set it in **Site settings → Website address**. |
 

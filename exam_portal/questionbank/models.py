@@ -17,7 +17,12 @@ def validate_pdf(file):
 
 
 class GenerationJob(models.Model):
-    """One request to have AI write questions for an exam from a chapter PDF."""
+    """One request to have AI turn a PDF into exam questions: either write new questions from a
+    chapter, or copy the questions of a question paper (with its answer key, if it has one)."""
+
+    class Mode(models.TextChoices):
+        WRITE = "write", "Write new questions from a chapter or notes"
+        EXTRACT = "extract", "Copy the questions of a question paper (exam paper, worksheet, question bank)"
 
     class Status(models.TextChoices):
         PENDING = "pending", "Waiting to start"
@@ -38,10 +43,16 @@ class GenerationJob(models.Model):
         Exam, on_delete=models.CASCADE, related_name="generation_jobs",
         help_text="The questions are added to this exam's question bank, waiting for review.",
     )
+    mode = models.CharField(
+        "what is in the PDF", max_length=10, choices=Mode.choices, default=Mode.WRITE,
+        help_text="A question paper: every question in it is added, with the answer from its answer key "
+                  "(or worked out by the AI when the paper has none). The counts below are then not used.",
+    )
     pdf = models.FileField(
-        "chapter PDF", upload_to="question_pdfs/%Y/%m/",
+        "PDF", upload_to="question_pdfs/%Y/%m/",
         validators=[FileExtensionValidator(["pdf"]), validate_pdf],
-        help_text="One chapter of the book. Text-based PDFs work best; scanned pages are read too.",
+        help_text="One chapter of the book, or one question paper. Text-based PDFs work best; "
+                  "scanned pages are read too.",
     )
     mcq_count = models.PositiveIntegerField("multiple choice", default=100, validators=[MaxValueValidator(300)])
     true_false_count = models.PositiveIntegerField("true / false", default=50, validators=[MaxValueValidator(300)])
@@ -55,6 +66,10 @@ class GenerationJob(models.Model):
     instructions = models.TextField(
         "extra instructions", blank=True,
         help_text="Optional, e.g. \"Class 11 level. Focus on the classification of algae.\"",
+    )
+    approve = models.BooleanField(
+        "show the questions to students straight away", default=False,
+        help_text="Leave off to check them first (the result page links to them). AI can get an answer wrong.",
     )
 
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
@@ -77,8 +92,12 @@ class GenerationJob(models.Model):
         return f"{self.exam} – {self.pdf.name.rsplit('/', 1)[-1]}"
 
     def clean(self):
-        if self.total_requested == 0:
+        if self.mode == self.Mode.WRITE and self.total_requested == 0:
             raise ValidationError("Ask for at least one question.")
+
+    @property
+    def is_extract(self):
+        return self.mode == self.Mode.EXTRACT
 
     def requested_counts(self):
         return [(q_type, getattr(self, name)) for q_type, name in self.TYPE_FIELDS if getattr(self, name)]

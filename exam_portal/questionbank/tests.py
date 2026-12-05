@@ -19,6 +19,57 @@ from .models import GenerationJob
 PDF = b"%PDF-1.4\n% fake chapter for tests\n"
 
 
+def text_pdf(*pages):
+    """A real PDF whose pages hold the given lines of text (for the reader that works without AI)."""
+    objects = ["<< /Type /Catalog /Pages 2 0 R >>", None,
+               "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
+    kids = []
+    for lines in pages:
+        ops = ["BT", "/F1 11 Tf", "14 TL", "50 780 Td"]
+        for line in lines:
+            ops.append("(" + line.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)") + ") Tj T*")
+        ops.append("ET")
+        stream = "\n".join(ops)
+        objects.append(f"<< /Length {len(stream.encode('latin-1'))} >>\nstream\n{stream}\nendstream")
+        objects.append(f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] "
+                       f"/Resources << /Font << /F1 3 0 R >> >> /Contents {len(objects)} 0 R >>")
+        kids.append(f"{len(objects)} 0 R")
+    objects[1] = f"<< /Type /Pages /Kids [{' '.join(kids)}] /Count {len(kids)} >>"
+    out, offsets = b"%PDF-1.4\n", []
+    for number, body in enumerate(objects, start=1):
+        offsets.append(len(out))
+        out += f"{number} 0 obj\n{body}\nendobj\n".encode("latin-1")
+    xref = len(out)
+    out += f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n".encode()
+    out += "".join(f"{o:010d} 00000 n \n" for o in offsets).encode()
+    out += f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode()
+    return out
+
+
+PAPER_PAGE_1 = [
+    "Class 9 Biology - Unit test",
+    "1. Which plant group has vascular tissue?",
+    "(a) Algae (b) Bryophytes (c) Pteridophytes (d) Fungi",
+    "Answer: (c)",
+    "Explanation: Pteridophytes have xylem and phloem.",
+    "Q2. The cell is the basic unit of life. (True/False)",
+    "Ans: True",
+]
+PAPER_PAGE_2 = [
+    "3. Plants make food by ________.",
+    "Answer: photosynthesis",
+    "4) Which of these is a fungus?",
+    "a) Mushroom",
+    "b) Moss",
+    "c) Fern",
+    "5. Name the green pigment of leaves.",
+    "6. What is the powerhouse of the cell?",
+    "A. Nucleus B. Mitochondria C. Ribosome D. Wall",
+    "Answer key",
+    "4. a  6 - B",
+]
+
+
 def make_bank_exam(**extra):
     subject = Subject.objects.create(name=f"Biology {Subject.objects.count()}")
     return Exam.objects.create(
@@ -183,6 +234,36 @@ def mcqs(n, start=0):
              "explanation": "Because.", "difficulty": "medium", "page": f"Page {i}"} for i in range(start, start + n)]
 
 
+class QuestionPaperReaderTests(TestCase):
+    def test_reads_questions_options_answers_and_key(self):
+        from .pdftext import parse_question_paper, pdf_pages
+
+        items, problems = parse_question_paper(pdf_pages(text_pdf(PAPER_PAGE_1, PAPER_PAGE_2)))
+        self.assertEqual(problems, [(5, "no answer found (add “Answer: …” or an answer key, or use the AI)")])
+        by_text = {item["question"]: item for item in items}
+        q1 = by_text["Which plant group has vascular tissue?"]
+        self.assertEqual((q1["type"], q1["options"], q1["answer"], q1["page"]),
+                         ("mcq", ["Algae", "Bryophytes", "Pteridophytes", "Fungi"], "C", "Page 1"))
+        self.assertEqual(q1["explanation"], "Pteridophytes have xylem and phloem.")
+        q2 = by_text["The cell is the basic unit of life."]
+        self.assertEqual((q2["type"], q2["answer"]), ("true_false", "True"))
+        q3 = by_text["Plants make food by ________."]
+        self.assertEqual((q3["type"], q3["answer"], q3["page"]), ("fill_blank", "photosynthesis", "Page 2"))
+        q4 = by_text["Which of these is a fungus?"]
+        self.assertEqual((q4["options"], q4["answer"]), (["Mushroom", "Moss", "Fern"], "A"))
+        q6 = by_text["What is the powerhouse of the cell?"]
+        self.assertEqual((q6["options"][1], q6["answer"]), ("Mitochondria", "B"))
+        self.assertEqual(len(items), 5)
+
+    def test_pdf_without_text_is_explained(self):
+        from .pdftext import PdfTextError, pdf_pages
+
+        with self.assertRaisesMessage(PdfTextError, "no text to read"):
+            pdf_pages(text_pdf([]))
+        with self.assertRaisesMessage(PdfTextError, "could not be read"):
+            pdf_pages(b"%PDF-1.4 broken")
+
+
 class AIGenerationTests(TestCase):
     def setUp(self):
         self.media = tempfile.mkdtemp()
@@ -275,12 +356,88 @@ class AIGenerationTests(TestCase):
         job.refresh_from_db()
         self.assertEqual((job.status, job.questions_created), (GenerationJob.Status.DONE, 2))
 
+    def make_paper_job(self, pdf=None, **extra):
+        return GenerationJob.objects.create(
+            exam=self.exam, mode=GenerationJob.Mode.EXTRACT, mcq_count=0, true_false_count=0,
+            fill_blank_count=0, short_count=0, conceptual_count=0,
+            pdf=SimpleUploadedFile("paper.pdf", pdf or text_pdf(PAPER_PAGE_1, PAPER_PAGE_2)), **extra,
+        )
+
+    def test_question_paper_is_copied_by_the_ai_in_rounds(self):
+        job = self.make_paper_job(approve=True)
+        first = [{"type": "mcq", **q} for q in mcqs(100)]
+        second = [{"type": "true_false", "question": "Algae are plants.", "options": [], "answer": "False",
+                   "explanation": "", "difficulty": "easy", "page": "Page 9"},
+                  {"type": "short", "question": "Define a cell.", "options": [], "answer": "The unit of life.",
+                   "explanation": "", "difficulty": "easy", "page": "Page 9"}]
+        page_one = reply(first)
+        page_one.content[-1].text = json.dumps({"questions": first, "finished": False})
+        page_two = reply(second)
+        page_two.content[-1].text = json.dumps({"questions": second, "finished": True})
+        client = FakeClient(page_one, page_two)
+
+        job = ai.run_job(job.pk, client=client)
+
+        self.assertEqual(job.status, GenerationJob.Status.DONE, job.error)
+        self.assertEqual((job.questions_created, job.questions_skipped), (102, 0))
+        self.assertEqual(len(client.requests), 2)
+        self.assertEqual(client.requests[0]["system"], ai.EXTRACT_SYSTEM_PROMPT)
+        self.assertEqual(client.requests[0]["output_config"]["format"]["schema"], ai.EXTRACT_SCHEMA)
+        self.assertIn("continue with the question after it:\nAI question 99",
+                      client.requests[1]["messages"][0]["content"][1]["text"])
+        questions = self.exam.questions.all()
+        self.assertEqual(questions.filter(is_approved=True).count(), 102)  # "show straight away" was ticked
+        self.assertEqual(questions.get(question_text="Algae are plants.").correct_choice.choice_text, "False")
+        self.assertEqual(self.exam.pool_size, 101)  # 100 mcq + 1 true/false can go into timed exams
+
+    def test_question_paper_without_ai_key_is_read_from_the_text(self):
+        job = self.make_paper_job()
+        with mock.patch.dict("os.environ", {}, clear=False) as env:
+            env.pop("ANTHROPIC_API_KEY", None)
+            env.pop("ANTHROPIC_AUTH_TOKEN", None)
+            with mock.patch.object(ai, "make_client", side_effect=ai.GenerationError(ai.NO_KEY_MESSAGE)):
+                job = ai.run_job(job.pk)
+        self.assertEqual(job.status, GenerationJob.Status.DONE, job.error)
+        self.assertEqual((job.questions_created, job.questions_skipped), (5, 1))
+        self.assertIn("Read without AI", job.progress)
+        self.assertIn("question 5: no answer found", job.progress)
+        questions = self.exam.questions.all()
+        self.assertFalse(questions.filter(is_approved=True).exists())
+        self.assertEqual(set(questions.values_list("origin", flat=True)), {"import"})
+        q1 = questions.get(question_text="Which plant group has vascular tissue?")
+        self.assertEqual((q1.correct_choice.choice_text, q1.source_reference), ("Pteridophytes", "Page 1"))
+
+    def test_scanned_paper_without_ai_key_fails_with_advice(self):
+        job = self.make_paper_job(pdf=text_pdf([]))
+        with mock.patch.object(ai, "make_client", side_effect=ai.GenerationError(ai.NO_KEY_MESSAGE)):
+            job = ai.run_job(job.pk)
+        self.assertEqual(job.status, GenerationJob.Status.FAILED)
+        self.assertIn("scanned", job.error)
+
+    def test_admin_upload_of_a_question_paper(self):
+        admin_user = User.objects.create_superuser("admin", "a@example.com", "pw")
+        self.client.force_login(admin_user)
+        url = reverse("admin:questionbank_generationjob_add")
+        page = self.client.get(url)
+        self.assertContains(page, "Copy the questions of a question paper")
+        self.assertContains(page, "Show the questions to students straight away")
+        data = {"exam": self.exam.pk, "mode": "extract", "mcq_count": 0, "true_false_count": 0,
+                "fill_blank_count": 0, "short_count": 0, "conceptual_count": 0, "language": "Same as the PDF",
+                "instructions": "", "approve": "on"}
+        with mock.patch.object(ai.threading, "Thread"), self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(url, {**data, "pdf": SimpleUploadedFile("paper.pdf", PDF)}, follow=True)
+        self.assertContains(response, "Copying the questions of the paper")
+        job = GenerationJob.objects.get()
+        self.assertTrue(job.is_extract and job.approve)
+        dashboard = self.client.get(reverse("admin:index"))
+        self.assertContains(dashboard, "AI: upload a PDF of questions")
+
     def test_admin_upload_starts_the_job(self):
         admin_user = User.objects.create_superuser("admin", "a@example.com", "pw")
         self.client.force_login(admin_user)
         url = reverse("admin:questionbank_generationjob_add")
         self.assertContains(self.client.get(url, {"exam": self.exam.pk}), f'value="{self.exam.pk}" selected')
-        data = {"exam": self.exam.pk, "mcq_count": 100, "true_false_count": 50, "fill_blank_count": 50,
+        data = {"exam": self.exam.pk, "mode": "write", "mcq_count": 100, "true_false_count": 50, "fill_blank_count": 50,
                 "short_count": 50, "conceptual_count": 50, "language": "Same as the PDF", "instructions": ""}
 
         response = self.client.post(url, {**data, "pdf": SimpleUploadedFile("notes.pdf", b"not a pdf")})
@@ -305,7 +462,7 @@ class AIGenerationTests(TestCase):
         admin_user = User.objects.create_superuser("admin", "a@example.com", "pw")
         self.client.force_login(admin_user)
         response = self.client.post(reverse("admin:questionbank_generationjob_add"), {
-            "exam": self.exam.pk, "pdf": SimpleUploadedFile("ch.pdf", PDF), "mcq_count": 0,
+            "exam": self.exam.pk, "mode": "write", "pdf": SimpleUploadedFile("ch.pdf", PDF), "mcq_count": 0,
             "true_false_count": 0, "fill_blank_count": 0, "short_count": 0, "conceptual_count": 0,
             "language": "English",
         })

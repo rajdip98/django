@@ -92,7 +92,7 @@ def admin_dashboard(context):
 
     for perm, label, url, icon in [
         ("exams.add_exam", "Add exam", reverse("admin:exams_exam_add"), "plus-circle"),
-        ("questionbank.add_generationjob", "Generate questions from a PDF",
+        ("questionbank.add_generationjob", "AI: upload a PDF of questions",
          reverse("admin:questionbank_generationjob_add"), "stars"),
         ("payments.add_upiaccount", "UPI QR code", reverse("admin:payments_upiaccount_changelist"), "qr-code"),
         ("payments.add_wallettransaction", "Add money to a wallet",
@@ -138,7 +138,7 @@ IMPORTANT_PAGES = [
         ("Boards", "admin:exams_board_changelist", "", "exams.view_board"),
         ("Subjects", "admin:exams_subject_changelist", "", "exams.view_subject"),
         ("Chapters", "admin:exams_chapter_changelist", "", "exams.view_chapter"),
-        ("AI questions from a PDF", "admin:questionbank_generationjob_changelist", "",
+        ("AI PDF question upload", "admin:questionbank_generationjob_changelist", "",
          "questionbank.view_generationjob"),
         ("AI translation", "admin:questionbank_translationjob_changelist", "", "questionbank.view_translationjob"),
     ]),
