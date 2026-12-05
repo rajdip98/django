@@ -1,7 +1,8 @@
 /*
  * Website admin → Exams → an exam → "Upload a PDF of questions".
- *   Read with AI:         the PDF is sent to admin.php, which asks the AI for the questions,
- *                         a batch at a time (each batch is one request, so none runs too long).
+ *   Read with AI:         the PDF is sent to admin.php, which asks the AI (Google Gemini, free, or Claude)
+ *                         for the questions, a batch at a time (each batch is one request, so none runs
+ *                         too long). When Gemini's free per-minute limit is reached, the page waits and goes on.
  *   Read the questions:   pdf.js (assets/pdfjs, runs in the browser) takes the text out of the PDF,
  *                         and admin.php reads the numbered questions and the answer key from it.
  */
@@ -16,6 +17,7 @@
   var status = box.querySelector("[data-import-status]");
   var buttons = form.querySelectorAll("button[data-mode]");
   var MAX_ROUNDS = 30;
+  var MAX_WAITS = 6;      // waits in a row for the AI's per-minute limit
 
   function say(text, error) {
     status.hidden = false;
@@ -92,7 +94,7 @@
   });
 
   async function withAI(file) {
-    var added = 0, read = 0, problems = [], upload = "", after = "";
+    var added = 0, read = 0, problems = [], upload = "", after = "", waits = 0;
     for (var round = 0; round < MAX_ROUNDS; round++) {
       say(round === 0 ? "Sending the PDF to the AI… reading the first questions (this takes about a minute)."
                       : "The AI is reading… " + read + " question(s) so far. Please keep this page open.");
@@ -102,10 +104,22 @@
       if (upload) data.append("upload", upload);
       else data.append("pdf", file);
       var res = await post(data);
+      if (!res.ok && res.retry_after && waits < MAX_WAITS) {
+        // Gemini's free plan allows a few requests a minute: wait, then send the same step again.
+        waits++;
+        upload = res.upload || upload;
+        for (var left = res.retry_after; left > 0; left--) {
+          say(res.message + " " + left + " s… (" + read + " question(s) so far; keep this page open)");
+          await new Promise(function (ok) { setTimeout(ok, 1000); });
+        }
+        round--;
+        continue;
+      }
       if (!res.ok) {
         if (added) { done(added, problems, "Then the AI stopped: " + res.message); return; }
         throw new Error(res.message || "The AI could not read this PDF.");
       }
+      waits = 0;
       added += res.added;
       read += res.read;
       problems = problems.concat(res.problems || []);

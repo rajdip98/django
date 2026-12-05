@@ -247,6 +247,9 @@ class HtmlSiteTests(TestCase):
         exams = (HTML_SITE / "admin-exams.php").read_text(encoding="utf-8")
         self.assertIn("'anthropic_key'", exams)
         self.assertIn("'anthropic_key'", (HTML_SITE / "admin-tools.php").read_text(encoding="utf-8"))
+        # The Gemini key is kept when other settings are saved, like the Claude key.
+        self.assertIn("'gemini_key'", exams)
+        self.assertIn("'gemini_key', 'gemini_model'", (HTML_SITE / "admin-tools.php").read_text(encoding="utf-8"))
 
     def test_every_page_links_to_admin(self):
         for name in self.pages:
@@ -284,6 +287,44 @@ class HtmlSiteTests(TestCase):
         self.assertEqual(data["questions"][2][:2], ["fill_blank", "100"])
         self.assertEqual(data["questions"][3][0], "not added")
         self.assertEqual(data["blank"], [True, True, False])
+
+    @skipUnless(shutil.which("php"), "PHP is not installed")
+    def test_gemini_ai_helpers(self):
+        """Read with AI: Gemini first, the best free model chosen, schemas Gemini accepts, waits (no network used)."""
+        script = r"""
+        require 'exam-store.php';
+        $list = [['name' => 'models/embedding-001', 'supportedGenerationMethods' => ['embedContent']],
+                 ['name' => 'models/gemini-9.0-pro', 'supportedGenerationMethods' => ['generateContent']],
+                 ['name' => 'models/gemini-3.5-flash-lite', 'supportedGenerationMethods' => ['generateContent']],
+                 ['name' => 'models/gemini-3.5-flash-image', 'supportedGenerationMethods' => ['generateContent']],
+                 ['name' => 'models/gemini-3.9-flash', 'supportedGenerationMethods' => ['generateContent']],
+                 ['name' => 'models/gemini-3.10-flash', 'supportedGenerationMethods' => ['generateContent', 'countTokens']],
+                 ['name' => 'models/gemini-4.0-flash-preview-11-2026', 'supportedGenerationMethods' => ['generateContent']],
+                 ['name' => 'models/gemini-2.5-flash-tts', 'supportedGenerationMethods' => ['generateContent']]];
+        echo json_encode([
+            'providers' => [ai_provider(['gemini_key' => 'g', 'anthropic_key' => 'c']), ai_provider(['anthropic_key' => 'c']), ai_provider([])],
+            'models' => gemini_rank_models($list),
+            'json' => json_encode(gemini_schema()),
+            'openapi' => gemini_openapi_schema(),
+            'wait' => [gemini_retry_after(['error' => ['details' => [['@type' => 'type.googleapis.com/google.rpc.RetryInfo', 'retryDelay' => '37s']]]], 20),
+                       gemini_retry_after([], 20), gemini_retry_after(['error' => ['details' => [['retryDelay' => '900s']]]], 20)],
+            'items' => ai_items_from("```json\n" . '{"questions": [{"type": "mcq"}], "finished": true}' . "\n```"),
+        ]);
+        """
+        result = subprocess.run(["php", "-r", script], capture_output=True, text=True, cwd=HTML_SITE)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        import json
+        data = json.loads(result.stdout)
+        self.assertEqual(data["providers"], ["gemini", "claude", ""])
+        self.assertEqual(data["models"], ["gemini-3.10-flash", "gemini-3.9-flash", "gemini-4.0-flash-preview-11-2026",
+                                          "gemini-3.5-flash-lite", "gemini-9.0-pro"])
+        self.assertNotIn("additionalProperties", data["json"])
+        self.assertIn('"questions"', data["json"])
+        self.assertEqual(data["openapi"]["type"], "OBJECT")
+        self.assertNotIn("additionalProperties", json.dumps(data["openapi"]))
+        self.assertEqual(data["wait"], [39, 20, 120])  # 2 s to spare
+        self.assertEqual(data["items"][0], [{"type": "mcq"}])
+        self.assertTrue(data["items"][1])
 
     @skipUnless(shutil.which("php"), "PHP is not installed")
     def test_database_schema_files_are_up_to_date(self):

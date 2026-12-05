@@ -13,7 +13,7 @@ if (basename($_SERVER['SCRIPT_FILENAME'] ?? '') === basename(__FILE__)) {
 require_once __DIR__ . '/site-layout.php';
 
 const ADMIN_EXAM_VIEWS = ['exams', 'exam', 'results', 'result'];
-const ADMIN_PDF_MAX_BYTES = 30 * 1024 * 1024;   // the AI accepts PDFs up to about 32 MB (and 100 pages)
+const ADMIN_PDF_MAX_BYTES = 30 * 1024 * 1024;   // the AI accepts PDFs up to about 32 MB
 
 /* ------------------------------------------------------------------ actions ---- */
 
@@ -77,21 +77,25 @@ function admin_upload_dir() {
     }
     foreach (glob($dir . '/*.pdf') ?: [] as $old) {         // left behind by an import that was stopped
         if (filemtime($old) < time() - 86400) {
-            @unlink($old);
+            admin_upload_forget($old);
         }
     }
     return $dir;
 }
 
+function admin_upload_forget($file) {
+    @unlink($file);
+    @unlink($file . '.gemini.json');
+}
+
 /* One AI step: the first sends the PDF (kept privately until the last step), each returns up to AI_BATCH questions. */
 function admin_ai_import($settings) {
     $exam = exam_get($_POST['exam'] ?? 0);
-    $key = trim((string) ($settings['anthropic_key'] ?? ''));
     if (!$exam) {
         admin_json(404, ['ok' => false, 'message' => 'This exam no longer exists.']);
     }
-    if ($key === '') {
-        admin_json(400, ['ok' => false, 'message' => 'Add your AI key in Settings first, or use “Read the questions (no AI)”.']);
+    if (ai_provider($settings) === '') {
+        admin_json(400, ['ok' => false, 'message' => 'Add your free Gemini AI key in Settings first, or use “Read the questions (no AI)”.']);
     }
     $dir = admin_upload_dir();
     if (!$dir) {
@@ -102,7 +106,7 @@ function admin_ai_import($settings) {
         $f = $_FILES['pdf'];
         if (in_array($f['error'], [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true) || $f['size'] > ADMIN_PDF_MAX_BYTES) {
             admin_json(400, ['ok' => false, 'message' => 'This PDF is too big (this server accepts ' . ini_get('upload_max_filesize') .
-                                                        '; the AI up to 30 MB and 100 pages). Split it into smaller PDFs.']);
+                                                        '; the AI up to 30 MB). Split it into smaller PDFs.']);
         }
         if ($f['error'] !== UPLOAD_ERR_OK || !is_uploaded_file($f['tmp_name'])) {
             admin_json(400, ['ok' => false, 'message' => 'The PDF did not arrive. Please try again.']);
@@ -121,9 +125,13 @@ function admin_ai_import($settings) {
     }
     session_write_close();      // the admin can keep using other pages while the AI reads
     $after = text_cut($_POST['after'] ?? '', 2000);
-    list($items, $finished, $error) = ai_extract_questions($key, file_get_contents($file), $after);
+    list($items, $finished, $error, $wait) = ai_extract_questions($settings, $file, $after);
+    if ($error !== '' && $wait > 0) {
+        // Gemini's free tier allows a few requests a minute: the page waits, then sends the same step again.
+        admin_json(200, ['ok' => false, 'retry_after' => $wait, 'message' => $error, 'upload' => $upload]);
+    }
     if ($error !== '') {
-        @unlink($file);
+        admin_upload_forget($file);
         admin_json(502, ['ok' => false, 'message' => $error]);
     }
     $start = max(1, (int) ($_POST['start'] ?? 1));
@@ -131,7 +139,7 @@ function admin_ai_import($settings) {
     $last = $items ? (string) end($items)['question'] : '';
     $finished = $finished || !$items;
     if ($finished) {
-        @unlink($file);
+        admin_upload_forget($file);
     }
     admin_json(200, ['ok' => true, 'read' => count($items), 'added' => $added, 'problems' => $problems,
                      'finished' => $finished, 'upload' => $finished ? '' : $upload, 'after' => $last]);
@@ -272,16 +280,33 @@ function admin_exams_post($action, $settings) {
             }
             admin_redirect(['view' => 'registrations', 'q' => $email]);
         case 'save_ai':
-            $key = trim((string) ($_POST['anthropic_key'] ?? ''));
+            $field = ($_POST['provider'] ?? '') === 'claude' ? 'anthropic_key' : 'gemini_key';
+            $key = trim((string) ($_POST[$field] ?? ''));
             if (!empty($_POST['remove'])) {
-                unset($settings['anthropic_key']);
-            } elseif ($key === '' || !preg_match('/^[A-Za-z0-9_\-]{20,300}$/', $key)) {
-                admin_flash('That does not look like an AI key (it starts with sk-ant-).');
+                unset($settings[$field]);
+                if ($field === 'gemini_key') {
+                    unset($settings['gemini_model']);
+                }
+            } elseif ($field === 'gemini_key' && $key === '' && isset($settings['gemini_key'])) {
+                // only the model changed
+            } elseif ($key === '' || !preg_match('/^[A-Za-z0-9_\-.]{20,300}$/', $key)) {
+                admin_flash($field === 'gemini_key' ? 'That does not look like a Gemini AI key (copy it from aistudio.google.com/apikey; it often starts with AIza).'
+                                                    : 'That does not look like a Claude AI key (it starts with sk-ant-).');
                 admin_redirect(['view' => 'settings', '#' => 'ai']);
             } else {
-                $settings['anthropic_key'] = $key;
+                $settings[$field] = $key;
             }
-            admin_flash(tools_save_settings($settings) ? (!empty($_POST['remove']) ? 'The AI key was removed.' : 'The AI key was saved.')
+            if ($field === 'gemini_key' && empty($_POST['remove'])) {
+                $model = trim((string) ($_POST['gemini_model'] ?? ''));
+                $model = preg_replace('#^models/#', '', $model);
+                if ($model !== '' && !preg_match('/^[a-z0-9][a-z0-9.\-]{2,80}$/', $model)) {
+                    admin_flash('The model name may only contain small letters, digits, dots and dashes, e.g. gemini-2.5-flash.');
+                    admin_redirect(['view' => 'settings', '#' => 'ai']);
+                }
+                $settings['gemini_model'] = $model;
+            }
+            admin_flash(tools_save_settings($settings) ? (!empty($_POST['remove']) ? 'The AI key was removed.' : 'Saved. “Read with AI” now uses ' .
+                        (ai_provider($settings) === 'gemini' ? 'Google Gemini' : 'Claude') . '.')
                         : 'contact-settings.php could not be saved: check its permissions in cPanel → File Manager.');
             admin_redirect(['view' => 'settings', '#' => 'ai']);
     }
@@ -431,7 +456,7 @@ function admin_exams_render($view, $csrf, $settings, $q, $page) {
         <p><a href="admin.php?view=exams">← All exams</a></p>
         <div class="card"><h2>New exam</h2><?php admin_exam_settings_form($csrf, $exam); ?></div>
         <?php return; endif;
-        $hasKey = trim((string) ($settings['anthropic_key'] ?? '')) !== '';
+        $hasKey = ai_provider($settings) !== '';
         $results = count(array_filter(results_all(), function ($r) use ($id) { return (int) $r['Exam ID'] === $id; }));
         ?>
         <p><a href="admin.php?view=exams">← All exams</a></p>
@@ -478,7 +503,7 @@ function admin_exams_render($view, $csrf, $settings, $q, $page) {
                   <?php if ($hasKey): ?><button class="btn btn-primary" type="button" data-mode="ai">✨ Read with AI</button><?php endif; ?>
                   <button class="btn <?= $hasKey ? 'btn-ghost' : 'btn-primary' ?>" type="button" data-mode="text">Read the questions (no AI)</button>
                 </p>
-                <?php if (!$hasKey): ?><p class="small muted">To read with AI, add your AI key in <a href="admin.php?view=settings#ai">Settings</a>.</p><?php endif; ?>
+                <?php if (!$hasKey): ?><p class="small muted">To read with AI, add a free Google Gemini AI key in <a href="admin.php?view=settings#ai">Settings</a>.</p><?php endif; ?>
               </form>
               <p class="notice notice-info admin-progress" data-import-status role="status" hidden style="margin:12px 0 0"></p>
               <p class="small muted" style="margin:12px 0 0">New questions are added to the end of the list below. Check them before

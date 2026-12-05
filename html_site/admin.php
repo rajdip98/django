@@ -524,7 +524,7 @@ function admin_registration_rows($rows, $csrf, $back, $actions = true) {
                 <?= trim((string) ($settings['to'] ?? '')) !== '' ? h($settings['to'])
                     : '<span class="tag tag-orange">not set</span> add <code>"to" =&gt; "you@example.com"</code> to <code>contact-settings.php</code>' ?></li>
               <li><strong>Database:</strong> <?= h(db_describe($dbConfig)) ?> · <a href="admin.php?view=settings#database"><?= $dbConfig['driver'] === 'sqlite' ? 'use MySQL' : 'change' ?></a></li>
-              <li><strong>AI for PDF questions:</strong> <?= trim((string) ($settings['anthropic_key'] ?? '')) !== '' ? '<span class="tag tag-green">key added</span>'
+              <li><strong>AI for PDF questions:</strong> <?= ai_provider($settings) !== '' ? '<span class="tag tag-green">' . (ai_provider($settings) === 'gemini' ? 'Google Gemini' : 'Claude') . ' key added</span>'
                     : '<span class="tag">no key</span> <a href="admin.php?view=settings#ai">add it</a> (optional)' ?></li>
               <li><strong>Download:</strong> <a href="admin.php?download=results">results.csv</a> · <a href="admin.php?download=messages">messages.csv</a> ·
                 <a href="admin.php?download=registrations">registrations.csv</a></li>
@@ -685,21 +685,37 @@ function admin_registration_rows($rows, $csrf, $back, $actions = true) {
             </div>
             <div class="card" style="margin-top:24px" id="ai">
               <h2>AI for PDF questions</h2>
-              <?php $aiKey = trim((string) ($settings['anthropic_key'] ?? '')); ?>
+              <?php $gemKey = trim((string) ($settings['gemini_key'] ?? '')); $claudeKey = trim((string) ($settings['anthropic_key'] ?? '')); ?>
               <p class="muted small">Optional. With an AI key, <strong>Read with AI</strong> (Exams → an exam → Add questions) copies
-                the questions of any PDF – also scanned papers and papers without an answer key. Get a key at
-                <a href="https://console.anthropic.com/settings/keys" rel="noopener" target="_blank">console.anthropic.com</a>
-                (Claude; you pay the AI company for what you use, a few rupees per paper). It is kept in the private
+                the questions of any PDF – also scanned papers and papers without an answer key – and works out the answers.
+                It uses <strong>Google Gemini</strong>, free: sign in at
+                <a href="https://aistudio.google.com/apikey" rel="noopener" target="_blank">aistudio.google.com/apikey</a> with a Google
+                account → “Create API key” → copy it here. The free plan allows a few PDFs a minute and a daily limit; the page
+                waits by itself when the minute’s limit is reached. (On the free plan Google may use what is sent to improve its
+                products: send question papers, not students’ personal data.) The key is kept in the private
                 <code>contact-settings.php</code>.</p>
-              <?php if ($aiKey !== ''): ?><p><span class="tag tag-green">Key added</span> <code>…<?= h(substr($aiKey, -4)) ?></code></p><?php endif; ?>
+              <?php if ($gemKey !== ''): ?><p><span class="tag tag-green">Gemini key added</span> <code>…<?= h(substr($gemKey, -4)) ?></code>
+                <?= ($settings['gemini_model'] ?? '') !== '' ? ' · model <code>' . h($settings['gemini_model']) . '</code>' : ' · the newest free Flash model is used' ?></p><?php endif; ?>
               <form method="post" action="admin.php">
-                <input type="hidden" name="csrf" value="<?= h($csrf) ?>">
-                <div class="field"><label for="s-ai"><?= $aiKey !== '' ? 'New AI key' : 'AI key' ?></label>
-                  <input type="password" id="s-ai" name="anthropic_key" autocomplete="off" placeholder="sk-ant-…"></div>
-                <p class="btn-row"><button class="btn btn-primary" name="action" value="save_ai">Save key</button>
-                  <?php if ($aiKey !== ''): ?><button class="btn btn-ghost admin-danger" name="remove" value="1" formnovalidate>Remove key</button>
+                <input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="provider" value="gemini">
+                <div class="field"><label for="s-gem"><?= $gemKey !== '' ? 'New Gemini API key (leave empty to keep it)' : 'Gemini API key' ?></label>
+                  <input type="password" id="s-gem" name="gemini_key" autocomplete="off" placeholder="AIza…"></div>
+                <div class="field"><label for="s-gem-model">Gemini model (optional)</label>
+                  <input id="s-gem-model" name="gemini_model" value="<?= h($settings['gemini_model'] ?? '') ?>" placeholder="empty: chosen by itself, e.g. gemini-2.5-flash">
+                  <span class="small muted">Leave it empty: the newest “Flash” model your key may use is chosen, and changed when Google retires it.</span></div>
+                <p class="btn-row"><button class="btn btn-primary" name="action" value="save_ai">Save</button>
+                  <?php if ($gemKey !== ''): ?><button class="btn btn-ghost admin-danger" name="remove" value="1" formnovalidate>Remove key</button>
                   <input type="hidden" name="action" value="save_ai"><?php endif; ?></p>
               </form>
+              <?php if ($claudeKey !== ''): ?>
+              <form method="post" action="admin.php" class="small" style="margin-top:12px">
+                <input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="provider" value="claude">
+                <p class="muted" style="margin:0">A Claude key (paid) is also saved <code>…<?= h(substr($claudeKey, -4)) ?></code>:
+                  <?= $gemKey !== '' ? 'not used while the Gemini key is there.' : 'used until you add a Gemini key.' ?>
+                  <button class="btn btn-ghost btn-sm admin-danger" name="remove" value="1">Remove the Claude key</button>
+                  <input type="hidden" name="action" value="save_ai"></p>
+              </form>
+              <?php endif; ?>
             </div>
             <div class="card" style="margin-top:24px">
               <h2>Change admin password</h2>
@@ -776,7 +792,7 @@ function admin_registration_rows($rows, $csrf, $back, $actions = true) {
   </footer>
   <script src="assets/site.js?v=20261206"></script>
 <?php if ($signedIn && $view === 'exam'): ?>
-  <script src="assets/admin-exams.js?v=20261206"></script>
+  <script src="assets/admin-exams.js?v=20261207"></script>
 <?php endif; ?>
 </body>
 </html>

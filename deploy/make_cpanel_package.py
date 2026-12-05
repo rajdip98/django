@@ -88,8 +88,9 @@ A. WEBSITE AND CONTACT FORM (2 minutes)
    4. EXAMS: website admin → Exams → "+ New exam". Give it a title and a time,
       then add its questions: type them, paste a question paper, or upload a
       PDF ("Read the questions" for typed papers with an answer key; "Read with
-      AI" for any paper, scanned ones too, after you add an AI key in Settings –
-      get one at https://console.anthropic.com → API keys). Check the questions,
+      AI" for any paper, scanned ones too, after you add a free Google Gemini
+      key in Settings – sign in at https://aistudio.google.com/apikey with a
+      Google account → "Create API key"). Check the questions,
       then click "Open for students". Students see it on
       https://{domain}/exams.html, register, and take it. Every result is in
       the admin → Results (with each student's marked answers, and a download).

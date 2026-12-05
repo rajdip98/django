@@ -321,8 +321,12 @@ explanations. `student.php` is “My account” (results, change password, forgo
 password by email). In the website admin, **Exams** writes exams (time, pass
 mark, attempts, negative marking, shuffling, a random set of questions per
 student) and adds questions by hand, from a pasted question paper, from a PDF
-read in the browser (pdf.js), or with **Read with AI** (Claude reads any PDF,
-scanned ones too, once an AI key is added in **Settings**); **Results** shows
+read in the browser (pdf.js), or with **Read with AI** (Google Gemini reads any
+PDF, scanned ones too, once a free Gemini key from
+[aistudio.google.com/apikey](https://aistudio.google.com/apikey) is added in
+**Settings**; the newest free “Flash” model is chosen by itself, and when the
+free plan's per-minute limit is reached the page waits and goes on. A Claude key
+still works if no Gemini key is set); **Results** shows
 every attempt with the marked answers and a CSV download; **Students** sets a
 new password for a student.
 

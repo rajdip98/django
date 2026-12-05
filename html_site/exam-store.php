@@ -29,6 +29,10 @@ if (!defined('AI_URL')) {
     define('AI_URL', 'https://api.anthropic.com/v1/messages');
 }
 const AI_BATCH = 40;                 // questions per AI request (each request stays well inside PHP's time limit)
+if (!defined('GEMINI_URL')) {
+    define('GEMINI_URL', 'https://generativelanguage.googleapis.com');
+}
+const GEMINI_INLINE_MAX = 14 * 1024 * 1024;   // bigger PDFs are uploaded once (Gemini's file storage keeps them 2 days)
 
 /* ---------------------------------------------------------------- helpers ---- */
 
@@ -671,7 +675,7 @@ function exam_split_options($text) {
     return [$text, []];
 }
 
-/* ------------------------------------------------------------ AI (Claude) ---- */
+/* ----------------------------------------------- AI (Google Gemini, or Claude) ---- */
 
 const AI_SYSTEM_PROMPT = <<<'TXT'
 You copy questions from a question paper (an exam paper, worksheet or question bank) into an online exam on a school website. Students take timed tests made from the questions, and the website marks the answers automatically.
@@ -712,19 +716,345 @@ function ai_schema() {
     ];
 }
 
-/*
- * Asks Claude to copy up to AI_BATCH questions of the paper, continuing after the question
- * $after (its text) when given. Returns [items, finished, error].
- */
-function ai_extract_questions($apiKey, $pdfBytes, $after = '') {
-    if (!function_exists('curl_init')) {
-        return [[], true, 'This server’s PHP has no curl, which the AI needs. Use “Read the questions” instead.'];
+/* Which AI the admin set up: 'gemini' (Google's free API), 'claude', or '' (none). */
+function ai_provider($settings) {
+    if (trim((string) ($settings['gemini_key'] ?? '')) !== '') {
+        return 'gemini';
     }
+    return trim((string) ($settings['anthropic_key'] ?? '')) !== '' ? 'claude' : '';
+}
+
+function ai_batch_prompt($after) {
     $prompt = 'Copy the questions of this paper, at most ' . AI_BATCH . ' in this answer, in the order they appear. ' .
               "Set 'finished' to true when your list reaches the paper's last question.";
     if ($after !== '') {
         $prompt .= "\n\nThe questions up to this one are already copied; continue with the question after it:\n" . $after;
     }
+    return $prompt;
+}
+
+/* The AI's JSON answer as [items, finished, error]. */
+function ai_items_from($text) {
+    $text = trim((string) $text);
+    if (preg_match('/^```(?:json)?\s*(.*?)\s*```$/s', $text, $m)) {
+        $text = $m[1];
+    }
+    $answer = json_decode($text, true);
+    if (!is_array($answer) || !isset($answer['questions']) || !is_array($answer['questions'])) {
+        return [[], true, 'The AI’s answer could not be read. Please try again.'];
+    }
+    $items = array_values(array_filter($answer['questions'], 'is_array'));
+    return [array_slice($items, 0, AI_BATCH), !empty($answer['finished']), ''];
+}
+
+/*
+ * Copies up to AI_BATCH questions of the PDF $file, continuing after the question $after (its
+ * text) when given, with the AI in $settings. Returns [items, finished, error, seconds to wait
+ * before trying again (0: do not try again)].
+ */
+function ai_extract_questions($settings, $file, $after = '') {
+    if (!function_exists('curl_init')) {
+        return [[], true, 'This server’s PHP has no curl, which the AI needs. Use “Read the questions” instead.', 0];
+    }
+    @set_time_limit(300);
+    if (ai_provider($settings) === 'gemini') {
+        return gemini_extract_questions($settings, $file, $after);
+    }
+    return array_merge(claude_extract_questions(trim((string) $settings['anthropic_key']), file_get_contents($file), $after), [0]);
+}
+
+/* One HTTPS request. Returns [status, decoded JSON (or null), raw body, response headers, curl error]. */
+function ai_http($method, $url, $headers, $body = null, $timeout = 280) {
+    $responseHeaders = [];
+    $ch = curl_init($url);
+    curl_setopt_array($ch, [
+        CURLOPT_CUSTOMREQUEST => $method,
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT => $timeout,
+        CURLOPT_CONNECTTIMEOUT => 20,
+        CURLOPT_HTTPHEADER => $headers,
+        CURLOPT_HEADERFUNCTION => function ($ch, $line) use (&$responseHeaders) {
+            if (strpos($line, ':') !== false) {
+                list($name, $value) = explode(':', $line, 2);
+                $responseHeaders[strtolower(trim($name))] = trim($value);
+            }
+            return strlen($line);
+        },
+    ]);
+    if ($body !== null) {
+        curl_setopt($ch, CURLOPT_POSTFIELDS, $body);
+    }
+    $raw = curl_exec($ch);
+    $status = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $error = curl_error($ch);
+    curl_close($ch);
+    return [$status, $raw === false ? null : json_decode($raw, true), $raw === false ? '' : $raw, $responseHeaders, $raw === false ? $error : ''];
+}
+
+/* ---- Google Gemini (free API key from https://aistudio.google.com/apikey) ---- */
+
+/* The questions' JSON schema, without the keywords Gemini does not take. */
+function gemini_schema($node = null) {
+    $node = $node ?? ai_schema();
+    unset($node['additionalProperties']);
+    foreach (['properties'] as $k) {
+        if (isset($node[$k])) {
+            foreach ($node[$k] as $name => $child) {
+                $node[$k][$name] = gemini_schema($child);
+            }
+        }
+    }
+    if (isset($node['items'])) {
+        $node['items'] = gemini_schema($node['items']);
+    }
+    return $node;
+}
+
+/* The same schema in the older form ("responseSchema": OpenAPI types in capitals). */
+function gemini_openapi_schema($node = null) {
+    $node = gemini_schema($node ?? ai_schema());
+    $node['type'] = strtoupper($node['type']);
+    if (isset($node['enum'])) {
+        $node['format'] = 'enum';
+    }
+    if (isset($node['properties'])) {
+        foreach ($node['properties'] as $name => $child) {
+            $node['properties'][$name] = gemini_openapi_schema($child);
+        }
+        $node['propertyOrdering'] = array_keys($node['properties']);
+    }
+    if (isset($node['items'])) {
+        $node['items'] = gemini_openapi_schema($node['items']);
+    }
+    return $node;
+}
+
+function gemini_headers($key, $extra = []) {
+    return array_merge(['Content-Type: application/json', 'x-goog-api-key: ' . $key], $extra);
+}
+
+function gemini_error_text($data, $status) {
+    return trim((string) ($data['error']['message'] ?? '')) ?: 'error ' . $status;
+}
+
+/* Seconds Google asks to wait (RetryInfo "37s"), with 2 to spare, or a sensible default. */
+function gemini_retry_after($data, $default) {
+    foreach ($data['error']['details'] ?? [] as $d) {
+        if (isset($d['retryDelay']) && preg_match('/^(\d+(?:\.\d+)?)s$/', (string) $d['retryDelay'], $m)) {
+            return max(5, min(120, (int) ceil((float) $m[1]) + 2));
+        }
+    }
+    return $default;
+}
+
+/*
+ * The Gemini models this key can use, best first: the newest stable "Flash" model (fast, and
+ * on Google's free tier), then previews, then Flash-Lite, then any other Gemini model. Asked
+ * from Google once a week, so a new model is used without changing the website.
+ */
+function gemini_models($key, $refresh = false) {
+    $dir = contact_storage_dir();
+    $cache = $dir ? $dir . '/gemini-models.json' : null;
+    $keyHash = substr(hash('sha256', $key), 0, 16);
+    if (!$refresh && $cache && is_file($cache)) {
+        $saved = json_decode((string) @file_get_contents($cache), true);
+        if (is_array($saved) && ($saved['key'] ?? '') === $keyHash && ($saved['time'] ?? 0) > time() - 7 * 86400 && !empty($saved['models'])) {
+            return $saved['models'];
+        }
+    }
+    list($status, $data) = ai_http('GET', GEMINI_URL . '/v1beta/models?pageSize=1000', gemini_headers($key), null, 30);
+    if ($status !== 200 || !is_array($data)) {
+        return [];
+    }
+    $models = gemini_rank_models($data['models'] ?? []);
+    if ($models && $cache) {
+        @file_put_contents($cache, json_encode(['key' => $keyHash, 'time' => time(), 'models' => $models]), LOCK_EX);
+        @chmod($cache, 0600);
+    }
+    return $models;
+}
+
+/* The models a list from Google offers for reading PDFs, best first: the newest stable Flash, then
+   Flash previews, Flash-Lite, other Flash models, and the rest (Pro models are not on the free tier). */
+function gemini_rank_models($list) {
+    $scored = [];
+    foreach ($list as $m) {
+        $name = preg_replace('#^models/#', '', (string) ($m['name'] ?? ''));
+        if (!in_array('generateContent', (array) ($m['supportedGenerationMethods'] ?? []), true) ||
+            !preg_match('/^gemini-(\d+(?:\.\d+)?)-(.+)$/', $name, $p) ||
+            preg_match('/image|tts|audio|live|embed|vision|computer|robotics|search|thinking-exp|learnlm/i', $name)) {
+            continue;
+        }
+        $rest = $p[2];
+        if (preg_match('/^flash(-\d{3})?$/', $rest)) {
+            $rank = 0;                                   // gemini-3.5-flash
+        } elseif (preg_match('/^flash-(preview|exp|latest)/', $rest)) {
+            $rank = 1;
+        } elseif (preg_match('/^flash-lite(-\d{3})?$/', $rest)) {
+            $rank = 2;
+        } elseif (strpos($rest, 'flash') === 0) {
+            $rank = 3;
+        } else {
+            $rank = 4;                                   // pro models: not on the free tier
+        }
+        $v = explode('.', $p[1] . '.0');
+        $scored[] = [$rank, -((int) $v[0] * 1000 + (int) $v[1]), $name];    // 3.10 is newer than 3.9
+    }
+    sort($scored);
+    return array_slice(array_column($scored, 2), 0, 8);
+}
+
+/* Leaves out a model that cannot be used with this key (retired, or not on the free tier) until the list is asked for again. */
+function gemini_model_drop($key, $model) {
+    $dir = contact_storage_dir();
+    $cache = $dir ? $dir . '/gemini-models.json' : null;
+    $saved = $cache && is_file($cache) ? json_decode((string) @file_get_contents($cache), true) : null;
+    if (is_array($saved) && ($saved['key'] ?? '') === substr(hash('sha256', $key), 0, 16)) {
+        $saved['models'] = array_values(array_diff((array) $saved['models'], [$model]));
+        @file_put_contents($cache, json_encode($saved), LOCK_EX);
+    }
+}
+
+/* The PDF as Gemini takes it: inline, or (when big) uploaded once and kept next to the upload for later batches. */
+function gemini_pdf_part($key, $file) {
+    $size = (int) filesize($file);
+    if ($size <= GEMINI_INLINE_MAX) {
+        return [['inlineData' => ['mimeType' => 'application/pdf', 'data' => base64_encode(file_get_contents($file))]], ''];
+    }
+    $note = $file . '.gemini.json';
+    $saved = is_file($note) ? json_decode((string) file_get_contents($note), true) : null;
+    if (is_array($saved) && ($saved['until'] ?? 0) > time() && !empty($saved['uri'])) {
+        return [['fileData' => ['mimeType' => 'application/pdf', 'fileUri' => $saved['uri']]], ''];
+    }
+    list($status, $data, , $headers, $curlError) = ai_http('POST', GEMINI_URL . '/upload/v1beta/files', gemini_headers($key, [
+        'X-Goog-Upload-Protocol: resumable', 'X-Goog-Upload-Command: start',
+        'X-Goog-Upload-Header-Content-Length: ' . $size, 'X-Goog-Upload-Header-Content-Type: application/pdf',
+    ]), json_encode(['file' => ['display_name' => 'question-paper.pdf']]), 60);
+    $uploadUrl = $headers['x-goog-upload-url'] ?? '';
+    if ($status !== 200 || $uploadUrl === '') {
+        return [null, $curlError !== '' ? 'Could not reach Gemini (' . $curlError . ').' : 'Gemini did not take the PDF: ' . gemini_error_text($data, $status)];
+    }
+    list($status, $data, , , $curlError) = ai_http('POST', $uploadUrl, [
+        'Content-Length: ' . $size, 'X-Goog-Upload-Offset: 0', 'X-Goog-Upload-Command: upload, finalize',
+    ], file_get_contents($file), 240);
+    $f = $data['file'] ?? null;
+    if ($status !== 200 || !is_array($f) || empty($f['uri'])) {
+        return [null, $curlError !== '' ? 'Could not reach Gemini (' . $curlError . ').' : 'The PDF could not be sent to Gemini: ' . gemini_error_text($data, $status)];
+    }
+    for ($i = 0; ($f['state'] ?? 'ACTIVE') === 'PROCESSING' && $i < 30 && !empty($f['name']); $i++) {
+        sleep(2);
+        list(, $again) = ai_http('GET', GEMINI_URL . '/v1beta/' . $f['name'], gemini_headers($key), null, 30);
+        $f = is_array($again) && isset($again['uri']) ? $again : $f;
+    }
+    if (($f['state'] ?? 'ACTIVE') !== 'ACTIVE') {
+        return [null, 'Gemini could not open this PDF. Try a smaller PDF, or “Read the questions (no AI)”.'];
+    }
+    @file_put_contents($note, json_encode(['uri' => $f['uri'], 'until' => time() + 40 * 3600]));
+    return [['fileData' => ['mimeType' => 'application/pdf', 'fileUri' => $f['uri']]], ''];
+}
+
+function gemini_extract_questions($settings, $file, $after) {
+    $key = trim((string) $settings['gemini_key']);
+    list($pdf, $error) = gemini_pdf_part($key, $file);
+    if (!$pdf) {
+        return [[], true, $error, 0];
+    }
+    $chosen = trim((string) ($settings['gemini_model'] ?? ''));
+    $models = $chosen !== '' ? [$chosen] : gemini_models($key);
+    if (!$models) {
+        list($status, $data) = ai_http('GET', GEMINI_URL . '/v1beta/models?pageSize=1', gemini_headers($key), null, 30);
+        return [[], true, in_array($status, [400, 401, 403], true)
+            ? 'Gemini did not accept the AI key: ' . gemini_error_text($data, $status) . ' Check the key in Settings.'
+            : 'Could not reach Gemini. Try again in a few minutes.', $status >= 500 || $status === 0 ? 30 : 0];
+    }
+    $prompt = ai_batch_prompt($after);
+    $schemas = [['responseJsonSchema' => gemini_schema()], ['responseSchema' => gemini_openapi_schema()], []];
+    $schemaTry = 0;
+    $refreshed = false;
+    $reworded = false;
+    $lastError = '';
+    for ($round = 0; $round < 8 && $models; $round++) {
+        $model = $models[0];
+        $body = [
+            'systemInstruction' => ['parts' => [['text' => AI_SYSTEM_PROMPT . ($schemaTry === 2 ? "\n\nAnswer with JSON only, in this form: " .
+                                     json_encode(['questions' => [['type' => 'mcq', 'question' => '…', 'options' => ['…'], 'answer' => '…',
+                                     'explanation' => '…', 'page' => 'Page 1']], 'finished' => false]) : '')]]],
+            'contents' => [['role' => 'user', 'parts' => [$pdf, ['text' => $prompt]]]],
+            'generationConfig' => ['responseMimeType' => 'application/json', 'temperature' => 0.2] + $schemas[$schemaTry],
+        ];
+        list($status, $data, , , $curlError) = ai_http('POST', GEMINI_URL . '/v1beta/models/' . rawurlencode($model) . ':generateContent',
+                                                     gemini_headers($key), json_encode($body));
+        if ($curlError !== '') {
+            return [[], true, 'Could not reach Gemini (' . $curlError . '). Try again later.', 0];
+        }
+        $message = gemini_error_text($data, $status);
+        if ($status === 200) {
+            $candidate = $data['candidates'][0] ?? null;
+            $finish = $candidate['finishReason'] ?? '';
+            $text = '';
+            foreach ($candidate['content']['parts'] ?? [] as $part) {
+                if (isset($part['text']) && empty($part['thought'])) {
+                    $text .= $part['text'];
+                }
+            }
+            if (!$candidate || isset($data['promptFeedback']['blockReason'])) {
+                return [[], true, 'Gemini declined to read this PDF (' . ($data['promptFeedback']['blockReason'] ?? 'no answer') . ').', 0];
+            }
+            if ($finish === 'RECITATION' && !$reworded) {
+                // Gemini stops when it would repeat a published text word for word: ask for light rewording.
+                $reworded = true;
+                $prompt .= "\n\nYou may reword each question slightly (same meaning, same answer) instead of copying it word for word.";
+                continue;
+            }
+            if ($finish === 'MAX_TOKENS') {
+                return [[], true, 'Gemini’s answer was cut off. Try a smaller PDF (fewer pages).', 0];
+            }
+            if ($text === '' && in_array($finish, ['SAFETY', 'RECITATION', 'PROHIBITED_CONTENT', 'BLOCKLIST', 'OTHER'], true)) {
+                return [[], true, 'Gemini stopped reading this PDF (' . $finish . '). Try “Read the questions (no AI)”.', 0];
+            }
+            return array_merge(ai_items_from($text), [0]);
+        }
+        if ($status === 400 && $schemaTry < 2 && preg_match('/schema|Unknown name|Invalid JSON payload|response_mime_type/i', $message)) {
+            $schemaTry++;                                // an older or newer API: try the other way of asking for JSON
+            continue;
+        }
+        if (in_array($status, [400, 401, 403], true) && preg_match('/API[_ ]key|API_KEY_INVALID|PERMISSION_DENIED|unregistered callers/i', $message . ' ' . ($data['error']['status'] ?? ''))) {
+            return [[], true, 'Gemini did not accept the AI key: ' . $message . ' Check the key in Settings.', 0];
+        }
+        if ($status === 404 || ($status === 400 && preg_match('/not (found|supported)|model/i', $message)) ||
+            ($status === 429 && preg_match('/limit: 0\b|free_tier.*limit: 0/i', $message))) {
+            // This model is gone, or not on the free tier for this key: use the next one.
+            $lastError = $message;
+            array_shift($models);
+            if ($chosen === '') {
+                gemini_model_drop($key, $model);
+            }
+            if (!$models && !$refreshed && $chosen === '') {
+                $refreshed = true;
+                $models = array_values(array_diff(gemini_models($key, true), [$model]));
+            }
+            continue;
+        }
+        if ($status === 429) {
+            $daily = preg_match('/per ?day|PerDay|daily/i', $message);
+            return [[], true, $daily ? 'The free Gemini limit for today is used up. Try again tomorrow, or add billing to the key in Google AI Studio.'
+                                     : 'The free Gemini limit allows only a few requests a minute: waiting a moment, then going on.',
+                    $daily ? 0 : gemini_retry_after($data, 30)];
+        }
+        if ($status >= 500) {
+            return [[], true, 'Gemini is busy at the moment: waiting a moment, then going on.', gemini_retry_after($data, 20)];
+        }
+        return [[], true, 'Gemini said: ' . $message, 0];
+    }
+    return [[], true, 'No Gemini model could be used with this key' . ($lastError !== '' ? ' (' . $lastError . ')' : '') .
+                      '. Check the key in Google AI Studio.', 0];
+}
+
+/* ---- Claude (paid API key from https://console.anthropic.com) ---- */
+
+/* Asks Claude for up to AI_BATCH questions. Returns [items, finished, error]. */
+function claude_extract_questions($apiKey, $pdfBytes, $after = '') {
+    $prompt = ai_batch_prompt($after);
     $body = [
         'model' => AI_MODEL,
         'max_tokens' => 16000,
@@ -737,7 +1067,6 @@ function ai_extract_questions($apiKey, $pdfBytes, $after = '') {
             ['type' => 'text', 'text' => $prompt],
         ]]],
     ];
-    @set_time_limit(300);
     $ch = curl_init(AI_URL);
     curl_setopt_array($ch, [
         CURLOPT_POST => true,
@@ -773,10 +1102,5 @@ function ai_extract_questions($apiKey, $pdfBytes, $after = '') {
             $text .= $block['text'];
         }
     }
-    $answer = json_decode($text, true);
-    if (!is_array($answer) || !isset($answer['questions']) || !is_array($answer['questions'])) {
-        return [[], true, 'The AI’s answer could not be read. Please try again.'];
-    }
-    $items = array_values(array_filter($answer['questions'], 'is_array'));
-    return [array_slice($items, 0, AI_BATCH), !empty($answer['finished']), ''];
+    return ai_items_from($text);
 }
