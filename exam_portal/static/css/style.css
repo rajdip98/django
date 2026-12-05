@@ -138,3 +138,19 @@ details > summary { cursor: pointer; }
 .ai-text table { background: #fff; }
 .ai-composer textarea { resize: vertical; }
 .action-result { white-space: pre-wrap; max-height: 8rem; overflow: auto; }
+
+/* Information pages (about, FAQ, contact, policies) */
+.info-head { background: radial-gradient(circle at 85% 15%, #4c51f5 0, transparent 50%), linear-gradient(135deg, #0b1030, #1b1f6b); }
+.prose { background: #fff; border-radius: 1rem; padding: 2rem 2.25rem; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+.prose h2 { font-size: 1.2rem; font-weight: 700; margin-top: 1.75rem; }
+.prose h2:first-child { margin-top: 0; }
+.prose li { margin-bottom: .3rem; }
+.faq h2 { font-size: 1.15rem; font-weight: 700; margin: 2rem 0 .75rem; }
+.faq h2:first-child { margin-top: 0; }
+.faq details { background: #fff; border-radius: .75rem; margin-bottom: .6rem; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+.faq summary { cursor: pointer; padding: 1rem 1.25rem; font-weight: 600; }
+.faq details > div { padding: 0 1.25rem 1rem; }
+.faq details > div > :last-child { margin-bottom: 0; }
+.footer-links { display: flex; flex-wrap: wrap; justify-content: center; gap: .25rem 1rem; }
+.footer-links a { color: inherit; }
+@media (max-width: 576px) { .prose { padding: 1.25rem; } }

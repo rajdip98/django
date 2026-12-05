@@ -1,0 +1,59 @@
+{% extends "pages/_page.html" %}
+{% block title %}Terms and conditions{% endblock %}
+{% block page_title %}Terms and conditions{% endblock %}
+{% block lead %}The rules for using {{ site_name }}.{% endblock %}
+{% block updated %}<p class="text-muted small">Last updated: 5 December 2026</p>{% endblock %}
+{% block body_wrapper %}prose{% endblock %}
+{% block page_body %}
+<p>These terms apply to this website and the {{ site_name }} exam portal ("the service"). By creating an account or using the service you agree to them. If you do not agree, please do not use the service.</p>
+
+<h2>1. Your account</h2>
+<ul>
+  <li>Give your real name and a working email address. Results, certificates and marksheets are issued in the name on your account.</li>
+  <li>Keep your password and one-time codes secret. You are responsible for everything done with your account.</li>
+  <li>One person, one account. Do not share your account or take exams for someone else.</li>
+  <li>If you are under 18, use the service with the permission of a parent or guardian.</li>
+</ul>
+
+<h2>2. Fair use of exams</h2>
+<p>Exams are meant to measure your own knowledge. You must not:</p>
+<ul>
+  <li>take help from another person, or let someone else take an exam for you;</li>
+  <li>copy, record, screenshot or share exam questions or answers;</li>
+  <li>use software, scripts or tricks to interfere with exams, timers or results;</li>
+  <li>try to get into other people's accounts or parts of the website you are not allowed to use.</li>
+</ul>
+<p>If we find cheating or misuse, we may cancel results, certificates or marksheets and suspend or close the account, without a refund of fees used for those exams.</p>
+
+<h2>3. Results, certificates and marksheets</h2>
+<p>Exams are marked automatically using the answer key set for each exam. If you think a question or answer is wrong, <a href="{% url 'contact' %}">tell us</a> and we will check it; we may correct results when a mistake is confirmed. Certificates and marksheets from {{ site_name }} show your performance on our portal. They are not official board, university or government certificates unless your school or institution says otherwise.</p>
+
+<h2>4. Fees, wallet and payments</h2>
+<ul>
+  <li>Many exams are free. Paid exams show their fee before you start, and the fee is taken from your wallet when you start the exam.</li>
+  <li>You add money to your wallet by UPI and submit the transaction ID (UTR). Money is added after we check the payment. Submitting false payment details is not allowed and may lead to your account being closed.</li>
+  <li>Wallet balance can be used only for services on this website. It is not a bank account, does not earn interest and cannot be transferred to another user.</li>
+  <li>Refunds follow our <a href="{% url 'refund_policy' %}">refund and cancellation policy</a>.</li>
+</ul>
+
+<h2>5. Content</h2>
+<p>All exams, questions, explanations, designs and text on the website belong to {{ site_name }} or the people who wrote them. You may use them for your own study. You may not copy, sell or republish them without our written permission. Some questions and remarks are produced with the help of AI and are checked, but they may still contain mistakes.</p>
+
+<h2>6. Availability</h2>
+<p>We work hard to keep the service running, but it may sometimes be unavailable because of maintenance, internet problems or events outside our control. If a problem on our side stops you from finishing a paid exam, contact us and we will help as described in the refund policy.</p>
+
+<h2>7. Limitation of liability</h2>
+<p>The service is provided for practice and learning. To the extent the law allows, we are not responsible for indirect losses, such as results in other exams or admissions, arising from the use of the service. Our total responsibility to you for any claim is limited to the fees you paid to us in the three months before the claim.</p>
+
+<h2>8. Closing your account</h2>
+<p>You can ask us to close your account at any time. We may suspend or close accounts that break these terms. Unused wallet balance on a closed account is handled as described in the refund policy.</p>
+
+<h2>9. Changes</h2>
+<p>We may update these terms. The date at the top shows the latest version. Continuing to use the service after a change means you accept the new terms.</p>
+
+<h2>10. Law</h2>
+<p>These terms are governed by the laws of India.</p>
+
+<h2>11. Contact</h2>
+<p>Questions about these terms? <a href="{% url 'contact' %}">Contact us</a>.</p>
+{% endblock %}

@@ -1,0 +1,43 @@
+{% extends "pages/_page.html" %}
+{% block title %}Contact us{% endblock %}
+{% block page_title %}Contact us{% endblock %}
+{% block lead %}Questions about an exam, a payment or your account? We are happy to help.{% endblock %}
+{% block body_wrapper %}{% endblock %}
+{% block page_body %}
+<div class="row g-4">
+  <div class="col-md-6">
+    {% if site_settings.support_email or site_settings.support_phone %}
+      {% if site_settings.support_email %}
+        <div class="card border-0 shadow-sm mb-3"><div class="card-body d-flex gap-3 align-items-center">
+          <i class="bi bi-envelope fs-3 text-brand"></i>
+          <div><div class="fw-bold">Email</div><a href="mailto:{{ site_settings.support_email }}">{{ site_settings.support_email }}</a></div>
+        </div></div>
+      {% endif %}
+      {% if site_settings.support_phone %}
+        <div class="card border-0 shadow-sm mb-3"><div class="card-body d-flex gap-3 align-items-center">
+          <i class="bi bi-telephone fs-3 text-brand"></i>
+          <div><div class="fw-bold">Phone / WhatsApp</div><a href="tel:{{ site_settings.support_phone|cut:' ' }}">{{ site_settings.support_phone }}</a></div>
+        </div></div>
+      {% endif %}
+      <p class="text-muted small">We usually reply within one working day.</p>
+    {% else %}
+      <div class="alert alert-secondary">Our email address and phone number will appear here soon.</div>
+      {% if user.is_staff %}
+        <div class="alert alert-warning small"><i class="bi bi-info-circle"></i> Staff: add a support email and phone number in
+          <a href="{% url 'admin:portal_sitesettings_changelist' %}">Admin → Site settings</a> and they appear here and in the footer.</div>
+      {% endif %}
+    {% endif %}
+  </div>
+  <div class="col-md-6">
+    <div class="card border-0 shadow-sm mb-3"><div class="card-body">
+      <h2 class="h6 fw-bold"><i class="bi bi-wallet2"></i> Payment problem?</h2>
+      <p class="small text-muted mb-0">Include your registered email, the amount, the date and the 12-digit UPI transaction ID (UTR) so we can find your payment quickly.
+        You can see the status of every top-up on your <a href="{% url 'wallet' %}">wallet page</a>. Never share your UPI PIN, OTP or password with anyone.</p>
+    </div></div>
+    <div class="card border-0 shadow-sm"><div class="card-body">
+      <h2 class="h6 fw-bold"><i class="bi bi-question-circle"></i> Quick answers</h2>
+      <p class="small text-muted mb-0">Most questions about accounts, exams, results and payments are answered in our <a href="{% url 'faq' %}">FAQ</a>.</p>
+    </div></div>
+  </div>
+</div>
+{% endblock %}

@@ -80,6 +80,14 @@
         {% if site_settings.support_email %}<a href="mailto:{{ site_settings.support_email }}" class="text-muted">{{ site_settings.support_email }}</a>{% endif %}
       </div>
     {% endif %}
+    <nav class="footer-links my-2" aria-label="Site information">
+      <a href="{% url 'about' %}">About us</a>
+      <a href="{% url 'faq' %}">FAQ</a>
+      <a href="{% url 'contact' %}">Contact us</a>
+      <a href="{% url 'privacy' %}">Privacy policy</a>
+      <a href="{% url 'terms' %}">Terms</a>
+      <a href="{% url 'refund_policy' %}">Refund policy</a>
+    </nav>
     <div>© {% now "Y" %} {{ site_settings.site_name|default:"Online Examination Portal" }}</div>
   </footer>
   {% endblock %}

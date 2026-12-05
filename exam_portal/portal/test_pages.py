@@ -1,0 +1,150 @@
+"""About, contact, FAQ and policy pages in the portal, and the plain-HTML website in html_site/."""
+import re
+from html.parser import HTMLParser
+from pathlib import Path
+
+from django.conf import settings
+from django.contrib.auth import get_user_model
+from django.test import TestCase
+from django.urls import reverse
+
+from .models import SiteSettings
+
+PAGE_NAMES = ["about", "contact", "faq", "privacy", "terms", "refund_policy"]
+HTML_SITE = Path(settings.BASE_DIR).parent / "html_site"
+
+
+class InfoPageTests(TestCase):
+    def setUp(self):
+        site = SiteSettings.get()
+        site.site_name = "Student Cart Online"
+        site.save()
+
+    def test_pages_open_for_visitors(self):
+        for name in PAGE_NAMES:
+            with self.subTest(page=name):
+                response = self.client.get(reverse(name))
+                self.assertEqual(response.status_code, 200)
+                html = response.content.decode()
+                self.assertIn("Student Cart Online", html)
+                self.assertNotIn("{{", html)
+                self.assertNotIn("{%", html)
+                self.assertNotIn(".html\"", html.split("<main", 1)[1].split("</main>", 1)[0])
+
+    def test_urls(self):
+        self.assertEqual(reverse("refund_policy"), "/refund-policy/")
+        self.assertEqual(reverse("privacy"), "/privacy/")
+
+    def test_footer_links_on_every_page(self):
+        html = self.client.get(reverse("home")).content.decode()
+        for name in PAGE_NAMES:
+            self.assertIn(f'href="{reverse(name)}"', html)
+
+    def test_policies_dated_and_link_to_each_other(self):
+        html = self.client.get(reverse("privacy")).content.decode()
+        self.assertIn("Last updated", html)
+        self.assertIn("Anthropic", html)  # AI marksheets send first name and marks
+        self.assertIn(f'href="{reverse("contact")}"', html)
+        terms = self.client.get(reverse("terms")).content.decode()
+        self.assertIn(f'href="{reverse("refund_policy")}"', terms)
+
+    def test_contact_shows_support_details(self):
+        site = SiteSettings.get()
+        site.support_email = "help@example.in"
+        site.support_phone = "+91 98765 43210"
+        site.save()
+        html = self.client.get(reverse("contact")).content.decode()
+        self.assertIn('href="mailto:help@example.in"', html)
+        self.assertIn('href="tel:+919876543210"', html)
+        self.assertNotIn("will appear here soon", html)
+
+    def test_contact_without_details(self):
+        html = self.client.get(reverse("contact")).content.decode()
+        self.assertIn("will appear here soon", html)
+        self.assertNotIn("Admin → Site settings", html)
+        staff = get_user_model().objects.create_user("staff", password="pw-12345-long", is_staff=True)
+        self.client.force_login(staff)
+        html = self.client.get(reverse("contact")).content.decode()
+        self.assertIn(reverse("admin:portal_sitesettings_changelist"), html)
+
+    def test_signup_mentions_terms(self):
+        html = self.client.get(reverse("register")).content.decode()
+        self.assertIn(f'href="{reverse("terms")}"', html)
+        self.assertIn(f'href="{reverse("privacy")}"', html)
+
+    def test_post_not_allowed(self):
+        self.assertEqual(self.client.post(reverse("about")).status_code, 405)
+
+
+class _Links(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.refs = []
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        for key in ("href", "src"):
+            if attrs.get(key):
+                self.refs.append(attrs[key])
+
+
+class HtmlSiteTests(TestCase):
+    """The plain-HTML pages for shared hosting (upload html_site/ into public_html)."""
+
+    pages = ["index.html", "exams.html", "about.html", "faq.html", "contact.html", "privacy.html",
+             "terms.html", "refund.html", "404.html", "403.html"]
+
+    def test_files_exist(self):
+        for name in self.pages + [".htaccess", "robots.txt", "sitemap.xml", "UPLOAD-INSTRUCTIONS.txt",
+                                  "assets/style.css", "assets/site.js", "assets/favicon.svg"]:
+            self.assertTrue((HTML_SITE / name).is_file(), name)
+
+    def test_every_local_link_points_to_a_file(self):
+        for name in self.pages:
+            parser = _Links()
+            parser.feed((HTML_SITE / name).read_text(encoding="utf-8"))
+            self.assertIn("assets/style.css", " ".join(parser.refs), name)
+            for ref in parser.refs:
+                if re.match(r"^(https?:|mailto:|tel:|#)", ref):
+                    continue
+                path = ref.split("#")[0].split("?")[0].lstrip("/")
+                target = HTML_SITE / (path or "index.html")
+                self.assertTrue(target.is_file(), f"{name} links to missing {ref}")
+
+    def test_pages_are_complete(self):
+        for name in self.pages:
+            html = (HTML_SITE / name).read_text(encoding="utf-8")
+            with self.subTest(page=name):
+                self.assertTrue(html.startswith("<!DOCTYPE html>"))
+                self.assertIn('<meta name="viewport"', html)
+                self.assertIn("<title>", html)
+                self.assertIn("assets/site.js", html)
+                self.assertTrue(html.rstrip().endswith("</html>"))
+
+    def test_htaccess_serves_index_and_error_pages(self):
+        text = (HTML_SITE / ".htaccess").read_text()
+        self.assertIn("DirectoryIndex index.html", text)
+        self.assertIn("ErrorDocument 404 /404.html", text)
+        self.assertIn("ErrorDocument 403 /403.html", text)
+        self.assertIn("Options -Indexes", text)
+        # The https redirect stays off until the user has an SSL certificate.
+        self.assertNotRegex(text, r"(?m)^RewriteEngine On")
+
+    def test_sitemap_lists_public_pages(self):
+        text = (HTML_SITE / "sitemap.xml").read_text()
+        for name in ["exams.html", "about.html", "faq.html", "contact.html", "privacy.html", "terms.html", "refund.html"]:
+            self.assertIn(f"https://studentcartonline.in/{name}", text)
+        self.assertNotIn("404.html", text)
+
+    def test_settings_start_empty(self):
+        js = (HTML_SITE / "assets/site.js").read_text()
+        for key in ("portalUrl", "email", "phone", "whatsapp"):
+            self.assertRegex(js, rf'{key}: ""')
+
+    def test_portal_paths_exist_in_the_portal(self):
+        paths = set()
+        for name in self.pages:
+            paths.update(re.findall(r'data-portal="([^"]+)"', (HTML_SITE / name).read_text(encoding="utf-8")))
+        self.assertTrue(paths)
+        for path in paths:
+            self.assertIn(path, {reverse("login"), reverse("register"), reverse("dashboard"), reverse("my_results")})

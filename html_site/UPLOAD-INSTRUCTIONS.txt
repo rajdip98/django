@@ -1,0 +1,80 @@
+STUDENT CART ONLINE – HTML WEBSITE
+==================================
+
+These are plain HTML pages. They work on any hosting plan, including shared
+hosting that only runs PHP (Hostinger, GoDaddy, Bluehost, cPanel, hPanel...).
+Uploading them replaces the "403 Forbidden – Proudly powered by LiteSpeed Web
+Server" page on studentcartonline.in.
+
+Pages
+-----
+  index.html      Home page
+  exams.html      Exams
+  about.html      About us
+  faq.html        Frequently asked questions
+  contact.html    Contact us (the form opens the visitor's email app or WhatsApp)
+  privacy.html    Privacy policy
+  terms.html      Terms and conditions
+  refund.html     Refund and cancellation policy
+  404.html        "Page not found" page
+  403.html        "Access denied" page
+  assets/         Style sheet, script and icon used by every page
+  .htaccess       Server settings (opens index.html, error pages, optional https)
+  robots.txt, sitemap.xml   For Google and other search engines
+
+
+1. Add your details (2 minutes)
+-------------------------------
+Open assets/site.js in any text editor (Notepad is fine) and fill in:
+
+  portalUrl: ""   the address of your online exam portal, once it is live,
+                  e.g. "https://exam.studentcartonline.in". While it is empty,
+                  the Log in / Register buttons open the contact page with an
+                  "opening soon" note.
+  email:     ""   your help email, e.g. "help@studentcartonline.in"
+  phone:     ""   your phone number, e.g. "+91 98765 43210"
+  whatsapp:  ""   WhatsApp number with country code, digits only, e.g. "919876543210"
+
+Keep the quotes. Save the file.
+
+
+2. Upload
+---------
+  1. Log in to your hosting control panel and open File Manager.
+  2. Open the public_html folder (for an addon domain, that domain's folder).
+  3. Delete or rename any old default page there: index.php, default.php,
+     index.html. If an old .htaccess is there, download a copy first, then
+     replace it with the one from this folder.
+     (The file manager may hide files that start with a dot: turn on
+     "Show hidden files" in its settings.)
+  4. Upload everything in this folder, keeping the assets folder as a folder.
+     Easiest: upload the zip file, then right-click it and choose Extract.
+     Make sure index.html ends up directly inside public_html, not inside a
+     sub-folder.
+  5. Permissions: folders 755, files 644 (the file manager's "Permissions" option).
+  6. Open https://studentcartonline.in – the home page should appear.
+     If you still see the old page, clear your browser cache or wait a few minutes.
+
+
+3. After it works
+-----------------
+  * Turn on https: in your control panel, install the free SSL certificate
+    (often called "SSL", "Let's Encrypt" or "AutoSSL"). When https://
+    works, open .htaccess and remove the # in front of the four Rewrite lines
+    so every visitor is sent to the secure address.
+  * Read privacy.html, terms.html and refund.html and change anything that does
+    not match how you run the website. They are a starting point, not legal
+    advice.
+  * Change the site name: it is written as "Student Cart Online" in every page.
+    Use your editor's Find and Replace on all the .html files if you want a
+    different name.
+  * Submit https://studentcartonline.in/sitemap.xml in Google Search Console.
+
+
+The online exam portal
+----------------------
+The exam portal itself (accounts, exams, results, wallet) is a Python/Django
+program and cannot run on a PHP-only plan. Host it on Render, Railway, a VPS or
+a plan with "Setup Python App" (see DEPLOY.md in the project), for example on
+the address exam.studentcartonline.in, then put that address in portalUrl.
+These HTML pages stay as the main website at studentcartonline.in.

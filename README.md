@@ -1,6 +1,7 @@
 > **Online exam portal:** the exam portal is in [`exam_portal/`](exam_portal/README.md).
 > To run it on your computer use `run_local.bat` (Windows) or `run_local.sh` (Mac/Linux);
-> to put it on a live server follow **[DEPLOY.md](DEPLOY.md)**. The rest of this page is about
+> to put it on a live server follow **[DEPLOY.md](DEPLOY.md)**.
+> Plain HTML pages for any hosting plan (home, about, contact, policies) are in [`html_site/`](html_site/UPLOAD-INSTRUCTIONS.txt). The rest of this page is about
 > the original Defang sample app in `app/` (its `compose.yaml` runs that sample, not the portal).
 
 # Django

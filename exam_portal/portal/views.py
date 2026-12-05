@@ -6,7 +6,7 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST
 
-from .models import Notification
+from .models import Notification, SiteSettings
 
 
 @login_required
@@ -37,3 +37,19 @@ def healthz(request):
     except DatabaseError:
         return JsonResponse({"status": "database unavailable"}, status=503)
     return JsonResponse({"status": "ok"})
+
+
+INFO_PAGES = {
+    "about": "pages/about.html",
+    "contact": "pages/contact.html",
+    "faq": "pages/faq.html",
+    "privacy": "pages/privacy.html",
+    "terms": "pages/terms.html",
+    "refund_policy": "pages/refund.html",
+}
+
+
+@require_GET
+def info_page(request, page):
+    """About, contact, FAQ and the policy pages. Open to everyone, logged in or not."""
+    return render(request, INFO_PAGES[page], {"site_name": SiteSettings.get(request).site_name})

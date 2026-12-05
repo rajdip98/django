@@ -12,6 +12,7 @@ on a live hosting server. Pick **one** hosting option.
 | [5. Shared hosting with cPanel](#5-shared-hosting-with-cpanel-hostinger-godaddy-namecheap) | Plan you already pay for | If you already have cPanel hosting | Yes |
 | [6. PythonAnywhere](#6-pythonanywhere) | Free or small fee | Simple, no server to manage | Yes |
 | [7. Vercel](#7-vercel) | Free | Demo; real site needs a database | Yes, with a database |
+| [Plain HTML website](#plain-html-website-any-hosting-plan) | Plan you already pay for | Home, about, contact and policy pages on PHP-only hosting | – (no exams) |
 
 The site needs **Python 3.10 or newer** (3.12 or newer gets the newest Django).
 
@@ -218,6 +219,8 @@ Django. Check these in order:
 1. **Does your plan run Python apps?** In the control panel look for **Setup
    Python App** (cPanel) or **Python** (some panels). Not there: the plan
    cannot run Django. Use Render or a VPS and point your domain at it (below).
+   Or upload the [plain HTML website](#plain-html-website-any-hosting-plan),
+   which works on any plan.
 2. **Is the app attached to the domain?** In **Setup Python App** the
    application's URL must be your domain (not a sub-folder), and it must be
    **started**. Click **Restart**.
@@ -235,6 +238,38 @@ Django. Check these in order:
    (`stderr.log` in the application root). Errors there, such as a missing
    package or `DJANGO_SECRET_KEY`, mean the app started but failed; fix them
    and click **Restart**.
+
+---
+
+## Plain HTML website (any hosting plan)
+
+The `html_site/` folder holds a ready-made website of plain HTML pages: home,
+exams, about, FAQ, contact, privacy policy, terms, refund policy and the
+404/403 pages. HTML works on **every** hosting plan, including PHP-only plans
+that cannot run Django, so uploading it replaces the LiteSpeed "403 Forbidden"
+page straight away.
+
+1. Open `html_site/assets/site.js` and fill in `email`, `phone`, `whatsapp`
+   and, once the exam portal is live, `portalUrl`.
+2. Upload everything in `html_site/` (including `.htaccess` and the `assets`
+   folder) into `public_html`, so `index.html` sits directly inside it.
+3. Open your domain.
+
+`html_site/UPLOAD-INSTRUCTIONS.txt` has the full steps. The **Log in** and
+**Register** buttons open the exam portal at `portalUrl`.
+
+A good setup for a PHP-only plan: keep these pages at `studentcartonline.in`
+and run the exam portal on Render at `exam.studentcartonline.in`. In Render
+add the custom domain `exam.studentcartonline.in` (Settings → Custom Domains);
+at your domain's DNS page add the `CNAME` record Render shows for `exam`; then
+set `portalUrl: "https://exam.studentcartonline.in"` in `site.js`.
+`render.yaml` already allows that address.
+
+The exam portal has the same About, FAQ, Contact, Privacy, Terms and Refund
+pages built in, at `/about/`, `/faq/`, `/contact/`, `/privacy/`, `/terms/` and
+`/refund-policy/`. Their contact details come from **Admin → Site settings**.
+The policies are a starting point, not legal advice: read them and change what
+does not match how you run the site.
 
 ---
 
