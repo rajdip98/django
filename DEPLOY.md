@@ -363,9 +363,15 @@ presses **Buy**, scans the QR code (or taps “Open my UPI app” on a phone), p
 and types the 12-digit **UTR** with a screenshot of the payment (`order.php`).
 The UTR is checked: 12 digits, not already used for another order, not a
 made-up number; the AI reads the screenshot (amount, payee, UTR, date,
-“successful”) and says “looks fine”, “suspicious” or “looks fake”. **You get an
-email for every payment** with that verdict (⚠ in the subject when something is
-wrong). The AI cannot see your bank account, so check your UPI app, then
+“successful”) and says “looks fine”, “suspicious” or “looks fake”. **The admins
+get an email for every payment** asking them to check that UTR in the UPI app,
+with the AI's verdict (⚠ in the subject when something is wrong). Choose who:
+**Payment → “Email these admins to check each UTR”** (several addresses,
+separated by commas; empty = the address for form emails), and tick “Also email
+when someone presses Buy” for an email as soon as an order is made. “Send a
+test email to the admins” checks that the emails arrive; each payment in
+**Payments to check** shows whether its email was sent, with “Email the admins
+again”. The AI cannot see your bank account, so check your UPI app, then
 **Approve** (the buyer gets an email and the download opens in “My purchases”)
 or **Reject** with a reason. Nothing can be downloaded without your approval.
 Files, QR code and screenshots are kept in the private `contact-messages/shop/`

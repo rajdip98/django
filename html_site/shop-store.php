@@ -156,7 +156,15 @@ function shop_upi($settings) {
         'qr' => $qr ? basename($qr) : '',
         'note' => (string) ($settings['shop_note'] ?? ''),
         'need_shot' => ($settings['shop_need_shot'] ?? '1') !== '0',
+        'notify' => trim((string) ($settings['shop_notify'] ?? '')),
+        'notify_new' => ($settings['shop_notify_new'] ?? '0') === '1',
     ];
+}
+
+/* Who is asked to check the UTRs: the shop's own admin emails, else the address for form emails. */
+function shop_admin_emails($settings) {
+    $list = trim((string) ($settings['shop_notify'] ?? ''));
+    return $list !== '' ? $list : trim((string) ($settings['to'] ?? ''));
 }
 
 /* True when buyers can pay: a QR code or a UPI ID is set. */
@@ -285,7 +293,7 @@ function shop_order_from_row($r) {
         'utr' => (string) $r['utr'], 'paid_from' => (string) ($r['paid_from'] ?? ''), 'screenshot' => (string) $r['screenshot'],
         'submitted_at' => (string) ($r['submitted_at'] ?? ''), 'ai_verdict' => (string) $r['ai_verdict'], 'ai_notes' => (string) $r['ai_notes'],
         'ai_name' => (string) $r['ai_name'], 'admin_note' => (string) $r['admin_note'], 'decided_at' => (string) ($r['decided_at'] ?? ''),
-        'downloads' => (int) $r['downloads'], 'created_at' => (string) $r['created_at'],
+        'downloads' => (int) $r['downloads'], 'created_at' => (string) $r['created_at'], 'admin_mail' => (string) ($r['admin_mail'] ?? ''),
     ];
 }
 
@@ -321,7 +329,7 @@ function shop_count_to_check() {
  * The order of this student for this item: one already paid or waiting is used again,
  * otherwise a new one is made. Returns [order, problem].
  */
-function shop_order_start($product, $student) {
+function shop_order_start($product, $student, $settings = null) {
     if (!$product || !$product['published']) {
         return [null, 'This item is not on sale.'];
     }
@@ -343,7 +351,11 @@ function shop_order_start($product, $student) {
         'status' => 'awaiting_payment', 'utr' => '', 'screenshot' => '', 'ai_verdict' => '', 'ai_notes' => '', 'ai_name' => '',
         'admin_note' => '', 'downloads' => 0, 'created_at' => db_now(),
     ]);
-    return [shop_order($id), ''];
+    $order = shop_order($id);
+    if ($settings && shop_upi($settings)['notify_new']) {
+        shop_mail_admin_new($settings, $order);
+    }
+    return [$order, ''];
 }
 
 /* The UTR as typed, without spaces: "4123 5678 9012" → "412356789012". */
@@ -532,7 +544,7 @@ function shop_submit_payment($settings, $order, $utrText, $paidFrom, $shotFile) 
         @unlink($oldPath);
     }
     $order = array_merge($order, $row);
-    shop_mail_admin($settings, $order);
+    shop_mail_admin($settings, $order);                  // asks the admins to check the UTR
     shop_mail_buyer($settings, $order, 'submitted');
     return [true, 'Thank you! Your payment details were sent. We check every payment in our UPI app; you get an email ' .
                   'as soon as the download is unlocked (usually within a few hours).'];
@@ -561,15 +573,31 @@ function shop_site_url($path) {
     return (function_exists('site_https') && !site_https() ? 'http' : 'https') . '://' . $site . $dir . '/' . $path;
 }
 
+/*
+ * Asks the admins (shop_admin_emails) to check the UTR of a payment, with what the AI found.
+ * The result ("sent" / "failed" / "no address") is kept with the order and shown in Admin → Shop.
+ */
 function shop_mail_admin($settings, $order) {
-    $to = trim((string) ($settings['to'] ?? ''));
+    $to = shop_admin_emails($settings);
     if ($to === '') {
+        db_update('site_orders', ['admin_mail' => 'none'], ['id' => $order['id']]);
         return false;
     }
     $code = shop_order_code($order['id']);
+    $amount = shop_rupees($order['amount_paise']);
     $flag = ['fake' => '⚠ LOOKS FAKE – ', 'suspicious' => '⚠ Suspicious – ', 'ok' => '', 'unchecked' => ''][$order['ai_verdict']] ?? '';
-    $subject = "[Student Cart Online] {$flag}Payment to check: " . shop_rupees($order['amount_paise']) . " for {$order['product_title']} ($code)";
-    $body = "A buyer says they paid. The file stays locked until you approve the order.\n\n" .
+    $subject = "[Student Cart Online] {$flag}Check UTR {$order['utr']}: $amount for {$order['product_title']} ($code)";
+    $ask = [
+        'fake' => "The AI thinks this payment is FAKE. Do not approve it unless you find $amount with this UTR in your UPI app.",
+        'suspicious' => "The AI found something wrong with this payment. Please check it carefully in your UPI app.",
+        'ok' => "The AI found nothing wrong with the screenshot. Please still confirm the money arrived.",
+        'unchecked' => "The AI could not look at a screenshot, so only the UTR rules were checked.",
+    ][$order['ai_verdict']] ?? '';
+    $body = "PLEASE CHECK THIS UTR\n" .
+            "{$order['name']} says they paid $amount for “{$order['product_title']}”.\n" .
+            "Open your UPI app or bank statement and look for UTR {$order['utr']}: did $amount arrive?\n" .
+            ($ask !== '' ? "$ask\n" : '') .
+            "The file stays locked until you approve the order.\n\n" .
             "Order:      $code\n" .
             "Item:       {$order['product_title']}\n" .
             "Amount:     " . shop_rupees($order['amount_paise']) . "\n" .
@@ -583,6 +611,22 @@ function shop_mail_admin($settings, $order) {
             "\nThe AI cannot see your bank account. Before you approve, open your UPI app or bank statement and check that " .
             shop_rupees($order['amount_paise']) . " with UTR {$order['utr']} really arrived.\n\n" .
             "Approve or reject: " . shop_site_url('admin.php?view=shop&order=' . $order['id']) . "\n";
+    $sent = form_mail($settings, $to, $subject, $body);
+    db_update('site_orders', ['admin_mail' => $sent ? 'sent' : 'failed'], ['id' => $order['id']]);
+    return $sent;
+}
+
+/* When the admin asked for it: an email as soon as someone presses Buy (before paying). */
+function shop_mail_admin_new($settings, $order) {
+    $to = shop_admin_emails($settings);
+    if ($to === '') {
+        return false;
+    }
+    $code = shop_order_code($order['id']);
+    $subject = "[Student Cart Online] New order: {$order['name']} is buying {$order['product_title']} (" . shop_rupees($order['amount_paise']) . ", $code)";
+    $body = "{$order['name']} <{$order['email']}> pressed Buy for “{$order['product_title']}” (" . shop_rupees($order['amount_paise']) . ").\n\n" .
+            "They have not sent a UTR yet. When they do, you get another email asking you to check it.\n\n" .
+            "Orders: " . shop_site_url('admin.php?view=shop#orders') . "\n";
     return form_mail($settings, $to, $subject, $body);
 }
 

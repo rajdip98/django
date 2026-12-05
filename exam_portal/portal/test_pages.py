@@ -602,7 +602,7 @@ class HtmlSiteTests(TestCase):
         self.assertEqual(data["plain"], "For an outstanding performance in Light, Science, scoring 96%. Keep learning and keep shining!")
         self.assertEqual(data["noai"], "no AI key")
         self.assertEqual(data["render2"], [True, True, True, True, True, True, True])   # logo, class, details; the grade only on older ones
-        self.assertEqual(data["upgrade"], ["4", True, True, 1, ""])
+        self.assertEqual(data["upgrade"], ["5", True, True, 1, ""])
         self.assertTrue((HTML_SITE / "assets" / "cert-logo.webp").read_bytes()[8:12] == b"WEBP")
 
     @skipUnless(shutil.which("php"), "PHP is not installed")
@@ -641,7 +641,8 @@ class HtmlSiteTests(TestCase):
         // No AI key and no screenshot asked for: only the rules count.
         list($ok, $msg) = shop_submit_payment(['shop_need_shot' => '0', 'upi_id' => 'rina@okaxis'], $o, '4123 4567 8901', 'asha@oksbi', null);
         $o = shop_order($o['id']);
-        $out['sent'] = [$ok, $o['status'], $o['utr'], $o['paid_from'], $o['ai_verdict'], strpos($o['ai_notes'], 'No screenshot') !== false];
+        $out['sent'] = [$ok, $o['status'], $o['utr'], $o['paid_from'], $o['ai_verdict'], strpos($o['ai_notes'], 'No screenshot') !== false, $o['admin_mail']];
+        $out['admins'] = [shop_admin_emails(['to' => 'a@x.test']), shop_admin_emails(['to' => 'a@x.test', 'shop_notify' => 'b@x.test, c@x.test']), shop_admin_emails([])];
         list($ok, $msg) = shop_submit_payment(['upi_id' => 'rina@okaxis'], $o, '412345678901', '', null);
         $out['needshot'] = [$ok, strpos($msg, 'screenshot') !== false];
         // Another buyer with the same UTR: "fake".
@@ -687,7 +688,8 @@ class HtmlSiteTests(TestCase):
         self.assertTrue(data["link"].startswith("upi://pay?pa=rina%40okaxis&pn=Rina%20%26%20Co&am=49.00&cu=INR&tn=Order%20SC-"))
         self.assertEqual(data["rules"], [True, True, 2, 2])          # 12 digits; made-up numbers and "too fast" are flagged
         self.assertEqual(data["fine"], ["", []])
-        self.assertEqual(data["sent"], [True, "submitted", "412345678901", "asha@oksbi", "unchecked", True])
+        self.assertEqual(data["sent"], [True, "submitted", "412345678901", "asha@oksbi", "unchecked", True, "none"])   # no admin email set: kept as "none"
+        self.assertEqual(data["admins"], ["a@x.test", "b@x.test, c@x.test", ""])
         self.assertEqual(data["needshot"], [False, True])
         self.assertEqual(data["dup"], ["fake", True])
         self.assertEqual(data["decided"], ["approved", "Thanks", "rejected", 0])
@@ -696,7 +698,7 @@ class HtmlSiteTests(TestCase):
         self.assertEqual(data["others"], [None, 1, 1])
         self.assertEqual(data["remove"], [True, False, 0])           # sold: hidden, not deleted
         self.assertEqual(data["remove2"], ["“Unsold” was removed.", None, "This item is not on sale.", 0])
-        self.assertEqual(data["upgrade"], ["4", 0, 0])
+        self.assertEqual(data["upgrade"], ["5", 0, 0])
 
     def test_shop_pages_check_the_buyer(self):
         order = (HTML_SITE / "order.php").read_text(encoding="utf-8")

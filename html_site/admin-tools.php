@@ -212,7 +212,7 @@ function tools_save_settings($settings) {
     foreach (['to', 'from', 'site_name', 'salt', 'password_sha256', 'password', 'anthropic_key', 'gemini_key', 'gemini_model', 'ai_first', 'ai_speed',
               'cert_org', 'cert_title', 'cert_signer', 'cert_signer_role', 'cert_design', 'cert_auto', 'cert_ai',
               'reply_mode', 'reply_signature', 'reply_notes',
-              'upi_id', 'upi_name', 'upi_qr', 'shop_note', 'shop_need_shot',
+              'upi_id', 'upi_name', 'upi_qr', 'shop_note', 'shop_need_shot', 'shop_notify', 'shop_notify_new',
               'db_driver', 'db_host', 'db_port', 'db_name', 'db_user', 'db_password'] as $key) {
         if (isset($settings[$key]) && (string) $settings[$key] !== '') {
             $keep[$key] = (string) $settings[$key];

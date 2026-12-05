@@ -25,7 +25,7 @@ try {
             site_flash('Payments are not open yet. Please try again later.');
             site_redirect('shop.php?id=' . rawurlencode($id));
         }
-        list($order, $problem) = shop_order_start(shop_product($id), $student);
+        list($order, $problem) = shop_order_start(shop_product($id), $student, $settings);
         if (!$order) {
             site_flash($problem);
             site_redirect('shop.php');

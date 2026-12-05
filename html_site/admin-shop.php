@@ -190,6 +190,26 @@ function admin_shop_post($action, $settings) {
             admin_redirect(['view' => 'shop', '#' => 'items']);
             return;
 
+        case 'shop_test_mail':
+            $to = shop_admin_emails($settings);
+            $sent = $to !== '' && form_mail($settings, $to, '[Student Cart Online] Test: payment check emails',
+                "This is a test from Admin → Shop.\n\nWhen a buyer sends a UTR, an email like this asks you to check it in your UPI app,\n" .
+                "with what the AI saw on the payment screenshot. Nothing is unlocked until you approve the order.\n");
+            admin_flash($to === '' ? 'Type the admin email address first (Payment → “Email these admins”).'
+                : ($sent ? "A test email was sent to $to. It should arrive within a few minutes (look in the spam folder too)."
+                         : 'The server refused to send the email. Ask your hosting company to enable PHP mail; payments still appear here.'));
+            admin_redirect(['view' => 'shop', '#' => 'payment']);
+            return;
+
+        case 'shop_resend':
+            $o = shop_order((string) ($_POST['id'] ?? ''));
+            if ($o && $o['status'] === 'submitted') {
+                admin_flash(shop_mail_admin($settings, $o) ? 'The email asking to check UTR ' . $o['utr'] . ' was sent to ' . shop_admin_emails($settings) . '.'
+                                                           : 'The email could not be sent (check Settings → form emails, or ask your hosting company to enable PHP mail).');
+            }
+            admin_redirect(['view' => 'shop', 'order' => (string) ($_POST['id'] ?? ''), '#' => 'check']);
+            return;
+
         case 'shop_approve':
         case 'shop_reject':
             $note = (string) ($_POST['note'] ?? '');
@@ -207,6 +227,11 @@ function admin_shop_post($action, $settings) {
                 admin_flash('The UPI ID does not look right: it is written like yourname@okaxis or 9876543210@ybl.');
                 admin_redirect(['view' => 'shop', '#' => 'payment']);
             }
+            $notify = tools_valid_emails((string) ($_POST['shop_notify'] ?? ''));
+            if ($notify === null) {
+                admin_flash('Please check the admin email addresses (several: separate them with commas). Nothing was saved.');
+                admin_redirect(['view' => 'shop', '#' => 'payment']);
+            }
             list($qr, $problem) = shop_keep_image($_FILES['qr'] ?? null, 'qr', SHOP_QR_MAX);
             if ($problem !== '') {
                 admin_flash($problem);
@@ -222,6 +247,8 @@ function admin_shop_post($action, $settings) {
             $new['upi_name'] = form_one_line($_POST['upi_name'] ?? '', 100);
             $new['shop_note'] = text_cut(str_replace("\r", '', (string) ($_POST['shop_note'] ?? '')), 500);
             $new['shop_need_shot'] = empty($_POST['shop_need_shot']) ? '0' : '1';
+            $new['shop_notify'] = $notify;
+            $new['shop_notify_new'] = empty($_POST['shop_notify_new']) ? '0' : '1';
             if (!tools_save_settings($new)) {
                 admin_flash('contact-settings.php could not be saved: check its permissions in cPanel → File Manager.');
             } else {
@@ -313,13 +340,13 @@ function admin_shop_render($csrf, $settings, $q, $page) {
             $earned += $o['amount_paise'];
         }
     }
-    $mailTo = trim((string) ($settings['to'] ?? ''));
+    $mailTo = shop_admin_emails($settings);
     $aiReady = (bool) ai_keys($settings); ?>
         <?php if (!shop_can_pay($settings)): ?>
         <p class="notice admin-error admin-alert"><strong>Buyers cannot pay yet.</strong> Add your UPI QR code and UPI ID below (Payment). <a class="btn btn-primary btn-sm" href="#payment">Set up payment</a></p>
         <?php endif; ?>
         <?php if ($mailTo === ''): ?>
-        <p class="notice notice-info admin-alert">Payment emails go to the address for form emails, which is not set. <a href="admin.php?view=settings">Settings →</a></p>
+        <p class="notice admin-error admin-alert"><strong>No admin email is set,</strong> so nobody is asked to check the UTRs by email. Add one under <a href="#payment">Payment → “Email these admins”</a>.</p>
         <?php endif; ?>
         <?php if (!$aiReady): ?>
         <p class="notice notice-info admin-alert">Add a free Google Gemini key in <a href="admin.php?view=settings">Settings</a> so the AI can read the payment screenshots. Until then only the UTR rules are checked.</p>
@@ -356,6 +383,12 @@ function admin_shop_render($csrf, $settings, $q, $page) {
             <?php if ($o['ai_notes'] !== ''): ?>
             <ul class="shop-ai-notes small"><?php foreach (explode("\n", $o['ai_notes']) as $line): ?><li><?= h($line) ?></li><?php endforeach; ?></ul>
             <?php endif; ?>
+            <div class="small shop-mailed">
+              <?php if ($o['admin_mail'] === 'sent'): ?>📧 The admins were emailed to check this UTR (<?= h($mailTo) ?>).
+              <?php elseif ($o['admin_mail'] === 'failed'): ?><span class="shop-bad">⚠ The email to the admins could not be sent.</span>
+              <?php elseif ($o['admin_mail'] === 'none'): ?><span class="shop-bad">⚠ No admin email was set when it arrived.</span><?php endif; ?>
+              <form method="post" action="admin.php" class="inline-form"><input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="id" value="<?= h($o['id']) ?>"><button class="btn btn-ghost btn-sm" name="action" value="shop_resend">Email the admins again</button></form>
+            </div>
             <p class="small muted">The AI<?= $o['ai_name'] !== '' ? ' (' . h($o['ai_name']) . ')' : '' ?> cannot see your bank account: open your UPI app and check that <?= h(shop_rupees($o['amount_paise'])) ?> with UTR <?= h($o['utr']) ?> arrived before you approve.</p>
             <?php admin_shop_decide_forms($o, $csrf, $show); ?>
           </div>
@@ -478,8 +511,16 @@ function admin_shop_render($csrf, $settings, $q, $page) {
               <div class="field"><label for="u-note">Note for buyers (optional)</label>
                 <textarea id="u-note" name="shop_note" rows="2" maxlength="500" placeholder="e.g. Payments are checked between 9 am and 9 pm."><?= h($upi['note']) ?></textarea></div>
               <div class="field field-check"><label><input type="checkbox" name="shop_need_shot" value="1"<?= $upi['need_shot'] ? ' checked' : '' ?>> Buyers must add a screenshot of the payment (the AI reads it to spot fake payments)</label></div>
+              <h3 class="shop-sub">Emails to the admins</h3>
+              <div class="field"><label for="u-notify">Email these admins to check each UTR</label>
+                <input id="u-notify" name="shop_notify" maxlength="500" value="<?= h($upi['notify']) ?>" placeholder="<?= h(trim((string) ($settings['to'] ?? '')) ?: 'admin@example.com, partner@example.com') ?>" autocomplete="off">
+                <span class="small muted">Several: separate them with commas. Empty: the address for form emails (Settings)<?= trim((string) ($settings['to'] ?? '')) !== '' ? ', ' . h($settings['to']) : '' ?>.
+                  Each email says what the AI saw on the screenshot and asks you to find the UTR in your UPI app.</span></div>
+              <div class="field field-check"><label><input type="checkbox" name="shop_notify_new" value="1"<?= $upi['notify_new'] ? ' checked' : '' ?>> Also email when someone presses Buy (before they pay)</label></div>
               <button class="btn btn-primary" type="submit">Save payment settings</button>
             </form>
+            <form method="post" action="admin.php" style="margin-top:10px"><input type="hidden" name="csrf" value="<?= h($csrf) ?>">
+              <button class="btn btn-ghost btn-sm" name="action" value="shop_test_mail">Send a test email to the admins</button></form>
             <p class="small muted" style="margin-top:14px">How payments are checked: the UTR must be 12 digits and not used before; the AI (Gemini, else Claude)
               reads the screenshot – amount, payee, UTR, date, “successful” – and you get an email for every payment, marked
               “⚠ LOOKS FAKE” or “Suspicious” when something is wrong. The AI cannot see your bank account, so always check your UPI app before approving.</p>

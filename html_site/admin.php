@@ -411,7 +411,7 @@ function admin_registration_rows($rows, $csrf, $back, $actions = true) {
   <title><?= $signedIn ? h(ucfirst($view === 'registrations' ? 'students' : $view)) . ' – ' : '' ?>Admin – Student Cart Online</title>
   <meta name="theme-color" content="#22248f">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="assets/style.css?v=20261212">
+  <link rel="stylesheet" href="assets/style.css?v=20261213">
 </head>
 <body class="admin">
   <a class="skip-link" href="#main">Skip to content</a>
@@ -854,7 +854,7 @@ function admin_registration_rows($rows, $csrf, $back, $actions = true) {
   <script src="assets/admin-exams.js?v=20261209"></script>
 <?php endif; ?>
 <?php if ($signedIn && $view === 'shop'): ?>
-  <script src="assets/admin-shop.js?v=20261212"></script>
+  <script src="assets/admin-shop.js?v=20261213"></script>
 <?php endif; ?>
 </body>
 </html>

@@ -207,6 +207,7 @@ CREATE TABLE IF NOT EXISTS site_orders (
   decided_at DATETIME NULL,
   downloads INTEGER NOT NULL,
   created_at DATETIME NOT NULL,
+  admin_mail VARCHAR(10) NOT NULL DEFAULT '',
   PRIMARY KEY (id),
   KEY site_orders_email (email),
   KEY site_orders_utr (utr),

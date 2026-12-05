@@ -215,6 +215,7 @@ CREATE TABLE IF NOT EXISTS site_orders (
   decided_at TIMESTAMP(0) NULL,
   downloads INTEGER NOT NULL,
   created_at TIMESTAMP(0) NOT NULL,
+  admin_mail VARCHAR(10) NOT NULL DEFAULT '',
   PRIMARY KEY (id)
 );
 

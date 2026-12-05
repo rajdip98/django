@@ -103,8 +103,8 @@ A. WEBSITE AND CONTACT FORM (2 minutes)
       the reply to each contact message for you to check and send ("Write a
       draft"), or sends it itself ("Send at once"; payments and complaints
       always wait for you).
-   6. SHOP: admin → Shop → Payment: upload your UPI QR code and type your UPI
-      ID. Then "Add an item" (e-book, notes or question bank; files up to 3 GB).
+   6. SHOP: admin → Shop → Payment: upload your UPI QR code, type your UPI
+      ID and the admin emails that are asked to check each UTR. Then "Add an item" (e-book, notes or question bank; files up to 3 GB).
       Buyers pay by UPI and send the UTR with a screenshot; the AI checks it
       and you get an email for every payment (marked ⚠ when it looks fake).
       Check your UPI app, then Approve: only then can the buyer download.

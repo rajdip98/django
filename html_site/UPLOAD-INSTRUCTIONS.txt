@@ -157,7 +157,9 @@ file for you.)
 Shop: e-books, notes and question banks (paid by UPI)
 -----------------------------------------------------
   1. Admin → Shop → Payment: upload your UPI QR code picture (from Google Pay,
-     PhonePe, Paytm…: "My QR code"), type your UPI ID and name, Save.
+     PhonePe, Paytm…: "My QR code"), type your UPI ID and name, and under
+     "Email these admins to check each UTR" the admins' email addresses
+     (separate them with commas). Save, then "Send a test email to the admins".
   2. Admin → Shop → Add an item: type, title, price, the file (0 KB to 3 GB;
      keep the page open while a big file uploads), "On sale".
   3. Buyers log in, press Buy, scan the QR code and pay, then type the
