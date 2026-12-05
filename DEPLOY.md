@@ -167,7 +167,15 @@ for HTTPS.
 ## 5. Shared hosting with cPanel (Hostinger, GoDaddy, Namecheap…)
 
 Your plan must have **"Setup Python App"** in cPanel (Python 3.10 or newer).
-If it does not, use another option.
+If it does not, use another option: ordinary "web hosting" plans that only run
+PHP websites (such as Hostinger's hPanel shared plans) cannot run Django, and
+show **403 Forbidden** for this site. You can still use your domain: host
+the site on Render or a VPS and point the domain at it, see
+[Use your own domain](#use-your-own-domain-for-example-studentcartonlinein).
+
+**Never put the project inside `public_html`.** Upload it next to it, in your
+home folder. (The project includes a `.htaccess` that blocks `.env`, the
+database and the code if it does end up there, but keep it out anyway.)
 
 1. In cPanel open **File Manager** and upload the zip into your home folder
    (not `public_html`). Extract it. You now have a folder like
@@ -200,6 +208,54 @@ If it does not, use another option.
 6. Click **Restart** and open your domain. Follow "After the site is live".
 
 After changing files, click **Restart** again.
+
+### "403 Forbidden … Proudly powered by LiteSpeed Web Server"
+
+That page comes from the hosting server, not from the exam portal (the portal's
+own error pages look like the rest of the site). The request never reached
+Django. Check these in order:
+
+1. **Does your plan run Python apps?** In the control panel look for **Setup
+   Python App** (cPanel) or **Python** (some panels). Not there: the plan
+   cannot run Django. Use Render or a VPS and point your domain at it (below).
+2. **Is the app attached to the domain?** In **Setup Python App** the
+   application's URL must be your domain (not a sub-folder), and it must be
+   **started**. Click **Restart**.
+3. **Is `public_html` holding only the app's `.htaccess`?** When the app is
+   created, cPanel writes a `.htaccess` into the domain's folder
+   (`public_html`) with lines between
+   `# DO NOT REMOVE. CLOUDLINUX PASSENGER CONFIGURATION BEGIN` and `… END`.
+   If that file is missing or was overwritten, delete the app in **Setup
+   Python App** and create it again. Remove any `index.html`/`index.php`
+   left from the host's default page. An empty `public_html` without those
+   lines gives exactly this 403.
+4. **File permissions.** In File Manager, folders must be `755` and files
+   `644` (not `777`). `public_html` itself is usually `750`.
+5. **Look at the error.** **Setup Python App** shows the app's log file
+   (`stderr.log` in the application root). Errors there, such as a missing
+   package or `DJANGO_SECRET_KEY`, mean the app started but failed; fix them
+   and click **Restart**.
+
+---
+
+## Use your own domain (for example studentcartonline.in)
+
+You can keep your domain where you bought it and run the site on Render, Railway
+or a VPS.
+
+**Render:** open the web service → **Settings → Custom Domains → Add**, enter
+`studentcartonline.in` and again `www.studentcartonline.in`. Render shows the
+DNS records to add. At the company where the domain is registered (its **DNS**
+or **DNS zone** page) add exactly those records, and delete any old `A` record
+for `@` and `www` that points at the previous hosting. When Render shows
+**Verified**, it creates the HTTPS certificate by itself. `render.yaml`
+already allows `studentcartonline.in` and `www.studentcartonline.in`; for
+another domain change `ALLOWED_HOSTS` in the service's **Environment** page.
+
+**VPS:** add an `A` record for `@` (and `www`) pointing to the server's IP
+address and put the domain in `DOMAIN` in `deploy/.env`.
+
+DNS changes can take from a few minutes up to a few hours to reach everyone.
 
 ---
 
@@ -266,6 +322,7 @@ Render, Railway or a VPS.
 |---|---|
 | **400 Bad Request** | The address is not in `ALLOWED_HOSTS`. Add it (without `https://`) and restart. |
 | **403 "The form expired" / CSRF** when logging in | You opened the site over plain `http://` while it expects HTTPS. Use `https://`, or while testing on a server IP set `SECURE_COOKIES=0`. Behind a proxy that is not detected, set `BEHIND_HTTPS_PROXY=1`. |
+| **403 Forbidden** on a LiteSpeed or Apache page ("Proudly powered by LiteSpeed Web Server") | The hosting server refused the request before it reached the site. See ["403 Forbidden … LiteSpeed"](#403-forbidden--proudly-powered-by-litespeed-web-server). |
 | **404 on every page** | The host is not running the Django app (for example Netlify, which only serves static files). Use one of the options above. |
 | Page has **no colours / CSS** | Run `python manage.py collectstatic --noinput` and restart (Docker, Render and Railway do this for you). |
 | **500 Server Error** | Check the logs on your host. Usually `DJANGO_SECRET_KEY` or `DATABASE_URL` is missing or wrong. |

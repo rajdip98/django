@@ -194,7 +194,13 @@ class HostingFilesTests(TestCase):
     def test_start_scripts_and_examples_exist(self):
         for path in ["Dockerfile", "Procfile", "render.yaml", "deploy/docker-compose.yml", "deploy/.env.example",
                      "exam_portal/start.sh", "exam_portal/.env.example", "run_local.sh", "run_local.bat",
-                     "DEPLOY.md"]:
+                     "DEPLOY.md", ".htaccess", "exam_portal/.htaccess"]:
             self.assertTrue((REPO / path).is_file(), path)
         self.assertIn("start.sh", (REPO / "Procfile").read_text())
         self.assertIn("prepare_site", (PROJECT / "start.sh").read_text())
+        # Shared hosting: the web server must refuse the settings file and the database.
+        for path in (REPO / ".htaccess", PROJECT / ".htaccess"):
+            text = path.read_text()
+            self.assertIn("Require all denied", text)
+            self.assertIn(r"\.env", text)
+            self.assertIn(r"\.sqlite3", text)
