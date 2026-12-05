@@ -32,5 +32,5 @@ services:
 databases:
   - name: exam-portal-db
     plan: free
-    databaseName: exam_portal
+    databaseName: student2_exam_portal
     user: exam_portal

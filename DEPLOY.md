@@ -149,7 +149,7 @@ Useful commands (run them in the `deploy` folder):
 |---|---|
 | See the logs | `docker compose logs -f web` |
 | Update after changing the code | `git pull && docker compose up -d --build` |
-| Back up the database | `docker compose exec db pg_dump -U exam_portal exam_portal > backup.sql` |
+| Back up the database | `docker compose exec db pg_dump -U exam_portal student2_exam_portal > backup.sql` |
 | Reset the admin password to `ADMIN_PASSWORD` | `docker compose exec web python manage.py ensure_admin` |
 | Stop the site | `docker compose down` (data is kept) |
 

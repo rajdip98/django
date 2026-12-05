@@ -14,13 +14,13 @@ services:
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_DB: exam_portal
+      POSTGRES_DB: student2_exam_portal
       POSTGRES_USER: exam_portal
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in deploy/.env}
     volumes:
       - db:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U exam_portal -d exam_portal"]
+      test: ["CMD-SHELL", "pg_isready -U exam_portal -d student2_exam_portal"]
       interval: 5s
       timeout: 5s
       retries: 20
@@ -32,7 +32,7 @@ services:
     restart: unless-stopped
     env_file: .env
     environment:
-      DATABASE_URL: postgres://exam_portal:${POSTGRES_PASSWORD}@db:5432/exam_portal
+      DATABASE_URL: postgres://exam_portal:${POSTGRES_PASSWORD}@db:5432/student2_exam_portal
       DATABASE_SSLMODE: disable
       ALLOWED_HOSTS: ${DOMAIN:?Set DOMAIN in deploy/.env}
       BEHIND_HTTPS_PROXY: "1"
