@@ -1,6 +1,8 @@
 from django.contrib import admin, messages
 from django.contrib.auth.admin import UserAdmin
 from django.contrib.auth.models import User
+from django.urls import reverse
+from django.utils.html import format_html
 
 from portal.admin_tools import csv_export_action
 
@@ -27,7 +29,7 @@ class ProfileInline(admin.StackedInline):
 class UserWithProfileAdmin(UserAdmin):
     inlines = [ProfileInline]
     list_display = ("username", "email", "first_name", "last_name", "learner_type", "board", "class_level",
-                    "wallet_balance", "date_joined", "is_staff", "is_active")
+                    "wallet_balance", "date_joined", "is_staff", "is_active", "password_link")
     list_filter = UserAdmin.list_filter + ("profile__learner_type", "profile__board", "profile__class_level",
                                            "date_joined")
     list_select_related = ("profile", "profile__board", "wallet")
@@ -42,6 +44,30 @@ class UserWithProfileAdmin(UserAdmin):
         ("Joined", lambda u: u.date_joined), ("Last login", lambda u: u.last_login),
         ("Active", lambda u: "yes" if u.is_active else "no"), ("Staff", lambda u: "yes" if u.is_staff else "no"),
     ], description="Download selected users as a spreadsheet (CSV)")]
+
+    def has_change_permission(self, request, obj=None):
+        # Only a super admin may edit (or set the password of) a super admin or another staff member.
+        if obj is not None and not request.user.is_superuser and obj.pk != request.user.pk \
+                and (obj.is_superuser or obj.is_staff):
+            return False
+        return super().has_change_permission(request, obj)
+
+    @admin.display(description="Password")
+    def password_link(self, obj):
+        return format_html('<a href="{}">Set new password</a>',
+                           reverse("admin:auth_user_password_change", args=[obj.pk]))
+
+    def user_change_password(self, request, id, form_url=""):
+        response = super().user_change_password(request, id, form_url)
+        # Saved: tell the account's owner (their other sign-ins end, because the password changed).
+        if request.method == "POST" and response.status_code == 302 and str(request.user.pk) != str(id):
+            from portal.models import notify
+
+            target = User.objects.filter(pk=id)
+            notify(target, "Your password was changed",
+                   "An administrator set a new password for your account. If you did not ask for this, "
+                   "contact the school or exam office.", link="")
+        return response
 
     @admin.display(description="Class", ordering="profile__class_level")
     def class_level(self, obj):

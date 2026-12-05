@@ -225,6 +225,13 @@ CONTROL_AI_MODEL = os.environ.get("CONTROL_AI_MODEL", "claude-opus-5-5")
 # reply. "0" answers inside the request instead (used by the tests).
 CONTROL_AI_RUN_IN_BACKGROUND = os.environ.get("CONTROL_AI_RUN_IN_BACKGROUND", "1") == "1"
 
+# ---- AI marksheets ----------------------------------------------------------
+# Marksheets get an automatic remark at once; Claude then writes a personal
+# remark in the background. "0" for MARKSHEET_AI turns the AI remark off.
+MARKSHEET_AI_ENABLED = os.environ.get("MARKSHEET_AI", "1") == "1"
+MARKSHEET_AI_MODEL = os.environ.get("MARKSHEET_AI_MODEL", "claude-opus-5-5")
+MARKSHEET_AI_RUN_IN_BACKGROUND = os.environ.get("MARKSHEET_AI_RUN_IN_BACKGROUND", "1") == "1"
+
 # Seconds allowed after the timer runs out for the browser's auto-submit
 # to reach the server (network delay). Later submissions are not graded.
 EXAM_SUBMIT_GRACE_SECONDS = 30

@@ -138,7 +138,8 @@
         <div class="list-group-item text-muted small">You haven't taken any exams yet.</div>
       {% endfor %}
     </div>
-    {% if recent_attempts %}<a href="{% url 'my_results' %}" class="small d-inline-block mt-2">View all results →</a>{% endif %}
+    {% if recent_attempts %}<a href="{% url 'my_results' %}" class="small d-inline-block mt-2">View all results →</a>
+      <a href="{% url 'my_marksheets' %}" class="small d-inline-block mt-2 ms-3"><i class="bi bi-file-earmark-text"></i> My marksheet</a>{% endif %}
   </div>
 </div>
 {% endblock %}

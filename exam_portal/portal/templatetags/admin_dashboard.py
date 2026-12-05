@@ -83,9 +83,14 @@ def admin_dashboard(context):
         ("portal.add_notice", "Publish a notice", reverse("admin:portal_notice_add"), "megaphone"),
         ("portal.add_notification", "Notify students", reverse("admin:portal_notification_broadcast"), "bell"),
         ("results.view_attempt", "Results", reverse("admin:results_attempt_changelist"), "bar-chart"),
+        ("results.add_marksheet", "Create marksheets (AI)", reverse("admin:results_marksheet_create"),
+         "file-earmark-text"),
+        ("auth.change_user", "Change a user's password", reverse("admin:auth_user_changelist"), "people"),
     ]:
         if can(perm):
             actions.append((label, url, icon))
+    if user.has_usable_password():
+        actions.append(("Change my password", reverse("admin:password_change"), "key"))
     if user.is_superuser:
         actions += [("Site settings", reverse("admin:portal_sitesettings_changelist"), "gear"),
                     ("AI control centre", reverse("control:index"), "robot")]

@@ -15,7 +15,7 @@ from django.conf import settings
 from django.db import connection, transaction
 from django.utils import timezone
 
-from questionbank.ai import _describe_api_error, make_client
+from questionbank.ai import GenerationError, _describe_api_error, make_client
 
 from . import actions
 from .models import AIAction, Conversation, ControlSettings
@@ -207,7 +207,7 @@ def run_turn(conversation_id, text="", client=None):
             conversation.save(update_fields=["messages", "updated_at"])
         else:
             conversation.error = "The assistant took too many steps and was stopped. Send a message to continue."
-    except ToolError as exc:
+    except (ToolError, GenerationError) as exc:
         conversation.error = str(exc)
     except Exception as exc:  # noqa: BLE001 - shown to the super admin in plain words
         log.exception("AI control turn failed")

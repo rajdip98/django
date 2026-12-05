@@ -1,0 +1,5 @@
+{% extends "admin/change_list.html" %}
+{% block object-tools-items %}
+  {% if perms.results.add_marksheet %}<li><a href="{% url 'admin:results_marksheet_create' %}" class="addlink">Create marksheets</a></li>{% endif %}
+  {{ block.super }}
+{% endblock %}

@@ -246,3 +246,68 @@ class Answer(models.Model):
 
     def __str__(self):
         return f"{self.attempt} – Q{self.question_id}"
+
+
+def _verify_code():
+    import secrets
+
+    return secrets.token_hex(6).upper()
+
+
+class Marksheet(models.Model):
+    """
+    A student's marksheet: the best result of each exam taken, grouped by
+    subject, with grades and a teacher's remark written by AI. The numbers are
+    a snapshot made when it is created; ``refresh`` makes them again.
+    """
+
+    class Result(models.TextChoices):
+        PASS = "pass", "Pass"
+        IMPROVE = "improve", "Needs improvement"
+
+    class RemarkStatus(models.TextChoices):
+        PENDING = "pending", "AI remark being written"
+        AI = "ai", "Written by AI"
+        AUTO = "auto", "Automatic remark (AI not available)"
+
+    student = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="marksheets")
+    title = models.CharField(max_length=200)
+    board = models.ForeignKey("exams.Board", on_delete=models.SET_NULL, null=True, blank=True, related_name="+",
+                              help_text="Only exams of this board. Empty: every board.")
+    class_level = models.PositiveSmallIntegerField("Class", null=True, blank=True,
+                                                   help_text="Only exams of this class. Empty: every class.")
+    date_from = models.DateField("Exams taken from", null=True, blank=True)
+    date_to = models.DateField("Exams taken until", null=True, blank=True)
+    language = models.CharField("Remark language", max_length=10, default="en", choices=settings.EXAM_LANGUAGES)
+
+    rows = models.JSONField(default=list, blank=True, help_text="One entry per subject.")
+    total_score = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("0"))
+    total_out_of = models.PositiveIntegerField(default=0)
+    percentage = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal("0"))
+    grade = models.CharField(max_length=3, blank=True)
+    cgpa = models.DecimalField("CGPA", max_digits=4, decimal_places=1, default=Decimal("0"))
+    result = models.CharField(max_length=10, choices=Result.choices, default=Result.PASS)
+    exams_counted = models.PositiveIntegerField(default=0)
+
+    remark = models.TextField(blank=True)
+    subject_comments = models.JSONField(default=dict, blank=True)
+    remark_status = models.CharField(max_length=10, choices=RemarkStatus.choices, default=RemarkStatus.PENDING)
+    remark_error = models.CharField(max_length=300, blank=True)
+
+    is_published = models.BooleanField("Student can see it", default=True)
+    verify_code = models.CharField(max_length=12, unique=True, default=_verify_code, editable=False)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                   related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["student", "-created_at"])]
+
+    def __str__(self):
+        return f"{self.title} – {self.student.username}"
+
+    @property
+    def serial(self):
+        return f"MS-{self.created_at:%Y}-{self.pk:06d}" if self.pk and self.created_at else ""

@@ -54,6 +54,7 @@ It has three parts:
 | **Automatic results** | Score, percentage, pass/fail, correct/wrong/unanswered counts, and a review of every question with the right answer, the explanation and the page to read again. |
 | **Leaderboard** | Each student's best attempt per exam, ranked by score, with ties broken by time taken. |
 | **Certificate** | A printable certificate (Print → Save as PDF) for every passed exam. |
+| **AI marksheets** | Made automatically from results: each exam's best attempt, grouped by subject, CBSE grades (A1–E), total, CGPA and pass/needs-improvement, with a teacher's remark written by AI. Students make their own from **Marksheet**; staff create them for a whole board/class in the admin; the AI control centre can do it by chat. Printable, with a serial number and a public link to check it is genuine. See below. |
 | **Retake control** | Each exam allows one attempt only, or unlimited retakes. |
 | **Admin dashboard** | The admin home page shows today's numbers (students, live exams, attempts, fee income), a "Needs your attention" list (UPI payments to check, questions and translations to review, AI changes waiting) and buttons for common jobs. Manage categories, subjects, exams, questions and choices, and view every attempt. |
 | **Admin actions & exports** | Publish, close or duplicate exams (with their questions and translations); download results, students, wallet transactions and UPI payments as CSV (opens in Excel); activate or deactivate accounts; send a notification to all students or one board/class (**Notifications → Send to students**). |
@@ -132,6 +133,30 @@ ledger entry in **Wallet transactions**. Staff who should only check payments ca
 **Payment checkers** group (created on `migrate`). QR codes and screenshots are stored in
 `DJANGO_MEDIA_ROOT` and shown only to logged-in users (screenshots only to their owner and
 payment checkers), so in production keep that folder on a persistent disk.
+
+## Admin passwords
+
+- **Your own password:** **Change password** at the top of every admin page, or **Change my password**
+  on the admin home page. You stay signed in.
+- **Someone else's password:** **Users**, then **Set new password** on their row. Their other sign-ins
+  end and they get a notification. Only a super admin can change a super admin's or another staff
+  member's password.
+
+## AI marksheets
+
+- **Students:** **Marksheet** in the menu, then **Create my marksheet** (all exams, or only their board
+  and class). The marksheet appears at once with an automatic remark; the AI's remark replaces it
+  within a few seconds. **Update with latest results** adds exams taken since. Print → Save as PDF.
+- **Staff:** **Results → Marksheets → Create marksheets** (or **Create marksheets (AI)** on the admin
+  home page): choose the board and class, optionally a title, dates and remark language. You can edit a
+  remark before students see it, hide/publish marksheets, update them and download them as CSV.
+- **Automatically:** ask the AI control centre ("Create half-yearly marksheets for Class 10 CBSE"), add
+  it as a daily scheduled task, or run `python manage.py create_marksheets --board cbse --class 10
+  --title "Term 1"` from cron.
+
+Grades follow the CBSE scale (A1 91%+, A2 81%+, B1 71%+, B2 61%+, C1 51%+, C2 41%+, D 33%+, E below 33).
+A subject is passed at 33%. Without `ANTHROPIC_API_KEY` the automatic remark is kept and the admin
+shows why.
 
 ## Adding a teacher (examiner)
 
@@ -257,6 +282,7 @@ Set these environment variables:
 | `ACCOUNT_EMAIL_VERIFICATION` | `optional` (default), `mandatory` or `none`. |
 | `MFA_TOTP_ISSUER` | The name shown in authenticator apps. |
 | `WALLET_TOPUP_INSTRUCTIONS` | Text on the wallet page telling students how to pay money in. |
+| `MARKSHEET_AI`, `MARKSHEET_AI_MODEL` | `0` turns the AI marksheet remark off; the model it uses. |
 | `CONTROL_AI_MODEL`, `CONTROL_AI_RUN_IN_BACKGROUND` | AI control centre model, and `0` to run each instruction inside the web request instead of a background thread. |
 | `DJANGO_MEDIA_ROOT` | Where uploaded chapter PDFs, UPI QR codes and payment screenshots are stored (default `media/`). They are never served publicly. Use a persistent disk. |
 | `ADMIN_USERNAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Used by `python manage.py ensure_admin` to create the admin account or reset its password. |

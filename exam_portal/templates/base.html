@@ -22,6 +22,7 @@
           {% if user.is_authenticated %}
             <li class="nav-item"><a class="nav-link" href="{% url 'dashboard' %}">Dashboard</a></li>
             <li class="nav-item"><a class="nav-link" href="{% url 'my_results' %}">My Results</a></li>
+            <li class="nav-item"><a class="nav-link" href="{% url 'my_marksheets' %}">Marksheet</a></li>
             <li class="nav-item"><a class="nav-link" href="{% url 'leaderboard_index' %}">Leaderboard</a></li>
             <li class="nav-item"><a class="nav-link" href="{% url 'wallet' %}">Wallet</a></li>
             {% if user.is_staff %}

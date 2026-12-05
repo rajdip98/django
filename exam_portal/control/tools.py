@@ -30,7 +30,8 @@ from exams.models import Board, Chapter, Exam, ExamCategory, Question, Subject
 from payments import services as payments
 from payments.models import TopUpRequest, Wallet, WalletTransaction
 from portal.models import Notice, Notification, SiteSettings, notify
-from results.models import Attempt
+from results import marksheet as marksheets
+from results.models import Attempt, Marksheet
 
 from .models import AIAction, ScheduledTask
 
@@ -816,6 +817,59 @@ def cancel_scheduled_task_undo(data, ctx):
     return "Scheduled task restored."
 
 
+# ---- write tools: marksheets ----------------------------------------------------------
+def _marksheet_students(params):
+    students = marksheets.students_for(_board(params.get("board")), _class_level(params.get("class_level")))
+    usernames = params.get("usernames") or []
+    if usernames:
+        students = students.filter(username__in=usernames)
+    return students
+
+
+def _date(params, key):
+    value = params.get(key)
+    if not value:
+        return None
+    from django.utils.dateparse import parse_date
+
+    parsed = parse_date(str(value))
+    if parsed is None:
+        raise ToolError(f"'{key}' must be a date like 2026-12-05.")
+    return parsed
+
+
+def create_marksheets_prepare(params):
+    if not any(params.get(k) for k in ("usernames", "board", "class_level", "all_students")):
+        raise ToolError("Say whose marksheets: usernames, board, class_level, or all_students=true.")
+    _date(params, "date_from"), _date(params, "date_to")
+    count = _marksheet_students(params).count()
+    if not count:
+        raise ToolError("No active students match who have finished an exam.")
+    if count > 500:
+        raise ToolError(f"{count} students match; at most 500 at a time. Choose a board and class.")
+    title = _text(params, "title", required=False, max_length=200) or "an automatic title"
+    shown = "students see them at once" if params.get("publish", True) else "hidden until published"
+    return Plan(f"Create AI marksheets (“{title}”) for {count} student(s); {shown}", MEDIUM if count <= 100 else HIGH)
+
+
+def create_marksheets_execute(params, ctx):
+    created, skipped = marksheets.create_for_students(
+        _marksheet_students(params), by=ctx.user, title=_text(params, "title", required=False, max_length=200),
+        board=_board(params.get("board")), class_level=_class_level(params.get("class_level")),
+        date_from=_date(params, "date_from"), date_to=_date(params, "date_to"),
+        published=bool(params.get("publish", True)),
+    )
+    result = {"created": len(created), "skipped_no_results": skipped[:50],
+              "average_percent": _rupees(sum(m.percentage for m in created) / len(created)) if created else None,
+              "admin_page": "/admin/results/marksheet/"}
+    return result, {"marksheet_ids": [m.pk for m in created]}
+
+
+def create_marksheets_undo(data, ctx):
+    n = Marksheet.objects.filter(pk__in=data["marksheet_ids"]).update(is_published=False)
+    return f"{n} marksheet(s) hidden from students."
+
+
 # ---- registry -----------------------------------------------------------------------
 _BOARD = {"type": "string", "description": "Board code or name, e.g. CBSE or TBSE."}
 _CLASS = {"type": "integer", "description": "Class 1 to 12."}
@@ -909,6 +963,17 @@ TOOLS = [
          {"on": {"type": "boolean"}, "message": {"type": "string"}}, ["on"],
          prepare=set_maintenance_mode_prepare, execute=set_maintenance_mode_execute,
          undo=set_maintenance_mode_undo),
+    Tool("create_marksheets", "Create marksheets automatically from exam results: each student's best attempt "
+         "per exam, grouped by subject, CBSE grades, total, CGPA and an AI-written teacher's remark. Choose students "
+         "by usernames, board and class_level (from their profile; only that board/class's exams count), or "
+         "all_students. Optionally limit to exams taken between date_from and date_to.",
+         {"usernames": {"type": "array", "items": {"type": "string"}}, "board": _BOARD, "class_level": _CLASS,
+          "all_students": {"type": "boolean"},
+          "title": {"type": "string", "description": "e.g. 'Half-yearly marksheet 2026'."},
+          "date_from": {"type": "string", "description": "YYYY-MM-DD"},
+          "date_to": {"type": "string", "description": "YYYY-MM-DD"},
+          "publish": {"type": "boolean", "description": "Students see them at once (default true)."}},
+         [], prepare=create_marksheets_prepare, execute=create_marksheets_execute, undo=create_marksheets_undo),
     Tool("schedule_task", "Run an instruction for you every day at a set time (Indian time), e.g. 'Write "
          "today's exam report' at 22:00. Each run is saved as a conversation and the super admins are notified.",
          {"instruction": {"type": "string"}, "time": {"type": "string", "description": "24-hour HH:MM."}},

@@ -1,11 +1,19 @@
+from datetime import timedelta
+
 from django.conf import settings
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.utils import timezone
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_POST
 
 from exams.models import Exam
 
-from .models import Attempt
+from . import marksheet as ms
+from .models import Attempt, Marksheet
 
 FINISHED = [Attempt.Status.SUBMITTED, Attempt.Status.EXPIRED]
 
@@ -102,3 +110,87 @@ def certificate(request, attempt_id):
     if not attempt.passed:
         raise Http404("A certificate is only issued for a passed exam.")
     return render(request, "results/certificate.html", {"attempt": attempt})
+
+
+# ---- marksheets ------------------------------------------------------------------
+MARKSHEETS_PER_DAY = 10  # made or refreshed by a student themself (each asks the AI once)
+
+
+def _made_today(user):
+    since = timezone.now() - timedelta(days=1)
+    return Marksheet.objects.filter(student=user, created_by=user, updated_at__gte=since).count()
+
+
+@login_required
+def my_marksheets(request):
+    profile = getattr(request.user, "profile", None)
+    if request.method == "POST":
+        if _made_today(request.user) >= MARKSHEETS_PER_DAY:
+            messages.error(request, "You have made enough marksheets for today. Please try again tomorrow.")
+            return redirect("my_marksheets")
+        scoped = request.POST.get("scope") == "class" and profile is not None
+        try:
+            sheet = ms.create_marksheet(
+                request.user, by=request.user,
+                board=profile.board if scoped else None,
+                class_level=profile.class_level if scoped else None,
+            )
+        except ms.MarksheetError:
+            messages.error(request, "Finish at least one exam first: the marksheet is made from your results.")
+            return redirect("my_marksheets")
+        return redirect("marksheet_detail", pk=sheet.pk)
+    sheets = Marksheet.objects.filter(student=request.user, is_published=True)
+    has_results = Attempt.objects.filter(student=request.user, status__in=FINISHED).exists()
+    can_scope = bool(profile and (profile.board_id or profile.class_level))
+    return render(request, "results/marksheets.html", {
+        "sheets": sheets, "has_results": has_results, "can_scope": can_scope, "profile": profile,
+    })
+
+
+def _sheet_for(request, pk):
+    sheet = get_object_or_404(Marksheet.objects.select_related("student__profile", "board"), pk=pk)
+    is_owner = sheet.student_id == request.user.id and sheet.is_published
+    if not (is_owner or request.user.has_perm("results.view_marksheet")):
+        raise Http404
+    return sheet, is_owner
+
+
+@never_cache
+@login_required
+def marksheet_detail(request, pk):
+    sheet, is_owner = _sheet_for(request, pk)
+    waiting = (sheet.remark_status == Marksheet.RemarkStatus.PENDING
+               and sheet.updated_at > timezone.now() - timedelta(minutes=3))
+    newer = ms.attempts_for(sheet.student, sheet.board, sheet.class_level, sheet.date_from, sheet.date_to).filter(
+        submitted_at__gt=sheet.updated_at).count() if not sheet.date_to else 0
+    return render(request, "results/marksheet.html", {
+        "sheet": sheet, "is_owner": is_owner, "waiting": waiting, "newer": newer,
+        "verify_url": request.build_absolute_uri(reverse("marksheet_verify", args=[sheet.verify_code])),
+        "grades": ms.GRADES, "grade_words": ms.GRADE_WORDS,
+    })
+
+
+@require_POST
+@login_required
+def marksheet_refresh(request, pk):
+    sheet, is_owner = _sheet_for(request, pk)
+    if not (is_owner or request.user.has_perm("results.change_marksheet")):
+        raise Http404
+    recently = sheet.updated_at > timezone.now() - timedelta(minutes=10)
+    if is_owner and (recently or _made_today(request.user) >= MARKSHEETS_PER_DAY):
+        messages.info(request, "This marksheet was updated a short while ago. Try again later.")
+        return redirect("marksheet_detail", pk=pk)
+    try:
+        ms.refresh(sheet)
+        messages.success(request, "Marksheet updated with your latest results.")
+    except ms.MarksheetError as exc:
+        messages.error(request, str(exc))
+    return redirect("marksheet_detail", pk=pk)
+
+
+def marksheet_verify(request, code):
+    """Public page to check that a printed marksheet is genuine."""
+    sheet = Marksheet.objects.select_related("student").filter(verify_code=code.upper(), is_published=True).first()
+    response = render(request, "results/marksheet_verify.html", {"sheet": sheet, "code": code}, status=200 if sheet else 404)
+    response["X-Robots-Tag"] = "noindex"
+    return response

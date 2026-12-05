@@ -73,10 +73,23 @@ main { flex: 1; }
 .cert-title { font-family: Georgia, serif; font-size: 2.2rem; color: var(--brand-dark); margin: .5rem 0 1.5rem; }
 .cert-name { font-family: Georgia, serif; font-style: italic; font-size: 2rem; border-bottom: 2px solid #c9a227; display: inline-block; padding: 0 1.5rem .25rem; margin-bottom: 1rem; }
 
+/* Marksheet */
+.marksheet { max-width: 900px; background: #fff; padding: 2rem; border: 2px solid var(--brand-dark, #1e3a8a); box-shadow: 0 .5rem 2rem rgba(0,0,0,.1); }
+.ms-site { font-family: Georgia, serif; font-size: 1.6rem; font-weight: 700; color: var(--brand-dark, #1e3a8a); }
+.ms-title { font-size: 1.2rem; font-weight: 600; margin: .25rem 0; }
+.ms-info th { width: 18%; color: #6c757d; font-weight: 500; }
+.ms-box { border: 1px solid #dee2e6; border-radius: .5rem; padding: .6rem; }
+@media (max-width: 575px) { .marksheet { padding: 1rem; } .ms-info th { width: auto; } }
+.ms-remark { background: #f8f9fa; border-left: 4px solid var(--brand, #2563eb); border-radius: .5rem; padding: .8rem 1rem; }
+
 @media print {
   .navbar, .no-print, footer, .alert { display: none !important; }
   body { background: #fff; }
-  .certificate { box-shadow: none; }
+  .certificate, .marksheet { box-shadow: none; }
+  .marksheet { border-width: 1px; padding: 1rem; }
+  .marksheet .col-sm-4 { flex: 0 0 auto; width: 33.333%; }
+  .marksheet .table-responsive { overflow: visible; }
+  .ms-marks { font-size: .85rem; }
 }
 
 /* Categories */

@@ -28,6 +28,7 @@ EXAMINER_PERMISSIONS = {
     ("exams", "choice"): ["add", "change", "delete", "view"],
     ("results", "attempt"): ["view"],
     ("results", "answer"): ["view"],
+    ("results", "marksheet"): ["add", "change", "view"],
     ("questionbank", "generationjob"): ["add", "view"],
     ("questionbank", "translationjob"): ["add", "view"],
     ("portal", "notice"): ["add", "change", "delete", "view"],

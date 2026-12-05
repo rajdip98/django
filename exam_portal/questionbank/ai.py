@@ -102,12 +102,21 @@ class GenerationError(Exception):
     """A problem worth showing to the teacher as it is."""
 
 
+NO_KEY_MESSAGE = ("The AI is not set up on this server yet: set the ANTHROPIC_API_KEY environment variable "
+                  "and restart the website.")
+
+
 def make_client():
     try:
         import anthropic
     except ImportError:
         raise GenerationError("The 'anthropic' package is not installed. Run: pip install -r requirements.txt")
-    return anthropic.Anthropic()
+    client = anthropic.Anthropic()
+    # Without a key the SDK only fails when the first request is sent, with an unclear message.
+    if not any(getattr(client, attr, None) for attr in ("api_key", "auth_token", "credentials", "_token_cache",
+                                                        "_custom_auth")):
+        raise GenerationError(NO_KEY_MESSAGE)
+    return client
 
 
 def _batch_prompt(q_type, count, language, instructions, avoid):
