@@ -61,7 +61,7 @@ A. WEBSITE AND CONTACT FORM (2 minutes)
       (it contains your passwords).
    2. Open https://{domain}/contact.html and send a test message.
       It is saved and emailed to: {contact_to}
-      All messages and registrations: https://{domain}/contact-messages.php
+      Website admin (messages and registrations): https://{domain}/admin.html
       (password: {password_note})
       Not in your inbox? Look in the spam folder. To change the address,
       edit public_html/contact-settings.php.
@@ -194,7 +194,7 @@ def build(domain, out, admin_user, admin_password, portal_domain=None, contact_e
     salt = secrets.token_hex(8)
     contact_settings = (
         "<?php\n// Contact form settings (private). \"to\": where messages are emailed (several: separate\n"
-        "// with commas). The password opens /contact-messages.php (it is stored as a fingerprint).\n"
+        "// with commas). The password opens the website admin, /admin.html (stored as a fingerprint).\n"
         "return [\n"
         f"    \"to\" => {_php_string(contact_email)},\n"
         f"    \"from\" => {_php_string('noreply@' + bare)},\n"

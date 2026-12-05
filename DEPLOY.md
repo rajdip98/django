@@ -184,8 +184,8 @@ home folder it gives:
 
 - `public_html/`: the website ([Plain HTML website](#plain-html-website-any-hosting-plan))
   at your domain, with a working contact form (`contact.php` saves each message
-  and emails it to `CONTACT_EMAIL`; all messages at `/contact-messages.php`
-  with the admin password);
+  and emails it to `CONTACT_EMAIL`; messages and registrations in the website
+  admin at `/admin.html`, with the admin password);
 - `exam_portal_app/`: the exam portal for **Setup Python App** at
   `exam.yourdomain.com` (`--portal-domain` to change it), with a filled-in
   `.env` (new secret key, DEBUG off, email through the server, sample exams,
@@ -318,8 +318,9 @@ portal starts it creates their accounts and emails each one a link to set a
 password (`python manage.py import_website_registrations`, run by itself at
 start-up; also **Admin → Registrations from the website**).
 The contact form is sent by `contact.php` (PHP, on every cPanel plan): each
-message is saved privately and emailed to you; read them all at
-`/contact-messages.php`.
+message is saved privately and emailed to you. Read, answer, delete and
+download messages and registrations in the website admin, `/admin.html`
+(linked at the bottom of every page; password from `contact-settings.php`).
 
 A good setup for a PHP-only plan: keep these pages at `studentcartonline.in`
 and run the exam portal on Render at `exam.studentcartonline.in`. In Render

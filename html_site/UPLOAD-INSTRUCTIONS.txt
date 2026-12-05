@@ -21,8 +21,11 @@ Pages
   contact.php     Sends the contact form: saves each message and emails it to you
                   (needs PHP, which every cPanel / hPanel plan has)
   register.php    Saves website registrations (no passwords) and emails you and the student
-  contact-messages.php   Read all messages and registrations (password from contact-settings.php)
-  contact-storage.php    Used by the two files above
+  admin.html      Admin sign-in (linked at the bottom of every page)
+  admin.php       Website admin: read, answer, delete and download the contact
+                  messages and registrations (password from contact-settings.php)
+  contact-messages.php   Old address of the admin page (opens admin.php)
+  contact-storage.php    Shared by the PHP files above
   privacy.html    Privacy policy
   terms.html      Terms and conditions
   refund.html     Refund and cancellation policy
@@ -53,8 +56,9 @@ with (your own email address and a password of your choice):
   <?php return ["to" => "you@example.com", "password" => "choose-a-password"];
 
 Messages are emailed to "to" (look in the spam folder too) and saved in the
-folder contact-messages next to public_html. Read them all at
-https://studentcartonline.in/contact-messages.php with the password.
+folder contact-messages next to public_html. Read, answer and download them
+in the website admin, https://studentcartonline.in/admin.html (the "Admin" link
+at the bottom of every page), with the password.
 (The ready-made cPanel package from deploy/make_cpanel_package.py makes this
 file for you.)
 

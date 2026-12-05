@@ -1,10 +1,14 @@
 <?php
-/* Shared by contact.php and contact-messages.php: settings and the private folder for messages. */
+/* Shared by contact.php, register.php and admin.php: settings and the private folder for messages. */
 
 if (basename($_SERVER['SCRIPT_FILENAME'] ?? '') === basename(__FILE__)) {
     http_response_code(404);
     exit;
 }
+
+const MESSAGE_HEADER = ['Date', 'Name', 'Email', 'Phone', 'Topic', 'Message'];
+const REGISTRATION_HEADER = ['Date', 'First name', 'Last name', 'Email', 'Phone', 'I am a', 'Board', 'Class',
+                             'School / college', 'Guardian email'];
 
 function contact_settings() {
     $file = __DIR__ . '/contact-settings.php';
@@ -63,8 +67,9 @@ function form_one_line($value, $max) {
     return trim(function_exists('mb_substr') ? mb_substr($value, 0, $max) : substr($value, 0, $max));
 }
 
-/* True when this visitor already sent $max forms of this kind in the last hour (and counts this one). */
-function form_rate_limited($dir, $kind, $max) {
+/* True when this visitor already sent $max forms of this kind in the last hour. Otherwise this
+   one is counted, unless $record is false (then it only checks). */
+function form_rate_limited($dir, $kind, $max, $record = true) {
     $key = hash('sha256', $kind . '|' . ($_SERVER['REMOTE_ADDR'] ?? '') . '|' . __DIR__);
     $file = $dir . '/ratelimit.json';
     $now = time();
@@ -84,7 +89,7 @@ function form_rate_limited($dir, $kind, $max) {
         }
     }
     $limited = count($data[$key] ?? []) >= $max;
-    if (!$limited) {
+    if (!$limited && $record) {
         $data[$key][] = $now;
     }
     ftruncate($fh, 0);

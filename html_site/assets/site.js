@@ -88,6 +88,29 @@ var SITE = {
     document.querySelectorAll("[data-if-no-contact]").forEach(function (el) { el.hidden = !!anyContact; });
     document.querySelectorAll("[data-if-contact]").forEach(function (el) { el.hidden = !anyContact; });
 
+    // Admin pages: ask before deleting, and show whether the exam portal is running.
+    document.querySelectorAll("form[data-confirm]").forEach(function (form) {
+      form.addEventListener("submit", function (e) {
+        if (!window.confirm(form.getAttribute("data-confirm"))) e.preventDefault();
+      });
+    });
+    document.querySelectorAll("[data-portal-status]").forEach(function (el) {
+      var url = (el.getAttribute("data-portal-url") || "").replace(/\/+$/, "");
+      var check = !url || !window.fetch ? Promise.resolve(false) :
+        fetch(url + "/healthz/", { mode: "cors", cache: "no-store" })
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .then(function (data) { return !!(data && data.status === "ok"); })
+          .catch(function () { return false; });
+      check.then(function (live) {
+        el.innerHTML = "";
+        var tag = document.createElement("span");
+        tag.className = "tag " + (live ? "tag-green" : "tag-orange");
+        tag.textContent = live ? "Running" : "Not running yet";
+        el.appendChild(tag);
+        el.appendChild(document.createTextNode(" " + url.replace(/^https?:\/\//, "")));
+      });
+    });
+
     // Year in the footer
     document.querySelectorAll("[data-year]").forEach(function (el) { el.textContent = new Date().getFullYear(); });
 

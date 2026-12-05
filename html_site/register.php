@@ -15,8 +15,6 @@ header('X-Content-Type-Options: nosniff');
 
 require __DIR__ . '/contact-storage.php';
 
-const REGISTRATION_HEADER = ['Date', 'First name', 'Last name', 'Email', 'Phone', 'I am a', 'Board', 'Class',
-                             'School / college', 'Guardian email'];
 const LEARNER_TYPES = ['school', 'college', 'aspirant', 'professional', 'other'];
 
 if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
@@ -80,7 +78,7 @@ form_mail($settings, $settings['to'] ?? '', "[$siteName] New registration – $f
     "A student registered on the website.\n\nName: $first $last\nEmail: $email\n" .
     ($phone !== '' ? "Phone: $phone\n" : '') . "I am a: $type\n" . ($board !== '' ? "Board: $board\n" : '') .
     ($class !== '' ? "Class: $class\n" : '') . ($school !== '' ? "School / college: $school\n" : '') .
-    "\nAll registrations: https://$site/contact-messages.php\n" .
+    "\nAll registrations: https://$site/admin.php\n" .
     "When the exam portal starts, it creates their account and emails them a link to set a password.\n",
     $email);
 form_mail($settings, $email, "Welcome to $siteName",

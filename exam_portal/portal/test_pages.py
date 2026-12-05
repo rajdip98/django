@@ -1,7 +1,10 @@
 """About, contact, FAQ and policy pages in the portal, and the plain-HTML website in html_site/."""
 import re
+import shutil
+import subprocess
 from html.parser import HTMLParser
 from pathlib import Path
+from unittest import skipUnless
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
@@ -92,7 +95,7 @@ class HtmlSiteTests(TestCase):
     """The plain-HTML pages for shared hosting (upload html_site/ into public_html)."""
 
     pages = ["index.html", "exams.html", "about.html", "faq.html", "contact.html", "privacy.html",
-             "terms.html", "refund.html", "404.html", "403.html"]
+             "terms.html", "refund.html", "404.html", "403.html", "admin.html"]
 
     def test_files_exist(self):
         for name in self.pages + [".htaccess", "robots.txt", "sitemap.xml", "UPLOAD-INSTRUCTIONS.txt",
@@ -184,8 +187,43 @@ class HtmlSiteTests(TestCase):
         denied = re.search(r'<FilesMatch "(.+)">', (HTML_SITE / ".htaccess").read_text()).group(1)
         for name in ("contact-settings.php", "contact-storage.php", "messages.csv", "ratelimit.json"):
             self.assertRegex(name, denied)
-        for name in ("contact.php", "contact-messages.php"):
+        for name in ("contact.php", "contact-messages.php", "admin.php"):
             self.assertNotRegex(name, denied)
+
+    def test_admin_page(self):
+        html = (HTML_SITE / "admin.html").read_text(encoding="utf-8")
+        self.assertIn('<form method="post" action="admin.php">', html)
+        self.assertIn('name="action" value="login"', html)
+        self.assertIn('type="password"', html)
+        self.assertIn('<meta name="robots" content="noindex, nofollow">', html)
+        self.assertIn("https://exam.studentcartonline.in/admin/", html)
+        php = (HTML_SITE / "admin.php").read_text(encoding="utf-8")
+        for needle in ("contact_password_ok(", "session_regenerate_id(true)", "admin_csrf_ok()", "hash_equals(",
+                       "'httponly' => true", "frame-ancestors 'none'", "form_rate_limited($dir, 'admin-login'",
+                       "htmlspecialchars("):
+            self.assertIn(needle, php)
+        # Every change (answer, delete, sign out) checks the form token.
+        self.assertLess(php.index("admin_csrf_ok()"), php.index("$action === 'logout'"))
+        self.assertLess(php.index("admin_csrf_ok()"), php.index("admin_delete_row($files[$kind]"))
+        # The private state file and the data files are never served directly.
+        denied = re.search(r'<FilesMatch "(.+)">', (HTML_SITE / ".htaccess").read_text()).group(1)
+        for name in ("admin-state.json", "registrations.csv", "messages.csv"):
+            self.assertRegex(name, denied)
+        self.assertIn("Disallow: /admin", (HTML_SITE / "robots.txt").read_text())
+        self.assertNotIn("admin", (HTML_SITE / "sitemap.xml").read_text())
+        old = (HTML_SITE / "contact-messages.php").read_text()
+        self.assertIn("Location: admin.php", old)
+
+    def test_every_page_links_to_admin(self):
+        for name in self.pages:
+            if name != "admin.html":
+                self.assertIn('href="admin.html"', (HTML_SITE / name).read_text(encoding="utf-8"), name)
+
+    @skipUnless(shutil.which("php"), "PHP is not installed")
+    def test_php_files_are_valid(self):
+        for path in sorted(HTML_SITE.glob("*.php")):
+            result = subprocess.run(["php", "-l", str(path)], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_portal_paths_exist_in_the_portal(self):
         paths = set()

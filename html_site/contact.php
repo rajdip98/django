@@ -8,8 +8,8 @@
  *      when possible, so that the web cannot reach it), and
  *   2. emailed to the address in contact-settings.php ("to"), when that file exists.
  *
- * Read the saved messages at /contact-messages.php with the password from
- * contact-settings.php ("password").
+ * Read and answer the saved messages in the website admin (/admin.html or /admin.php)
+ * with the password from contact-settings.php.
  *
  * contact-settings.php (keep it private, never commit it):
  *   <?php return ["to" => "you@example.com", "from" => "noreply@your-domain", "password" => "..."];
@@ -49,7 +49,7 @@ if ($dir === null) {
 if (form_rate_limited($dir, 'contact', 5)) {
     form_reply(429, false, 'You have sent several messages in the last hour. Please wait a little before sending another one.');
 }
-if (!form_csv_append($dir . '/messages.csv', ['Date', 'Name', 'Email', 'Phone', 'Topic', 'Message'],
+if (!form_csv_append($dir . '/messages.csv', MESSAGE_HEADER,
                      [date('Y-m-d H:i:s'), $name, $email, $phone, $topic, $message])) {
     form_reply(500, false, 'The message could not be saved on the server. Please try again later.');
 }
@@ -58,7 +58,7 @@ list($site) = form_site_host();
 $siteName = form_one_line($settings['site_name'] ?? 'Student Cart Online', 80);
 form_mail($settings, $settings['to'] ?? '', "[$siteName] $topic – $name",
     $message . "\n\n--\nName: $name\nEmail: $email\n" . ($phone !== '' ? "Phone: $phone\n" : '') .
-    "Topic: $topic\n\nReply to this email to answer the sender.\nAll messages: https://$site/contact-messages.php\n",
+    "Topic: $topic\n\nReply to this email to answer the sender.\nAll messages: https://$site/admin.php\n",
     $email);
 
 form_reply(200, true, 'Thank you. Your message has been sent. We usually reply within one working day, by email.');
