@@ -28,7 +28,7 @@ from django.utils.dateparse import parse_datetime, parse_time
 from accounts.models import CLASS_LEVELS
 from exams.models import Board, Chapter, Exam, ExamCategory, Question, Subject
 from payments import services as payments
-from payments.models import Wallet, WalletTransaction
+from payments.models import TopUpRequest, Wallet, WalletTransaction
 from portal.models import Notice, Notification, SiteSettings, notify
 from results.models import Attempt
 
@@ -130,6 +130,10 @@ def _when(value, key):
     return dt
 
 
+def _rupees(value):
+    return str(Decimal(value or 0).quantize(Decimal("0.01")))
+
+
 def _iso(dt):
     return timezone.localtime(dt).strftime("%Y-%m-%d %H:%M") if dt else None
 
@@ -210,7 +214,8 @@ def site_overview(params):
         "attempts_in_progress_now": Attempt.objects.filter(status=Attempt.Status.IN_PROGRESS).count(),
         "questions_waiting_for_review": Question.objects.filter(is_approved=False).count(),
         "fee_income_in_period": str(money["net"]),
-        "wallet_money_held": str(Wallet.objects.aggregate(s=Sum("balance"))["s"] or Decimal("0")),
+        "wallet_money_held": _rupees(Wallet.objects.aggregate(s=Sum("balance"))["s"]),
+        "upi_payments_waiting_for_check": TopUpRequest.objects.filter(status=TopUpRequest.Status.PENDING).count(),
         "maintenance_mode": SiteSettings.get().maintenance_mode,
         "registration_open": SiteSettings.get().registration_open,
     }
@@ -309,11 +314,11 @@ def revenue_report(params):
     return {
         "period": f"last {days} day(s), since {_iso(since)}",
         "fees_collected": str(totals["fees"]), "refunds": str(totals["refunds"]), "net": str(totals["net"]),
-        "money_added_to_wallets": str(txns.filter(kind=WalletTransaction.Kind.CREDIT)
-                                      .aggregate(s=Sum("amount"))["s"] or Decimal("0")),
+        "money_added_to_wallets": _rupees(txns.filter(kind=WalletTransaction.Kind.CREDIT)
+                                          .aggregate(s=Sum("amount"))["s"]),
         "by_exam": [{"exam": r["exam__title"] or "(deleted exam)", "payments": r["paid"],
-                     "amount": str(-r["total"])} for r in by_exam],
-        "net_by_day": {day: str(v) for day, v in sorted(by_day.items())},
+                     "amount": _rupees(-r["total"])} for r in by_exam],
+        "net_by_day": {day: _rupees(v) for day, v in sorted(by_day.items())},
     }
 
 
@@ -359,6 +364,19 @@ def reference_data(params):
         "today": timezone.localdate().isoformat(),
         "timezone": settings.TIME_ZONE,
     }
+
+
+def upi_payments(params):
+    status = params.get("status") or "pending"
+    qs = TopUpRequest.objects.select_related("user", "upi_account")
+    if status != "all":
+        qs = qs.filter(status=status)
+    return {"status": status, "total_matching": qs.count(), "payments": [{
+        "id": r.pk, "student": r.user.username, "amount": str(r.amount), "utr": r.reference,
+        "paid_to": r.upi_account.upi_id if r.upi_account else None, "status": r.get_status_display(),
+        "submitted": _iso(r.created_at), "has_screenshot": bool(r.screenshot),
+    } for r in qs[:MAX_LIST]], "note": "Payments are checked and approved by staff in the admin (UPI payment "
+                                        "requests), after finding the UTR in the bank or UPI app."}
 
 
 def list_notices(params):
@@ -830,6 +848,9 @@ TOOLS = [
     Tool("reference_data", "Boards, categories, subjects with chapters, exam languages and today's date. "
          "Look here before creating exams.", {}, run=reference_data),
     Tool("list_notices", "Notices (announcements) on the website.", {}, run=list_notices),
+    Tool("upi_payments", "UPI payments students reported (amount, UTR, status). Approving them is done by staff "
+         "in the admin after checking the bank or UPI app, never by you.",
+         {"status": {"type": "string", "enum": ["pending", "approved", "rejected", "all"]}}, run=upi_payments),
     Tool("list_scheduled_tasks", "Daily tasks you run automatically.", {}, run=list_scheduled_tasks),
 
     Tool("create_exam", "Create a new exam. It is created hidden, without questions; tell the super admin to "

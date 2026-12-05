@@ -35,6 +35,7 @@ It has three parts:
 | **Boards & classes** | CBSE and TBSE are built in (admins can add more). Exams and students have a board and class (1–12); the dashboard filters by them and notices can target them. |
 | **Multilingual exams** | Translate an exam's questions into Bengali, Hindi or Kokborok with AI (**Translate with AI** on the exam), or type translations in the admin. Students choose the language when starting and can switch at any time during the exam without losing answers; marking does not change. Translated fill-in-the-blank answers are accepted too. |
 | **Wallet & exam fees** | Each exam can have a fee (₹0 = free). Students pay from their wallet when they start; the charge and the attempt are one transaction. Admins add money (cash, bank transfer) or refund fees in **Wallet transactions**; every change is an unchangeable ledger entry. |
+| **UPI QR payments** | Admins upload their UPI QR code and UPI ID in **UPI accounts**. Students scan it on the wallet page (or tap *Pay with UPI app* on a phone), then submit the amount, the UTR and an optional screenshot. An admin checks it in **UPI payments** and approves (money is added to the wallet) or rejects it; the student is notified either way. A UTR can only be used once. See below. |
 | **Notices & notifications** | Notices on the home page and dashboard, for everyone or one board/class, with optional start and end dates. Notifications appear under the bell. |
 | **Maintenance mode** | One switch shows students a "back soon" page; staff and sign-in keep working. |
 | **AI control centre** | See below. |
@@ -54,7 +55,9 @@ It has three parts:
 | **Leaderboard** | Each student's best attempt per exam, ranked by score, with ties broken by time taken. |
 | **Certificate** | A printable certificate (Print → Save as PDF) for every passed exam. |
 | **Retake control** | Each exam allows one attempt only, or unlimited retakes. |
-| **Admin dashboard** | Manage categories, subjects, exams, questions and choices, and view every attempt. Each question must have exactly one correct choice. |
+| **Admin dashboard** | The admin home page shows today's numbers (students, live exams, attempts, fee income), a "Needs your attention" list (UPI payments to check, questions and translations to review, AI changes waiting) and buttons for common jobs. Manage categories, subjects, exams, questions and choices, and view every attempt. |
+| **Admin actions & exports** | Publish, close or duplicate exams (with their questions and translations); download results, students, wallet transactions and UPI payments as CSV (opens in Excel); activate or deactivate accounts; send a notification to all students or one board/class (**Notifications → Send to students**). |
+| **Site settings** | Site name, footer text, support email and phone (shown in the footer and wallet page), registration on/off, maintenance mode and compulsory 2FA for staff. |
 | **Examiner role** | An `Examiners` group, created automatically on `migrate`, lets teachers manage exams and view results without being superusers. |
 | **Security** | Passwords are validated; the server enforces the timer; a student can see only their own results; production refuses the default secret key and uses secure cookies. |
 
@@ -88,7 +91,7 @@ pip install -r requirements.txt
 
 python manage.py migrate
 python manage.py seed_demo          # optional: sample exams (CBSE/TBSE, a paid exam, one in English/Bengali/Hindi)
-python manage.py createsuperuser    # your admin login
+python manage.py createsuperuser    # your admin login (or use ensure_admin, below)
 python manage.py runserver
 ```
 
@@ -96,6 +99,39 @@ Then open:
 - http://127.0.0.1:8000/ for the student site (register a student account)
 - http://127.0.0.1:8000/admin/ to add exams and questions
 - http://127.0.0.1:8000/control/ for the AI control centre (super admins)
+
+## The admin account
+
+`python manage.py ensure_admin` creates the super admin account, or resets its password,
+from environment variables, so the password never has to be written in the code:
+
+```bash
+export ADMIN_USERNAME=admin           # optional, default "admin"
+export ADMIN_EMAIL=you@example.com    # optional
+export ADMIN_PASSWORD='your-password' # required
+python manage.py ensure_admin
+```
+
+Run it again whenever you want to change the password. Turn on two-factor authentication
+for the admin from **Security** after logging in.
+
+## UPI QR payments
+
+1. Admin: **Payments → UPI accounts → Add**. Enter a name, the payee name, your UPI ID
+   (e.g. `name@okicici`), upload the QR code image from your UPI app (PNG, JPG or WebP,
+   up to 5 MB), tick **Show to students** and save. You can add more than one and set their order.
+2. Student: **Wallet** shows the QR code and UPI ID. After paying, they enter the amount and the
+   UPI transaction ID (UTR, 12 digits on the receipt) and can attach a screenshot.
+3. Admin: the dashboard shows "UPI payments waiting for check". Open one in **Payments → UPI
+   payments**, compare the UTR and amount with your bank/UPI app, then click **Approve and add
+   money** (you can correct the amount) or **Reject** with a note. Several can be approved or
+   rejected at once from the list.
+
+Approval is done once only, even if two admins click at the same time, and every approval is a
+ledger entry in **Wallet transactions**. Staff who should only check payments can be put in the
+**Payment checkers** group (created on `migrate`). QR codes and screenshots are stored in
+`DJANGO_MEDIA_ROOT` and shown only to logged-in users (screenshots only to their owner and
+payment checkers), so in production keep that folder on a persistent disk.
 
 ## Adding a teacher (examiner)
 
@@ -222,7 +258,8 @@ Set these environment variables:
 | `MFA_TOTP_ISSUER` | The name shown in authenticator apps. |
 | `WALLET_TOPUP_INSTRUCTIONS` | Text on the wallet page telling students how to pay money in. |
 | `CONTROL_AI_MODEL`, `CONTROL_AI_RUN_IN_BACKGROUND` | AI control centre model, and `0` to run each instruction inside the web request instead of a background thread. |
-| `DJANGO_MEDIA_ROOT` | Where uploaded chapter PDFs are stored (default `media/`). They are never served publicly. |
+| `DJANGO_MEDIA_ROOT` | Where uploaded chapter PDFs, UPI QR codes and payment screenshots are stored (default `media/`). They are never served publicly. Use a persistent disk. |
+| `ADMIN_USERNAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Used by `python manage.py ensure_admin` to create the admin account or reset its password. |
 | `DATABASE_NAME`, `DATABASE_USER`, `DATABASE_PASSWORD`, `DATABASE_HOST`, `DATABASE_PORT` | Set these to use PostgreSQL (also uncomment `psycopg` in `requirements.txt`). SQLite is used when they are not set. |
 
 Run `python manage.py collectstatic` and serve the app with `gunicorn exam_portal.wsgi`.

@@ -1,0 +1,7 @@
+{% extends "admin/base.html" %}
+{% block title %}{% if subtitle %}{{ subtitle }} | {% endif %}{{ title }} | {{ site_settings.site_name|default:"Exam Portal" }} admin{% endblock %}
+{% block branding %}
+<div id="site-name"><a href="{% url 'admin:index' %}">{{ site_settings.site_name|default:"Exam Portal" }} admin</a></div>
+{% if user.is_anonymous %}{% include "admin/color_theme_toggle.html" %}{% endif %}
+{% endblock %}
+{% block userlinks %}<a href="{% url 'home' %}">View site</a> / {% if user.is_superuser %}<a href="{% url 'control:index' %}">AI control</a> / {% endif %}<a href="{% url 'security' %}">Security</a> / {% if user.has_usable_password %}<a href="{% url 'password_change' %}">Change password</a> / {% endif %}<form id="logout-form" method="post" action="{% url 'admin:logout' %}">{% csrf_token %}<button type="submit">Log out</button></form>{% include "admin/color_theme_toggle.html" %}{% endblock %}

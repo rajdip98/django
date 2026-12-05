@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Wallet{% endblock %}
 {% block content %}
-<div class="row justify-content-center"><div class="col-lg-8">
+<div class="row justify-content-center"><div class="col-lg-9">
   <div class="card border-0 shadow-sm mb-4 bg-brand text-white">
     <div class="card-body p-4 d-flex justify-content-between align-items-center">
       <div>
@@ -11,7 +11,70 @@
       <i class="bi bi-wallet2 display-5 opacity-50"></i>
     </div>
   </div>
-  <div class="alert alert-info small"><i class="bi bi-info-circle"></i> Exam fees are paid from this wallet when you start a paid exam. {{ topup_instructions }}</div>
+  <p class="small text-muted"><i class="bi bi-info-circle"></i> Exam fees are paid from this wallet when you start a paid exam.</p>
+
+  <div class="card border-0 shadow-sm mb-4" id="add-money">
+    <div class="card-body p-4">
+      <h2 class="h5 fw-bold mb-3"><i class="bi bi-qr-code-scan"></i> Add money with UPI</h2>
+      {% if accounts %}
+        <ol class="small mb-3">
+          <li>Scan the QR code with any UPI app (Google Pay, PhonePe, Paytm, BHIM…) or pay to the UPI ID. On a phone you can tap <strong>Pay with UPI app</strong>.</li>
+          <li>After paying, enter the amount and the <strong>UPI transaction ID (UTR)</strong> from the receipt below.</li>
+          <li>We check the payment and add the money to your wallet. You will get a notification.</li>
+        </ol>
+        <div class="row g-3 mb-4">
+          {% for account in accounts %}
+            <div class="col-md-6">
+              <div class="border rounded-3 p-3 text-center h-100 upi-card">
+                {% if account.qr_code %}
+                  <img src="{% url 'upi_qr' account.pk %}" alt="UPI QR code for {{ account.payee_name }}" class="upi-qr img-fluid mb-2" loading="lazy">
+                {% endif %}
+                <div class="fw-semibold">{{ account.payee_name }}</div>
+                <div class="d-flex justify-content-center align-items-center gap-2 small">
+                  <code class="upi-id">{{ account.upi_id }}</code>
+                  <button type="button" class="btn btn-sm btn-link p-0 copy-upi" data-upi="{{ account.upi_id }}" title="Copy UPI ID"><i class="bi bi-clipboard"></i> Copy</button>
+                </div>
+                <a href="{{ account.pay_link }}" class="btn btn-sm btn-outline-primary mt-2 d-md-none"><i class="bi bi-phone"></i> Pay with UPI app</a>
+                {% if account.instructions %}<div class="small text-muted mt-2">{{ account.instructions|linebreaksbr }}</div>{% endif %}
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+
+        <form method="post" enctype="multipart/form-data" novalidate>
+          {% csrf_token %}
+          <h3 class="h6 fw-bold">I have paid</h3>
+          {% include "accounts/_form_fields.html" %}
+          <button class="btn btn-brand"><i class="bi bi-send"></i> Submit payment details</button>
+        </form>
+      {% else %}
+        <p class="mb-0 text-muted">{{ topup_instructions }}{% if site.support_phone or site.support_email %} Contact: {% if site.support_phone %}{{ site.support_phone }}{% endif %}{% if site.support_phone and site.support_email %} · {% endif %}{% if site.support_email %}<a href="mailto:{{ site.support_email }}">{{ site.support_email }}</a>{% endif %}{% endif %}</p>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if requests %}
+    <h2 class="h5 fw-bold">Your UPI payments</h2>
+    <div class="table-responsive mb-4">
+      <table class="table table-sm align-middle">
+        <thead><tr><th>Date</th><th>UTR</th><th class="text-end">Amount</th><th>Status</th></tr></thead>
+        <tbody>
+        {% for r in requests %}
+          <tr>
+            <td class="text-nowrap">{{ r.created_at|date:"d M Y, H:i" }}</td>
+            <td><code>{{ r.reference }}</code></td>
+            <td class="text-end">₹{{ r.amount }}</td>
+            <td>
+              <span class="badge {% if r.status == 'approved' %}text-bg-success{% elif r.status == 'rejected' %}text-bg-danger{% else %}text-bg-warning{% endif %}">{{ r.get_status_display }}</span>
+              {% if r.admin_note %}<div class="small text-muted">{{ r.admin_note }}</div>{% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% endif %}
+
   <h2 class="h5 fw-bold">History</h2>
   {% if transactions %}
   <div class="table-responsive">
@@ -33,4 +96,14 @@
     <p class="text-muted">No transactions yet.</p>
   {% endif %}
 </div></div>
+{% endblock %}
+{% block extra_js %}
+<script>
+document.querySelectorAll(".copy-upi").forEach(function (btn) {
+  btn.addEventListener("click", function () {
+    var done = function () { btn.innerHTML = '<i class="bi bi-check2"></i> Copied'; };
+    if (navigator.clipboard) { navigator.clipboard.writeText(btn.dataset.upi).then(done); }
+  });
+});
+</script>
 {% endblock %}

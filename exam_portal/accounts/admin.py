@@ -1,8 +1,16 @@
-from django.contrib import admin
+from django.contrib import admin, messages
 from django.contrib.auth.admin import UserAdmin
 from django.contrib.auth.models import User
 
+from portal.admin_tools import csv_export_action
+
 from .models import LoginEvent, Profile
+
+
+def _profile(user, attr):
+    profile = getattr(user, "profile", None)
+    value = getattr(profile, attr, None) if profile else None
+    return value
 
 
 class ProfileInline(admin.StackedInline):
@@ -18,10 +26,50 @@ class ProfileInline(admin.StackedInline):
 
 class UserWithProfileAdmin(UserAdmin):
     inlines = [ProfileInline]
-    list_display = ("username", "email", "first_name", "last_name", "learner_type", "board", "is_staff",
-                    "is_active")
-    list_filter = UserAdmin.list_filter + ("profile__learner_type", "profile__board", "profile__class_level")
-    list_select_related = ("profile", "profile__board")
+    list_display = ("username", "email", "first_name", "last_name", "learner_type", "board", "class_level",
+                    "wallet_balance", "date_joined", "is_staff", "is_active")
+    list_filter = UserAdmin.list_filter + ("profile__learner_type", "profile__board", "profile__class_level",
+                                           "date_joined")
+    list_select_related = ("profile", "profile__board", "wallet")
+    date_hierarchy = "date_joined"
+    actions = ["activate", "deactivate", csv_export_action("students", [
+        ("Username", lambda u: u.username), ("First name", lambda u: u.first_name),
+        ("Last name", lambda u: u.last_name), ("Email", lambda u: u.email),
+        ("I am a", lambda u: _profile(u, "get_learner_type_display")() if _profile(u, "get_learner_type_display") else ""),
+        ("Board", lambda u: _profile(u, "board")), ("Class", lambda u: _profile(u, "class_level")),
+        ("Institution", lambda u: _profile(u, "institution")), ("State", lambda u: _profile(u, "state")),
+        ("Wallet ₹", lambda u: u.wallet.balance if hasattr(u, "wallet") else 0),
+        ("Joined", lambda u: u.date_joined), ("Last login", lambda u: u.last_login),
+        ("Active", lambda u: "yes" if u.is_active else "no"), ("Staff", lambda u: "yes" if u.is_staff else "no"),
+    ], description="Download selected users as a spreadsheet (CSV)")]
+
+    @admin.display(description="Class", ordering="profile__class_level")
+    def class_level(self, obj):
+        return _profile(obj, "class_level") or "–"
+
+    @admin.display(description="Wallet ₹", ordering="wallet__balance")
+    def wallet_balance(self, obj):
+        return obj.wallet.balance if hasattr(obj, "wallet") else "0.00"
+
+    def _set_active(self, request, queryset, active):
+        # Never lock out yourself or a super admin from here.
+        qs = queryset.exclude(pk=request.user.pk)
+        if not request.user.is_superuser:
+            qs = qs.filter(is_staff=False, is_superuser=False)
+        skipped = queryset.count() - qs.count()
+        n = qs.update(is_active=active)
+        self.message_user(request, f"{'Activated' if active else 'Deactivated'} {n} account(s).", messages.SUCCESS)
+        if skipped:
+            self.message_user(request, f"Skipped {skipped} account(s): your own, or staff you may not change.",
+                              messages.WARNING)
+
+    @admin.action(description="Activate selected accounts (allow sign-in)", permissions=["change"])
+    def activate(self, request, queryset):
+        self._set_active(request, queryset, True)
+
+    @admin.action(description="Deactivate selected accounts (block sign-in, keep their data)", permissions=["change"])
+    def deactivate(self, request, queryset):
+        self._set_active(request, queryset, False)
 
     @admin.display(description="Learner type", ordering="profile__learner_type")
     def learner_type(self, obj):

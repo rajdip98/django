@@ -1,12 +1,22 @@
-from django.contrib import admin
+from django import forms
+from django.contrib import admin, messages
+from django.core.exceptions import PermissionDenied
+from django.shortcuts import redirect
+from django.template.response import TemplateResponse
+from django.urls import path
+from django.utils import timezone
 
-from .models import Notice, Notification, SiteSettings
+from accounts.models import CLASS_LEVELS
+
+from .models import Notice, Notification, SiteSettings, notify
 
 
 @admin.register(SiteSettings)
 class SiteSettingsAdmin(admin.ModelAdmin):
     fieldsets = [
-        ("Website", {"fields": ["maintenance_mode", "maintenance_message", "registration_open"]}),
+        ("Website", {"fields": ["site_name", "footer_text", "registration_open"]}),
+        ("Contact details", {"fields": ["support_email", "support_phone"]}),
+        ("Maintenance", {"fields": ["maintenance_mode", "maintenance_message"]}),
         ("Staff security", {"fields": ["require_staff_2fa"]}),
     ]
 
@@ -49,7 +59,62 @@ class NoticeAdmin(admin.ModelAdmin):
 
 @admin.register(Notification)
 class NotificationAdmin(admin.ModelAdmin):
-    list_display = ("title", "user", "is_read", "created_at")
+    list_display = ("title", "user", "is_read", "created_at", "batch")
     list_filter = ("is_read", "created_at")
-    search_fields = ("title", "user__username")
+    search_fields = ("title", "user__username", "batch")
     raw_id_fields = ("user",)
+    change_list_template = "admin/portal/notification/change_list.html"
+
+    def get_urls(self):
+        return [path("send/", self.admin_site.admin_view(lambda request: broadcast_view(self, request)),
+                     name="portal_notification_broadcast")] + super().get_urls()
+
+
+class BroadcastForm(forms.Form):
+    title = forms.CharField(max_length=200)
+    body = forms.CharField(widget=forms.Textarea(attrs={"rows": 4, "cols": 70}), required=False)
+    link = forms.CharField(required=False, max_length=300,
+                           help_text="Optional page on this site to open, e.g. /dashboard/ or /exams/12/")
+    board = forms.ModelChoiceField(queryset=None, required=False, empty_label="All boards")
+    class_level = forms.TypedChoiceField(choices=[("", "All classes")] + list(CLASS_LEVELS), coerce=int,
+                                         empty_value=None, required=False, label="Class")
+    include_inactive = forms.BooleanField(required=False, label="Also send to deactivated accounts")
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        from exams.models import Board
+
+        self.fields["board"].queryset = Board.objects.all()
+
+    def clean_link(self):
+        link = self.cleaned_data["link"].strip()
+        if link and (not link.startswith("/") or link.startswith("//")):
+            raise forms.ValidationError("Use a page on this site, starting with /.")
+        return link
+
+    def recipients(self):
+        from django.contrib.auth import get_user_model
+
+        qs = get_user_model().objects.filter(is_staff=False, is_superuser=False)
+        if not self.cleaned_data.get("include_inactive"):
+            qs = qs.filter(is_active=True)
+        if self.cleaned_data.get("board"):
+            qs = qs.filter(profile__board=self.cleaned_data["board"])
+        if self.cleaned_data.get("class_level"):
+            qs = qs.filter(profile__class_level=self.cleaned_data["class_level"])
+        return qs
+
+
+def broadcast_view(model_admin, request):
+    if not request.user.has_perm("portal.add_notification"):
+        raise PermissionDenied
+    form = BroadcastForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        batch = f"admin-{timezone.now():%Y%m%d%H%M%S%f}"
+        n = notify(form.recipients(), form.cleaned_data["title"], form.cleaned_data["body"],
+                   link=form.cleaned_data["link"], batch=batch)
+        messages.success(request, f"Sent to {n} student(s).")
+        return redirect("admin:portal_notification_changelist")
+    context = {**model_admin.admin_site.each_context(request), "title": "Send a notification to students",
+               "form": form, "opts": model_admin.model._meta}
+    return TemplateResponse(request, "admin/portal/notification/broadcast.html", context)

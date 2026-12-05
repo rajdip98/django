@@ -1,0 +1,33 @@
+{% extends "admin/index.html" %}
+{% load admin_dashboard %}
+{% block extrastyle %}{{ block.super }}
+<style>
+  .dash { margin: 0 0 24px; }
+  .dash-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .dash-card { display: block; padding: 14px 16px; border-radius: 8px; background: var(--darkened-bg); color: var(--body-fg); text-decoration: none; border: 1px solid var(--hairline-color); }
+  .dash-card:hover { border-color: var(--primary); text-decoration: none; }
+  .dash-card .v { font-size: 1.6rem; font-weight: 700; color: var(--primary); }
+  .dash-card .l { font-weight: 600; }
+  .dash-card .s { color: var(--body-quiet-color); font-size: .85rem; }
+  .dash-todo { padding: 10px 14px; border-radius: 8px; background: #fff7ed; border: 1px solid #fdba74; margin-bottom: 16px; color: #7c2d12; }
+  .dash-todo a { font-weight: 600; color: #9a3412; }
+  .dash-todo li { margin: 2px 0; }
+  .dash-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .dash-actions a { padding: 8px 12px; border-radius: 6px; background: var(--button-bg); color: var(--button-fg); text-decoration: none; font-weight: 600; }
+  .dash-actions a:hover { background: var(--button-hover-bg); }
+  .dash-warn { padding: 10px 14px; border-radius: 8px; background: #fef2f2; border: 1px solid #fca5a5; color: #7f1d1d; margin-bottom: 16px; }
+</style>
+{% endblock %}
+{% block content %}
+{% admin_dashboard as dash %}
+<div class="dash">
+  {% if dash.site.maintenance_mode %}<div class="dash-warn"><strong>Maintenance mode is ON</strong>: students cannot use the site. {% if request.user.is_superuser %}<a href="{% url 'admin:portal_sitesettings_changelist' %}">Turn it off in Site settings</a>.{% endif %}</div>{% endif %}
+  {% if not dash.site.registration_open %}<div class="dash-warn">New registrations are closed.</div>{% endif %}
+  {% if dash.cards %}<div class="dash-cards">{% for label, value, sub, url, icon in dash.cards %}
+    <a class="dash-card" href="{{ url }}"><div class="l">{{ label }}</div><div class="v">{{ value }}</div><div class="s">{{ sub }}</div></a>
+  {% endfor %}</div>{% endif %}
+  {% if dash.todo %}<div class="dash-todo"><strong>Needs your attention</strong><ul>{% for label, url in dash.todo %}<li><a href="{{ url }}">{{ label }}</a></li>{% endfor %}</ul></div>{% endif %}
+  {% if dash.actions %}<div class="dash-actions">{% for label, url, icon in dash.actions %}<a href="{{ url }}">{{ label }}</a>{% endfor %}</div>{% endif %}
+</div>
+{{ block.super }}
+{% endblock %}

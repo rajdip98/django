@@ -9,6 +9,10 @@ from django.urls import path, reverse
 from django.utils.html import format_html
 from django.utils.safestring import mark_safe
 
+from django.db import transaction
+
+from portal.admin_tools import csv_export_action
+
 from .models import Board, Chapter, Choice, Exam, ExamCategory, Question, QuestionTranslation, Subject
 
 
@@ -111,8 +115,9 @@ class ExamAdmin(admin.ModelAdmin):
                     "is_active")
     list_filter = ("category", "board", "class_level", "subject", "language", "is_active")
     list_editable = ("is_active",)
-    search_fields = ("title",)
+    search_fields = ("title", "subject__name", "chapter__name")
     readonly_fields = ("question_bank",)
+    actions = ["publish", "close", "duplicate", "download_results"]
     fieldsets = [
         (None, {"fields": ["title", "category", ("board", "class_level"), "subject", "chapter", "description",
                            "language", "is_active"]}),
@@ -133,6 +138,56 @@ class ExamAdmin(admin.ModelAdmin):
             bank_count=Count("questions"),
             ready_count=Count("questions", filter=Question.exam_ready_q("questions__")),
         )
+
+    @admin.action(description="Publish selected exams (students can see and start them)", permissions=["change"])
+    def publish(self, request, queryset):
+        ready = [e for e in queryset if e.ready_count]
+        Exam.objects.filter(pk__in=[e.pk for e in ready]).update(is_active=True)
+        self.message_user(request, f"Published {len(ready)} exam(s).", messages.SUCCESS)
+        empty = [e.title for e in queryset if not e.ready_count]
+        if empty:
+            self.message_user(request, "Not published, no approved questions yet: " + ", ".join(empty),
+                              messages.WARNING)
+
+    @admin.action(description="Close selected exams (hide them from students)", permissions=["change"])
+    def close(self, request, queryset):
+        n = queryset.update(is_active=False)
+        self.message_user(request, f"Closed {n} exam(s). Results and attempts are kept.", messages.SUCCESS)
+
+    @admin.action(description="Duplicate selected exams with their questions (copies are hidden)",
+                  permissions=["add"])
+    def duplicate(self, request, queryset):
+        for exam in queryset:
+            with transaction.atomic():
+                questions = list(exam.questions.prefetch_related("choices", "translations"))
+                copy = Exam.objects.get(pk=exam.pk)
+                copy.pk, copy.id, copy.is_active, copy.title = None, None, False, f"{exam.title} (copy)"[:200]
+                copy.save()
+                for q in questions:
+                    choices, translations = list(q.choices.all()), list(q.translations.all())
+                    q.pk, q.id, q.exam = None, None, copy
+                    q.save()
+                    id_map = {}
+                    for c in choices:
+                        old = c.pk
+                        c.pk, c.id, c.question = None, None, q
+                        c.save()
+                        id_map[str(old)] = str(c.pk)
+                    for t in translations:
+                        t.pk, t.id, t.question = None, None, q
+                        t.choice_texts = {id_map.get(k, k): v for k, v in (t.choice_texts or {}).items()}
+                        t.save()
+        self.message_user(request, f"Duplicated {queryset.count()} exam(s). The copies are hidden until you "
+                                   "publish them.", messages.SUCCESS)
+
+    @admin.action(description="Download results of selected exams (CSV)", permissions=["view"])
+    def download_results(self, request, queryset):
+        from results.admin import ATTEMPT_COLUMNS
+        from results.models import Attempt
+
+        attempts = (Attempt.objects.filter(exam__in=queryset).exclude(status=Attempt.Status.IN_PROGRESS)
+                    .select_related("student", "exam").order_by("exam__title", "-score"))
+        return csv_export_action("exam-results", ATTEMPT_COLUMNS)(self, request, attempts)
 
     @admin.display(description="Questions (ready / all)", ordering="bank_count")
     def question_bank_count(self, obj):

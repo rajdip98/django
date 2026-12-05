@@ -6,6 +6,15 @@ from django.apps import apps as global_apps
 from django.contrib.auth.management import create_permissions
 
 EXAMINER_GROUP = "Examiners"
+PAYMENTS_GROUP = "Payment checkers"
+
+# Staff in this group check UPI payments and approve them (which adds money to wallets).
+PAYMENTS_PERMISSIONS = {
+    ("payments", "topuprequest"): ["change", "view"],
+    ("payments", "upiaccount"): ["view"],
+    ("payments", "wallet"): ["view"],
+    ("payments", "wallettransaction"): ["view"],
+}
 
 # (app_label, model) -> actions
 EXAMINER_PERMISSIONS = {
@@ -34,17 +43,18 @@ def ensure_examiner_group(sender=None, apps=global_apps, using="default", **kwar
         return
     # Permissions are normally created by a post_migrate handler of their own,
     # which may not have run yet for these apps.
-    for label in ("exams", "results", "questionbank", "portal"):
+    for label in ("exams", "results", "questionbank", "portal", "payments"):
         try:
             create_permissions(global_apps.get_app_config(label), verbosity=0, using=using)
         except LookupError:
             return
 
-    group, _ = Group.objects.using(using).get_or_create(name=EXAMINER_GROUP)
-    wanted = []
-    for (app_label, model), actions in EXAMINER_PERMISSIONS.items():
-        codenames = [f"{action}_{model}" for action in actions]
-        wanted += Permission.objects.using(using).filter(
-            content_type__app_label=app_label, codename__in=codenames
-        )
-    group.permissions.add(*wanted)
+    for name, permissions in ((EXAMINER_GROUP, EXAMINER_PERMISSIONS), (PAYMENTS_GROUP, PAYMENTS_PERMISSIONS)):
+        group, _ = Group.objects.using(using).get_or_create(name=name)
+        wanted = []
+        for (app_label, model), actions in permissions.items():
+            codenames = [f"{action}_{model}" for action in actions]
+            wanted += Permission.objects.using(using).filter(
+                content_type__app_label=app_label, codename__in=codenames
+            )
+        group.permissions.add(*wanted)

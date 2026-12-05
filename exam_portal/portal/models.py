@@ -9,6 +9,11 @@ from accounts.models import CLASS_LEVELS
 class SiteSettings(models.Model):
     """Website-wide switches. There is only ever one row (pk=1)."""
 
+    site_name = models.CharField(max_length=80, default="Exam Portal",
+                                 help_text="Shown in the menu bar, page titles and emails.")
+    support_email = models.EmailField(blank=True, help_text="Shown in the footer and on the wallet page.")
+    support_phone = models.CharField(max_length=30, blank=True, help_text="Phone or WhatsApp number for help.")
+    footer_text = models.CharField(max_length=200, blank=True, help_text="Optional line at the bottom of every page.")
     maintenance_mode = models.BooleanField(
         default=False,
         help_text="Students see a maintenance page. Staff can still use the site and the admin.",
