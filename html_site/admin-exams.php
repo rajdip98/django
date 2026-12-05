@@ -13,7 +13,10 @@ if (basename($_SERVER['SCRIPT_FILENAME'] ?? '') === basename(__FILE__)) {
 require_once __DIR__ . '/site-layout.php';
 
 const ADMIN_EXAM_VIEWS = ['exams', 'exam', 'results', 'result'];
-const ADMIN_PDF_MAX_BYTES = 30 * 1024 * 1024;   // the AI accepts PDFs up to about 32 MB
+const ADMIN_PDF_MAX_BYTES = 2 * 1024 * 1024 * 1024;   // 2 GB: the biggest file Gemini takes (Claude: up to 20 MB)
+if (!defined('ADMIN_CHUNK_MAX')) {
+    define('ADMIN_CHUNK_MAX', 8 * 1024 * 1024);           // a big PDF is uploaded in parts of up to 8 MB
+}
 
 /* ------------------------------------------------------------------ actions ---- */
 
@@ -75,7 +78,7 @@ function admin_upload_dir() {
     if (!is_dir($dir) && !@mkdir($dir, 0700, true)) {
         return null;
     }
-    foreach (glob($dir . '/*.pdf') ?: [] as $old) {         // left behind by an import that was stopped
+    foreach (array_merge(glob($dir . '/*.pdf') ?: [], glob($dir . '/*.part') ?: []) as $old) {   // left behind by an import that was stopped
         if (filemtime($old) < time() - 86400) {
             admin_upload_forget($old);
         }
@@ -86,6 +89,95 @@ function admin_upload_dir() {
 function admin_upload_forget($file) {
     @unlink($file);
     @unlink($file . '.gemini.json');
+    @unlink(preg_replace('/\.pdf$/', '.part', $file));
+}
+
+/* "8M", "1G" … (php.ini sizes) in bytes. */
+function admin_ini_bytes($value) {
+    $value = trim((string) $value);
+    $n = (float) $value;
+    switch (strtolower(substr($value, -1))) {
+        case 'g': $n *= 1024;
+        // no break
+        case 'm': $n *= 1024;
+        // no break
+        case 'k': $n *= 1024;
+    }
+    return (int) $n;
+}
+
+/* The size of one upload part: up to 8 MB, and below this server's upload limits. */
+function admin_chunk_bytes() {
+    $limits = array_filter([admin_ini_bytes(ini_get('upload_max_filesize')), admin_ini_bytes(ini_get('post_max_size'))]);
+    $max = $limits ? min($limits) - 64 * 1024 : ADMIN_CHUNK_MAX;
+    return max(256 * 1024, min(ADMIN_CHUNK_MAX, $max));
+}
+
+/*
+ * One part of a big PDF (the page sends it in parts, so any size up to 2 GB gets through this server's
+ * upload limit). Parts are added to uploads/<id>.part in order; the last one turns it into <id>.pdf.
+ * A part sent again (after a lost connection) is skipped. Answers {upload, have (bytes), done}.
+ */
+function admin_upload_chunk() {
+    $dir = admin_upload_dir();
+    if (!$dir) {
+        admin_json(500, ['ok' => false, 'message' => 'The private folder for uploads could not be created.']);
+    }
+    $total = (int) ($_POST['total'] ?? 0);
+    $offset = (int) ($_POST['offset'] ?? -1);
+    $upload = (string) ($_POST['upload'] ?? '');
+    if ($total < 5 || $total > ADMIN_PDF_MAX_BYTES) {
+        admin_json(400, ['ok' => false, 'message' => 'PDFs up to 2 GB can be uploaded. Split this one into smaller PDFs.']);
+    }
+    $f = $_FILES['chunk'] ?? null;
+    if (!$f || $f['error'] !== UPLOAD_ERR_OK || !is_uploaded_file($f['tmp_name'])) {
+        admin_json(400, ['ok' => false, 'message' => 'A part of the PDF did not arrive. Please try again.']);
+    }
+    if ($upload === '') {
+        if ($offset !== 0) {
+            admin_json(400, ['ok' => false, 'message' => 'Please choose the PDF again.']);
+        }
+        $free = @disk_free_space($dir);
+        if ($free !== false && $free < $total + 50 * 1024 * 1024) {
+            admin_json(507, ['ok' => false, 'message' => 'There is not enough free space on the hosting for this PDF (' .
+                                                        round($total / 1048576) . ' MB). Free some space in cPanel, or split the PDF.']);
+        }
+        if (file_get_contents($f['tmp_name'], false, null, 0, 5) !== '%PDF-') {
+            admin_json(400, ['ok' => false, 'message' => 'This file is not a PDF.']);
+        }
+        $upload = store_id(10);
+        touch("$dir/$upload.part");
+        @chmod("$dir/$upload.part", 0600);
+    } elseif (!preg_match('/^[a-f0-9]{20}$/', $upload) || !is_file("$dir/$upload.part")) {
+        admin_json(400, ['ok' => false, 'message' => 'The upload was interrupted. Please choose the PDF again.']);
+    }
+    $part = "$dir/$upload.part";
+    clearstatcache();
+    $have = (int) filesize($part);
+    $len = (int) filesize($f['tmp_name']);
+    if ($offset < 0 || $offset + $len > $total) {
+        admin_json(400, ['ok' => false, 'message' => 'A part of the PDF did not fit. Please choose the PDF again.']);
+    }
+    if ($offset === $have) {
+        $in = fopen($f['tmp_name'], 'rb');
+        $out = fopen($part, 'ab');
+        $copied = $in && $out ? stream_copy_to_stream($in, $out) : false;
+        $in && fclose($in);
+        $out && fclose($out);
+        if ($copied !== $len) {
+            admin_upload_forget("$dir/$upload.pdf");
+            admin_json(507, ['ok' => false, 'message' => 'The PDF could not be saved on the server (is the hosting full?).']);
+        }
+        $have += $len;
+    } elseif ($offset + $len > $have) {
+        // A part is missing: the page sends again from where the server is.
+        admin_json(409, ['ok' => false, 'upload' => $upload, 'have' => $have, 'message' => 'A part of the PDF was lost; sending it again.']);
+    }
+    $done = $have >= $total;
+    if ($done && !@rename($part, "$dir/$upload.pdf")) {
+        admin_json(500, ['ok' => false, 'message' => 'The PDF could not be saved on the server.']);
+    }
+    admin_json(200, ['ok' => true, 'upload' => $upload, 'have' => $have, 'done' => $done]);
 }
 
 /* One AI step: the first sends the PDF (kept privately until the last step), each returns up to AI_BATCH questions. */
@@ -103,8 +195,8 @@ function admin_pdf_upload() {
     if (isset($_FILES['pdf'])) {
         $f = $_FILES['pdf'];
         if (in_array($f['error'], [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true) || $f['size'] > ADMIN_PDF_MAX_BYTES) {
-            admin_json(400, ['ok' => false, 'message' => 'This PDF is too big (this server accepts ' . ini_get('upload_max_filesize') .
-                                                        '; the AI up to 30 MB). Split it into smaller PDFs.']);
+            admin_json(400, ['ok' => false, 'message' => 'This PDF is too big to send in one piece (this server accepts ' .
+                                                        ini_get('upload_max_filesize') . '). Reload the page and try again.']);
         }
         if ($f['error'] !== UPLOAD_ERR_OK || !is_uploaded_file($f['tmp_name'])) {
             admin_json(400, ['ok' => false, 'message' => 'The PDF did not arrive. Please try again.']);
@@ -137,10 +229,11 @@ function admin_ai_import($settings) {
     list($file, $upload) = admin_pdf_upload();
     $later = !empty($_POST['answers_later']);
     $after = text_cut($_POST['after'] ?? '', 2000);
-    list($items, $finished, $error, $wait, $ai) = ai_extract_questions($settings, $file, $after, !$later);
+    list($items, $finished, $error, $wait, $ai, $uploading) = ai_extract_questions($settings, $file, $after, !$later);
     if ($error !== '' && $wait > 0) {
-        // A free plan's per-minute limit (and the other AI could not help): the page waits, then sends the same step again.
-        admin_json(200, ['ok' => false, 'retry_after' => $wait, 'message' => $error, 'upload' => $upload]);
+        // A free plan's per-minute limit (and the other AI could not help), or a big PDF still on its way
+        // to Gemini: the page waits, then sends the same step again.
+        admin_json(200, ['ok' => false, 'retry_after' => $wait, 'uploading' => $uploading, 'message' => $error, 'upload' => $upload]);
     }
     if ($error !== '') {
         admin_upload_forget($file);
@@ -183,9 +276,9 @@ function admin_ai_answers($settings) {
         admin_upload_forget($file);
         admin_json(200, ['ok' => true, 'changed' => 0, 'problems' => [], 'finished' => true, 'upload' => '', 'from' => $from, 'ai' => '']);
     }
-    list($answers, $error, $wait, $ai) = ai_extract_answers($settings, $file, $exam, $from, ADMIN_ANSWER_BATCH);
+    list($answers, $error, $wait, $ai, $uploading) = ai_extract_answers($settings, $file, $exam, $from, ADMIN_ANSWER_BATCH);
     if ($error !== '' && $wait > 0) {
-        admin_json(200, ['ok' => false, 'retry_after' => $wait, 'message' => $error, 'upload' => $upload]);
+        admin_json(200, ['ok' => false, 'retry_after' => $wait, 'uploading' => $uploading, 'message' => $error, 'upload' => $upload]);
     }
     if ($error !== '') {
         admin_upload_forget($file);
@@ -354,6 +447,8 @@ function admin_exams_post($action, $settings) {
         case 'import_text':
             admin_text_import(!empty($_POST['ajax']));
             return true;
+        case 'upload_chunk':
+            admin_upload_chunk();
         case 'import_ai':
             admin_ai_import($settings);
         case 'answers_ai':
@@ -603,13 +698,13 @@ function admin_exams_render($view, $csrf, $settings, $q, $page) {
         <div class="admin-section" id="add-questions">
           <h2>Add questions</h2>
           <div class="grid grid-2">
-            <div class="card" data-pdf-import="questions" data-max-bytes="<?= ADMIN_PDF_MAX_BYTES ?>">
+            <div class="card" data-pdf-import="questions" data-max-bytes="<?= ADMIN_PDF_MAX_BYTES ?>" data-chunk-bytes="<?= admin_chunk_bytes() ?>">
               <h3>1️⃣ Question paper PDF</h3>
               <p class="muted small">A question paper, worksheet or question bank. <strong>Read with AI</strong> copies every
                 question with its options (also from scanned papers). <strong>Read the questions</strong> works without AI for typed PDFs.</p>
               <form>
                 <input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="exam" value="<?= $id ?>">
-                <div class="field"><label for="pdf-file">Question paper (PDF)</label><input id="pdf-file" type="file" name="pdf" accept="application/pdf,.pdf" required></div>
+                <div class="field"><label for="pdf-file">Question paper (PDF, up to 2 GB)</label><input id="pdf-file" type="file" name="pdf" accept="application/pdf,.pdf" required></div>
                 <div class="field field-check"><label><input type="checkbox" name="answers_later" value="1">
                   The answers are in a separate answer key PDF (box 2): copy only the questions – faster</label></div>
                 <p class="btn-row">
@@ -620,16 +715,17 @@ function admin_exams_render($view, $csrf, $settings, $q, $page) {
               </form>
               <p class="notice notice-info admin-progress" data-import-status role="status" hidden style="margin:12px 0 0"></p>
               <p class="small muted" style="margin:12px 0 0">Without the tick, the AI takes the answers from the paper, or works
-                them out when it has none. New questions are added to the end of the list below.</p>
+                them out when it has none. New questions are added to the end of the list below. A big PDF is uploaded in
+                parts (keep the page open); Claude reads PDFs up to 20 MB, Gemini up to 2 GB, and a PDF split by chapter is read faster.</p>
             </div>
-            <div class="card" data-pdf-import="answers" data-max-bytes="<?= ADMIN_PDF_MAX_BYTES ?>">
+            <div class="card" data-pdf-import="answers" data-max-bytes="<?= ADMIN_PDF_MAX_BYTES ?>" data-chunk-bytes="<?= admin_chunk_bytes() ?>">
               <h3>2️⃣ Answer key PDF</h3>
               <p class="muted small">The answers to the questions already in this exam (<?= count($exam['questions']) ?>), from an answer key
                 or a solved paper. They are matched by the question numbers of the paper<?= $hasKey ? ' (the AI also checks the wording)' : '' ?>,
                 and replace the answers the questions have.</p>
               <form>
                 <input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="exam" value="<?= $id ?>">
-                <div class="field"><label for="answer-file">Answer key (PDF)</label><input id="answer-file" type="file" name="pdf" accept="application/pdf,.pdf" required></div>
+                <div class="field"><label for="answer-file">Answer key (PDF, up to 2 GB)</label><input id="answer-file" type="file" name="pdf" accept="application/pdf,.pdf" required></div>
                 <div class="field field-check"><label><input type="checkbox" name="missing_only" value="1"<?= $missing ? ' checked' : '' ?>>
                   Only questions still waiting for an answer<?= $missing ? ' (' . $missing . ')' : '' ?></label></div>
                 <p class="btn-row">

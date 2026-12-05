@@ -822,7 +822,7 @@ function admin_registration_rows($rows, $csrf, $back, $actions = true) {
   </footer>
   <script src="assets/site.js?v=20261206"></script>
 <?php if ($signedIn && $view === 'exam'): ?>
-  <script src="assets/admin-exams.js?v=20261208"></script>
+  <script src="assets/admin-exams.js?v=20261209"></script>
 <?php endif; ?>
 </body>
 </html>

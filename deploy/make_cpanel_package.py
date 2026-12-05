@@ -92,7 +92,8 @@ A. WEBSITE AND CONTACT FORM (2 minutes)
       with AI" for any PDF, scanned ones too, after you add a free Google
       Gemini key in Settings – sign in at https://aistudio.google.com/apikey
       with a Google account → "Create API key". A Claude key can be added too:
-      when one AI fails or is busy, the other one takes over). Check the questions,
+      when one AI fails or is busy, the other one takes over). PDFs up to 2 GB
+      (a big one is uploaded in parts: keep the page open). Check the questions,
       then click "Open for students". Students see it on
       https://{domain}/exams.html, register, and take it. Every result is in
       the admin → Results (with each student's marked answers, and a download).

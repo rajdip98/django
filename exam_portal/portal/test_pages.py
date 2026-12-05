@@ -328,6 +328,37 @@ class HtmlSiteTests(TestCase):
         self.assertTrue(data["items"][1])
 
     @skipUnless(shutil.which("php"), "PHP is not installed")
+    def test_big_pdf_upload_limits(self):
+        """PDFs up to 2 GB: sent in parts below the hosting's own upload limit; Gemini gets them in parts too."""
+        script = r"""
+        $_SERVER['SCRIPT_FILENAME'] = 'admin.php';
+        require 'admin-exams.php';
+        echo json_encode([
+            'max' => ADMIN_PDF_MAX_BYTES,
+            'ini' => [admin_ini_bytes('1G'), admin_ini_bytes('8M'), admin_ini_bytes('512K'), admin_ini_bytes('1000')],
+            'chunk' => admin_chunk_bytes(),
+            'gemini' => [GEMINI_UPLOAD_CHUNK % (256 * 1024), GEMINI_UPLOAD_SECONDS > 0],
+            'size' => [size_text(15501670), size_text(1500000000)],
+        ]);
+        """
+        result = subprocess.run(["php", "-d", "upload_max_filesize=2M", "-d", "post_max_size=3M", "-r", script],
+                                capture_output=True, text=True, cwd=HTML_SITE)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        import json
+        data = json.loads(result.stdout)
+        self.assertEqual(data["max"], 2 * 1024 ** 3)
+        self.assertEqual(data["ini"], [1024 ** 3, 8 * 1024 ** 2, 512 * 1024, 1000])
+        self.assertEqual(data["chunk"], 2 * 1024 ** 2 - 64 * 1024)   # below upload_max_filesize
+        self.assertEqual(data["gemini"], [0, True])
+        self.assertEqual(data["size"], ["14.8 MB", "1431 MB"])
+        js = (HTML_SITE / "assets" / "admin-exams.js").read_text(encoding="utf-8")
+        self.assertIn('"upload_chunk"', js)
+        self.assertIn("data-chunk-bytes", js)
+        page = (HTML_SITE / "admin-exams.php").read_text(encoding="utf-8")
+        self.assertIn("case 'upload_chunk':", page)
+        self.assertIn("up to 2 GB", page)
+
+    @skipUnless(shutil.which("php"), "PHP is not installed")
     def test_answer_key_pdf_and_ai_choice(self):
         """A separate answer key: read without AI, matched to the paper's numbers; questions waiting for it; AI order and speed."""
         script = r"""

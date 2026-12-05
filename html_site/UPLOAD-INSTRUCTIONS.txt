@@ -126,6 +126,10 @@ file for you.)
        Box 2, answer key PDF: adds the answers to the questions already in the
        exam, matched by the paper's question numbers ("Read the answers" for
        typed keys like "1. b  2. c  3. True"; "Add answers with AI" for any key).
+       PDFs up to 2 GB: a big PDF is uploaded in parts (keep the page open), so
+       the hosting's own upload limit does not matter; it needs that much free
+       disk space on the hosting. Claude reads PDFs up to 20 MB, Gemini up to
+       2 GB (about 1000 pages); a PDF split by chapter is read faster.
      For the AI, add a free Google Gemini key in Settings first
      (https://aistudio.google.com/apikey → "Create API key"). You can add a
      Claude key too: when one AI fails, is out of credit or busy, the other one

@@ -324,7 +324,12 @@ student) and adds questions by hand, from a pasted question paper, from a PDF
 read in the browser (pdf.js), or with **Read with AI**. The question paper and
 its answer key are uploaded in two separate boxes: box 2 adds the answers of a
 separate answer key PDF to the questions already in the exam, matched by the
-paper's question numbers (typed keys are read without AI). The AI is Google
+paper's question numbers (typed keys are read without AI). PDFs up to 2 GB
+are accepted: the page uploads a big PDF in parts of a few MB (below the
+hosting's `upload_max_filesize`, so no PHP setting needs changing; a lost part
+is sent again), and the server passes it on to Gemini's resumable file upload
+in 16 MB parts over several short requests (hosting time limits). Claude
+reads PDFs up to 20 MB. The AI is Google
 Gemini (a free key from [aistudio.google.com/apikey](https://aistudio.google.com/apikey),
 added in **Settings**; the newest free “Flash” model is chosen by itself) and/or
 Claude: with both keys, when one fails, is out of credit or busy, the other one

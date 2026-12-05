@@ -35,6 +35,12 @@ if (!defined('GEMINI_URL')) {
 }
 const GEMINI_INLINE_MAX = 4 * 1024 * 1024;    // bigger PDFs are uploaded once (Gemini's file storage keeps them 2 days),
                                               // so each further batch sends only a link, not the whole PDF again
+if (!defined('GEMINI_UPLOAD_CHUNK')) {
+    define('GEMINI_UPLOAD_CHUNK', 16 * 1024 * 1024);   // a big PDF goes to Gemini in parts of 16 MB (a multiple of 256 KB)
+}
+if (!defined('GEMINI_UPLOAD_SECONDS')) {
+    define('GEMINI_UPLOAD_SECONDS', 90);   // then the request ends and the page asks again (hosting time limits)
+}
 
 /* ---------------------------------------------------------------- helpers ---- */
 
@@ -976,11 +982,12 @@ function ai_order($settings) {
 /*
  * Asks the AIs in turn until one gives a usable answer. $job: system, prompt, schema, example (JSON
  * shown when an AI cannot take the schema), file (the PDF) and check (reads the answer: returns
- * [result, ''] or [null, why]). Returns [result, error, seconds to wait (0: do not try again), AI's name].
+ * [result, ''] or [null, why]). Returns [result, error, seconds to wait (0: do not try again), AI's name,
+ * uploading (true: a big PDF is still on its way to Gemini; ask again at once)].
  */
 function ai_run($settings, $job) {
     if (!function_exists('curl_init')) {
-        return [null, 'This server’s PHP has no curl, which the AI needs. Use the “no AI” button instead.', 0, ''];
+        return [null, 'This server’s PHP has no curl, which the AI needs. Use the “no AI” button instead.', 0, '', false];
     }
     @set_time_limit(300);
     $keys = ai_keys($settings);
@@ -988,11 +995,14 @@ function ai_run($settings, $job) {
     $wait = 0;
     foreach (ai_order($settings) as $p) {
         list($text, $error, $w, $down) = $p === 'gemini' ? gemini_run($keys[$p], $settings, $job) : claude_run($keys[$p], $settings, $job);
+        if ($down === -1) {
+            return [null, $error, 1, '', true];           // the PDF is being sent to Gemini in parts: the next step goes on
+        }
         if ($error === '') {
             list($result, $error) = ($job['check'])($text);
             if ($error === '') {
                 ai_health_set($p, 0);
-                return [$result, '', 0, AI_NAMES[$p]];
+                return [$result, '', 0, AI_NAMES[$p], false];
             }
         }
         $errors[] = AI_NAMES[$p] . ': ' . $error;
@@ -1004,9 +1014,9 @@ function ai_run($settings, $job) {
         }
     }
     if (!$errors) {
-        return [null, 'Add a free Google Gemini AI key (or a Claude key) in Settings first.', 0, ''];
+        return [null, 'Add a free Google Gemini AI key (or a Claude key) in Settings first.', 0, '', false];
     }
-    return [null, implode(' · ', $errors), $wait, ''];
+    return [null, implode(' · ', $errors), $wait, '', false];
 }
 
 /* The JSON in an AI's answer (also inside a ```json fence), or null. */
@@ -1044,7 +1054,7 @@ function ai_items_from($text) {
 /*
  * Copies up to AI_BATCH questions of the PDF $file, continuing after the question $after (its text)
  * when given; $solve: work out answers the paper does not give. Returns [items, finished, error,
- * seconds to wait before trying again (0: do not try again), name of the AI that read it].
+ * seconds to wait before trying again (0: do not try again), name of the AI that read it, uploading].
  */
 function ai_extract_questions($settings, $file, $after = '', $solve = true) {
     $job = [
@@ -1056,8 +1066,8 @@ function ai_extract_questions($settings, $file, $after = '', $solve = true) {
             return $error !== '' ? [null, $error] : [[$items, $finished], ''];
         },
     ];
-    list($result, $error, $wait, $ai) = ai_run($settings, $job);
-    return $result ? [$result[0], $result[1], '', 0, $ai] : [[], true, $error, $wait, ''];
+    list($result, $error, $wait, $ai, $uploading) = ai_run($settings, $job);
+    return $result ? [$result[0], $result[1], '', 0, $ai, false] : [[], true, $error, $wait, '', $uploading];
 }
 
 /* The list of questions the AI matches an answer key to: "4. [Multiple choice, paper's number 12] text / A) … B) …". */
@@ -1107,8 +1117,8 @@ function ai_extract_answers($settings, $file, $exam, $from, $count) {
             return [array_values($out), ''];
         },
     ];
-    list($result, $error, $wait, $ai) = ai_run($settings, $job);
-    return $result !== null ? [$result, '', 0, $ai] : [[], $error, $wait, ''];
+    list($result, $error, $wait, $ai, $uploading) = ai_run($settings, $job);
+    return $result !== null ? [$result, '', 0, $ai, false] : [[], $error, $wait, '', $uploading];
 }
 
 /* One HTTPS request. Returns [status, decoded JSON (or null), raw body, response headers, curl error]. */
@@ -1263,42 +1273,123 @@ function gemini_model_drop($key, $model) {
     }
 }
 
-/* The PDF as Gemini takes it: inline, or (when big) uploaded once and kept next to the upload for later batches. */
+/* "12.5 MB" */
+function size_text($bytes) {
+    return $bytes >= 104857600 ? round($bytes / 1048576) . ' MB' : round($bytes / 1048576, 1) . ' MB';
+}
+
+/*
+ * The PDF as Gemini takes it: inline, or (when big) uploaded once and kept next to the upload for later
+ * batches. A big PDF (up to 2 GB) is sent in parts of GEMINI_UPLOAD_CHUNK; after GEMINI_UPLOAD_SECONDS the
+ * request stops and the next one goes on from there (the note <pdf>.gemini.json remembers how far it got).
+ * Returns [part, error, pending (true: still sending; error then says how far)].
+ */
 function gemini_pdf_part($key, $file) {
     $size = (int) filesize($file);
     if ($size <= GEMINI_INLINE_MAX) {
-        return [['inlineData' => ['mimeType' => 'application/pdf', 'data' => base64_encode(file_get_contents($file))]], ''];
+        return [['inlineData' => ['mimeType' => 'application/pdf', 'data' => base64_encode(file_get_contents($file))]], '', false];
     }
     $note = $file . '.gemini.json';
+    $keyHash = substr(hash('sha256', $key), 0, 16);
     $saved = is_file($note) ? json_decode((string) file_get_contents($note), true) : null;
-    if (is_array($saved) && ($saved['until'] ?? 0) > time() && !empty($saved['uri'])) {
-        return [['fileData' => ['mimeType' => 'application/pdf', 'fileUri' => $saved['uri']]], ''];
+    $saved = is_array($saved) && ($saved['key'] ?? '') === $keyHash ? $saved : ['key' => $keyHash];
+    $remember = function () use (&$saved, $note) {
+        @file_put_contents($note, json_encode($saved), LOCK_EX);
+    };
+    $part = function ($uri) { return [['fileData' => ['mimeType' => 'application/pdf', 'fileUri' => $uri]], '', false]; };
+    if (!empty($saved['uri']) && ($saved['until'] ?? 0) > time() && ($saved['state'] ?? '') === 'ACTIVE') {
+        return $part($saved['uri']);
     }
-    list($status, $data, , $headers, $curlError) = ai_http('POST', GEMINI_URL . '/upload/v1beta/files', gemini_headers($key, [
-        'X-Goog-Upload-Protocol: resumable', 'X-Goog-Upload-Command: start',
-        'X-Goog-Upload-Header-Content-Length: ' . $size, 'X-Goog-Upload-Header-Content-Type: application/pdf',
-    ]), json_encode(['file' => ['display_name' => 'question-paper.pdf']]), 60);
-    $uploadUrl = $headers['x-goog-upload-url'] ?? '';
-    if ($status !== 200 || $uploadUrl === '') {
-        return [null, $curlError !== '' ? 'Could not reach Gemini (' . $curlError . ').' : 'Gemini did not take the PDF: ' . gemini_error_text($data, $status)];
+    $began = time();
+    $sent = false;
+    if (empty($saved['uri'])) {
+        if (empty($saved['url'])) {
+            list($status, $data, , $headers, $curlError) = ai_http('POST', GEMINI_URL . '/upload/v1beta/files', gemini_headers($key, [
+                'X-Goog-Upload-Protocol: resumable', 'X-Goog-Upload-Command: start',
+                'X-Goog-Upload-Header-Content-Length: ' . $size, 'X-Goog-Upload-Header-Content-Type: application/pdf',
+            ]), json_encode(['file' => ['display_name' => basename($file)]]), 60);
+            if ($status !== 200 || empty($headers['x-goog-upload-url'])) {
+                return [null, $curlError !== '' ? 'Could not reach Gemini (' . $curlError . ').' : 'Gemini did not take the PDF: ' . gemini_error_text($data, $status), false];
+            }
+            $saved = ['key' => $keyHash, 'url' => $headers['x-goog-upload-url'], 'offset' => 0];
+            $remember();
+        }
+        $fh = fopen($file, 'rb');
+        if (!$fh) {
+            return [null, 'The uploaded PDF could not be opened on the server. Please upload it again.', false];
+        }
+        $offset = (int) ($saved['offset'] ?? 0);
+        $f = null;
+        for ($tries = 0; $offset < $size; ) {
+            if ($sent && time() - $began >= GEMINI_UPLOAD_SECONDS) {
+                fclose($fh);
+                return [null, 'Sending the PDF to Gemini… ' . size_text($offset) . ' of ' . size_text($size) . ' (' . floor($offset * 100 / $size) . '%).', true];
+            }
+            $len = min(GEMINI_UPLOAD_CHUNK, $size - $offset);
+            $last = $offset + $len >= $size;
+            fseek($fh, $offset);
+            $body = fread($fh, $len);
+            list($status, $data, , $headers, $curlError) = ai_http('POST', $saved['url'], [
+                'Content-Length: ' . $len, 'X-Goog-Upload-Offset: ' . $offset,
+                'X-Goog-Upload-Command: ' . ($last ? 'upload, finalize' : 'upload'),
+            ], $body, 240);
+            $body = null;
+            if ($status === 200) {
+                $offset += $len;
+                $sent = true;
+                $saved['offset'] = $offset;
+                $remember();
+                if ($last) {
+                    $f = $data['file'] ?? null;
+                }
+                continue;
+            }
+            // Lost on the way (or the offset was not what Gemini has): ask Gemini how much it has, and go on from there.
+            list($qStatus, , , $qHeaders) = ai_http('POST', $saved['url'], ['Content-Length: 0', 'X-Goog-Upload-Command: query'], '', 60);
+            $have = $qHeaders['x-goog-upload-size-received'] ?? null;
+            if ($qStatus !== 200 || $have === null || ++$tries > 3) {
+                fclose($fh);
+                $saved = ['key' => $keyHash];           // the next try starts the upload afresh
+                $remember();
+                return [null, $curlError !== '' ? 'Could not reach Gemini (' . $curlError . ').' : 'The PDF could not be sent to Gemini: ' . gemini_error_text($data, $status), false];
+            }
+            $offset = (int) $have;
+            $saved['offset'] = $offset;
+            $remember();
+            if ($offset >= $size) {
+                // Gemini has all of it (the answer to the last part was lost): finalize.
+                list($status, $data) = ai_http('POST', $saved['url'], ['Content-Length: 0', 'X-Goog-Upload-Offset: ' . $size,
+                                                                       'X-Goog-Upload-Command: finalize'], '', 60);
+                $f = $status === 200 ? ($data['file'] ?? null) : null;
+            }
+        }
+        fclose($fh);
+        if (!is_array($f) || empty($f['uri'])) {
+            $saved = ['key' => $keyHash];
+            $remember();
+            return [null, 'The PDF could not be sent to Gemini. Please try again.', false];
+        }
+        $saved = ['key' => $keyHash, 'uri' => $f['uri'], 'name' => $f['name'] ?? '', 'state' => $f['state'] ?? 'ACTIVE', 'until' => time() + 40 * 3600];
+        $remember();
     }
-    list($status, $data, , , $curlError) = ai_http('POST', $uploadUrl, [
-        'Content-Length: ' . $size, 'X-Goog-Upload-Offset: 0', 'X-Goog-Upload-Command: upload, finalize',
-    ], file_get_contents($file), 240);
-    $f = $data['file'] ?? null;
-    if ($status !== 200 || !is_array($f) || empty($f['uri'])) {
-        return [null, $curlError !== '' ? 'Could not reach Gemini (' . $curlError . ').' : 'The PDF could not be sent to Gemini: ' . gemini_error_text($data, $status)];
-    }
-    for ($i = 0; ($f['state'] ?? 'ACTIVE') === 'PROCESSING' && $i < 30 && !empty($f['name']); $i++) {
+    // Gemini opens a big PDF before it can be read (PROCESSING): wait a little, else the next request checks again.
+    for ($i = 0; ($saved['state'] ?? 'ACTIVE') === 'PROCESSING' && !empty($saved['name']); $i++) {
+        if ($i >= 15 || ($sent && time() - $began >= GEMINI_UPLOAD_SECONDS)) {
+            return [null, 'Gemini is opening the PDF (' . size_text($size) . ')…', true];
+        }
         sleep(2);
-        list(, $again) = ai_http('GET', GEMINI_URL . '/v1beta/' . $f['name'], gemini_headers($key), null, 30);
-        $f = is_array($again) && isset($again['uri']) ? $again : $f;
+        list(, $again) = ai_http('GET', GEMINI_URL . '/v1beta/' . $saved['name'], gemini_headers($key), null, 30);
+        if (is_array($again) && isset($again['state'])) {
+            $saved['state'] = $again['state'];
+            $remember();
+        }
     }
-    if (($f['state'] ?? 'ACTIVE') !== 'ACTIVE') {
-        return [null, 'Gemini could not open this PDF. Try a smaller PDF, or “Read the questions (no AI)”.'];
+    if (($saved['state'] ?? 'ACTIVE') !== 'ACTIVE') {
+        $saved = ['key' => $keyHash];
+        $remember();
+        return [null, 'Gemini could not open this PDF. Try a smaller PDF, or “Read the questions (no AI)”.', false];
     }
-    @file_put_contents($note, json_encode(['uri' => $f['uri'], 'until' => time() + 40 * 3600]));
-    return [['fileData' => ['mimeType' => 'application/pdf', 'fileUri' => $f['uri']]], ''];
+    return $part($saved['uri']);
 }
 
 /* The thinking settings to try for a model, fastest first (null: the model's own default). */
@@ -1329,7 +1420,10 @@ function gemini_speed_order($models, $speed) {
  * for (it failed in a way that will not pass at once: the next requests go to the other AI)].
  */
 function gemini_run($key, $settings, $job) {
-    list($pdf, $error) = gemini_pdf_part($key, $job['file']);
+    list($pdf, $error, $pending) = gemini_pdf_part($key, $job['file']);
+    if ($pending) {
+        return [null, $error, 1, -1];                   // still sending the PDF: ai_run asks the page to go on
+    }
     if (!$pdf) {
         return [null, $error, 0, 0];
     }
