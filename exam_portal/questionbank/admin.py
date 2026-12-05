@@ -6,7 +6,8 @@ from django.utils.html import format_html
 from exams.models import Question
 
 from .ai import start_in_background
-from .models import GenerationJob
+from .models import GenerationJob, TranslationJob
+from .translate import run_translation_job
 
 
 @admin.register(GenerationJob)
@@ -88,3 +89,44 @@ class GenerationJobAdmin(admin.ModelAdmin):
             start_in_background(job)
         self.message_user(request, f"{len(jobs)} job(s) started again. Questions already written are kept, "
                                    "so the counts may add up to more than you asked for.", messages.INFO)
+
+
+@admin.register(TranslationJob)
+class TranslationJobAdmin(admin.ModelAdmin):
+    list_display = ("__str__", "status", "translated", "created_by", "created_at")
+    list_filter = ("status", "language")
+    list_select_related = ("exam",)
+    change_form_template = "admin/questionbank/generationjob/change_form.html"
+    add_fields = ["exam", "language", "overwrite", "approve"]
+
+    def get_fields(self, request, obj=None):
+        if obj is None:
+            return self.add_fields
+        return ["exam", "language", "overwrite", "approve", "status", "progress", "translated", "error", "created_by",
+                "created_at", "finished_at"]
+
+    def get_readonly_fields(self, request, obj=None):
+        return self.get_fields(request, obj) if obj else ()
+
+    def has_change_permission(self, request, obj=None):
+        return obj is None and super().has_change_permission(request, obj)
+
+    def get_changeform_initial_data(self, request):
+        initial = super().get_changeform_initial_data(request)
+        initial.setdefault("language", "bn")
+        return initial
+
+    def save_model(self, request, obj, form, change):
+        if not change:
+            obj.created_by = request.user
+        super().save_model(request, obj, form, change)
+        if not change:
+            if start_in_background(obj, run_translation_job):
+                self.message_user(request, "Translating. This page updates itself; you can leave it and "
+                                           "come back.", messages.INFO)
+            else:
+                self.message_user(request, "The job is waiting. Run `python manage.py generate_questions` "
+                                           "on the server to process it.", messages.WARNING)
+
+    def response_post_save_add(self, request, obj):
+        return redirect("admin:questionbank_translationjob_change", obj.pk)

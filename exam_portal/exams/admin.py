@@ -7,8 +7,14 @@ from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import path, reverse
 from django.utils.html import format_html
+from django.utils.safestring import mark_safe
 
-from .models import Chapter, Choice, Exam, ExamCategory, Question, Subject
+from .models import Board, Chapter, Choice, Exam, ExamCategory, Question, QuestionTranslation, Subject
+
+
+def format_html_join_safe(parts):
+    """Join already-escaped HTML fragments."""
+    return mark_safe("".join(str(p) for p in parts))
 
 
 class ChoiceInlineFormSet(BaseInlineFormSet):
@@ -43,6 +49,14 @@ class ChoiceInline(admin.TabularInline):
     extra = 4
 
 
+class TranslationInline(admin.StackedInline):
+    model = QuestionTranslation
+    extra = 0
+    fields = ("language", "question_text", "choice_texts", "answer_text", "explanation", "is_approved",
+              "created_by_ai")
+    readonly_fields = ("created_by_ai",)
+
+
 @admin.register(Question)
 class QuestionAdmin(admin.ModelAdmin):
     list_display = ("short_text", "question_type", "difficulty", "exam", "marks", "is_approved", "origin")
@@ -55,7 +69,7 @@ class QuestionAdmin(admin.ModelAdmin):
     search_fields = ("question_text", "answer_text")
     readonly_fields = ("origin",)
     actions = ["approve", "unapprove"]
-    inlines = [ChoiceInline]
+    inlines = [ChoiceInline, TranslationInline]
     fieldsets = [
         (None, {"fields": ["exam", "question_type", "question_text", "answer_text", "explanation"]}),
         ("Details", {"fields": [("difficulty", "marks", "order"), "source_reference", ("is_approved", "origin")]}),
@@ -92,15 +106,16 @@ class ImportQuestionsForm(forms.Form):
 
 @admin.register(Exam)
 class ExamAdmin(admin.ModelAdmin):
-    list_display = ("title", "category", "subject", "chapter", "duration", "question_bank_count",
-                    "questions_per_attempt", "negative_marks", "available_from", "available_until",
+    list_display = ("title", "category", "board", "class_level", "subject", "chapter", "duration", "fee",
+                    "question_bank_count", "questions_per_attempt", "available_from", "available_until",
                     "is_active")
-    list_filter = ("category", "subject", "is_active")
+    list_filter = ("category", "board", "class_level", "subject", "language", "is_active")
     list_editable = ("is_active",)
     search_fields = ("title",)
     readonly_fields = ("question_bank",)
     fieldsets = [
-        (None, {"fields": ["title", "category", "subject", "chapter", "description", "is_active"]}),
+        (None, {"fields": ["title", "category", ("board", "class_level"), "subject", "chapter", "description",
+                           "language", "is_active"]}),
         ("Question bank", {"fields": ["question_bank"]}),
         ("Question paper", {
             "fields": ["questions_per_attempt", "shuffle_questions", "shuffle_options"],
@@ -108,13 +123,13 @@ class ExamAdmin(admin.ModelAdmin):
                            "true / false and fill-in-the-blank questions of this exam. Short and conceptual "
                            "questions are shown to students on a revision page instead.",
         }),
-        ("Rules", {"fields": ["duration", "negative_marks", "pass_percentage", "allow_retake"]}),
+        ("Rules", {"fields": ["duration", "fee", "negative_marks", "pass_percentage", "allow_retake"]}),
         ("Schedule", {"fields": ["available_from", "available_until"],
                       "description": "Optional. Students can only start the exam inside this window."}),
     ]
 
     def get_queryset(self, request):
-        return super().get_queryset(request).select_related("category", "subject", "chapter").annotate(
+        return super().get_queryset(request).select_related("category", "subject", "chapter", "board").annotate(
             bank_count=Count("questions"),
             ready_count=Count("questions", filter=Question.exam_ready_q("questions__")),
         )
@@ -141,12 +156,16 @@ class ExamAdmin(admin.ModelAdmin):
             '<a class="button" href="{}?exam__id__exact={}&amp;is_approved__exact=0">Review waiting questions</a> '
             '<a class="button" href="{}?exam={}">Add a question</a> '
             '<a class="button" href="{}">Import a file</a> '
-            '<a class="button" href="{}?exam={}">Generate with AI from a PDF</a></p>',
+            '<a class="button" href="{}?exam={}">Generate with AI from a PDF</a> '
+            '<a class="button" href="{}?exam={}">Translate with AI</a></p>'
+            '<p>Languages: {}</p>',
             counts["total"], counts["ready"], counts["revision"], counts["waiting"],
             changelist, obj.pk, changelist, obj.pk,
             reverse("admin:exams_question_add"), obj.pk,
             reverse("admin:exams_exam_import_questions", args=[obj.pk]),
             reverse("admin:questionbank_generationjob_add"), obj.pk,
+            reverse("admin:questionbank_translationjob_add"), obj.pk,
+            ", ".join(name for _, name in obj.language_choices()),
         )
 
     # ---- importing a file ------------------------------------------------
@@ -193,6 +212,52 @@ class ExamAdmin(admin.ModelAdmin):
             "form": form,
             "result": result,
         })
+
+
+@admin.register(QuestionTranslation)
+class QuestionTranslationAdmin(admin.ModelAdmin):
+    list_display = ("short_text", "language", "question_exam", "is_approved", "created_by_ai", "updated_at")
+    list_editable = ("is_approved",)
+    list_filter = ("is_approved", "language", "created_by_ai", "question__exam")
+    list_select_related = ("question__exam",)
+    search_fields = ("question_text", "question__question_text")
+    raw_id_fields = ("question",)
+    actions = ["approve"]
+    readonly_fields = ("created_by_ai", "original")
+    fields = ("question", "original", "language", "question_text", "choice_texts", "answer_text", "explanation",
+              "is_approved", "created_by_ai")
+
+    @admin.display(description="Translation")
+    def short_text(self, obj):
+        return obj.question_text if len(obj.question_text) <= 80 else obj.question_text[:80] + "…"
+
+    @admin.display(description="Exam", ordering="question__exam__title")
+    def question_exam(self, obj):
+        return obj.question.exam
+
+    @admin.display(description="Original question and options")
+    def original(self, obj):
+        if not obj.pk:
+            return "–"
+        q = obj.question
+        rows = [format_html("<p><strong>{}</strong></p>", q.question_text)]
+        for c in q.choices.all():
+            rows.append(format_html("<div>#{}: {}{}</div>", c.id, c.choice_text, " ✔" if c.is_correct else ""))
+        if q.answer_text:
+            rows.append(format_html("<div>Answer: {}</div>", q.answer_text))
+        return format_html_join_safe(rows)
+
+    @admin.action(description="Approve selected translations (show them to students)")
+    def approve(self, request, queryset):
+        updated = queryset.update(is_approved=True)
+        self.message_user(request, f"{updated} translation(s) approved.", messages.SUCCESS)
+
+
+@admin.register(Board)
+class BoardAdmin(admin.ModelAdmin):
+    list_display = ("name", "code", "full_name", "order")
+    list_editable = ("order",)
+    prepopulated_fields = {"code": ("name",)}
 
 
 @admin.register(Subject)

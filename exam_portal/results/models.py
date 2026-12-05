@@ -21,6 +21,9 @@ class Attempt(models.Model):
     )
     exam = models.ForeignKey(Exam, on_delete=models.CASCADE, related_name="attempts")
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.IN_PROGRESS)
+    language = models.CharField(
+        max_length=10, blank=True, help_text="Language the student last used for this exam.",
+    )
     started_at = models.DateTimeField(default=timezone.now)
     submitted_at = models.DateTimeField(null=True, blank=True)
 
@@ -122,14 +125,21 @@ class Attempt(models.Model):
         if not self.is_finished and not self.slots.exists():
             self.assign_questions()
 
-    def paper(self):
-        """The attempt's questions in order, each with ``ordered_choices`` set."""
-        slots = list(self.slots.select_related("question").prefetch_related("question__choices"))
+    def paper(self, language=None):
+        """
+        The attempt's questions in order, each with ``ordered_choices`` set and
+        its text localised (see Question.localise) into ``language``, by
+        default the attempt's own.
+        """
+        slots = list(self.slots.select_related("question").prefetch_related(
+            "question__choices", "question__translations",
+        ))
         for slot in slots:
             choices = {c.id: c for c in slot.question.choices.all()}
             ordered = [choices.pop(cid) for cid in slot.choice_order if cid in choices]
             ordered += sorted(choices.values(), key=lambda c: c.id)  # options added after the start
             slot.question.ordered_choices = ordered
+            slot.question.localise(language if language is not None else self.language)
         return slots
 
     def finalize(self, selected=None, expired=False):

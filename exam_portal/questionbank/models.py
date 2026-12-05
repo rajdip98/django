@@ -86,3 +86,44 @@ class GenerationJob(models.Model):
     @property
     def total_requested(self):
         return sum(count for _, count in self.requested_counts())
+
+
+class TranslationJob(models.Model):
+    """One request to have AI translate an exam's questions into another language."""
+
+    Status = GenerationJob.Status
+
+    exam = models.ForeignKey(Exam, on_delete=models.CASCADE, related_name="translation_jobs")
+    language = models.CharField(
+        max_length=10, choices=settings.EXAM_LANGUAGES,
+        help_text="Translate every question of the exam into this language.",
+    )
+    overwrite = models.BooleanField(
+        "replace existing translations", default=False,
+        help_text="Leave off to translate only questions that have no translation in this language yet.",
+    )
+    approve = models.BooleanField(
+        "show the translations to students straight away", default=False,
+        help_text="Leave off to check them first (Exams > Question translations, filter by exam).",
+    )
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
+    progress = models.CharField(max_length=200, blank=True)
+    translated = models.PositiveIntegerField(default=0)
+    error = models.TextField(blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = "AI translation"
+        verbose_name_plural = "AI translation"
+
+    def __str__(self):
+        return f"{self.exam} → {self.get_language_display()}"
+
+    def clean(self):
+        if self.exam_id and self.language == self.exam.language:
+            raise ValidationError({"language": "The exam is already written in this language."})

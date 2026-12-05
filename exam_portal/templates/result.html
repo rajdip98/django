@@ -52,13 +52,13 @@
           {% else %}<span class="text-secondary">Not answered</span>{% endif %}
         </span>
       </div>
-      <p>{{ q.question_text|linebreaksbr }}</p>
+      <p{% if attempt.language %} lang="{{ attempt.language }}"{% endif %}>{{ q.display_text|linebreaksbr }}</p>
       {% if q.uses_choices %}
         <ul class="list-unstyled mb-0">
           {% for c in q.ordered_choices %}
             <li class="review-choice {% if c.is_correct %}is-correct{% elif c.id == ans.selected_choice_id %}is-wrong{% endif %}">
               {% if c.is_correct %}<i class="bi bi-check-circle-fill"></i>{% elif c.id == ans.selected_choice_id %}<i class="bi bi-x-circle-fill"></i>{% else %}<i class="bi bi-circle"></i>{% endif %}
-              {{ c.choice_text }}
+              {{ c.display_text }}
               {% if c.id == ans.selected_choice_id %}<span class="badge text-bg-light border ms-1">Your answer</span>{% endif %}
             </li>
           {% endfor %}
@@ -72,9 +72,9 @@
           <div class="review-choice is-correct"><i class="bi bi-check-circle-fill"></i> Correct answer: <strong>{{ q.accepted_answers|join:" / " }}</strong></div>
         {% endif %}
       {% endif %}
-      {% if q.explanation or q.source_reference %}
+      {% if q.display_explanation or q.source_reference %}
         <div class="explanation small mt-3">
-          {% if q.explanation %}<i class="bi bi-lightbulb"></i> {{ q.explanation|linebreaksbr }}{% endif %}
+          {% if q.display_explanation %}<i class="bi bi-lightbulb"></i> {{ q.display_explanation|linebreaksbr }}{% endif %}
           {% if q.source_reference %}<div class="text-muted mt-1"><i class="bi bi-book"></i> {{ q.source_reference }}</div>{% endif %}
         </div>
       {% endif %}

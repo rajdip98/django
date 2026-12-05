@@ -1,12 +1,17 @@
-from django.contrib.auth.views import LogoutView
-from django.urls import path
+from allauth.account import views as allauth_views
+from django.urls import include, path
 
 from . import views
 
+# Short names used across the site, served by django-allauth's views. The rest
+# of allauth (Google sign-in, two-factor, sessions, email, password reset) is
+# included below under the same /accounts/ prefix.
 urlpatterns = [
-    path("register/", views.register, name="register"),
-    path("login/", views.StudentLoginView.as_view(), name="login"),
-    path("logout/", LogoutView.as_view(), name="logout"),
+    path("register/", allauth_views.signup, name="register"),
+    path("login/", allauth_views.login, name="login"),
+    path("logout/", allauth_views.logout, name="logout"),
     path("profile/", views.profile, name="profile"),
-    path("password/", views.StudentPasswordChangeView.as_view(), name="password_change"),
+    path("security/", views.security, name="security"),
+    path("password/", allauth_views.password_change, name="password_change"),
+    path("", include("allauth.urls")),
 ]

@@ -3,7 +3,7 @@ from decimal import Decimal
 from django.core.management.base import BaseCommand
 from django.db import transaction
 
-from exams.models import Chapter, Choice, Exam, ExamCategory, Question, Subject
+from exams.models import Board, Chapter, Choice, Exam, ExamCategory, Question, QuestionTranslation, Subject
 from questionbank.importer import import_items
 
 # (category slug, subject, title, duration, negative marks,
@@ -110,6 +110,33 @@ BANK_EXAM = {
     ],
 }
 
+# Board and class, fee, for some demo exams (title: (board code, class, fee)).
+EXAM_SETUP = {
+    "Basic Mathematics": ("tbse", 8, Decimal("0")),
+    "Class 11 Biology – Plant Kingdom (Chapter Test)": ("cbse", 11, Decimal("0")),
+    "Reasoning & Aptitude – Mock Test": (None, None, Decimal("10")),
+}
+
+# Translations of "India GK – Practice Test", in question order: (question, [choices in order]).
+GK_TRANSLATIONS = {
+    "bn": [
+        ("ভারতের রাজধানী কোথায়?", ["মুম্বাই", "নতুন দিল্লি", "কলকাতা", "চেন্নাই"]),
+        ("ভারতের দীর্ঘতম নদী কোনটি?", ["যমুনা", "গোদাবরী", "গঙ্গা", "ব্রহ্মপুত্র"]),
+        ("জাতীয় সংগীত 'জন গণ মন' কে লিখেছেন?",
+         ["বঙ্কিমচন্দ্র চট্টোপাধ্যায়", "রবীন্দ্রনাথ ঠাকুর", "সরোজিনী নাইডু", "সুব্রহ্মণ্য ভারতী"]),
+        ("ভারতে কয়টি রাজ্য আছে (২০২৪)?", ["২৬", "২৮", "২৯", "৩০"]),
+        ("ভারতের জাতীয় পশু কোনটি?", ["সিংহ", "হাতি", "বেঙ্গল টাইগার", "ময়ূর"]),
+    ],
+    "hi": [
+        ("भारत की राजधानी क्या है?", ["मुंबई", "नई दिल्ली", "कोलकाता", "चेन्नई"]),
+        ("भारत की सबसे लंबी नदी कौन सी है?", ["यमुना", "गोदावरी", "गंगा", "ब्रह्मपुत्र"]),
+        ("राष्ट्रगान 'जन गण मन' किसने लिखा?",
+         ["बंकिम चंद्र चट्टोपाध्याय", "रवींद्रनाथ टैगोर", "सरोजिनी नायडू", "सुब्रमण्य भारती"]),
+        ("भारत में कितने राज्य हैं (2024)?", ["26", "28", "29", "30"]),
+        ("भारत का राष्ट्रीय पशु कौन सा है?", ["शेर", "हाथी", "बंगाल टाइगर", "मोर"]),
+    ],
+}
+
 
 class Command(BaseCommand):
     help = "Create sample subjects, exams, questions and choices (skips exams that already exist)."
@@ -132,6 +159,32 @@ class Command(BaseCommand):
         result = import_items(exam, BANK_EXAM["questions"], origin=Question.Origin.MANUAL, approved=True)
         self.stdout.write(self.style.SUCCESS(f"Created exam: {exam.title} ({result.created} questions in the bank)"))
         return 1
+
+    @transaction.atomic
+    def seed_boards_fees_and_languages(self):
+        for title, (board_code, level, fee) in EXAM_SETUP.items():
+            exam = Exam.objects.filter(title=title).first()
+            if exam is None:
+                continue
+            if board_code and exam.board_id is None:
+                exam.board = Board.objects.filter(code=board_code).first()
+                exam.class_level = level
+            if fee and not exam.fee:
+                exam.fee = fee
+            exam.save()
+        exam = Exam.objects.filter(title="India GK – Practice Test").first()
+        if exam is None:
+            return
+        questions = list(exam.questions.order_by("order", "id").prefetch_related("choices"))
+        for language, rows in GK_TRANSLATIONS.items():
+            for question, (text, choice_texts) in zip(questions, rows):
+                choices = sorted(question.choices.all(), key=lambda c: c.id)
+                QuestionTranslation.objects.get_or_create(
+                    question=question, language=language,
+                    defaults={"question_text": text,
+                              "choice_texts": {str(c.id): t for c, t in zip(choices, choice_texts)}},
+                )
+        self.stdout.write(self.style.SUCCESS("Boards, fees and Bengali/Hindi translations set on demo exams."))
 
     def handle(self, *args, **options):
         created = 0
@@ -163,4 +216,5 @@ class Command(BaseCommand):
             created += 1
             self.stdout.write(self.style.SUCCESS(f"Created exam: {title}"))
         created += self.seed_chapter_bank()
+        self.seed_boards_fees_and_languages()
         self.stdout.write(self.style.SUCCESS(f"Done. {created} exam(s) created."))

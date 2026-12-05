@@ -14,10 +14,14 @@ EXAMINER_PERMISSIONS = {
     ("exams", "chapter"): ["add", "change", "view"],
     ("exams", "exam"): ["add", "change", "delete", "view"],
     ("exams", "question"): ["add", "change", "delete", "view"],
+    ("exams", "questiontranslation"): ["add", "change", "delete", "view"],
+    ("exams", "board"): ["view"],
     ("exams", "choice"): ["add", "change", "delete", "view"],
     ("results", "attempt"): ["view"],
     ("results", "answer"): ["view"],
     ("questionbank", "generationjob"): ["add", "view"],
+    ("questionbank", "translationjob"): ["add", "view"],
+    ("portal", "notice"): ["add", "change", "delete", "view"],
 }
 
 
@@ -30,7 +34,7 @@ def ensure_examiner_group(sender=None, apps=global_apps, using="default", **kwar
         return
     # Permissions are normally created by a post_migrate handler of their own,
     # which may not have run yet for these apps.
-    for label in ("exams", "results", "questionbank"):
+    for label in ("exams", "results", "questionbank", "portal"):
         try:
             create_permissions(global_apps.get_app_config(label), verbosity=0, using=using)
         except LookupError:

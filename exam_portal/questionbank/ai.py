@@ -259,17 +259,19 @@ def run_job(job_id, client=None):
     return job
 
 
-def _run_in_thread(job_id):
+def _run_in_thread(runner, job_id):
     try:
-        run_job(job_id)
+        runner(job_id)
     finally:
         connection.close()
 
 
-def start_in_background(job):
-    """Run the job in a background thread once the current transaction commits."""
+def start_in_background(job, runner=None):
+    """Run the job (``run_job`` by default) in a background thread once the current transaction commits."""
     if not settings.QUESTION_AI_RUN_IN_BACKGROUND:
         return False
-    thread = threading.Thread(target=_run_in_thread, args=(job.pk,), name=f"question-job-{job.pk}", daemon=True)
+    runner = runner or run_job
+    thread = threading.Thread(target=_run_in_thread, args=(runner, job.pk),
+                              name=f"{type(job).__name__}-{job.pk}", daemon=True)
     transaction.on_commit(thread.start)
     return True

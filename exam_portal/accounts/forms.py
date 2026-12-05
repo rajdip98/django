@@ -1,8 +1,7 @@
 from django import forms
-from django.contrib.auth.forms import AuthenticationForm, PasswordChangeForm, UserCreationForm
 from django.contrib.auth.models import User
 
-from .models import Profile
+from .models import CLASS_LEVELS, Profile
 
 
 class BootstrapMixin:
@@ -12,18 +11,25 @@ class BootstrapMixin:
             field.widget.attrs.setdefault("class", css)
 
 
-def _email_taken(email, exclude_user=None):
-    qs = User.objects.filter(email__iexact=email)
-    if exclude_user is not None:
-        qs = qs.exclude(pk=exclude_user.pk)
-    return qs.exists()
+class SignupDetailsForm(forms.Form):
+    """
+    Extra fields on the sign-up form (django-allauth adds email, username and
+    password). Also used when someone signs up with Google and allauth needs
+    to ask for details.
+    """
 
-
-class StudentRegistrationForm(BootstrapMixin, UserCreationForm):
     first_name = forms.CharField(max_length=150, label="First name")
     last_name = forms.CharField(max_length=150, label="Last name")
-    email = forms.EmailField(label="Email address")
-    learner_type = forms.ChoiceField(label="I am a", choices=Profile.LearnerType.choices)
+    learner_type = forms.ChoiceField(
+        label="I am a", choices=Profile.LearnerType.choices, initial=Profile.LearnerType.SCHOOL,
+    )
+    board = forms.ModelChoiceField(
+        label="Board (school students, optional)", required=False, queryset=None, empty_label="—",
+    )
+    class_level = forms.TypedChoiceField(
+        label="Class (optional)", required=False, coerce=int, empty_value=None,
+        choices=[("", "—")] + CLASS_LEVELS,
+    )
     institution = forms.CharField(
         label="School / college / organisation (optional)", max_length=200, required=False,
     )
@@ -32,38 +38,31 @@ class StudentRegistrationForm(BootstrapMixin, UserCreationForm):
         choices=[("", "Select…")] + Profile._meta.get_field("state").choices,
     )
 
-    class Meta(UserCreationForm.Meta):
-        model = User
-        fields = ("username", "first_name", "last_name", "email")
-
-    field_order = ["first_name", "last_name", "username", "email", "learner_type",
-                   "institution", "state", "password1", "password2"]
-
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self._style_fields()
+        from exams.models import Board
 
-    def clean_email(self):
-        email = self.cleaned_data["email"].strip().lower()
-        if _email_taken(email):
-            raise forms.ValidationError("An account with this email already exists.")
-        return email
+        self.fields["board"].queryset = Board.objects.all()
 
-    def save(self, commit=True):
-        user = super().save(commit=commit)
-        if commit:
-            profile, _ = Profile.objects.get_or_create(user=user)
-            profile.learner_type = self.cleaned_data["learner_type"]
-            profile.institution = self.cleaned_data["institution"]
-            profile.state = self.cleaned_data["state"]
-            profile.save()
-        return user
+    def signup(self, request, user):
+        user.first_name = self.cleaned_data["first_name"]
+        user.last_name = self.cleaned_data["last_name"]
+        user.save(update_fields=["first_name", "last_name"])
+        profile, _ = Profile.objects.get_or_create(user=user)
+        profile.learner_type = self.cleaned_data["learner_type"]
+        profile.board = self.cleaned_data["board"]
+        profile.class_level = self.cleaned_data["class_level"]
+        profile.institution = self.cleaned_data["institution"]
+        profile.state = self.cleaned_data["state"]
+        profile.save()
 
 
 class UserDetailsForm(BootstrapMixin, forms.ModelForm):
+    """Name only: email addresses are managed on the allauth email page (with verification)."""
+
     class Meta:
         model = User
-        fields = ("first_name", "last_name", "email")
+        fields = ("first_name", "last_name")
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -71,30 +70,12 @@ class UserDetailsForm(BootstrapMixin, forms.ModelForm):
             self.fields[name].required = True
         self._style_fields()
 
-    def clean_email(self):
-        email = self.cleaned_data["email"].strip().lower()
-        if _email_taken(email, exclude_user=self.instance):
-            raise forms.ValidationError("An account with this email already exists.")
-        return email
-
 
 class ProfileForm(BootstrapMixin, forms.ModelForm):
     class Meta:
         model = Profile
-        fields = ("learner_type", "institution", "state")
+        fields = ("learner_type", "board", "class_level", "preferred_language", "institution", "state")
 
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self._style_fields()
-
-
-class StudentLoginForm(BootstrapMixin, AuthenticationForm):
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self._style_fields()
-
-
-class StyledPasswordChangeForm(BootstrapMixin, PasswordChangeForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self._style_fields()

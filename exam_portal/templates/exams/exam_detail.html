@@ -8,6 +8,8 @@
         {% if exam.category %}<span class="badge bg-brand-soft text-brand"><i class="bi {{ exam.category.icon }}"></i> {{ exam.category }}</span>{% endif %}
         <span class="badge text-bg-light border">{{ exam.subject }}</span>
         {% if exam.chapter %}<span class="badge text-bg-light border"><i class="bi bi-bookmark"></i> {{ exam.chapter.name }}</span>{% endif %}
+        {% if exam.board %}<span class="badge text-bg-primary">{{ exam.board }}</span>{% endif %}
+        {% if exam.class_level %}<span class="badge text-bg-light border">{{ exam.get_class_level_display }}</span>{% endif %}
         <h1 class="h3 fw-bold mt-2">{{ exam.title }}</h1>
         {% if exam.description %}<p class="text-muted">{{ exam.description|linebreaksbr }}</p>{% endif %}
 
@@ -36,6 +38,8 @@
             <li>There is no negative marking.</li>
           {% endif %}
           <li>Your answers are submitted automatically when the time runs out.</li>
+          {% if languages|length > 1 %}<li><i class="bi bi-translate"></i> You can take this exam in {% for code, name in languages %}{{ name }}{% if not forloop.last %}, {% endif %}{% endfor %}, and switch language at any time during the exam.</li>{% endif %}
+          {% if exam.fee %}<li><i class="bi bi-wallet2"></i> Fee: <strong>₹{{ exam.fee|floatformat:"-2" }}</strong>, paid from your wallet when you start{% if exam.allow_retake %} (each attempt){% endif %}. Your balance: ₹{{ balance }}.</li>{% endif %}
           {% if not exam.allow_retake %}<li>You can take this exam <strong>only once</strong>.</li>{% endif %}
           {% if exam.available_from or exam.available_until %}
             <li>Exam window:
@@ -53,8 +57,17 @@
         {% if can_start %}
           <form method="post" action="{% url 'start_exam' exam.pk %}" class="mt-4">
             {% csrf_token %}
+            {% if languages|length > 1 and not open_attempt %}
+              <label class="form-label fw-semibold" for="start-language"><i class="bi bi-translate"></i> Exam language</label>
+              <select class="form-select mb-3" id="start-language" name="language">
+                {% for code, name in languages %}<option value="{{ code }}"{% if code == default_language %} selected{% endif %}>{{ name }}</option>{% endfor %}
+              </select>
+            {% endif %}
+            {% if exam.fee and not open_attempt and balance < exam.fee %}
+              <div class="alert alert-warning small">Your wallet has ₹{{ balance }}; this exam costs ₹{{ exam.fee|floatformat:"-2" }}. <a href="{% url 'wallet' %}">Add money</a> first.</div>
+            {% endif %}
             <button class="btn btn-brand btn-lg w-100">
-              {% if open_attempt %}Resume exam{% else %}Start exam{% endif %}
+              {% if open_attempt %}Resume exam{% elif exam.fee %}Pay ₹{{ exam.fee|floatformat:"-2" }} and start{% else %}Start exam{% endif %}
             </button>
           </form>
         {% elif not is_open %}

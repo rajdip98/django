@@ -8,16 +8,20 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from accounts.models import CLASS_LEVELS
+from payments import services as payments
+from portal.models import Notice
 from results.models import Attempt
 
-from .models import Chapter, Exam, ExamCategory, Question, Subject
+from .i18n import ui_strings
+from .models import Board, Chapter, Exam, ExamCategory, Question, Subject, language_name
 
 
 def _published_exams():
     """Active exams with at least one approved, auto-graded question (open yet or not)."""
     return (
         Exam.objects.filter(is_active=True)
-        .select_related("subject", "category", "chapter")
+        .select_related("subject", "category", "chapter", "board")
         .annotate(num_questions=Count("questions", filter=Question.exam_ready_q("questions__")))
         .filter(num_questions__gt=0)
     )
@@ -42,7 +46,12 @@ def home(request):
         "exams": _available_exams().count(),
         "subjects": Subject.objects.count(),
     }
-    return render(request, "home.html", {"stats": stats, "categories": _categories_with_counts()})
+    return render(request, "home.html", {
+        "stats": stats,
+        "categories": _categories_with_counts(),
+        "boards": Board.objects.all(),
+        "notices": Notice.objects.visible()[:3],
+    })
 
 
 @login_required
@@ -65,6 +74,17 @@ def dashboard(request):
     if chapter_id.isdigit():
         exams = exams.filter(chapter_id=chapter_id)
         upcoming = upcoming.filter(chapter_id=chapter_id)
+
+    board_code = request.GET.get("board", "")
+    selected_board = Board.objects.filter(code=board_code).first() if board_code else None
+    if selected_board:
+        exams = exams.filter(board=selected_board)
+        upcoming = upcoming.filter(board=selected_board)
+
+    class_level = request.GET.get("class", "")
+    if class_level.isdigit():
+        exams = exams.filter(class_level=int(class_level))
+        upcoming = upcoming.filter(class_level=int(class_level))
 
     chapters = Chapter.objects.filter(exams__in=_available_exams().values("id")).select_related("subject")
     if subject_id.isdigit():
@@ -100,6 +120,12 @@ def dashboard(request):
         "selected_subject": subject_id,
         "chapters": chapters.distinct(),
         "selected_chapter": chapter_id,
+        "boards": Board.objects.all(),
+        "selected_board": selected_board,
+        "class_levels": CLASS_LEVELS,
+        "selected_class": class_level,
+        "notices": Notice.objects.visible(request.user)[:5],
+        "balance": payments.balance_of(request.user),
         "recent_attempts": recent,
         "stats": {
             "taken": finished.count(),
@@ -126,17 +152,32 @@ def exam_detail(request, pk):
         ),
         "last_attempt": attempts.exclude(status=Attempt.Status.IN_PROGRESS).first(),
         "revision_count": exam.revision_questions.count(),
+        "languages": exam.language_choices(),
+        "default_language": _default_language(request.user, exam),
+        "balance": payments.balance_of(request.user),
     })
+
+
+def _default_language(user, exam):
+    preferred = getattr(getattr(user, "profile", None), "preferred_language", "")
+    return preferred if preferred in exam.available_languages() else exam.language
 
 
 @login_required
 def revision(request, pk):
     """Short and conceptual questions with model answers, for study rather than grading."""
     exam = get_object_or_404(_published_exams(), pk=pk)
-    questions = exam.revision_questions
-    if not questions.exists():
+    questions = list(exam.revision_questions.prefetch_related("translations"))
+    if not questions:
         raise Http404("This exam has no revision questions.")
-    return render(request, "exams/revision.html", {"exam": exam, "questions": questions})
+    language = request.GET.get("lang", "")
+    if language not in exam.available_languages():
+        language = _default_language(request.user, exam)
+    for q in questions:
+        q.localise(language)
+    return render(request, "exams/revision.html", {
+        "exam": exam, "questions": questions, "language": language, "languages": exam.language_choices(),
+    })
 
 
 @login_required
@@ -157,13 +198,23 @@ def start_exam(request, pk):
         messages.info(request, "You have already taken this exam.")
         return redirect("result_detail", attempt_id=attempts.first().pk)
 
+    language = request.POST.get("language", "")
+    if language not in exam.available_languages():
+        language = _default_language(request.user, exam)
+
     try:
         with transaction.atomic():
-            attempt = Attempt.objects.create(student=request.user, exam=exam)
+            attempt = Attempt.objects.create(student=request.user, exam=exam, language=language)
+            if exam.fee:
+                payments.pay_exam_fee(request.user, exam, attempt)
             attempt.assign_questions()
     except IntegrityError:
         # A double click started an attempt in parallel; resume that one.
         attempt = attempts.get(status=Attempt.Status.IN_PROGRESS)
+    except payments.InsufficientBalance as exc:
+        messages.error(request, f"This exam costs ₹{exam.fee} and your wallet has ₹{exc.balance}. "
+                                "Add money to your wallet first.")
+        return redirect("wallet")
     return redirect("take_exam", attempt_id=attempt.pk)
 
 
@@ -187,11 +238,28 @@ def take_exam(request, attempt_id):
     if response:
         return response
     attempt.ensure_paper()
+    exam = attempt.exam
+    codes = exam.available_languages()
+    current = attempt.language if attempt.language in codes else exam.language
+    slots = attempt.paper(language=exam.language)
+    for slot in slots:
+        # Every language is on the page, so switching needs no reload and keeps the answers.
+        q = slot.question
+        q.lang_texts = [(code, q.localise(code).display_text) for code in codes]
+        for c in q.ordered_choices:
+            c.lang_texts = []
+        for code in codes:
+            q.localise(code)
+            for c in q.ordered_choices:
+                c.lang_texts.append((code, c.display_text))
     return render(request, "exams/exam.html", {
         "attempt": attempt,
-        "exam": attempt.exam,
-        "slots": attempt.paper(),
+        "exam": exam,
+        "slots": slots,
         "seconds_left": attempt.seconds_left,
+        "languages": [(code, language_name(code)) for code in codes],
+        "current_language": current,
+        "ui_strings": {code: ui_strings(code) for code in codes},
     })
 
 
@@ -213,6 +281,11 @@ def submit_exam(request, attempt_id):
                 selected[q_id] = int(value)
         elif value.strip():
             selected[q_id] = value
+
+    language = request.POST.get("language", "")
+    if language in attempt.exam.available_languages() and language != attempt.language:
+        attempt.language = language
+        attempt.save(update_fields=["language"])
 
     attempt.finalize(selected)
     messages.success(request, "Your answers have been submitted.")

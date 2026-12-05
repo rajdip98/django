@@ -77,11 +77,44 @@
 
   refreshProgress();
 
+  // ---- language: switch at any time; answers stay because choice ids do not change
+  const languageSelect = document.getElementById("exam-language");
+  const languageInput = document.getElementById("language-input");
+  const uiStringsEl = document.getElementById("exam-ui-strings");
+  const uiStrings = uiStringsEl ? JSON.parse(uiStringsEl.textContent) : {};
+  const languageKey = storageKey + "-language";
+
+  function showLanguage(code) {
+    form.querySelectorAll("[data-lang]").forEach(function (el) { el.hidden = el.dataset.lang !== code; });
+    const words = uiStrings[code] || {};
+    document.querySelectorAll("[data-ui]").forEach(function (el) {
+      if (words[el.dataset.ui]) el.textContent = words[el.dataset.ui];
+    });
+    form.querySelectorAll("[data-ui-placeholder]").forEach(function (el) {
+      if (words[el.dataset.uiPlaceholder]) el.placeholder = words[el.dataset.uiPlaceholder];
+    });
+    document.documentElement.lang = code;
+    if (languageInput) languageInput.value = code;
+    try { localStorage.setItem(languageKey, code); } catch (e) { /* ignore */ }
+  }
+
+  if (languageSelect) {
+    let savedLanguage = null;
+    try { savedLanguage = localStorage.getItem(languageKey); } catch (e) { /* ignore */ }
+    if (savedLanguage && languageSelect.querySelector('option[value="' + CSS.escape(savedLanguage) + '"]')) {
+      languageSelect.value = savedLanguage;
+    }
+    languageSelect.addEventListener("change", function () { showLanguage(languageSelect.value); });
+    showLanguage(languageSelect.value);
+  } else if (form.dataset.language) {
+    showLanguage(form.dataset.language);
+  }
+
   // ---- submitting ---------------------------------------------------------
   function submitExam() {
     if (submitting) return;
     submitting = true;
-    try { localStorage.removeItem(storageKey); } catch (e) { /* ignore */ }
+    try { localStorage.removeItem(storageKey); localStorage.removeItem(languageKey); } catch (e) { /* ignore */ }
     form.submit();
   }
 

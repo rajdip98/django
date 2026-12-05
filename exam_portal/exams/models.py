@@ -1,10 +1,34 @@
 from decimal import Decimal
 
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models import Q
 from django.utils import timezone
+
+from accounts.models import CLASS_LEVELS
+
+LANGUAGE_NAMES = dict(settings.EXAM_LANGUAGES)
+
+
+def language_name(code):
+    return LANGUAGE_NAMES.get(code, code)
+
+
+class Board(models.Model):
+    """An education board, e.g. CBSE or TBSE (Tripura Board of Secondary Education)."""
+
+    code = models.SlugField(max_length=20, unique=True, help_text="Short name, e.g. cbse or tbse.")
+    name = models.CharField(max_length=30, unique=True, help_text="Shown to students, e.g. CBSE.")
+    full_name = models.CharField(max_length=200, blank=True)
+    order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["order", "name"]
+
+    def __str__(self):
+        return self.name
 
 
 class ExamCategory(models.Model):
@@ -59,12 +83,26 @@ class Exam(models.Model):
     category = models.ForeignKey(
         ExamCategory, on_delete=models.PROTECT, related_name="exams", null=True,
     )
+    board = models.ForeignKey(
+        Board, on_delete=models.PROTECT, related_name="exams", null=True, blank=True,
+        help_text="School exams: the board whose syllabus this follows. Leave empty for other exams.",
+    )
+    class_level = models.PositiveSmallIntegerField("Class", null=True, blank=True, choices=CLASS_LEVELS)
     subject = models.ForeignKey(Subject, on_delete=models.PROTECT, related_name="exams")
     chapter = models.ForeignKey(
         Chapter, on_delete=models.SET_NULL, related_name="exams", null=True, blank=True,
         help_text="Optional. The chapter this exam's question bank comes from.",
     )
     description = models.TextField(blank=True)
+    language = models.CharField(
+        max_length=10, choices=settings.EXAM_LANGUAGES, default="en",
+        help_text="The language the questions are written in. Add translations to offer more languages.",
+    )
+    fee = models.DecimalField(
+        "Fee (₹)", max_digits=8, decimal_places=2, default=Decimal("0"),
+        validators=[MinValueValidator(Decimal("0"))],
+        help_text="Paid from the student's wallet each time they start the exam. 0 = free.",
+    )
     duration = models.PositiveIntegerField(
         help_text="Duration in minutes",
         validators=[MinValueValidator(1)],
@@ -118,6 +156,23 @@ class Exam(models.Model):
             raise ValidationError({"chapter": "This chapter belongs to a different subject."})
         if self.available_from and self.available_until and self.available_until <= self.available_from:
             raise ValidationError({"available_until": "Must be later than 'available from'."})
+
+    @property
+    def is_free(self):
+        return not self.fee
+
+    def available_languages(self):
+        """Codes of the languages this exam can be taken in, the original first."""
+        codes = set(
+            QuestionTranslation.objects.filter(question__exam=self, is_approved=True)
+            .values_list("language", flat=True).distinct()
+        )
+        codes.discard(self.language)
+        ordered = [code for code, _ in settings.EXAM_LANGUAGES if code in codes]
+        return [self.language] + ordered
+
+    def language_choices(self):
+        return [(code, language_name(code)) for code in self.available_languages()]
 
     @staticmethod
     def open_filter(now=None):
@@ -247,7 +302,37 @@ class Question(models.Model):
 
     @property
     def accepted_answers(self):
-        return [a.strip() for a in self.answer_text.split("|") if a.strip()]
+        """The answer and its alternatives, in the original language and every translation."""
+        texts = [self.answer_text] + [t.answer_text for t in self.translations.all() if t.is_approved]
+        answers = []
+        for text in texts:
+            for a in text.split("|"):
+                if a.strip() and a.strip() not in answers:
+                    answers.append(a.strip())
+        return answers
+
+    def translation(self, language):
+        """The QuestionTranslation for ``language``, or None (uses prefetched translations)."""
+        for t in self.translations.all():
+            if t.language == language and t.is_approved:
+                return t
+        return None
+
+    def localise(self, language):
+        """
+        Put the text in ``language`` on this object (falling back to the original
+        wording for anything not translated): ``display_text``,
+        ``display_explanation``, ``display_answer`` and ``display_text`` on each
+        of ``ordered_choices`` (or the choices).
+        """
+        t = self.translation(language) if language else None
+        self.display_text = (t and t.question_text) or self.question_text
+        self.display_explanation = (t and t.explanation) or self.explanation
+        self.display_answer = (t and t.answer_text) or self.answer_text
+        choice_texts = (t.choice_texts if t else None) or {}
+        for c in getattr(self, "ordered_choices", None) or self.choices.all():
+            c.display_text = choice_texts.get(str(c.id)) or c.choice_text
+        return self
 
     def is_text_answer_correct(self, text):
         given = normalise_answer(text)
@@ -268,3 +353,43 @@ class Choice(models.Model):
 
     def __str__(self):
         return self.choice_text
+
+
+class QuestionTranslation(models.Model):
+    """The same question in another language. Choices keep their ids, so answers and marking do not change."""
+
+    question = models.ForeignKey(Question, on_delete=models.CASCADE, related_name="translations")
+    language = models.CharField(max_length=10, choices=settings.EXAM_LANGUAGES)
+    question_text = models.TextField()
+    choice_texts = models.JSONField(
+        default=dict, blank=True,
+        help_text='Multiple choice and true/false: the translated options keyed by choice id, '
+                  'e.g. {"12": "নতুন দিল্লি", "13": "কলকাতা"}.',
+    )
+    answer_text = models.TextField(
+        blank=True,
+        help_text="Fill in the blank: answers in this language (also accepted when marking). "
+                  "Short and conceptual: the model answer.",
+    )
+    explanation = models.TextField(blank=True)
+    is_approved = models.BooleanField(
+        default=True, help_text="Only approved translations are shown to students. AI translations start "
+                                "unapproved unless the teacher approved them when starting the job.",
+    )
+    created_by_ai = models.BooleanField(default=False)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["language"]
+        constraints = [
+            models.UniqueConstraint(fields=["question", "language"], name="one_translation_per_language"),
+        ]
+
+    def __str__(self):
+        return f"{self.question} [{self.language}]"
+
+    def clean(self):
+        if self.question_id and self.language == self.question.exam.language:
+            raise ValidationError({"language": "This is the exam's own language; edit the question instead."})
+        if self.choice_texts and not isinstance(self.choice_texts, dict):
+            raise ValidationError({"choice_texts": "Use an object that maps choice ids to text."})

@@ -1,37 +1,17 @@
+from urllib.parse import urlencode
+
+from allauth.mfa.utils import is_mfa_enabled
+from allauth.socialaccount.models import SocialAccount
 from django.contrib import messages
-from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
-from django.contrib.auth.views import LoginView, PasswordChangeView
 from django.db import transaction
+from django.http import HttpResponseRedirect
 from django.shortcuts import redirect, render
-from django.urls import reverse_lazy
+from django.urls import reverse
+from django.utils.http import url_has_allowed_host_and_scheme
 
-from .forms import (
-    ProfileForm,
-    StudentLoginForm,
-    StudentRegistrationForm,
-    StyledPasswordChangeForm,
-    UserDetailsForm,
-)
-from .models import Profile
-
-
-def register(request):
-    if request.user.is_authenticated:
-        return redirect("dashboard")
-
-    if request.method == "POST":
-        form = StudentRegistrationForm(request.POST)
-        if form.is_valid():
-            with transaction.atomic():
-                user = form.save()
-            login(request, user)
-            messages.success(request, f"Welcome, {user.first_name}! Your account is ready.")
-            return redirect("dashboard")
-    else:
-        form = StudentRegistrationForm()
-
-    return render(request, "accounts/register.html", {"form": form})
+from .forms import ProfileForm, UserDetailsForm
+from .models import LoginEvent, Profile
 
 
 @login_required
@@ -55,17 +35,27 @@ def profile(request):
     })
 
 
-class StudentLoginView(LoginView):
-    template_name = "accounts/login.html"
-    authentication_form = StudentLoginForm
-    redirect_authenticated_user = True
+@login_required
+def security(request):
+    """Sign-in methods, two-factor status and the login history of the current user."""
+    events = LoginEvent.objects.filter(user=request.user)[:25]
+    return render(request, "accounts/security.html", {
+        "events": events,
+        "google_accounts": SocialAccount.objects.filter(user=request.user, provider="google"),
+        "mfa_enabled": is_mfa_enabled(request.user),
+        "has_password": request.user.has_usable_password(),
+    })
 
 
-class StudentPasswordChangeView(PasswordChangeView):
-    template_name = "accounts/password_change.html"
-    form_class = StyledPasswordChangeForm
-    success_url = reverse_lazy("profile")
-
-    def form_valid(self, form):
-        messages.success(self.request, "Your password has been changed.")
-        return super().form_valid(form)
+def admin_login(request):
+    """The admin's own login page skips two-factor; send everyone to the main sign-in instead."""
+    next_url = request.GET.get("next", "")
+    if not url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()},
+                                           require_https=request.is_secure()):
+        next_url = reverse("admin:index")
+    if request.user.is_authenticated:
+        if not request.user.is_staff:
+            messages.error(request, "Your account does not have access to the admin.")
+            return redirect("dashboard")
+        return HttpResponseRedirect(next_url)
+    return redirect(f"{reverse('login')}?{urlencode({'next': next_url})}")

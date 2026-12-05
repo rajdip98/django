@@ -103,3 +103,25 @@ main { flex: 1; }
 .difficulty-medium { background: #fff3cd; color: #8a6100; }
 .difficulty-hard { background: #f8d7da; color: #a52834; }
 details > summary { cursor: pointer; }
+
+/* ---- notifications, languages, notices ---------------------------------- */
+.notif-badge { position: absolute; top: 2px; right: -2px; font-size: .6rem; }
+.language-select { width: auto; min-width: 7rem; }
+.exam-topbar .language-select { background-color: rgba(255,255,255,.95); }
+.auth-card { max-width: 460px; margin: 0 auto; }
+.notice { border-left: 4px solid var(--bs-primary); }
+.border-brand { border-color: var(--brand, #4f46e5) !important; }
+
+/* ---- AI control centre -------------------------------------------------- */
+.chat-window { height: 60vh; min-height: 320px; overflow-y: auto; background: #f8f9fb; }
+.chat-msg { display: flex; margin-bottom: .75rem; }
+.chat-bubble { max-width: 85%; padding: .6rem .9rem; border-radius: 1rem; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.06); overflow-wrap: anywhere; }
+.chat-user { justify-content: flex-end; }
+.chat-user .chat-bubble { background: var(--brand, #4f46e5); color: #fff; border-bottom-right-radius: .25rem; }
+.chat-ai .chat-bubble { border-bottom-left-radius: .25rem; }
+.chat-system { justify-content: center; }
+.chat-system .chat-bubble { background: #eef2ff; color: #3730a3; max-width: 95%; }
+.ai-text p:last-child, .ai-text ul:last-child, .ai-text ol:last-child { margin-bottom: 0; }
+.ai-text table { background: #fff; }
+.ai-composer textarea { resize: vertical; }
+.action-result { white-space: pre-wrap; max-height: 8rem; overflow: auto; }

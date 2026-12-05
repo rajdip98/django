@@ -129,6 +129,7 @@ class AdminImportAndReviewTests(TestCase):
         base = {
             "exam": self.exam.pk, "question_text": "Q", "difficulty": "medium", "marks": 1, "order": 0,
             "is_approved": "on", "choices-TOTAL_FORMS": 2, "choices-INITIAL_FORMS": 0,
+            "translations-TOTAL_FORMS": 0, "translations-INITIAL_FORMS": 0,
         }
         # A fill-in-the-blank question needs an answer and takes no choices.
         response = self.client.post(url, {**base, "question_type": "fill_blank", "choices-0-choice_text": "x"})
@@ -351,3 +352,66 @@ class StudentPagesTests(TestCase):
         self.exam.chapter = Chapter.objects.create(subject=Subject.objects.create(name="Physics"), name="Motion")
         with self.assertRaises(ValidationError):
             self.exam.full_clean()
+
+
+class TranslationJobTests(TestCase):
+    """The AI translation job, with a fake client (no network)."""
+
+    def setUp(self):
+        from exams.tests import make_exam
+
+        self.exam, self.qs = make_exam(title="Translate me")
+        self.blank = Question.objects.create(exam=self.exam, question_type="fill_blank", question_text="H2__",
+                                             answer_text="O", is_approved=True)
+
+    def _client(self, payload):
+        requests = []
+
+        def stream(**kwargs):
+            requests.append(kwargs)
+            message = SimpleNamespace(stop_reason="end_turn", stop_details=None,
+                                      content=[SimpleNamespace(type="text", text=json.dumps(payload))])
+            return FakeStream(message)
+
+        client = SimpleNamespace(messages=SimpleNamespace(stream=stream))
+        return client, requests
+
+    def _payload(self, skip_choice=False):
+        items = []
+        for i, (q, right, wrong) in enumerate(self.qs):
+            options = [{"id": right.id, "text": "ঠিক"}] + ([] if skip_choice and i == 0 else [{"id": wrong.id, "text": "ভুল"}])
+            items.append({"id": q.id, "question": f"প্রশ্ন {i}", "options": options, "answer": "", "explanation": ""})
+        items.append({"id": self.blank.id, "question": "H2__ (বাংলা)", "options": [], "answer": "ও", "explanation": ""})
+        return {"translations": items}
+
+    def test_translates_and_keeps_choice_ids(self):
+        from exams.models import QuestionTranslation
+        from questionbank.models import TranslationJob
+        from questionbank.translate import run_translation_job
+
+        job = TranslationJob.objects.create(exam=self.exam, language="bn", approve=True)
+        client, requests = self._client(self._payload())
+        job = run_translation_job(job.pk, client=client)
+        self.assertEqual(job.status, TranslationJob.Status.DONE, job.error)
+        self.assertEqual(job.translated, 4)
+        self.assertIn("output_config", requests[0])
+        q, right, _ = self.qs[0]
+        t = QuestionTranslation.objects.get(question=q, language="bn")
+        self.assertEqual(t.choice_texts[str(right.id)], "ঠিক")
+        self.assertTrue(t.created_by_ai)
+        self.assertEqual(self.exam.available_languages(), ["en", "bn"])
+        self.blank.refresh_from_db()
+        self.assertTrue(self.blank.is_text_answer_correct("ও"))
+
+    def test_incomplete_translation_is_skipped_and_unapproved_by_default(self):
+        from exams.models import QuestionTranslation
+        from questionbank.models import TranslationJob
+        from questionbank.translate import run_translation_job
+
+        job = TranslationJob.objects.create(exam=self.exam, language="bn")
+        client, _ = self._client(self._payload(skip_choice=True))
+        job = run_translation_job(job.pk, client=client)
+        self.assertEqual(job.translated, 3)  # the question missing a choice was not saved
+        self.assertFalse(QuestionTranslation.objects.filter(question=self.qs[0][0]).exists())
+        self.assertFalse(QuestionTranslation.objects.filter(is_approved=True).exists())
+        self.assertEqual(self.exam.available_languages(), ["en"])
