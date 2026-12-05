@@ -1,7 +1,8 @@
 <?php
 /*
  * The website's SQL database, "student2_exam_portal": student accounts, exams and their questions,
- * exam attempts and results, contact messages and registrations.
+ * exam attempts and results, contact messages and registrations, certificates, and the replies to
+ * contact messages (written by the admin or by the AI).
  *
  * Which database:
  *   - MySQL / MariaDB (cPanel → MySQL Databases), or PostgreSQL, when contact-settings.php names one:
@@ -26,7 +27,7 @@ if (basename($_SERVER['SCRIPT_FILENAME'] ?? '') === basename(__FILE__)) {
 require_once __DIR__ . '/contact-storage.php';
 
 const DB_NAME = 'student2_exam_portal';
-const DB_SCHEMA_VERSION = '1';
+const DB_SCHEMA_VERSION = '2';   // 2: site_certificates and site_replies
 const DB_DRIVERS = ['mysql' => 'MySQL / MariaDB', 'pgsql' => 'PostgreSQL', 'sqlite' => 'Database file (SQLite)'];
 
 /* Where the database cannot be used: the pages show a short "try again later" instead of an error. */
@@ -162,11 +163,52 @@ function db_tables() {
             'primary' => 'id',
             'keys' => ['site_registrations_email' => 'email', 'site_registrations_seq' => 'seq'],
         ],
+        'site_certificates' => [
+            'columns' => [
+                'code' => 'VARCHAR(20) NOT NULL',
+                'email' => 'VARCHAR(191) NOT NULL',
+                'name' => 'VARCHAR(200) NOT NULL',
+                'title' => 'VARCHAR(120) NOT NULL',
+                'line' => 'VARCHAR(400) NOT NULL',
+                'course' => 'VARCHAR(200) NOT NULL',
+                'score' => 'VARCHAR(80) NOT NULL',
+                'issued_on' => 'VARCHAR(10) NOT NULL',
+                'design' => 'VARCHAR(20) NOT NULL',
+                'signer' => 'VARCHAR(100) NOT NULL',
+                'signer_role' => 'VARCHAR(100) NOT NULL',
+                'attempt_id' => 'VARCHAR(20) NULL',
+                'exam_id' => 'INTEGER NULL',
+                'revoked_at' => '{DATETIME} NULL',
+                'created_at' => '{DATETIME} NOT NULL',
+            ],
+            'primary' => 'code',
+            'keys' => ['site_certificates_email' => 'email', 'site_certificates_attempt' => 'attempt_id'],
+        ],
+        'site_replies' => [
+            'columns' => [
+                'id' => 'VARCHAR(24) NOT NULL',
+                'message_id' => 'VARCHAR(24) NOT NULL',
+                'created_at' => '{DATETIME} NOT NULL',
+                'status' => 'VARCHAR(10) NOT NULL',
+                'source' => 'VARCHAR(10) NOT NULL',
+                'ai_name' => 'VARCHAR(20) NOT NULL',
+                'category' => 'VARCHAR(30) NOT NULL',
+                'need' => 'VARCHAR(300) NOT NULL',
+                'needs_human' => 'SMALLINT NOT NULL',
+                'subject' => 'VARCHAR(200) NOT NULL',
+                'body' => 'TEXT NOT NULL',
+                'error' => 'VARCHAR(300) NOT NULL',
+                'sent_at' => '{DATETIME} NULL',
+            ],
+            'primary' => 'id',
+            'keys' => ['site_replies_message' => 'message_id'],
+        ],
     ];
 }
 
 /* The tables that hold the website's data (site_meta only keeps the database's own notes). */
-const DB_DATA_TABLES = ['site_students', 'site_exams', 'site_questions', 'site_attempts', 'site_messages', 'site_registrations'];
+const DB_DATA_TABLES = ['site_students', 'site_exams', 'site_questions', 'site_attempts', 'site_messages', 'site_registrations',
+                        'site_certificates', 'site_replies'];
 
 /* The SQL that makes the tables, one statement per item. */
 function db_schema($driver) {
@@ -333,6 +375,9 @@ function db_prepare($pdo, $import) {
         $version = false;
     }
     if ($version !== false) {
+        if ((int) $version < (int) DB_SCHEMA_VERSION) {
+            db_upgrade($pdo);
+        }
         return false;
     }
     try {
@@ -356,6 +401,18 @@ function db_prepare($pdo, $import) {
         }
     }
     return true;
+}
+
+/* A database made by an older version of the website: adds the new tables (the others stay as they are). */
+function db_upgrade($pdo) {
+    try {
+        foreach (db_schema(db_driver($pdo)) as $sql) {
+            $pdo->exec($sql);                            // CREATE … IF NOT EXISTS: tables that are there are left alone
+        }
+        db_meta_set('schema', DB_SCHEMA_VERSION, $pdo);
+    } catch (PDOException $e) {
+        throw new DbUnavailable('The new tables could not be made in ' . db_describe(db_config()) . ': ' . $e->getMessage());
+    }
 }
 
 /* ------------------------------------------------------------------ helpers ---- */
@@ -600,7 +657,7 @@ function form_sequence() {
     return (int) floor(microtime(true) * 1000);
 }
 
-/* Saves a contact message or a registration: $cells in the order of its header, the date first. */
+/* Saves a contact message or a registration: $cells in the order of its header, the date first. Returns its id (or false). */
 function form_save($kind, $cells, $pdo = null) {
     list($table, $columns) = FORM_COLUMNS[$kind];
     $seq = max(form_sequence(), (int) db_value("SELECT MAX(seq) FROM $table", [], $pdo) + 1);   // always after the last one
@@ -609,7 +666,7 @@ function form_save($kind, $cells, $pdo = null) {
     if ($kind === 'registrations') {
         $row['email'] = strtolower($row['email']);
     }
-    return db_insert($table, $row, $pdo) === 1;
+    return db_insert($table, $row, $pdo) === 1 ? $row['id'] : false;   // the new row's id
 }
 
 /* All messages or registrations, newest first: [['id' => …, 'c' => [cells], 'answered' => bool], …]. */
@@ -796,7 +853,8 @@ function db_move_to($settings) {
 
 function db_count_text($counts) {
     $names = ['site_students' => 'students', 'site_exams' => 'exams', 'site_questions' => 'questions',
-              'site_attempts' => 'exam attempts', 'site_messages' => 'messages', 'site_registrations' => 'registrations'];
+              'site_attempts' => 'exam attempts', 'site_messages' => 'messages', 'site_registrations' => 'registrations',
+              'site_certificates' => 'certificates'];
     $out = [];
     foreach ($names as $table => $name) {
         $out[] = (int) ($counts[$table] ?? 0) . ' ' . $name;

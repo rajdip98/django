@@ -840,6 +840,7 @@ Answer: 100"></textarea></div>
     $passed = count(array_filter($rows, function ($r) { return $r['Result'] === 'Passed'; }));
     $average = $rows ? array_sum(array_map(function ($r) { return (float) $r['Percent']; }, $rows)) / count($rows) : 0;
     $shown = array_slice($rows, (min($page, max(1, (int) ceil(count($rows) / ADMIN_PER_PAGE))) - 1) * ADMIN_PER_PAGE, ADMIN_PER_PAGE);
+    $certs = cert_codes_by_attempt();
     ?>
         <form class="admin-filter" method="get" action="admin.php" role="search">
           <input type="hidden" name="view" value="results">
@@ -870,6 +871,11 @@ Answer: 100"></textarea></div>
                 <?php if ($r['Note'] !== ''): ?><br><span class="small muted"><?= h($r['Note']) ?></span><?php endif; ?></td>
               <td class="nowrap small"><?= h($r['Time taken']) ?></td>
               <td class="admin-actions"><a class="btn btn-primary btn-sm" href="admin.php?view=result&amp;id=<?= h($r['Attempt']) ?>">Answers</a>
+                <?php if (isset($certs[$r['Attempt']])): ?><a class="btn btn-ghost btn-sm" href="certificate.php?code=<?= h($certs[$r['Attempt']]) ?>" target="_blank" rel="noopener">🏅 Certificate</a>
+                <?php elseif ($r['Result'] === 'Passed'): ?><form method="post" action="admin.php">
+                  <input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="attempt" value="<?= h($r['Attempt']) ?>">
+                  <input type="hidden" name="send_email" value="1">
+                  <button class="btn btn-ghost btn-sm" name="action" value="cert_from_result" title="Make a certificate and email its link to the student">🏅 Certificate</button></form><?php endif; ?>
                 <form method="post" action="admin.php" data-confirm="Delete this result of <?= h($r['Name']) ?>? They can then take the exam again.">
                   <input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="attempt" value="<?= h($r['Attempt']) ?>">
                   <input type="hidden" name="filter_exam" value="<?= $examId ?: '' ?>">

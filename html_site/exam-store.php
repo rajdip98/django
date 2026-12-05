@@ -1420,12 +1420,16 @@ function gemini_speed_order($models, $speed) {
  * for (it failed in a way that will not pass at once: the next requests go to the other AI)].
  */
 function gemini_run($key, $settings, $job) {
-    list($pdf, $error, $pending) = gemini_pdf_part($key, $job['file']);
-    if ($pending) {
-        return [null, $error, 1, -1];                   // still sending the PDF: ai_run asks the page to go on
-    }
-    if (!$pdf) {
-        return [null, $error, 0, 0];
+    $parts = [];
+    if (!empty($job['file'])) {                          // a job without a file (a contact message) sends text only
+        list($pdf, $error, $pending) = gemini_pdf_part($key, $job['file']);
+        if ($pending) {
+            return [null, $error, 1, -1];               // still sending the PDF: ai_run asks the page to go on
+        }
+        if (!$pdf) {
+            return [null, $error, 0, 0];
+        }
+        $parts[] = $pdf;
     }
     $speed = ai_speed($settings);
     $chosen = trim((string) ($settings['gemini_model'] ?? ''));
@@ -1445,14 +1449,14 @@ function gemini_run($key, $settings, $job) {
     $lastError = '';
     for ($round = 0; $round < 10 && $models; $round++) {
         $model = $models[0];
-        $config = ['responseMimeType' => 'application/json', 'temperature' => 0.2] + $schemas[$schemaTry];
+        $config = ['responseMimeType' => 'application/json', 'temperature' => (float) ($job['temperature'] ?? 0.2)] + $schemas[$schemaTry];
         if ($thinking[0] !== null) {
             $config['thinkingConfig'] = $thinking[0];
         }
         $body = [
             'systemInstruction' => ['parts' => [['text' => $job['system'] . ($schemaTry === 2 ? "\n\nAnswer with JSON only, in this form: " .
                                      json_encode($job['example'], JSON_UNESCAPED_UNICODE) : '')]]],
-            'contents' => [['role' => 'user', 'parts' => [$pdf, ['text' => $prompt]]]],
+            'contents' => [['role' => 'user', 'parts' => array_merge($parts, [['text' => $prompt]])]],
             'generationConfig' => $config,
         ];
         list($status, $data, , , $curlError) = ai_http('POST', GEMINI_URL . '/v1beta/models/' . rawurlencode($model) . ':generateContent',
@@ -1536,24 +1540,24 @@ function gemini_run($key, $settings, $job) {
 
 /* One job (see ai_run) with Claude. Returns [text, error, seconds to wait, seconds to rest Claude for]. */
 function claude_run($key, $settings, $job) {
-    $size = (int) @filesize($job['file']);
-    if ($size > 20 * 1024 * 1024) {
-        return [null, 'This PDF is too big for Claude (up to 20 MB).', 0, 0];
+    $content = [['type' => 'text', 'text' => $job['prompt']]];
+    if (!empty($job['file'])) {
+        if ((int) @filesize($job['file']) > 20 * 1024 * 1024) {
+            return [null, 'This PDF is too big for Claude (up to 20 MB).', 0, 0];
+        }
+        array_unshift($content, ['type' => 'document', 'source' => ['type' => 'base64', 'media_type' => 'application/pdf',
+                                                                    'data' => base64_encode(file_get_contents($job['file']))],
+                                 'cache_control' => ['type' => 'ephemeral']]);
     }
     $careful = ai_speed($settings) === 'careful';
     $models = $careful ? [AI_MODEL] : [AI_MODEL_FAST, AI_MODEL];
     foreach ($models as $model) {
         $body = [
             'model' => $model,
-            'max_tokens' => 16000,
+            'max_tokens' => (int) ($job['max_tokens'] ?? 16000),
             'output_config' => ['effort' => $careful ? 'medium' : 'low', 'format' => ['type' => 'json_schema', 'schema' => $job['schema']]],
             'system' => $job['system'],
-            'messages' => [['role' => 'user', 'content' => [
-                ['type' => 'document', 'source' => ['type' => 'base64', 'media_type' => 'application/pdf',
-                                                    'data' => base64_encode(file_get_contents($job['file']))],
-                 'cache_control' => ['type' => 'ephemeral']],
-                ['type' => 'text', 'text' => $job['prompt']],
-            ]]],
+            'messages' => [['role' => 'user', 'content' => $content]],
         ];
         list($status, $data, , $headers, $curlError) = ai_http('POST', AI_URL, ['Content-Type: application/json', 'x-api-key: ' . $key,
                                                                                'anthropic-version: 2026-10-21'], json_encode($body));

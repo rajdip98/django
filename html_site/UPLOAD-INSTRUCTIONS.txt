@@ -31,11 +31,16 @@ Pages
                   (write exams; add questions by hand, from a pasted question
                   paper, or from a PDF – with AI if you add an AI key; open them
                   for students), Results (scores, marked answers, download),
-                  Students (accounts, new password), contact messages, Check
+                  Certificates (make, email, cancel; design), Students
+                  (accounts, new password), contact messages (with AI replies
+                  that you check and send, or that are sent at once), Check
                   (finds broken pages and moves away files that do not belong
                   here), Settings (contact details, notice bar, form emails,
-                  AI key, admin password)
-  admin-tools.php, admin-exams.php, exam-store.php, site-layout.php, site-db.php
+                  AI key, AI replies, admin password)
+  certificate.php A certificate (print or save as PDF) and "Check a
+                  certificate" by its number, e.g. SCO-7K3M-Q9XP
+  admin-tools.php, admin-exams.php, admin-extras.php, exam-store.php,
+  site-layout.php, site-db.php, cert-store.php, reply-store.php
                   Used by the pages above (visitors cannot open them).
                   site-db.php is the database: its tables are in the project's
                   database/ folder as SQL files
@@ -137,6 +142,22 @@ file for you.)
   3. Check the questions, then click "Open for students".
   4. Students open https://studentcartonline.in/exams.html, register, and take
      the exam. Their results are in the admin → Results.
+  5. Certificates: a student who passes gets one from the result page. Or make
+     them in the admin → Certificates (by hand, or for everyone who passed an
+     exam). Anyone can check one at /certificate.php with its number.
+
+
+AI replies to contact messages
+------------------------------
+Website admin → Settings → AI replies (it uses the same Gemini / Claude key).
+  "Write a draft" (default): each new message gets a reply written by the AI,
+    with a line saying what the person needs. Admin → Messages: read it, change
+    it if needed, "Send reply".
+  "Send at once": the AI emails the reply itself, except payments, refunds,
+    complaints and anything it says a person should check (those stay drafts).
+  Add your own notes there (fees, dates, rules): the AI uses them first. It
+  also reads the FAQ page, so keep that page up to date.
+  Replies are sent with PHP mail: use Settings → "Send a test email" first.
 
 
 5. MySQL database "student2_exam_portal" (recommended)

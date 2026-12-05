@@ -121,3 +121,42 @@ CREATE TABLE IF NOT EXISTS site_registrations (
   KEY site_registrations_email (email),
   KEY site_registrations_seq (seq)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS site_certificates (
+  code VARCHAR(20) NOT NULL,
+  email VARCHAR(191) NOT NULL,
+  name VARCHAR(200) NOT NULL,
+  title VARCHAR(120) NOT NULL,
+  line VARCHAR(400) NOT NULL,
+  course VARCHAR(200) NOT NULL,
+  score VARCHAR(80) NOT NULL,
+  issued_on VARCHAR(10) NOT NULL,
+  design VARCHAR(20) NOT NULL,
+  signer VARCHAR(100) NOT NULL,
+  signer_role VARCHAR(100) NOT NULL,
+  attempt_id VARCHAR(20) NULL,
+  exam_id INTEGER NULL,
+  revoked_at DATETIME NULL,
+  created_at DATETIME NOT NULL,
+  PRIMARY KEY (code),
+  KEY site_certificates_email (email),
+  KEY site_certificates_attempt (attempt_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS site_replies (
+  id VARCHAR(24) NOT NULL,
+  message_id VARCHAR(24) NOT NULL,
+  created_at DATETIME NOT NULL,
+  status VARCHAR(10) NOT NULL,
+  source VARCHAR(10) NOT NULL,
+  ai_name VARCHAR(20) NOT NULL,
+  category VARCHAR(30) NOT NULL,
+  need VARCHAR(300) NOT NULL,
+  needs_human SMALLINT NOT NULL,
+  subject VARCHAR(200) NOT NULL,
+  body TEXT NOT NULL,
+  error VARCHAR(300) NOT NULL,
+  sent_at DATETIME NULL,
+  PRIMARY KEY (id),
+  KEY site_replies_message (message_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

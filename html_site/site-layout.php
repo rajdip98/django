@@ -11,6 +11,7 @@ if (basename($_SERVER['SCRIPT_FILENAME'] ?? '') === basename(__FILE__)) {
 }
 
 require_once __DIR__ . '/exam-store.php';
+require_once __DIR__ . '/cert-store.php';
 
 const STUDENT_IDLE_SECONDS = 4 * 3600;
 
@@ -144,7 +145,7 @@ function page_start($title, $active = '', $bodyClass = '') {
   <title><?= h($title) ?> – Student Cart Online</title>
   <meta name="theme-color" content="#22248f">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="assets/style.css?v=20261208">
+  <link rel="stylesheet" href="assets/style.css?v=20261210">
 </head>
 <body<?= $bodyClass ? ' class="' . h($bodyClass) . '"' : '' ?>>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -181,7 +182,7 @@ function page_end() {
       </div>
     </div>
   </footer>
-  <script src="assets/site.js?v=20261206"></script>
+  <script src="assets/site.js?v=20261210"></script>
 </body>
 </html>
 <?php

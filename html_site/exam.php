@@ -162,7 +162,12 @@ if (isset($_GET['result'])) {
         </div>
         <?php if ($attempt['negative'] > 0): ?><p class="small muted center"><?= fmt_num($attempt['negative']) ?> mark(s) taken off for each wrong answer. Pass mark: <?= (int) $attempt['pass_percent'] ?>%.</p>
         <?php else: ?><p class="small muted center">Pass mark: <?= (int) $attempt['pass_percent'] ?>%.</p><?php endif; ?>
-        <p class="btn-row center"><a class="btn btn-primary" href="student.php">My account</a>
+        <?php $certFlash = site_flash(); $cert = $attempt['passed'] ? cert_for_attempt($attempt['id']) : null;
+              $certOpen = $cert ? !$cert['revoked'] : ($attempt['passed'] && cert_options(contact_settings())['auto']); ?>
+        <?php if ($certFlash): ?><p class="notice notice-info" role="status"><?= h($certFlash) ?></p><?php endif; ?>
+        <p class="btn-row center">
+          <?php if ($certOpen): ?><a class="btn btn-primary" href="certificate.php?attempt=<?= h($attempt['id']) ?>">🏅 <?= $cert ? 'Your certificate' : 'Get your certificate' ?></a><?php endif; ?>
+          <a class="btn <?= $certOpen ? 'btn-ghost' : 'btn-primary' ?>" href="student.php">My account</a>
           <a class="btn btn-ghost" href="exams.html">More exams</a></p>
       </div>
       <h2 class="section-title" style="margin-top:36px">Your answers</h2>

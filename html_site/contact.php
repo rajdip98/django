@@ -6,7 +6,10 @@
  * Each message is:
  *   1. saved in the website's database (site-db.php, table site_messages: MySQL / MariaDB,
  *      or a private database file next to public_html), and
- *   2. emailed to the address in contact-settings.php ("to"), when that file exists.
+ *   2. emailed to the address in contact-settings.php ("to"), when that file exists, and
+ *   3. read by the AI, when there is an AI key (reply-store.php): it works out what the person needs and
+ *      writes a reply – a draft for the admin, or (Settings → AI replies: "Send at once") an email.
+ *      This happens after the visitor has their answer, so the form stays quick.
  *
  * Read and answer the saved messages in the website admin (/admin.html or /admin.php)
  * with the password from contact-settings.php.
@@ -49,7 +52,8 @@ if ($dir === null) {
 if (form_rate_limited($dir, 'contact', 5)) {
     form_reply(429, false, 'You have sent several messages in the last hour. Please wait a little before sending another one.');
 }
-if (!form_save('messages', [date('Y-m-d H:i:s'), $name, $email, $phone, $topic, $message])) {
+$messageId = form_save('messages', [date('Y-m-d H:i:s'), $name, $email, $phone, $topic, $message]);
+if (!$messageId) {
     form_reply(500, false, 'The message could not be saved on the server. Please try again later.');
 }
 
@@ -60,4 +64,27 @@ form_mail($settings, $settings['to'] ?? '', "[$siteName] $topic – $name",
     "Topic: $topic\n\nReply to this email to answer the sender.\nAll messages: https://$site/admin.php\n",
     $email);
 
-form_reply(200, true, 'Thank you. Your message has been sent. We usually reply within one working day, by email.');
+$thanks = 'Thank you. Your message has been sent. We usually reply within one working day, by email.';
+require __DIR__ . '/reply-store.php';
+if (reply_mode($settings) === 'off' || !ai_keys($settings)) {
+    form_reply(200, true, $thanks);
+}
+
+// The visitor gets the answer now; the AI writes its reply afterwards.
+ignore_user_abort(true);
+$out = json_encode(['ok' => true, 'message' => $thanks]);
+http_response_code(200);
+header('Content-Length: ' . strlen($out));
+header('Connection: close');
+while (ob_get_level() > 0) {
+    ob_end_flush();
+}
+echo $out;
+flush();
+if (function_exists('litespeed_finish_request')) {
+    litespeed_finish_request();
+} elseif (function_exists('fastcgi_finish_request')) {
+    fastcgi_finish_request();
+}
+@set_time_limit(180);
+reply_new_message($settings, $messageId);

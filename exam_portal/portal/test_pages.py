@@ -237,7 +237,8 @@ class HtmlSiteTests(TestCase):
         for name in ("admin-state.json", "registrations.csv", "messages.csv", "admin-tools.php", "CPANEL-SETUP.txt",
                      "website_public_html.zip", "students.json", "exams.json", "results.csv", "exam-store.php",
                      "site-layout.php", "admin-exams.php", "site-settings.json", "site-db.php",
-                     "student2_exam_portal.sqlite", "student2_exam_portal.mysql.sql"):
+                     "student2_exam_portal.sqlite", "student2_exam_portal.mysql.sql", "admin-extras.php",
+                     "cert-store.php", "reply-store.php"):
             self.assertRegex(name, denied)
         self.assertIn("Disallow: /admin", (HTML_SITE / "robots.txt").read_text())
         self.assertNotIn("admin", (HTML_SITE / "sitemap.xml").read_text())
@@ -245,6 +246,7 @@ class HtmlSiteTests(TestCase):
         self.assertIn("Location: admin.php", old)
         # Exam actions run only after the form token check, like every other change.
         self.assertLess(php.index("admin_csrf_ok()"), php.index("admin_exams_post($action, $settings)"))
+        self.assertLess(php.index("admin_csrf_ok()"), php.index("admin_extras_post($action, $settings)"))
         exams = (HTML_SITE / "admin-exams.php").read_text(encoding="utf-8")
         self.assertIn("'anthropic_key'", exams)
         self.assertIn("'anthropic_key'", (HTML_SITE / "admin-tools.php").read_text(encoding="utf-8"))
@@ -423,7 +425,7 @@ class HtmlSiteTests(TestCase):
                              f"database/student2_exam_portal.{driver}.sql is out of date: write it again with "
                              f"(cd html_site && php -r \"require 'site-db.php'; echo db_schema_file('{driver}');\")")
             for table in ("site_students", "site_exams", "site_questions", "site_attempts", "site_messages",
-                          "site_registrations", "site_meta"):
+                          "site_registrations", "site_meta", "site_certificates", "site_replies"):
                 self.assertIn(f"CREATE TABLE IF NOT EXISTS {table} (", committed)
         self.assertIn("ENGINE=InnoDB DEFAULT CHARSET=utf8mb4", committed if driver == "mysql" else
                       (HTML_SITE.parent / "database" / "student2_exam_portal.mysql.sql").read_text(encoding="utf-8"))
@@ -494,6 +496,91 @@ class HtmlSiteTests(TestCase):
         self.assertIn("\"'=1+1 is two\"", data["csv"])  # a spreadsheet does not run it as a formula
         self.assertEqual(data["deleted"], [True, 0])
 
+    @skipUnless(shutil.which("php"), "PHP is not installed")
+    def test_certificates_and_ai_replies(self):
+        """Certificates (made by hand and for a passed exam) and the AI's replies to messages, in SQLite in memory."""
+        check = subprocess.run(["php", "-r", "exit(class_exists('PDO') && in_array('sqlite', PDO::getAvailableDrivers()) ? 0 : 1);"])
+        if check.returncode:
+            self.skipTest("PHP has no pdo_sqlite")
+        script = r"""
+        require 'reply-store.php';
+        db(new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]));
+        db_prepare(db(), false);
+        $out = [];
+        $opts = cert_options([]);
+        $out['opts'] = [$opts['title'], $opts['signer_role'], $opts['design'], $opts['auto'], cert_options(['cert_auto' => '0', 'cert_design' => 'nope'])['auto'],
+                        cert_options(['cert_design' => 'nope'])['design']];
+        $out['clean'] = [cert_code_clean('sco 7k3m q9xp'), cert_code_clean('SCO7K3MQ9XP'), cert_code_clean('7K3M-Q9XP'),
+                         cert_code_clean('SCO-0O00-1I11'), cert_code_clean('SCO-ABC'), cert_code_clean('')];
+        $out['newcode'] = (bool) preg_match('/^SCO-[' . CERT_ALPHABET . ']{4}-[' . CERT_ALPHABET . ']{4}$/', cert_new_code());
+        $out['bad'] = [cert_clean_fields(['name' => ''], $opts)[1], cert_clean_fields(['name' => 'A', 'email' => 'x@'], $opts)[1],
+                       cert_clean_fields(['name' => 'A', 'issued_on' => '2026-02-30'], $opts)[1]];
+        list($f) = cert_clean_fields(['name' => '<b>Priya</b>', 'email' => 'Priya@Example.test', 'course' => 'Science', 'issued_on' => '2026-12-01'], $opts);
+        $code = cert_create($f);
+        $c = cert_get(strtolower(str_replace('-', ' ', $code)));
+        $out['made'] = [$c['code'] === $code, $c['email'], $c['title'], count(certs_for_email('priya@example.test'))];
+        $html = cert_render($c, $opts);
+        $out['render'] = [strpos($html, '&lt;b&gt;Priya&lt;/b&gt;') !== false, strpos($html, '<b>Priya') === false, strpos($html, $code) !== false,
+                          strpos($html, 'CANCELLED') !== false];
+        cert_set_revoked($code, true);
+        $out['revoked'] = [cert_get($code)['revoked'], count(certs_for_email('priya@example.test')), strpos(cert_render(cert_get($code), $opts), 'CANCELLED') !== false];
+        cert_delete($code);
+        $out['deleted'] = [cert_get($code), count(certs_all())];
+        $attempt = ['id' => 'a1', 'status' => 'done', 'passed' => true, 'name' => 'Rina Das', 'email' => 'rina@example.test', 'exam_title' => 'Maths 1',
+                    'exam_id' => 3, 'percent' => 72.5, 'score' => 7.25, 'total' => 10, 'submitted' => strtotime('2026-11-20 10:00:00')];
+        $first = cert_issue_for_attempt($attempt, $opts);
+        $again = cert_issue_for_attempt($attempt, $opts);
+        $fresh = cert_get($first[0]);
+        $out['attempt'] = [$first[1], $again[1], $first[0] === $again[0], $fresh['score'], $fresh['course'], $fresh['issued_on'], $fresh['exam_id'],
+                           cert_codes_by_attempt() === ['a1' => $first[0]], cert_issue_for_attempt(['passed' => false] + $attempt, $opts)];
+        $out['reply'] = [reply_mode([]), reply_mode(['reply_mode' => 'auto']), reply_mode(['reply_mode' => 'weird']), reply_signature([]),
+                         reply_signature(['reply_signature' => 'Help desk']), reply_schema()['required'], in_array('payment', REPLY_ALWAYS_CHECK, true),
+                         reply_first_email('nope, a@example.test; b@example.test')];
+        $facts = reply_facts(['reply_notes' => 'Fees are 50 rupees.']);
+        $out['facts'] = [strpos($facts, 'Fees are 50 rupees.') !== false, strpos($facts, 'certificate') !== false,
+                         strpos(reply_facts(['cert_auto' => '0']), 'Certificates are given by the team.') !== false];
+        $mid = form_save('messages', ['2026-01-02 10:00:00', 'Asha', 'asha@example.test', '', 'Help', "Line one\nLine two"]);
+        $d1 = reply_save_draft($mid, ['need' => 'Help', 'category' => 'exam', 'subject' => 'Re: Help', 'body' => 'Hi']);
+        $d2 = reply_save_draft($mid, ['need' => 'Help', 'category' => 'payment', 'needs_human' => true, 'subject' => 'Re: Help', 'body' => 'Hello']);
+        $draft = reply_draft_of($mid);
+        $out['drafts'] = [$draft['id'] === $d2, $draft['needs_human'], count(replies_by_message()[$mid]), reply_get($d1)];
+        $msg = reply_message($mid);
+        $out['email'] = reply_email_text($msg, "Dear Asha,\n\nThanks.\n");
+        $out['schema'] = db_counts()['site_certificates'] ?? null;
+        echo json_encode($out, JSON_UNESCAPED_UNICODE);
+        """
+        result = subprocess.run(["php", "-r", script], capture_output=True, text=True, cwd=HTML_SITE)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        import json
+        data = json.loads(result.stdout)
+        self.assertEqual(data["opts"], ["Certificate of Achievement", "Director", "classic", True, False, "classic"])
+        # A number typed loosely is still found; 0/O and 1/I are never in a number.
+        self.assertEqual(data["clean"], ["SCO-7K3M-Q9XP"] * 3 + ["", "", ""])
+        self.assertTrue(data["newcode"])
+        self.assertEqual(data["bad"], ["Please write the name to put on the certificate.",
+                                       "The email address is not valid (leave it empty if the person has none).",
+                                       "Please choose the date of the certificate."])
+        self.assertEqual(data["made"], [True, "priya@example.test", "Certificate of Achievement", 1])
+        self.assertEqual(data["render"], [True, True, True, False])      # the name is escaped
+        self.assertEqual(data["revoked"], [True, 0, True])               # cancelled: hidden from the student, marked CANCELLED
+        self.assertEqual(data["deleted"], [None, 0])
+        self.assertEqual(data["attempt"], [True, False, True, "72.5% (7.25 / 10 marks)", "Maths 1", "2026-11-20", 3, True,
+                                           [None, False]])               # one certificate per passed attempt; none when failed
+        self.assertEqual(data["reply"], ["draft", "auto", "draft", "Team Student Cart Online", "Help desk",
+                                         ["need", "category", "needs_human", "subject", "reply"], True, "a@example.test"])
+        self.assertEqual(data["facts"], [True, True, True])
+        self.assertEqual(data["drafts"], [True, True, 1, None])          # one draft per message
+        self.assertEqual(data["email"], "Dear Asha,\n\nThanks.\n\n--\nYou wrote on 2026-01-02 10:00:00:\n> Line one\n> Line two\n")
+        self.assertEqual(data["schema"], 1)
+
+    def test_contact_form_runs_the_ai_reply_after_answering(self):
+        php = (HTML_SITE / "contact.php").read_text(encoding="utf-8")
+        self.assertIn("reply_new_message($settings, $messageId)", php)
+        self.assertLess(php.index("flush()"), php.index("reply_new_message($settings, $messageId)"))
+        prompt = (HTML_SITE / "reply-store.php").read_text(encoding="utf-8")
+        self.assertIn("'file' => null", prompt)
+        self.assertIn("REPLY_ALWAYS_CHECK", prompt)
+
 
 class ProjectHtaccessTests(TestCase):
     """The top-level .htaccess, for when the whole project was uploaded into public_html."""
@@ -507,7 +594,8 @@ class ProjectHtaccessTests(TestCase):
         pattern = re.search(r"RewriteRule \^\((.+)\)\$ html_site/\$1 \[L\]", self.text).group(1)
         public = [f.relative_to(HTML_SITE).as_posix() for f in HTML_SITE.rglob("*")
                   if f.is_file() and f.name not in {".htaccess", "UPLOAD-INSTRUCTIONS.txt", "contact-storage.php", "admin-tools.php",
-                                                    "admin-exams.php", "exam-store.php", "site-layout.php", "site-db.php"}]
+                                                    "admin-exams.php", "exam-store.php", "site-layout.php", "site-db.php",
+                                                    "admin-extras.php", "cert-store.php", "reply-store.php"}]
         self.assertIn("index.html", public)
         for path in public:
             self.assertRegex(path, rf"^({pattern})$")

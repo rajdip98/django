@@ -172,6 +172,14 @@ if ($action === 'forgot' || $action === 'reset') {
 $flash = site_flash();
 $results = results_for($student['email']);
 $exams = exams_public();
+$certs = certs_for_email($student['email']);
+$certByAttempt = [];
+foreach ($certs as $c) {
+    if ($c['attempt_id']) {
+        $certByAttempt[$c['attempt_id']] = $c['code'];
+    }
+}
+$certAuto = cert_options(contact_settings())['auto'];
 $taken = [];
 foreach ($results as $r) {
     $taken[(int) $r['Exam ID']] = true;
@@ -215,12 +223,30 @@ page_start('My account', 'account'); ?>
             <tr><td class="nowrap"><?= h($r['Date']) ?></td><td><?= h($r['Exam']) ?></td>
               <td class="nowrap"><?= h($r['Score']) ?> / <?= h($r['Out of']) ?> (<?= h($r['Percent']) ?>%)</td>
               <td><span class="tag <?= $r['Result'] === 'Passed' ? 'tag-green' : 'tag-red' ?>"><?= h($r['Result']) ?></span></td>
-              <td><a class="btn btn-ghost btn-sm" href="exam.php?result=<?= h($r['Attempt']) ?>">See answers</a></td></tr>
+              <td class="admin-actions"><a class="btn btn-ghost btn-sm" href="exam.php?result=<?= h($r['Attempt']) ?>">See answers</a>
+                <?php if (isset($certByAttempt[$r['Attempt']])): ?><a class="btn btn-ghost btn-sm" href="certificate.php?code=<?= h($certByAttempt[$r['Attempt']]) ?>">🏅 Certificate</a>
+                <?php elseif ($certAuto && $r['Result'] === 'Passed'): ?><a class="btn btn-ghost btn-sm" href="certificate.php?attempt=<?= h($r['Attempt']) ?>">🏅 Get certificate</a><?php endif; ?></td></tr>
           <?php endforeach; ?>
           </tbody>
         </table></div>
         <?php endif; ?>
       </div>
+
+      <?php if ($certs): ?>
+      <div class="admin-section">
+        <div class="admin-head"><h2>My certificates</h2></div>
+        <div class="grid grid-3">
+          <?php foreach ($certs as $c): ?>
+          <div class="card exam">
+            <div><span class="tag tag-green">🏅 <?= h($c['title']) ?></span></div>
+            <h3><?= h($c['course'] !== '' ? $c['course'] : $c['title']) ?></h3>
+            <div class="meta"><span><?= h(cert_date_text($c['issued_on'])) ?></span><span><?= h($c['code']) ?></span></div>
+            <a class="btn btn-primary btn-sm" href="certificate.php?code=<?= h($c['code']) ?>">Open certificate</a>
+          </div>
+          <?php endforeach; ?>
+        </div>
+      </div>
+      <?php endif; ?>
 
       <div class="grid grid-2 admin-section">
         <div class="card">

@@ -7,19 +7,20 @@
  * ("password", or "password_sha256" + "salt" as the cPanel package writes it).
  * The data stays in the private contact-messages folder next to public_html.
  *
- * Pages: Overview, Exams and Results (admin-exams.php), Messages, Students, Website check (finds and
- * moves away files that do not belong on the website), Settings (contact details, notice, form
- * emails, AI key, password).
+ * Pages: Overview, Exams and Results (admin-exams.php), Certificates and the AI's replies to messages
+ * (admin-extras.php), Messages, Students, Website check (finds and moves away files that do not belong
+ * on the website), Settings (contact details, notice, form emails, AI keys, AI replies, password).
  */
 
 require __DIR__ . '/contact-storage.php';
 require __DIR__ . '/admin-tools.php';
 require __DIR__ . '/admin-exams.php';
+require __DIR__ . '/admin-extras.php';
 
 const ADMIN_IDLE_SECONDS = 7200;      // signed out after 2 hours without a click
 const ADMIN_MAX_WRONG = 10;           // wrong passwords per hour, per visitor
 const ADMIN_PER_PAGE = 50;
-const ADMIN_VIEWS = ['overview', 'exams', 'exam', 'results', 'result', 'messages', 'registrations', 'check', 'settings'];
+const ADMIN_VIEWS = ['overview', 'exams', 'exam', 'results', 'result', 'certificates', 'messages', 'registrations', 'check', 'settings'];
 
 header('Cache-Control: no-store');
 header('X-Frame-Options: DENY');
@@ -267,6 +268,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         }
         admin_redirect(['view' => 'settings']);
     } else {
+        admin_extras_post($action, $settings);  // certificates, replies to messages
         admin_exams_post($action, $settings);   // exams, questions, results, student passwords, AI key
         admin_redirect($back);
     }
@@ -304,9 +306,10 @@ if ($signedIn) {
         $results = results_all();
         $students = students_all();
         $dbCounts = db_counts();
+        $replies = replies_by_message();
     } catch (DbUnavailable | PDOException $e) {
         $dbError = $e->getMessage();
-        $messages = $registrations = $examList = $results = $students = $dbCounts = [];
+        $messages = $registrations = $examList = $results = $students = $dbCounts = $replies = [];
     }
     $waiting = count(array_filter($messages, function ($m) { return !$m['answered']; }));
     $newRegs = count(array_filter($registrations, function ($r) { return admin_recent($r, 7); }));
@@ -337,7 +340,7 @@ function admin_pages($total, $page, $params) {
     return $out . '</nav>';
 }
 
-function admin_message_rows($rows, $csrf, $back, $actions = true) {
+function admin_message_rows($rows, $csrf, $back, $actions = true, $replies = null, $settings = []) {
     foreach ($rows as $m) {
         list($date, $name, $email, $phone, $topic, $text) = $m['c'];
         $reply = 'mailto:' . rawurlencode($email) . '?subject=' . rawurlencode('Re: ' . $topic);
@@ -347,7 +350,7 @@ function admin_message_rows($rows, $csrf, $back, $actions = true) {
              '</td><td>', h($topic), '</td><td class="admin-text">', h($text), '</td>';
         echo '<td>', $m['answered'] ? '<span class="tag tag-green">Answered</span>' : '<span class="tag tag-orange">Waiting</span>', '</td>';
         if ($actions) {
-            echo '<td class="admin-actions"><a class="btn btn-primary btn-sm" href="', h($reply), '">Reply</a>',
+            echo '<td class="admin-actions"><a class="btn btn-ghost btn-sm" href="', h($reply), '">Email app</a>',
                  '<form method="post" action="admin.php">', admin_hidden($csrf, $back),
                  '<input type="hidden" name="id" value="', h($m['id']), '">',
                  '<button class="btn btn-ghost btn-sm" name="action" value="', $m['answered'] ? 'waiting' : 'answered', '">',
@@ -358,6 +361,9 @@ function admin_message_rows($rows, $csrf, $back, $actions = true) {
                  '<button class="btn btn-ghost btn-sm admin-danger" name="action" value="delete">Delete</button></form></td>';
         }
         echo '</tr>';
+        if ($replies !== null) {
+            admin_reply_row($m, $replies, $csrf, $back, $settings);
+        }
     }
 }
 
@@ -397,7 +403,7 @@ function admin_registration_rows($rows, $csrf, $back, $actions = true) {
   <title><?= $signedIn ? h(ucfirst($view === 'registrations' ? 'students' : $view)) . ' – ' : '' ?>Admin – Student Cart Online</title>
   <meta name="theme-color" content="#22248f">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="assets/style.css?v=20261208">
+  <link rel="stylesheet" href="assets/style.css?v=20261210">
 </head>
 <body class="admin">
   <a class="skip-link" href="#main">Skip to content</a>
@@ -410,6 +416,7 @@ function admin_registration_rows($rows, $csrf, $back, $actions = true) {
         <li><a href="admin.php"<?= $view === 'overview' ? ' aria-current="page"' : '' ?>>Overview</a></li>
         <li><a href="admin.php?view=exams"<?= in_array($view, ['exams', 'exam'], true) ? ' aria-current="page"' : '' ?>>Exams</a></li>
         <li><a href="admin.php?view=results"<?= in_array($view, ['results', 'result'], true) ? ' aria-current="page"' : '' ?>>Results</a></li>
+        <li><a href="admin.php?view=certificates"<?= $view === 'certificates' ? ' aria-current="page"' : '' ?>>Certificates</a></li>
         <li><a href="admin.php?view=messages"<?= $view === 'messages' ? ' aria-current="page"' : '' ?>>Messages<?= $waiting ? ' <span class="admin-badge">' . $waiting . '</span>' : '' ?></a></li>
         <li><a href="admin.php?view=registrations"<?= $view === 'registrations' ? ' aria-current="page"' : '' ?>>Students</a></li>
         <li><a href="admin.php?view=check"<?= $view === 'check' ? ' aria-current="page"' : '' ?>>Check<?= $check['problems'] ? ' <span class="admin-badge admin-badge-red">' . $check['problems'] . '</span>' : '' ?></a></li>
@@ -449,9 +456,9 @@ function admin_registration_rows($rows, $csrf, $back, $actions = true) {
 <?php else: ?>
     <section class="page-head">
       <div class="container">
-<?php $titles = admin_exam_titles() + [
+<?php $titles = admin_exam_titles() + admin_extra_titles() + [
             'overview' => ['Website admin', 'Exams, results, students and everything sent through the website’s forms.'],
-            'messages' => ['Contact messages', 'Sent with the form on the contact page. Reply by email, then mark them answered.'],
+            'messages' => ['Contact messages', 'Sent with the form on the contact page. The AI can tell you what each person needs and write the reply; you check it and send it.'],
             'registrations' => ['Students', 'Everyone who registered on the website. “Account: Yes” means they can log in and take exams.'],
             'check' => ['Website check', 'Finds pages that are missing or broken, and files that should not be on the website.'],
             'settings' => ['Settings', 'Contact details on the website, the notice bar, form emails, the AI key, the database and your admin password.']]; ?>
@@ -487,7 +494,7 @@ function admin_registration_rows($rows, $csrf, $back, $actions = true) {
         <div class="grid grid-4 admin-stats" style="margin-top:20px">
           <a class="card stat" href="admin.php?view=messages"><span class="admin-num"><?= count($messages) ?></span>Contact messages</a>
           <a class="card stat" href="admin.php?view=messages&amp;status=waiting"><span class="admin-num<?= $waiting ? ' admin-warn' : '' ?>"><?= $waiting ?></span>Waiting for a reply</a>
-          <a class="card stat" href="admin.php?view=registrations"><span class="admin-num"><?= count($registrations) ?></span>Registrations</a>
+          <a class="card stat" href="admin.php?view=certificates"><span class="admin-num"><?= (int) ($dbCounts['site_certificates'] ?? 0) ?></span>Certificates</a>
           <a class="card stat" href="admin.php?view=check"><span class="admin-num<?= $check['problems'] ? ' admin-warn' : '' ?>"><?= $check['problems'] ?></span>Website problems</a>
         </div>
 
@@ -495,6 +502,7 @@ function admin_registration_rows($rows, $csrf, $back, $actions = true) {
           <a class="btn btn-primary" href="admin.php?view=exam">+ New exam</a>
           <a class="btn btn-ghost" href="admin.php?view=results">See results</a>
           <a class="btn btn-ghost" href="admin.php?view=messages&amp;status=waiting">Answer messages</a>
+          <a class="btn btn-ghost" href="admin.php?view=certificates#make">Make a certificate</a>
           <a class="btn btn-ghost" href="admin.php?view=registrations">See students</a>
           <a class="btn btn-ghost" href="admin.php?view=settings">Contact details &amp; notice</a>
           <a class="btn btn-ghost" href="admin.php?view=check">Check the website</a>
@@ -553,6 +561,9 @@ function admin_registration_rows($rows, $csrf, $back, $actions = true) {
 
 <?php elseif (in_array($view, ADMIN_EXAM_VIEWS, true)): ?>
 <?php admin_exams_render($view, $csrf, $settings, $q, $page); ?>
+
+<?php elseif ($view === 'certificates'): ?>
+<?php admin_certificates_render($csrf, $settings, $q, $page); ?>
 
 <?php elseif ($view === 'check'): ?>
         <?php if (!$check['problems'] && !$check['notes']): ?>
@@ -747,6 +758,7 @@ function admin_registration_rows($rows, $csrf, $back, $actions = true) {
                 <button class="btn btn-ghost btn-sm" name="action" value="save_ai">Save these choices</button>
               </form>
             </div>
+<?php admin_reply_settings($csrf, $settings); ?>
             <div class="card" style="margin-top:24px">
               <h2>Change admin password</h2>
               <form method="post" action="admin.php">
@@ -788,13 +800,14 @@ function admin_registration_rows($rows, $csrf, $back, $actions = true) {
           <?php if ($q !== '' || $status !== ''): ?><a class="btn btn-ghost btn-sm" href="admin.php?view=<?= h($view) ?>">Clear</a><?php endif; ?>
           <a class="btn btn-ghost btn-sm admin-download" href="admin.php?download=<?= h($view) ?>">Download all (CSV)</a>
         </form>
+        <?php if ($view === 'messages') { admin_reply_bar($messages, $replies, $csrf, $settings); } ?>
         <p class="muted small"><?= count($rows) ?> of <?= count($all) ?> <?= $view === 'messages' ? 'message(s)' : 'registration(s)' ?>, newest first.</p>
         <?php if (!$rows): ?>
           <div class="card"><p class="muted" style="margin:0"><?= $all ? 'Nothing matches your search.' : ($view === 'messages' ? 'No messages yet. They appear here as soon as someone uses the contact form.' : 'No registrations yet.') ?></p></div>
         <?php elseif ($view === 'messages'): ?>
-          <div class="admin-table"><table>
+          <div class="admin-table admin-messages"><table>
             <thead><tr><th>Date</th><th>From</th><th>Topic</th><th>Message</th><th>Status</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
-            <tbody><?php admin_message_rows($shown, $csrf, $back); ?></tbody>
+            <tbody><?php admin_message_rows($shown, $csrf, $back, true, $replies, $settings); ?></tbody>
           </table></div>
         <?php else: ?>
           <div class="admin-table"><table>
@@ -820,7 +833,7 @@ function admin_registration_rows($rows, $csrf, $back, $actions = true) {
       </div>
     </div>
   </footer>
-  <script src="assets/site.js?v=20261206"></script>
+  <script src="assets/site.js?v=20261210"></script>
 <?php if ($signedIn && $view === 'exam'): ?>
   <script src="assets/admin-exams.js?v=20261209"></script>
 <?php endif; ?>

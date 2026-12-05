@@ -215,6 +215,11 @@ var SITE = {
     // Year in the footer
     document.querySelectorAll("[data-year]").forEach(function (el) { el.textContent = new Date().getFullYear(); });
 
+    // "Print / Save as PDF" buttons (the certificate page)
+    document.querySelectorAll("[data-print]").forEach(function (b) {
+      b.addEventListener("click", function () { window.print(); });
+    });
+
     // Mobile menu
     var toggle = document.querySelector(".menu-toggle");
     var links = document.getElementById("nav-links");

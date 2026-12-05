@@ -126,3 +126,45 @@ CREATE TABLE IF NOT EXISTS site_registrations (
 CREATE INDEX IF NOT EXISTS site_registrations_email ON site_registrations (email);
 
 CREATE INDEX IF NOT EXISTS site_registrations_seq ON site_registrations (seq);
+
+CREATE TABLE IF NOT EXISTS site_certificates (
+  code VARCHAR(20) NOT NULL,
+  email VARCHAR(191) NOT NULL,
+  name VARCHAR(200) NOT NULL,
+  title VARCHAR(120) NOT NULL,
+  line VARCHAR(400) NOT NULL,
+  course VARCHAR(200) NOT NULL,
+  score VARCHAR(80) NOT NULL,
+  issued_on VARCHAR(10) NOT NULL,
+  design VARCHAR(20) NOT NULL,
+  signer VARCHAR(100) NOT NULL,
+  signer_role VARCHAR(100) NOT NULL,
+  attempt_id VARCHAR(20) NULL,
+  exam_id INTEGER NULL,
+  revoked_at TIMESTAMP(0) NULL,
+  created_at TIMESTAMP(0) NOT NULL,
+  PRIMARY KEY (code)
+);
+
+CREATE INDEX IF NOT EXISTS site_certificates_email ON site_certificates (email);
+
+CREATE INDEX IF NOT EXISTS site_certificates_attempt ON site_certificates (attempt_id);
+
+CREATE TABLE IF NOT EXISTS site_replies (
+  id VARCHAR(24) NOT NULL,
+  message_id VARCHAR(24) NOT NULL,
+  created_at TIMESTAMP(0) NOT NULL,
+  status VARCHAR(10) NOT NULL,
+  source VARCHAR(10) NOT NULL,
+  ai_name VARCHAR(20) NOT NULL,
+  category VARCHAR(30) NOT NULL,
+  need VARCHAR(300) NOT NULL,
+  needs_human SMALLINT NOT NULL,
+  subject VARCHAR(200) NOT NULL,
+  body TEXT NOT NULL,
+  error VARCHAR(300) NOT NULL,
+  sent_at TIMESTAMP(0) NULL,
+  PRIMARY KEY (id)
+);
+
+CREATE INDEX IF NOT EXISTS site_replies_message ON site_replies (message_id);

@@ -341,10 +341,32 @@ students, and the exam cannot be opened until they have one; **Results** shows
 every attempt with the marked answers and a CSV download; **Students** sets a
 new password for a student.
 
+**Certificates** (website admin → **Certificates**) are made by hand (for
+anyone: name, email, what it is for, score or grade, date, design), from one
+result (**Results** → “🏅 Certificate”), or for everyone who passed an exam at
+once; each can be emailed. A student who passes also gets theirs from the
+result page and sees it under “My account” (turn that off in **Certificates →
+Design**). Every certificate has a number such as `SCO-7K3M-Q9XP` and its own
+page, `certificate.php?code=…`, which shows that it is genuine (or cancelled)
+and prints on one A4 page (“Print / Save as PDF”). **Design** sets the name at
+the top, the usual title, who signs it and the colours.
+
+**AI replies to messages** (website admin → **Settings → AI replies**): the
+AI (the same Gemini / Claude keys) reads each new contact message, writes what
+the person needs, sorts it (exam, account, payment, complaint…) and writes the
+reply from facts about the website, its FAQ page, the open exams and your own
+notes. “Write a draft” (the default) keeps the reply in **Messages** for you to
+check, change and send; “Send at once” emails it straight away, except
+payments, refunds, complaints and anything the AI says a person must check,
+which stay as drafts. Replies are sent with PHP mail, with the person's message
+quoted and your help email as the reply-to address.
+
 **The website's database, `student2_exam_portal`.** Students, exams and
 their questions, attempts and results, contact messages and registrations are
 kept in SQL tables (`site_students`, `site_exams`, `site_questions`,
-`site_attempts`, `site_messages`, `site_registrations`; `html_site/site-db.php`).
+`site_attempts`, `site_messages`, `site_registrations`, `site_certificates`,
+`site_replies`; `html_site/site-db.php`). New tables are added to an existing
+database by themselves the first time the new website runs.
 Out of the box they are in a database file (SQLite),
 `contact-messages/student2_exam_portal.sqlite` next to `public_html`: nothing to
 set up. For MySQL / MariaDB: cPanel → **MySQL® Databases** → create

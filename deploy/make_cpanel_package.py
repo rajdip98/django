@@ -97,6 +97,12 @@ A. WEBSITE AND CONTACT FORM (2 minutes)
       then click "Open for students". Students see it on
       https://{domain}/exams.html, register, and take it. Every result is in
       the admin → Results (with each student's marked answers, and a download).
+   5. CERTIFICATES and AI REPLIES: admin → Certificates makes certificates (by
+      hand, or for everyone who passed an exam; students who pass also get
+      theirs on the result page). Admin → Settings → AI replies: the AI writes
+      the reply to each contact message for you to check and send ("Write a
+      draft"), or sends it itself ("Send at once"; payments and complaints
+      always wait for you).
 
 B. SEPARATE EXAM PORTAL – OPTIONAL (about 10 minutes)
    1. Create the address {portal}:
