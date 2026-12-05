@@ -1,0 +1,3 @@
+# Used by Vercel, which installs the requirements at the top of the repository.
+# The exam portal's own list is in exam_portal/requirements.txt.
+-r exam_portal/requirements.txt

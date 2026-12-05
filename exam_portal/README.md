@@ -286,7 +286,42 @@ Set these environment variables:
 | `CONTROL_AI_MODEL`, `CONTROL_AI_RUN_IN_BACKGROUND` | AI control centre model, and `0` to run each instruction inside the web request instead of a background thread. |
 | `DJANGO_MEDIA_ROOT` | Where uploaded chapter PDFs, UPI QR codes and payment screenshots are stored (default `media/`). They are never served publicly. Use a persistent disk. |
 | `ADMIN_USERNAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Used by `python manage.py ensure_admin` to create the admin account or reset its password. |
-| `DATABASE_NAME`, `DATABASE_USER`, `DATABASE_PASSWORD`, `DATABASE_HOST`, `DATABASE_PORT` | Set these to use PostgreSQL (also uncomment `psycopg` in `requirements.txt`). SQLite is used when they are not set. |
+| `DATABASE_URL` (or `DATABASE_NAME`, `DATABASE_USER`, `DATABASE_PASSWORD`, `DATABASE_HOST`, `DATABASE_PORT`) | PostgreSQL. SQLite is used when they are not set. |
 
 Run `python manage.py collectstatic` and serve the app with `gunicorn exam_portal.wsgi`.
 WhiteNoise serves the static files.
+
+## Deploying (and fixing 404 / 403 errors)
+
+**Vercel.** The repository has `vercel.json`, `api/index.py` and a top-level `requirements.txt`, so
+Vercel runs the portal (before, it found no app and every page was **404 NOT_FOUND**). In Vercel →
+Project → Settings → Environment Variables set:
+
+| Variable | Value |
+|----------|-------|
+| `DJANGO_SECRET_KEY` | a long random string |
+| `DATABASE_URL` | a PostgreSQL address, e.g. from Neon or Vercel Postgres (`postgres://…`) |
+| `ADMIN_USERNAME`, `ADMIN_PASSWORD` | the admin login; it is created/updated at start-up |
+| `ANTHROPIC_API_KEY` | for the AI features (optional) |
+| `ALLOWED_HOSTS` | only for your own domain, e.g. `exams.example.in` (`*.vercel.app` is allowed already) |
+
+Tables are created/updated automatically at start-up. Without `DATABASE_URL` the site runs as a
+**demo**: sample exams, a banner, and data that resets. Uploaded files (QR codes, PDFs, screenshots)
+are not kept on Vercel, so for real use with uploads prefer a host with a disk (below) or add a
+storage service.
+
+**Render / Railway / a VPS.** Root directory `exam_portal`, build command
+`pip install -r requirements.txt && python manage.py collectstatic --noinput && python manage.py migrate`,
+start command `gunicorn exam_portal.wsgi`. Set `DJANGO_SECRET_KEY`, `DATABASE_URL`, `ADMIN_PASSWORD`
+(then run `python manage.py ensure_admin` once) and a persistent disk for `DJANGO_MEDIA_ROOT`. The
+platform's address is allowed automatically on Render and Railway.
+
+**403 Forbidden – CSRF verification failed** when logging in on an HTTPS site: the site's address is
+now trusted automatically (every `ALLOWED_HOSTS` entry, plus the Vercel/Render/Railway address); for
+any other domain add it to `ALLOWED_HOSTS`. Behind a proxy that terminates HTTPS, Django now trusts
+`X-Forwarded-Proto` on these platforms (`BEHIND_HTTPS_PROXY=True` elsewhere). Pages for 404, 403, an
+expired form and server errors explain what to do.
+
+**Netlify** only serves static files, so it cannot run Django; `netlify.toml` makes its address show
+`studyai.html` instead of "Page not found".
+

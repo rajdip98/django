@@ -5,32 +5,68 @@ Values that differ between development and production are read from
 environment variables, with safe-for-development defaults.
 """
 import os
+import secrets
 from pathlib import Path
+from urllib.parse import unquote, urlparse
 
 from django.core.exceptions import ImproperlyConfigured
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-SECRET_KEY = os.environ.get(
-    "DJANGO_SECRET_KEY",
-    "django-insecure-dev-only-change-me-in-production",
-)
 
-DEBUG = os.environ.get("DEBUG", "True").lower() in ("1", "true", "yes")
+def _env_bool(name, default=False):
+    return os.environ.get(name, str(default)).strip().lower() in ("1", "true", "yes", "on")
 
-if not DEBUG and SECRET_KEY.startswith("django-insecure-"):
+
+def _env_list(name, default=""):
+    return [item.strip() for item in os.environ.get(name, default).split(",") if item.strip()]
+
+
+# ---- Hosting platform --------------------------------------------------------
+# Vercel, Render and Railway set these themselves. On them the site runs
+# behind an HTTPS proxy and its own address is allowed automatically.
+ON_VERCEL = bool(os.environ.get("VERCEL"))
+PLATFORM_HOSTS = [h for h in (os.environ.get(k, "").strip() for k in (
+    "VERCEL_URL", "VERCEL_BRANCH_URL", "VERCEL_PROJECT_PRODUCTION_URL",
+    "RENDER_EXTERNAL_HOSTNAME", "RAILWAY_PUBLIC_DOMAIN",
+)) if h]
+ON_PLATFORM = ON_VERCEL or bool(os.environ.get("RENDER") or os.environ.get("RAILWAY_ENVIRONMENT"))
+
+# A database given as one URL (DATABASE_URL, as Render, Railway, Neon and
+# Vercel Postgres provide), or as separate DATABASE_* variables.
+DATABASE_URL = os.environ.get("DATABASE_URL") or os.environ.get("POSTGRES_URL", "")
+HAS_DATABASE = bool(DATABASE_URL or os.environ.get("DATABASE_NAME"))
+
+# Demo mode: on Vercel without a database. Each server instance gets a fresh
+# SQLite database in /tmp with the demo exams; data does not last.
+DEMO_MODE = ON_VERCEL and not HAS_DATABASE
+
+DEBUG = _env_bool("DEBUG", default=not ON_PLATFORM)
+
+SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "")
+if not SECRET_KEY:
+    if DEBUG:
+        SECRET_KEY = "django-insecure-dev-only-change-me-in-production"
+    elif DEMO_MODE:
+        SECRET_KEY = secrets.token_urlsafe(50)  # demo data is thrown away with the instance anyway
+    else:
+        raise ImproperlyConfigured("Set the DJANGO_SECRET_KEY environment variable when DEBUG is off.")
+elif not DEBUG and SECRET_KEY.startswith("django-insecure-"):
     raise ImproperlyConfigured("Set the DJANGO_SECRET_KEY environment variable when DEBUG is off.")
 
-ALLOWED_HOSTS = [
-    h.strip()
-    for h in os.environ.get("ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
-    if h.strip()
-]
-CSRF_TRUSTED_ORIGINS = [
-    o.strip()
-    for o in os.environ.get("CSRF_TRUSTED_ORIGINS", "").split(",")
-    if o.strip()
-]
+ALLOWED_HOSTS = _env_list("ALLOWED_HOSTS", "localhost,127.0.0.1") + PLATFORM_HOSTS
+if ON_VERCEL:
+    ALLOWED_HOSTS.append(".vercel.app")  # preview and branch addresses change with every push
+
+# Forms posted from these addresses are accepted. Without it, logging in on an
+# HTTPS address fails with "403 Forbidden – CSRF verification failed".
+CSRF_TRUSTED_ORIGINS = _env_list("CSRF_TRUSTED_ORIGINS")
+for _host in ALLOWED_HOSTS:
+    if _host in ("*", "localhost", "127.0.0.1"):
+        continue
+    _origin = "https://*" + _host if _host.startswith(".") else "https://" + _host
+    if _origin not in CSRF_TRUSTED_ORIGINS:
+        CSRF_TRUSTED_ORIGINS.append(_origin)
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -93,8 +129,24 @@ TEMPLATES = [
 
 WSGI_APPLICATION = "exam_portal.wsgi.application"
 
-# SQLite for development. For production, point DATABASE_* at PostgreSQL.
-if os.environ.get("DATABASE_NAME"):
+# SQLite for development. For production, set DATABASE_URL (or DATABASE_*) to PostgreSQL.
+if DATABASE_URL:
+    _db = urlparse(DATABASE_URL)
+    if _db.scheme not in ("postgres", "postgresql"):
+        raise ImproperlyConfigured("DATABASE_URL must be a postgres:// address.")
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.postgresql",
+            "NAME": unquote(_db.path.lstrip("/")),
+            "USER": unquote(_db.username or ""),
+            "PASSWORD": unquote(_db.password or ""),
+            "HOST": _db.hostname or "localhost",
+            "PORT": str(_db.port or 5432),
+            "CONN_MAX_AGE": 60,
+            "OPTIONS": {"sslmode": os.environ.get("DATABASE_SSLMODE", "require" if ON_PLATFORM else "prefer")},
+        }
+    }
+elif os.environ.get("DATABASE_NAME"):
     DATABASES = {
         "default": {
             "ENGINE": "django.db.backends.postgresql",
@@ -109,7 +161,8 @@ else:
     DATABASES = {
         "default": {
             "ENGINE": "django.db.backends.sqlite3",
-            "NAME": BASE_DIR / "db.sqlite3",
+            "NAME": Path(os.environ.get("DJANGO_SQLITE_PATH",
+                                        "/tmp/exam_portal.sqlite3" if DEMO_MODE else BASE_DIR / "db.sqlite3")),
         }
     }
 
@@ -128,10 +181,13 @@ USE_TZ = True
 STATIC_URL = "static/"
 STATICFILES_DIRS = [BASE_DIR / "static"]
 STATIC_ROOT = BASE_DIR / "staticfiles"
+# Serve CSS and images straight from the app folders when collectstatic has not
+# been run (always the case on Vercel); otherwise every stylesheet is a 404.
+WHITENOISE_USE_FINDERS = DEBUG or ON_VERCEL or not STATIC_ROOT.exists()
 
 # Uploaded chapter PDFs for the AI question generator. They are only read by
 # the server; no URL serves them.
-MEDIA_ROOT = Path(os.environ.get("DJANGO_MEDIA_ROOT", BASE_DIR / "media"))
+MEDIA_ROOT = Path(os.environ.get("DJANGO_MEDIA_ROOT", "/tmp/media" if ON_VERCEL else BASE_DIR / "media"))
 
 # ---- AI question generator ---------------------------------------------------
 # Needs the ANTHROPIC_API_KEY environment variable (or an `ant auth login` profile).
@@ -246,7 +302,7 @@ if not DEBUG:
     # Set SECURE_SSL_REDIRECT=True when the app itself receives HTTPS traffic,
     # and BEHIND_HTTPS_PROXY=True when a load balancer terminates TLS.
     SECURE_SSL_REDIRECT = os.environ.get("SECURE_SSL_REDIRECT", "False").lower() in ("1", "true", "yes")
-    if os.environ.get("BEHIND_HTTPS_PROXY", "False").lower() in ("1", "true", "yes"):
+    if _env_bool("BEHIND_HTTPS_PROXY", default=ON_PLATFORM):
         SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
     SECURE_HSTS_SECONDS = int(os.environ.get("SECURE_HSTS_SECONDS", "0"))
 
