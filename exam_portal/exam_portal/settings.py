@@ -299,6 +299,14 @@ USERSESSIONS_TRACK_ACTIVITY = True
 
 EMAIL_BACKEND = os.environ.get("EMAIL_BACKEND", "django.core.mail.backends.console.EmailBackend")
 DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "Exam Portal <noreply@localhost>")
+# New contact-form messages are emailed here (comma-separated). Empty: the support email
+# from Admin → Site settings, else ADMIN_EMAIL.
+CONTACT_EMAIL = os.environ.get("CONTACT_EMAIL", "")
+ADMIN_EMAIL = os.environ.get("ADMIN_EMAIL", "")
+if os.environ.get("EMAIL_USE_SENDMAIL", "").lower() in ("1", "true", "yes"):
+    # Shared hosting (cPanel): hand mail to the server's own mail program, like PHP's mail().
+    EMAIL_BACKEND = "portal.mail_backends.SendmailBackend"
+    SENDMAIL_PATH = os.environ.get("SENDMAIL_PATH", "/usr/sbin/sendmail")
 if os.environ.get("EMAIL_HOST"):
     EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
     EMAIL_HOST = os.environ["EMAIL_HOST"]

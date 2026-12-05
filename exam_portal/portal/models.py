@@ -160,3 +160,31 @@ class StoredFile(models.Model):
 
     def __str__(self):
         return self.name
+
+
+class ContactMessage(models.Model):
+    """A message sent with the form on the contact page."""
+
+    class Topic(models.TextChoices):
+        EXAM = "exam", "Exam or result"
+        PAYMENT = "payment", "Payment or wallet"
+        ACCOUNT = "account", "Account or login"
+        OTHER = "other", "Something else"
+
+    name = models.CharField(max_length=100)
+    email = models.EmailField()
+    phone = models.CharField(max_length=30, blank=True)
+    topic = models.CharField(max_length=20, choices=Topic.choices, default=Topic.OTHER)
+    message = models.TextField(max_length=5000)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                             related_name="+", help_text="The account that sent it, if the visitor was logged in.")
+    ip_address = models.GenericIPAddressField(null=True, blank=True, editable=False)
+    is_handled = models.BooleanField("Answered", default=False, db_index=True)
+    notes = models.TextField("Staff notes", blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.name} – {self.get_topic_display()}"

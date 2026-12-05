@@ -3,3 +3,7 @@ __pycache__/
 .vercel/
 .env
 deploy/.env
+
+# Website contact form: private settings and saved messages
+html_site/contact-settings.php
+contact-messages/

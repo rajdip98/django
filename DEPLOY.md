@@ -177,13 +177,42 @@ show **403 Forbidden** for this site. You can still use your domain: host
 the site on Render or a VPS and point the domain at it, see
 [Use your own domain](#use-your-own-domain-for-example-studentcartonlinein).
 
-**Easiest: a ready-made package.** `python deploy/make_cpanel_package.py --domain
-yourdomain.com` (with `ADMIN_PASSWORD=...` set in your shell to fill in the admin
-password) builds `exam_portal_cpanel.zip`: the folder `exam_portal_app` with a
-filled-in `.env` (new secret key, your domain, DEBUG off, sample exams) and
-`CPANEL-SETUP.txt` with the steps. The site sets itself up when it starts
-(database tables, admin account, sample exams), so steps 3 and 5 below are not
-needed with it. The zip holds passwords: never commit or share it.
+**Easiest: a ready-made package.** With `ADMIN_PASSWORD=...` and
+`CONTACT_EMAIL=...` set in your shell, `python deploy/make_cpanel_package.py
+--domain yourdomain.com` builds `exam_portal_cpanel.zip`. Extracted in the cPanel
+home folder it gives:
+
+- `public_html/`: the website ([Plain HTML website](#plain-html-website-any-hosting-plan))
+  at your domain, with a working contact form (`contact.php` saves each message
+  and emails it to `CONTACT_EMAIL`; all messages at `/contact-messages.php`
+  with the admin password);
+- `exam_portal_app/`: the exam portal for **Setup Python App** at
+  `exam.yourdomain.com` (`--portal-domain` to change it), with a filled-in
+  `.env` (new secret key, DEBUG off, email through the server, sample exams,
+  the PostgreSQL lines) and `CPANEL-SETUP.txt` with every step, including the
+  subdomain, the PostgreSQL database and Google sign-in.
+
+The website's Log in / Register / Start exam buttons open the portal as soon as
+it answers at `exam.yourdomain.com/healthz/`. The portal sets itself up when it
+starts (database tables, admin account, sample exams), so steps 3 and 5 below
+are not needed with it. The zip holds passwords: never commit or share it.
+
+**PostgreSQL on cPanel.** cPanel → **PostgreSQL Databases**: create a database
+and a user, and add the user to the database (cPanel puts your cPanel user name
+in front of both names). Then in the app's `.env`:
+
+```sh
+DATABASE_NAME=cpaneluser_student2_exam_portal
+DATABASE_USER=cpaneluser_exam
+DATABASE_PASSWORD=the password you gave the user
+DATABASE_HOST=localhost
+DATABASE_PORT=5432
+```
+
+and click **Restart**: the tables, the admin account and the sample exams are
+created in PostgreSQL on the first visit. While `DATABASE_NAME` is empty, SQLite
+is used. Separate values are easier than `DATABASE_URL` because a password with
+`@`, `:` or `/` needs no escaping.
 
 **Never put the project inside `public_html`.** Upload it next to it, in your
 home folder. (The project includes a `.htaccess` that blocks `.env`, the
@@ -204,7 +233,9 @@ database and the code if it does end up there, but keep it out anyway.)
    - `DJANGO_SECRET_KEY` = a long random text
    - `ALLOWED_HOSTS` = `yourdomain.com,www.yourdomain.com`
    - `ADMIN_PASSWORD` = your admin password
-   - leave `DATABASE_URL` empty (SQLite is used).
+   - leave `DATABASE_NAME` and `DATABASE_URL` empty for SQLite, or fill in
+     the PostgreSQL lines above
+   - `EMAIL_USE_SENDMAIL=1` to send email through the server
 4. Back in **Setup Python App**, in the "Configuration files" box enter
    `requirements.txt`, click **Add**, then **Run Pip Install**.
 5. (Done automatically when the site starts; only needed if you want to run
@@ -271,13 +302,19 @@ that cannot run Django, so uploading it replaces the LiteSpeed "403 Forbidden"
 page straight away.
 
 1. Open `html_site/assets/site.js` and fill in `email`, `phone`, `whatsapp`
-   and, once the exam portal is live, `portalUrl`.
-2. Upload everything in `html_site/` (including `.htaccess` and the `assets`
+   and `portalUrl` (set to `https://exam.studentcartonline.in`).
+2. Create `contact-settings.php` next to `contact.php` with the address that
+   receives contact messages (see `UPLOAD-INSTRUCTIONS.txt`).
+3. Upload everything in `html_site/` (including `.htaccess` and the `assets`
    folder) into `public_html`, so `index.html` sits directly inside it.
-3. Open your domain.
+4. Open your domain.
 
-`html_site/UPLOAD-INSTRUCTIONS.txt` has the full steps. The **Log in** and
-**Register** buttons open the exam portal at `portalUrl`.
+`html_site/UPLOAD-INSTRUCTIONS.txt` has the full steps. The **Log in**,
+**Register** and **Start exam** buttons open the exam portal at `portalUrl`
+once its `/healthz/` address answers; until then they show "opening soon".
+The contact form is sent by `contact.php` (PHP, on every cPanel plan): each
+message is saved privately and emailed to you; read them all at
+`/contact-messages.php`.
 
 A good setup for a PHP-only plan: keep these pages at `studentcartonline.in`
 and run the exam portal on Render at `exam.studentcartonline.in`. In Render
@@ -289,6 +326,9 @@ set `portalUrl: "https://exam.studentcartonline.in"` in `site.js`.
 The exam portal has the same About, FAQ, Contact, Privacy, Terms and Refund
 pages built in, at `/about/`, `/faq/`, `/contact/`, `/privacy/`, `/terms/` and
 `/refund-policy/`. Their contact details come from **Admin → Site settings**.
+Messages sent with the portal's contact form are listed in **Admin → Contact
+messages** and emailed to `CONTACT_EMAIL` (else the support email, else
+`ADMIN_EMAIL`).
 The policies are a starting point, not legal advice: read them and change what
 does not match how you run the site.
 
@@ -301,7 +341,11 @@ remark written), with a copy to the parent or guardian email in the student's pr
 password-reset links. For that it needs a mail server; without one, emails are only written to the
 server log and the admin shows a red note.
 
-Add these settings (on your host's settings page, or in `.env`):
+**cPanel, no password needed:** set `EMAIL_USE_SENDMAIL=1`. Emails then go out through the
+server's own mail program, the same way PHP's `mail()` does (the cPanel package sets this). Use
+`DEFAULT_FROM_EMAIL=Student Cart Online <noreply@yourdomain>` so that the sender is your domain.
+
+Or add these settings (on your host's settings page, or in `.env`):
 
 | Setting | Gmail | Your hosting's email (cPanel) |
 |---|---|---|

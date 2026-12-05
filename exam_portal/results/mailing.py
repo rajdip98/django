@@ -145,18 +145,23 @@ def auto_send(sheet_id):
 
 
 def _in_background(func, *args, **kwargs):
-    def run():
+    def run(own_thread):
         try:
             func(*args, **kwargs)
         except Exception:  # noqa: BLE001
             log.exception("Marksheet email job failed")
         finally:
-            connection.close()
+            # A thread has its own database connection, which it must close. When run in the
+            # request itself, the request's connection must stay open (PostgreSQL would lose
+            # the rest of the request otherwise).
+            if own_thread:
+                connection.close()
 
     if settings.MARKSHEET_EMAIL_RUN_IN_BACKGROUND:
-        transaction.on_commit(lambda: threading.Thread(target=run, name="marksheet-email", daemon=True).start())
+        transaction.on_commit(lambda: threading.Thread(target=run, args=(True,), name="marksheet-email",
+                                                       daemon=True).start())
     else:
-        transaction.on_commit(run)
+        transaction.on_commit(lambda: run(False))
 
 
 def queue_auto_send(sheet_ids):

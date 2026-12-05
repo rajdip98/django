@@ -120,3 +120,74 @@ class StartupTests(TestCase):
         with override_settings(DEMO_MODE=False, ON_VERCEL=False), mock.patch.object(startup, "call_command") as call:
             startup.prepare()
         call.assert_not_called()
+
+
+class CpanelPackageTests(TestCase):
+    """deploy/make_cpanel_package.py: the zip extracted in the cPanel home folder."""
+
+    def build(self, **kwargs):
+        import importlib.util
+        import tempfile
+        import zipfile
+
+        root = Path(__file__).resolve().parents[2]
+        spec = importlib.util.spec_from_file_location("make_cpanel_package", root / "deploy/make_cpanel_package.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        tmp = tempfile.mkdtemp()
+        out = module.build("https://studentcartonline.in/", Path(tmp) / "pkg.zip", "admin", "Adm'in-pw-1",
+                           contact_email="owner@example.com", **kwargs)
+        with zipfile.ZipFile(out) as z:
+            return {name: z.read(name).decode("utf-8", "replace") for name in z.namelist()}
+
+    def test_website_and_portal(self):
+        files = self.build()
+        self.assertIn("public_html/index.html", files)
+        self.assertIn("public_html/contact.php", files)
+        self.assertIn("public_html/.htaccess", files)
+        self.assertNotIn("public_html/UPLOAD-INSTRUCTIONS.txt", files)
+        self.assertIn("exam_portal_app/passenger_wsgi.py", files)
+        self.assertIn("exam_portal_app/manage.py", files)
+        self.assertFalse([n for n in files if "__pycache__" in n or n.endswith(("db.sqlite3", "stderr.log"))])
+        env = files["exam_portal_app/.env"]
+        self.assertIn("ALLOWED_HOSTS=exam.studentcartonline.in,studentcartonline.in,www.studentcartonline.in", env)
+        self.assertIn("SITE_URL=https://exam.studentcartonline.in", env)
+        self.assertIn("ADMIN_PASSWORD=Adm'in-pw-1", env)
+        self.assertIn("EMAIL_USE_SENDMAIL=1", env)
+        self.assertIn("CONTACT_EMAIL=owner@example.com", env)
+        self.assertIn("SITE_NAME=Student Cart Online", env)
+        self.assertRegex(env, r"(?m)^DATABASE_NAME=$")  # SQLite until the PostgreSQL names are filled in
+        self.assertRegex(env, r"(?m)^DATABASE_PASSWORD=\S{20,}$")
+        reqs = files["exam_portal_app/requirements.txt"]
+        self.assertIn("psycopg[binary]", reqs)
+        self.assertNotIn("gunicorn", reqs)
+        php = files["public_html/contact-settings.php"]
+        self.assertIn("'owner@example.com'", php)
+        self.assertNotIn("Adm", php)  # only a fingerprint of the password
+        self.assertIn("password_sha256", php)
+        setup = files["CPANEL-SETUP.txt"]
+        self.assertIn("https://exam.studentcartonline.in/accounts/google/login/callback/", setup)
+        self.assertIn("PostgreSQL Databases", setup)
+
+    def test_database_names_from_environment(self):
+        files = self.build(database={"name": "cp_student2_exam_portal", "user": "cp_exam", "password": "pw#1"})
+        env = files["exam_portal_app/.env"]
+        self.assertIn("DATABASE_NAME=cp_student2_exam_portal", env)
+        self.assertIn("DATABASE_USER=cp_exam", env)
+        self.assertIn("DATABASE_PASSWORD=pw#1", env)
+
+    def test_env_file_is_read_by_settings(self):
+        """The .env written by the package parses as the settings expect (quotes, #, spaces)."""
+        import tempfile
+
+        files = self.build(database={"name": "db", "user": "u", "password": "p@ss:w/rd#1"})
+        with tempfile.NamedTemporaryFile("w", suffix=".env", delete=False) as f:
+            f.write(files["exam_portal_app/.env"])
+        code = ("import os; from exam_portal.settings import DATABASES as D, DEFAULT_FROM_EMAIL as F, EMAIL_BACKEND as B;"
+                "print(D['default']['PASSWORD'], '|', F, '|', B)")
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("DATABASE", "EMAIL", "DEFAULT_FROM"))}
+        env["DJANGO_ENV_FILE"] = f.name
+        out = subprocess.run([sys.executable, "-c", code], cwd=Path(__file__).resolve().parents[1], env=env,
+                             capture_output=True, text=True, check=True).stdout.strip()
+        self.assertEqual(out, "p@ss:w/rd#1 | Student Cart Online <noreply@studentcartonline.in> | "
+                              "portal.mail_backends.SendmailBackend")

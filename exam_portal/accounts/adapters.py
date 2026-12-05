@@ -30,6 +30,12 @@ class AccountAdapter(DefaultAccountAdapter):
     def get_password_change_redirect_url(self, request):
         return reverse("profile")
 
+    def format_email_subject(self, subject):
+        """Emails start with the site name from Admin → Site settings, e.g. "[Student Cart Online] …"."""
+        from portal.models import SiteSettings
+
+        return f"[{SiteSettings.get().site_name}] {subject}"
+
 
 class SocialAccountAdapter(DefaultSocialAccountAdapter):
     def is_open_for_signup(self, request, sociallogin):

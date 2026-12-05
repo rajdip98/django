@@ -1,22 +1,30 @@
 """
-Build a zip for cPanel "Setup Python App" with the settings already filled in.
+Build a zip for cPanel with the settings already filled in.
 
     python deploy/make_cpanel_package.py --domain studentcartonline.in --out exam_portal_cpanel.zip
 
-The zip holds one folder, exam_portal_app/, with the exam portal and:
+The zip is extracted in the cPanel home folder and holds two folders:
 
-* .env: DEBUG off, a new random DJANGO_SECRET_KEY, ALLOWED_HOSTS and SITE_URL
-  for the domain, SQLite, sample exams on an empty site. The admin password is
-  taken from the ADMIN_PASSWORD environment variable when it is set (it is
-  never written anywhere else); otherwise .env has an empty ADMIN_PASSWORD=
-  line to fill in before the first start.
-* requirements.txt without the PostgreSQL and gunicorn packages, which cPanel
-  does not need (fewer things that can fail in "Run Pip Install").
-* CPANEL-SETUP.txt: the steps.
+* public_html/: the website (html_site) for the domain, with a working contact
+  form (contact.php saves each message and emails it) and contact-settings.php.
+* exam_portal_app/: the exam portal for cPanel "Setup Python App", served at
+  the portal address (exam.DOMAIN unless --portal-domain says otherwise), with
+  - .env: DEBUG off, a new random DJANGO_SECRET_KEY, ALLOWED_HOSTS and SITE_URL,
+    email through the server (sendmail), sample exams on an empty site, and the
+    PostgreSQL lines (DATABASE_NAME / DATABASE_USER / DATABASE_PASSWORD) to fill
+    in once the database exists in cPanel; until then SQLite is used;
+  - requirements.txt without gunicorn, which cPanel does not need;
+  - CPANEL-SETUP.txt: the steps.
+
+Secrets come from the environment and are written only into the zip:
+ADMIN_PASSWORD (admin account, also opens the website's message list),
+CONTACT_EMAIL (where contact messages are emailed) and, optionally,
+DATABASE_NAME / DATABASE_USER / DATABASE_PASSWORD.
 
 The zip contains secrets: give it only to the site owner, never commit it.
 """
 import argparse
+import hashlib
 import os
 import secrets
 import subprocess
@@ -28,144 +36,231 @@ ROOT = Path(__file__).resolve().parent.parent
 APP = "exam_portal_app"
 SKIP_PARTS = {"__pycache__", "media", "staticfiles"}
 SKIP_NAMES = {"db.sqlite3", ".env", ".setup.lock", "stderr.log"}
-SKIP_REQUIREMENTS = ("psycopg", "gunicorn")
+SKIP_REQUIREMENTS = ("gunicorn",)
+SITE = "public_html"
+SITE_SKIP = {"UPLOAD-INSTRUCTIONS.txt", "contact-settings.php"}
 
 SETUP_TEXT = """\
-EXAM PORTAL ON cPANEL – SETUP (about 10 minutes)
-================================================
+STUDENT CART ONLINE ON cPANEL – SETUP
+=====================================
 
-Everything (home page, student registration and login, exams, results,
-wallet, admin panel, Google sign-in) is ONE Python program. cPanel runs it
-with "Setup Python App". Do NOT copy its files into public_html: then the
-server only shows the files (raw {{% ... %}} code, 403 and 404 pages).
+The zip has two folders:
+  public_html/       the website for {domain} (home, exams, about, contact…)
+  {app}/   the exam portal (registration, login, exams, results, wallet,
+                     admin panel, Google sign-in) for {portal}
 
-1. Empty public_html
-   File Manager → Settings → tick "Show Hidden Files". Open public_html,
-   select everything, Delete (or Move it into a folder outside public_html).
-   Leftover files there are shown instead of the portal.
+The website buttons "Log in", "Register" and "Start exam" open the portal as
+soon as it is running. Until then they show "opening soon".
 
-2. Upload this zip to your HOME folder (the folder that CONTAINS public_html,
-   not public_html itself). Right-click → Extract. You get the folder
-   {app}. Delete the zip afterwards (it contains your passwords).
+A. WEBSITE AND CONTACT FORM (2 minutes)
+   1. cPanel → File Manager → open your HOME folder (the one that CONTAINS
+      public_html). Upload this zip there. Right-click → Extract.
+      The website files in public_html are updated. Delete the zip afterwards
+      (it contains your passwords).
+   2. Open https://{domain}/contact.html and send a test message.
+      It is saved and emailed to: {contact_to}
+      All messages: https://{domain}/contact-messages.php
+      (password: {password_note})
+      Not in your inbox? Look in the spam folder. To change the address,
+      edit public_html/contact-settings.php.
 
-3. cPanel → Setup Python App → CREATE APPLICATION
-     Python version ............ the newest offered (3.10 or newer)
-     Application root .......... {app}
-     Application URL ........... {domain}   (leave the path box empty)
-     Application startup file .. passenger_wsgi.py
-     Application Entry point ... application
-   Click CREATE.
+B. EXAM PORTAL (about 10 minutes)
+   1. Create the address {portal}:
+      cPanel → Domains → Create A New Domain (older cPanel: Subdomains)
+        Domain ............ {portal}
+        Untick "Share document root"; leave the folder it suggests.
+      Click Submit. (If your domain's DNS is not managed in this cPanel, add an
+      A record for "{portal_label}" pointing to the same IP as {domain}.)
+   2. cPanel → Setup Python App → CREATE APPLICATION
+        Python version ............ the newest offered (3.10 or newer)
+        Application root .......... {app}
+        Application URL ........... {portal}   (leave the path box empty)
+        Application startup file .. passenger_wsgi.py
+        Application Entry point ... application
+      Click CREATE.
+   3. On the same page, under "Configuration files": type requirements.txt,
+      click Add, then click "Run Pip Install" and wait until it finishes.
+   4. Scroll up and click RESTART. Open https://{portal}/
+      The first visit takes up to a minute: the site creates its database,
+      the admin account and the sample exams by itself.
+   5. Admin panel: https://{portal}/admin/
+        Username: {admin_user}
+        Password: {password_note}
+      Change it afterwards: "Change password" at the top right.
+   6. Free SSL: cPanel → SSL/TLS Status → tick {portal} → Run AutoSSL.
 
-4. On the same page, under "Configuration files": type requirements.txt,
-   click Add, then click "Run Pip Install" and wait until it finishes
-   (a few minutes).
+C. POSTGRESQL DATABASE (recommended; until it is set up the portal uses a
+   simple SQLite file, which also works)
+   1. cPanel → PostgreSQL Databases (under "Databases").
+        Create New Database: student2_exam_portal → Create Database.
+        Add New User: user name exam, password:
+            {db_password}
+          (copy it exactly) → Create User.
+        Add User To Database: pick the user and the database → Submit.
+      cPanel puts your cPanel user name in front of both names, e.g.
+      CPANELUSER_student2_exam_portal and CPANELUSER_exam. The page shows them.
+   2. File Manager → {app}/.env → Edit. Fill in the two names exactly as
+      cPanel shows them:
+        DATABASE_NAME=CPANELUSER_student2_exam_portal
+        DATABASE_USER=CPANELUSER_exam
+      (DATABASE_PASSWORD is already filled in.) Save.
+   3. Setup Python App → RESTART, open https://{portal}/ (the first visit takes
+      up to a minute: the tables, admin account and sample exams are created in
+      PostgreSQL). Anything made while SQLite was used stays in db.sqlite3.
+   No "PostgreSQL Databases" in your cPanel? Leave DATABASE_NAME empty: the
+   portal keeps working with SQLite.
 
-5. Scroll up and click RESTART. Open https://{domain}/
-   The first visit takes up to a minute: the site creates its database,
-   the admin account and the sample exams by itself.
-
-6. Admin panel: https://{domain}/admin/
-     Username: {admin_user}
-     Password: {password_note}
-   Change it afterwards: "Change password" at the top right.
-
-7. Free SSL (https): cPanel → SSL/TLS Status → Run AutoSSL, if the padlock
-   is missing.
-
-GOOGLE SIGN-IN (optional)
-  a. https://console.cloud.google.com → APIs & Services → Credentials →
-     Create credentials → OAuth client ID → Web application.
-  b. Authorised redirect URIs, add exactly:
-       https://{domain}/accounts/google/login/callback/
-     (and the same with www. if you use www.{domain})
-  c. Copy the Client ID and Client secret into {app}/.env:
-       GOOGLE_OAUTH_CLIENT_ID=...
-       GOOGLE_OAUTH_CLIENT_SECRET=...
-  d. Setup Python App → RESTART. The "Continue with Google" button appears
-     on the login and register pages.
+D. GOOGLE SIGN-IN (optional)
+   a. https://console.cloud.google.com → APIs & Services → Credentials →
+      Create credentials → OAuth client ID → Web application.
+   b. Authorised redirect URIs, add exactly:
+        https://{portal}/accounts/google/login/callback/
+   c. Copy the Client ID and Client secret into {app}/.env:
+        GOOGLE_OAUTH_CLIENT_ID=...
+        GOOGLE_OAUTH_CLIENT_SECRET=...
+   d. Setup Python App → RESTART. "Continue with Google" appears on the
+      login and register pages.
 
 IF SOMETHING IS WRONG
   * "The site could not start" page: it names the problem. The full error
     is in {app}/stderr.log (also shown in Setup Python App).
-  * Still the old page / 403 / 404: public_html is not empty (step 1), or the
-    app's URL is not {domain} (step 3). Click RESTART after every change.
+  * PostgreSQL error on that page: check DATABASE_NAME, DATABASE_USER and the
+    password in {app}/.env against cPanel → PostgreSQL Databases, and that the
+    user was added to the database (C1). RESTART after every change.
+  * {portal} shows a 403 / 404 / old page: the app's URL is not {portal}
+    (B2), or the subdomain was just created (wait a few minutes). RESTART.
   * "Bad Request (400)": add the address you opened to ALLOWED_HOSTS in
     {app}/.env and RESTART.
-  * Changed .env or uploaded new files: click RESTART.
-  * Email for marksheets and password reset: see DEPLOY.md, "Sending email".
+  * Emails (contact messages, marksheets, password reset) go out through the
+    server's mail program. To use Gmail or another mail server instead, see
+    DEPLOY.md, "Sending email".
 """
 
 
-def build(domain, out, admin_user, admin_password):
-    domain = domain.strip().lower().removeprefix("https://").removeprefix("http://").strip("/")
-    hosts = [domain] if domain.startswith("www.") else [domain, "www." + domain]
+def _clean_domain(value):
+    return value.strip().lower().removeprefix("https://").removeprefix("http://").strip("/")
+
+
+def build(domain, out, admin_user, admin_password, portal_domain=None, contact_email="", database=None):
+    domain = _clean_domain(domain)
+    bare = domain.removeprefix("www.")
+    portal = _clean_domain(portal_domain or f"exam.{bare}")
+    hosts = list(dict.fromkeys([portal, bare, "www." + bare]))
+    database = database or {}
+    db_password = database.get("password") or secrets.token_urlsafe(18)
     env_lines = [
         "# Settings for this site. Keep this file private. Restart the app after changing it.",
         "DEBUG=0",
+        "SITE_NAME=Student Cart Online",
+        "MFA_TOTP_ISSUER=Student Cart Online",
         f"DJANGO_SECRET_KEY={secrets.token_urlsafe(50)}",
         f"ALLOWED_HOSTS={','.join(hosts)}",
-        f"SITE_URL=https://{domain}",
-        "DATABASE_URL=",
+        f"SITE_URL=https://{portal}",
+        "",
+        "# PostgreSQL (cPanel → PostgreSQL Databases; see CPANEL-SETUP.txt, part C).",
+        "# While DATABASE_NAME is empty, a SQLite file (db.sqlite3) is used.",
+        f"DATABASE_NAME={database.get('name', '')}",
+        f"DATABASE_USER={database.get('user', '')}",
+        f"DATABASE_PASSWORD={db_password}",
+        "DATABASE_HOST=localhost",
+        "DATABASE_PORT=5432",
+        "",
         f"ADMIN_USERNAME={admin_user}",
         f"ADMIN_PASSWORD={admin_password}",
-        "ADMIN_EMAIL=",
+        f"ADMIN_EMAIL={contact_email}",
         "SEED_DEMO=1",
         "BEHIND_HTTPS_PROXY=1",
         "SECURE_COOKIES=1",
         "",
-        "# Optional: AI question generator, AI marksheet remarks, AI control centre.",
-        "ANTHROPIC_API_KEY=",
-        "",
-        "# Optional: Google sign-in (see CPANEL-SETUP.txt).",
-        "GOOGLE_OAUTH_CLIENT_ID=",
-        "GOOGLE_OAUTH_CLIENT_SECRET=",
-        "",
-        "# Optional: real email for marksheets and password resets (DEPLOY.md, \"Sending email\").",
+        "# Email (contact messages, marksheets, password reset) through the server's mail program.",
+        "EMAIL_USE_SENDMAIL=1",
+        f"DEFAULT_FROM_EMAIL=Student Cart Online <noreply@{bare}>",
+        f"CONTACT_EMAIL={contact_email}",
+        "# Or a mail server (DEPLOY.md, \"Sending email\"):",
         "# EMAIL_HOST=mail.YOUR-DOMAIN",
         "# EMAIL_PORT=587",
         "# EMAIL_HOST_USER=",
         "# EMAIL_HOST_PASSWORD=",
-        "# DEFAULT_FROM_EMAIL=",
+        "",
+        "# Optional: AI question generator, AI marksheet remarks, AI control centre.",
+        "ANTHROPIC_API_KEY=",
+        "",
+        "# Optional: Google sign-in (see CPANEL-SETUP.txt, part D).",
+        "GOOGLE_OAUTH_CLIENT_ID=",
+        "GOOGLE_OAUTH_CLIENT_SECRET=",
     ]
-    files = subprocess.run(["git", "ls-files", "exam_portal"], cwd=ROOT, check=True,
+    salt = secrets.token_hex(8)
+    contact_settings = (
+        "<?php\n// Contact form settings (private). \"to\": where messages are emailed (several: separate\n"
+        "// with commas). The password opens /contact-messages.php (it is stored as a fingerprint).\n"
+        "return [\n"
+        f"    \"to\" => {_php_string(contact_email)},\n"
+        f"    \"from\" => {_php_string('noreply@' + bare)},\n"
+        "    \"site_name\" => \"Student Cart Online\",\n"
+        f"    \"salt\" => {_php_string(salt)},\n"
+        f"    \"password_sha256\" => {_php_string(hashlib.sha256((salt + admin_password).encode()).hexdigest() if admin_password else '')},\n"
+        "];\n"
+    )
+    files = subprocess.run(["git", "ls-files", "exam_portal", "html_site"], cwd=ROOT, check=True,
                            capture_output=True, text=True).stdout.split()
     requirements = "".join(
         line + "\n" for line in (ROOT / "exam_portal/requirements.txt").read_text().splitlines()
         if not line.strip().lower().startswith(SKIP_REQUIREMENTS))
-    setup = SETUP_TEXT.format(app=APP, domain=domain, admin_user=admin_user,
-                              password_note="the one in .env (ADMIN_PASSWORD)" if admin_password
-                              else "first type one after ADMIN_PASSWORD= in .env, then RESTART")
+    setup = SETUP_TEXT.format(
+        app=APP, domain=bare, portal=portal, portal_label=portal.removesuffix("." + bare),
+        admin_user=admin_user, db_password=db_password,
+        contact_to=contact_email or "(nobody yet: add an address in public_html/contact-settings.php)",
+        password_note="the one in exam_portal_app/.env (ADMIN_PASSWORD)" if admin_password
+        else "first type one after ADMIN_PASSWORD= in exam_portal_app/.env, then RESTART")
     out = Path(out)
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
-        for name in files:
-            rel = Path(name).relative_to("exam_portal")
-            if SKIP_PARTS & set(rel.parts) or rel.name in SKIP_NAMES or not (ROOT / name).is_file():
-                continue
-            if rel.as_posix() == "requirements.txt":
-                continue
-            info = zipfile.ZipInfo.from_file(ROOT / name, f"{APP}/{rel.as_posix()}")
+        def add_file(name, arcname):
+            info = zipfile.ZipInfo.from_file(ROOT / name, arcname)
             info.compress_type = zipfile.ZIP_DEFLATED
             z.writestr(info, (ROOT / name).read_bytes())
 
-        def add_text(name, text, mode=0o644):
-            info = zipfile.ZipInfo(f"{APP}/{name}")
+        def add_text(arcname, text, mode=0o644):
+            info = zipfile.ZipInfo(arcname)
             info.compress_type = zipfile.ZIP_DEFLATED
             info.external_attr = (0o100000 | mode) << 16
             z.writestr(info, text)
 
-        add_text("requirements.txt", requirements)
-        add_text(".env", "\n".join(env_lines) + "\n", 0o600)
+        for name in files:
+            if not (ROOT / name).is_file():
+                continue
+            top, rel = name.split("/", 1)
+            rel = Path(rel)
+            if top == "html_site":
+                if rel.name not in SITE_SKIP:
+                    add_file(name, f"{SITE}/{rel.as_posix()}")
+                continue
+            if SKIP_PARTS & set(rel.parts) or rel.name in SKIP_NAMES or rel.as_posix() == "requirements.txt":
+                continue
+            add_file(name, f"{APP}/{rel.as_posix()}")
+
+        add_text(f"{SITE}/contact-settings.php", contact_settings, 0o600)
+        add_text(f"{APP}/requirements.txt", requirements)
+        add_text(f"{APP}/.env", "\n".join(env_lines) + "\n", 0o600)
+        add_text(f"{APP}/CPANEL-SETUP.txt", setup)
         add_text("CPANEL-SETUP.txt", setup)
     return out
+
+
+def _php_string(value):
+    return "'" + str(value).replace("\\", "\\\\").replace("'", "\\'") + "'"
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--domain", required=True, help="e.g. studentcartonline.in")
     parser.add_argument("--out", default="exam_portal_cpanel.zip")
+    parser.add_argument("--portal-domain", help="address of the exam portal (default: exam.DOMAIN)")
     parser.add_argument("--admin-user", default="admin")
     args = parser.parse_args()
-    out = build(args.domain, args.out, args.admin_user, os.environ.get("ADMIN_PASSWORD", ""))
+    database = {key: os.environ.get(f"DATABASE_{key.upper()}", "") for key in ("name", "user", "password")}
+    out = build(args.domain, args.out, args.admin_user, os.environ.get("ADMIN_PASSWORD", ""),
+                portal_domain=args.portal_domain, contact_email=os.environ.get("CONTACT_EMAIL", ""),
+                database=database)
     print(f"Wrote {out}. It contains secrets: share it only with the site owner.", file=sys.stderr)
 
 

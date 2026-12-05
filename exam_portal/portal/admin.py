@@ -1,3 +1,5 @@
+from urllib.parse import quote, urlencode
+
 from django import forms
 from django.contrib import admin, messages
 from django.core.exceptions import PermissionDenied
@@ -5,10 +7,11 @@ from django.shortcuts import redirect
 from django.template.response import TemplateResponse
 from django.urls import path
 from django.utils import timezone
+from django.utils.html import format_html
 
 from accounts.models import CLASS_LEVELS
 
-from .models import Notice, Notification, SiteSettings, notify
+from .models import ContactMessage, Notice, Notification, SiteSettings, notify
 
 
 @admin.register(SiteSettings)
@@ -163,3 +166,34 @@ def broadcast_view(model_admin, request):
     context = {**model_admin.admin_site.each_context(request), "title": "Send a notification to students",
                "form": form, "opts": model_admin.model._meta}
     return TemplateResponse(request, "admin/portal/notification/broadcast.html", context)
+
+
+@admin.register(ContactMessage)
+class ContactMessageAdmin(admin.ModelAdmin):
+    list_display = ("created_at", "name", "email", "phone", "topic", "short_message", "is_handled")
+    list_filter = ("is_handled", "topic", "created_at")
+    list_editable = ("is_handled",)
+    search_fields = ("name", "email", "phone", "message")
+    readonly_fields = ("name", "email", "phone", "topic", "message", "user", "ip_address", "created_at",
+                       "reply_link")
+    fields = ("created_at", "name", "email", "reply_link", "phone", "topic", "message", "user", "ip_address",
+              "is_handled", "notes")
+    actions = ["mark_handled"]
+    date_hierarchy = "created_at"
+
+    def has_add_permission(self, request):
+        return False  # messages come from the contact form
+
+    @admin.display(description="Message")
+    def short_message(self, obj):
+        return obj.message if len(obj.message) <= 80 else obj.message[:77] + "…"
+
+    @admin.display(description="Reply")
+    def reply_link(self, obj):
+        query = urlencode({"subject": f"Re: {obj.get_topic_display()}"}, quote_via=quote)
+        return format_html('<a class="button" href="mailto:{}?{}">Reply by email</a>', obj.email, query)
+
+    @admin.action(description="Mark as answered", permissions=["change"])
+    def mark_handled(self, request, queryset):
+        n = queryset.update(is_handled=True)
+        self.message_user(request, f"{n} message(s) marked as answered.", messages.SUCCESS)

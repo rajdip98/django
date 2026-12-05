@@ -1,3 +1,5 @@
+import ipaddress
+
 from allauth.account.authentication import get_authentication_records
 from allauth.account.signals import user_logged_in
 from django.conf import settings
@@ -22,14 +24,28 @@ def create_profile(sender, instance, created, raw=False, **kwargs):
         Profile.objects.get_or_create(user=instance)
 
 
+def _valid_ip(value):
+    try:
+        return str(ipaddress.ip_address((value or "").strip()))
+    except ValueError:
+        return None
+
+
 def client_ip(request):
+    """The visitor's IP address, or None. Always a valid address (PostgreSQL rejects anything else).
+
+    Behind the host's proxy, the proxy adds the address it saw at the END of
+    X-Forwarded-For; earlier entries are whatever the visitor sent, so they are
+    not trusted.
+    """
     if request is None:
         return None
     if getattr(settings, "SECURE_PROXY_SSL_HEADER", None):  # behind a trusted proxy
-        forwarded = request.META.get("HTTP_X_FORWARDED_FOR", "")
-        if forwarded:
-            return forwarded.split(",")[0].strip() or None
-    return request.META.get("REMOTE_ADDR") or None
+        for part in reversed(request.META.get("HTTP_X_FORWARDED_FOR", "").split(",")):
+            ip = _valid_ip(part)
+            if ip:
+                return ip
+    return _valid_ip(request.META.get("REMOTE_ADDR"))
 
 
 def _user_agent(request):

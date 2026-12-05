@@ -248,3 +248,36 @@ class StaffSecurityTests(TestCase):
         set_auth_records(self.client, admin_user, "password")
         page = self.client.get(reverse("admin:auth_user_change", args=[self.staff.pk]))
         self.assertContains(page, 'name="profile-0-google_admin_login_allowed"')
+
+
+class ClientIpTests(TestCase):
+    def ip(self, forwarded=None, remote="10.0.0.1", proxy=True):
+        from django.test import RequestFactory
+
+        from .signals import client_ip
+
+        meta = {"REMOTE_ADDR": remote}
+        if forwarded is not None:
+            meta["HTTP_X_FORWARDED_FOR"] = forwarded
+        with self.settings(SECURE_PROXY_SSL_HEADER=("HTTP_X_FORWARDED_PROTO", "https") if proxy else None):
+            return client_ip(RequestFactory().get("/", **meta))
+
+    def test_proxy_added_address_is_used(self):
+        # The visitor may send any X-Forwarded-For; the proxy appends the real address at the end.
+        self.assertEqual(self.ip("1.2.3.4, 203.0.113.9"), "203.0.113.9")
+        self.assertEqual(self.ip("203.0.113.9"), "203.0.113.9")
+
+    def test_junk_never_reaches_the_database(self):
+        self.assertEqual(self.ip("not-an-ip"), "10.0.0.1")
+        self.assertIsNone(self.ip("junk", remote="also junk"))
+        self.assertEqual(self.ip("2001:db8::1"), "2001:db8::1")
+
+    def test_header_ignored_without_proxy(self):
+        self.assertEqual(self.ip("1.2.3.4", proxy=False), "10.0.0.1")
+
+    def test_login_with_forged_header_works(self):
+        User.objects.create_user("ipuser", "ipuser@example.com", "Some-pass-123")
+        with self.settings(SECURE_PROXY_SSL_HEADER=("HTTP_X_FORWARDED_PROTO", "https")):
+            r = self.client.post("/accounts/login/", {"login": "ipuser", "password": "Some-pass-123"},
+                                 HTTP_X_FORWARDED_FOR="<script>", HTTP_X_FORWARDED_PROTO="https")
+        self.assertEqual(r.status_code, 302)

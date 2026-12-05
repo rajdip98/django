@@ -168,6 +168,27 @@ class EnsureAdminTests(TestCase):
             call_command("prepare_site", stdout=open(os.devnull, "w"), stderr=err)
             self.assertIn("ADMIN_PASSWORD is not set", err.getvalue())
 
+    def test_prepare_site_sets_site_name_once(self):
+        from portal.models import SiteSettings
+
+        with mock.patch.dict(os.environ, {"SITE_NAME": "Student Cart Online", "SEED_DEMO": "0"}):
+            call_command("prepare_site", stdout=open(os.devnull, "w"), stderr=open(os.devnull, "w"))
+            self.assertEqual(SiteSettings.get().site_name, "Student Cart Online")
+            site = SiteSettings.get()
+            site.site_name = "Renamed in the admin"
+            site.save()
+            call_command("prepare_site", stdout=open(os.devnull, "w"), stderr=open(os.devnull, "w"))
+            self.assertEqual(SiteSettings.get().site_name, "Renamed in the admin")
+
+    def test_account_emails_use_site_name(self):
+        from accounts.adapters import AccountAdapter
+        from portal.models import SiteSettings
+
+        site = SiteSettings.get()
+        site.site_name = "Student Cart Online"
+        site.save()
+        self.assertEqual(AccountAdapter().format_email_subject("Confirm"), "[Student Cart Online] Confirm")
+
 
 class HostingFilesTests(TestCase):
     def requirement_lines(self, path):

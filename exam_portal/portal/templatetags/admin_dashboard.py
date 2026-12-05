@@ -66,6 +66,13 @@ def admin_dashboard(context):
         if n:
             todo.append((f"{n} translation(s) waiting for review",
                          reverse("admin:exams_questiontranslation_changelist") + "?is_approved__exact=0"))
+    if can("portal.view_contactmessage"):
+        from portal.models import ContactMessage
+
+        n = ContactMessage.objects.filter(is_handled=False).count()
+        if n:
+            todo.append((f"{n} contact message(s) to answer",
+                         reverse("admin:portal_contactmessage_changelist") + "?is_handled__exact=0"))
     if user.is_superuser:
         from control.models import AIAction
 
@@ -141,6 +148,8 @@ IMPORTANT_PAGES = [
     ("Website", [
         ("Site settings", "admin:portal_sitesettings_changelist", "", "superuser"),
         ("Send a test email", "admin:portal_sitesettings_test_email", "", "superuser"),
+        ("Contact messages", "admin:portal_contactmessage_changelist", "?is_handled__exact=0",
+         "portal.view_contactmessage"),
         ("Notices", "admin:portal_notice_changelist", "", "portal.view_notice"),
         ("Notify students", "admin:portal_notification_broadcast", "", "portal.add_notification"),
         ("Google sign-in accounts", "admin:socialaccount_socialaccount_changelist", "",

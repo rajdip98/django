@@ -4,7 +4,9 @@ Start-up step for live hosting (run by start.sh after migrate):
 * creates the super admin from ADMIN_USERNAME / ADMIN_PASSWORD if it does not
   exist yet (an existing admin, and a password changed in the admin panel,
   are left alone);
-* with SEED_DEMO=1, adds the sample exams when the site has no exams yet.
+* with SEED_DEMO=1, adds the sample exams when the site has no exams yet;
+* with SITE_NAME set, names the site (Admin → Site settings) while it still has
+  the default name.
 
 Settings may come from the host's environment variables or from the .env
 file next to manage.py; both are read by the Django settings.
@@ -19,6 +21,15 @@ class Command(BaseCommand):
     help = "Create the admin the first time and, with SEED_DEMO=1, add sample exams to an empty site."
 
     def handle(self, *args, **options):
+        site_name = os.environ.get("SITE_NAME", "").strip()
+        if site_name:
+            from portal.models import SiteSettings
+
+            site = SiteSettings.get()
+            if site.site_name == SiteSettings._meta.get_field("site_name").default:
+                site.site_name = site_name[:80]
+                site.save(update_fields=["site_name", "updated_at"])
+                self.stdout.write(f"Site name set to {site.site_name!r}.")
         if os.environ.get("ADMIN_PASSWORD"):
             call_command("ensure_admin", create_only=True, stdout=self.stdout)
         else:

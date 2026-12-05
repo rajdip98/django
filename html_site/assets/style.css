@@ -185,3 +185,4 @@ textarea { min-height: 140px; resize: vertical; }
   .site-header, .site-footer, .menu-toggle { display: none; }
   .prose { box-shadow: none; border: 0; padding: 0; }
 }
+.hp { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }

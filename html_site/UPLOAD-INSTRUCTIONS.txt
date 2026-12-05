@@ -12,7 +12,11 @@ Pages
   exams.html      Exams
   about.html      About us
   faq.html        Frequently asked questions
-  contact.html    Contact us (the form opens the visitor's email app or WhatsApp)
+  contact.html    Contact us
+  contact.php     Sends the contact form: saves each message and emails it to you
+                  (needs PHP, which every cPanel / hPanel plan has)
+  contact-messages.php   Read all messages (password from contact-settings.php)
+  contact-storage.php    Used by the two files above
   privacy.html    Privacy policy
   terms.html      Terms and conditions
   refund.html     Refund and cancellation policy
@@ -27,15 +31,26 @@ Pages
 -------------------------------
 Open assets/site.js in any text editor (Notepad is fine) and fill in:
 
-  portalUrl: ""   the address of your online exam portal, once it is live,
-                  e.g. "https://exam.studentcartonline.in". While it is empty,
-                  the Log in / Register buttons open the contact page with an
-                  "opening soon" note.
+  portalUrl       the address of your online exam portal; already set to
+                  "https://exam.studentcartonline.in". The Log in / Register /
+                  Start exam buttons open it as soon as it is running; until
+                  then they open the contact page with an "opening soon" note.
   email:     ""   your help email, e.g. "help@studentcartonline.in"
   phone:     ""   your phone number, e.g. "+91 98765 43210"
   whatsapp:  ""   WhatsApp number with country code, digits only, e.g. "919876543210"
 
 Keep the quotes. Save the file.
+
+Contact form: create a file named contact-settings.php next to contact.php
+with (your own email address and a password of your choice):
+
+  <?php return ["to" => "you@example.com", "password" => "choose-a-password"];
+
+Messages are emailed to "to" (look in the spam folder too) and saved in the
+folder contact-messages next to public_html. Read them all at
+https://studentcartonline.in/contact-messages.php with the password.
+(The ready-made cPanel package from deploy/make_cpanel_package.py makes this
+file for you.)
 
 
 2. Upload

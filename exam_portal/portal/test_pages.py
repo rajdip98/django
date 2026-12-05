@@ -141,10 +141,26 @@ class HtmlSiteTests(TestCase):
             self.assertIn(f"https://studentcartonline.in/{name}", text)
         self.assertNotIn("404.html", text)
 
-    def test_settings_start_empty(self):
+    def test_settings(self):
         js = (HTML_SITE / "assets/site.js").read_text()
-        for key in ("portalUrl", "email", "phone", "whatsapp"):
+        # The portal's address is set; the buttons use it only once its /healthz/ answers.
+        self.assertIn('portalUrl: "https://exam.studentcartonline.in"', js)
+        self.assertIn('portal + "/healthz/"', js)
+        for key in ("email", "phone", "whatsapp"):
             self.assertRegex(js, rf'{key}: ""')
+
+    def test_contact_form_posts_to_php(self):
+        html = (HTML_SITE / "contact.html").read_text(encoding="utf-8")
+        self.assertIn('<form id="contact-form" method="post" action="contact.php">', html)
+        self.assertIn('name="website"', html)  # the hidden box that catches robots
+        for name in ("contact.php", "contact-messages.php", "contact-storage.php"):
+            self.assertTrue((HTML_SITE / name).is_file())
+        self.assertFalse((HTML_SITE / "contact-settings.php").exists(), "private settings must not be committed")
+        denied = re.search(r'<FilesMatch "(.+)">', (HTML_SITE / ".htaccess").read_text()).group(1)
+        for name in ("contact-settings.php", "contact-storage.php", "messages.csv", "ratelimit.json"):
+            self.assertRegex(name, denied)
+        for name in ("contact.php", "contact-messages.php"):
+            self.assertNotRegex(name, denied)
 
     def test_portal_paths_exist_in_the_portal(self):
         paths = set()
@@ -166,7 +182,7 @@ class ProjectHtaccessTests(TestCase):
         self.assertIn("RewriteRule ^$ html_site/ [L]", self.text)
         pattern = re.search(r"RewriteRule \^\((.+)\)\$ html_site/\$1 \[L\]", self.text).group(1)
         public = [f.relative_to(HTML_SITE).as_posix() for f in HTML_SITE.rglob("*")
-                  if f.is_file() and f.name not in {".htaccess", "UPLOAD-INSTRUCTIONS.txt"}]
+                  if f.is_file() and f.name not in {".htaccess", "UPLOAD-INSTRUCTIONS.txt", "contact-storage.php"}]
         self.assertIn("index.html", public)
         for path in public:
             self.assertRegex(path, rf"^({pattern})$")
