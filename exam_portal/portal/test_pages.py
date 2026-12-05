@@ -127,6 +127,11 @@ class HtmlSiteTests(TestCase):
         self.assertIn("ErrorDocument 404 /404.html", text)
         self.assertIn("ErrorDocument 403 /403.html", text)
         self.assertIn("Options -Indexes", text)
+        denied = re.search(r'<FilesMatch "(.+)">', text).group(1)
+        for name in (".env", "settings.py", "db.sqlite3", "UPLOAD-INSTRUCTIONS.txt", "requirements.txt"):
+            self.assertRegex(name, denied)
+        for name in ("robots.txt", "index.html", "sitemap.xml", "style.css"):
+            self.assertNotRegex(name, denied)
         # The https redirect stays off until the user has an SSL certificate.
         self.assertNotRegex(text, r"(?m)^RewriteEngine On")
 
