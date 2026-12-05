@@ -1,0 +1,237 @@
+<?php
+/*
+ * Shared by the website's PHP pages for students (student.php, exam.php, register.php):
+ * the student's sign-in session, and the page header and footer (the same as the .html pages).
+ * Not a page of its own.
+ */
+
+if (basename($_SERVER['SCRIPT_FILENAME'] ?? '') === basename(__FILE__)) {
+    http_response_code(404);
+    exit;
+}
+
+require_once __DIR__ . '/exam-store.php';
+
+const STUDENT_IDLE_SECONDS = 4 * 3600;
+
+if (!function_exists('h')) {
+    function h($v) { return htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8'); }
+}
+
+function site_https() {
+    return (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+        || strtolower($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https'
+        || (string) ($_SERVER['SERVER_PORT'] ?? '') === '443';
+}
+
+function site_security_headers() {
+    header('X-Frame-Options: DENY');
+    header('X-Content-Type-Options: nosniff');
+    header('Referrer-Policy: same-origin');
+    header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " .
+           "img-src 'self' data:; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
+}
+
+function student_session_start() {
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        return;
+    }
+    session_name('sco_student');
+    session_set_cookie_params(['lifetime' => 0, 'path' => '/', 'secure' => site_https(), 'httponly' => true,
+                               'samesite' => 'Lax']);
+    session_start();
+    if (!empty($_SESSION['student']) && time() - ($_SESSION['seen'] ?? 0) > STUDENT_IDLE_SECONDS) {
+        $_SESSION = [];
+        session_regenerate_id(true);
+    }
+    if (!empty($_SESSION['student'])) {
+        $_SESSION['seen'] = time();
+    }
+    if (empty($_SESSION['csrf'])) {
+        $_SESSION['csrf'] = bin2hex(random_bytes(32));
+    }
+}
+
+/* The signed-in student's account, or null. */
+function student_current() {
+    student_session_start();
+    if (empty($_SESSION['student'])) {
+        return null;
+    }
+    $student = student_get($_SESSION['student']);
+    if (!$student) {
+        $_SESSION = [];
+    }
+    return $student;
+}
+
+function student_sign_in($email) {
+    student_session_start();
+    session_regenerate_id(true);
+    $_SESSION['student'] = strtolower($email);
+    $_SESSION['seen'] = time();
+    $_SESSION['csrf'] = bin2hex(random_bytes(32));
+    // Lets the menu on the .html pages show "My account" (holds nothing secret).
+    setcookie('sco_in', '1', ['expires' => 0, 'path' => '/', 'secure' => site_https(), 'samesite' => 'Lax']);
+}
+
+function student_sign_out() {
+    student_session_start();
+    $_SESSION = [];
+    session_regenerate_id(true);
+    setcookie('sco_in', '', ['expires' => time() - 3600, 'path' => '/', 'secure' => site_https(), 'samesite' => 'Lax']);
+}
+
+/* A form sent from another website (its Origin header names another host) is refused. */
+function site_same_origin() {
+    if (!isset($_SERVER['HTTP_ORIGIN'])) {
+        return true;
+    }
+    $parts = parse_url((string) $_SERVER['HTTP_ORIGIN']);
+    if (empty($parts['host'])) {
+        return false;
+    }
+    list($site) = form_site_host();
+    return strtolower($parts['host']) . (isset($parts['port']) ? ':' . $parts['port'] : '') === $site;
+}
+
+function student_csrf_ok() {
+    student_session_start();
+    return hash_equals($_SESSION['csrf'] ?? '', (string) ($_POST['csrf'] ?? '')) && site_same_origin();
+}
+
+function site_csrf_field() {
+    student_session_start();
+    return '<input type="hidden" name="csrf" value="' . h($_SESSION['csrf']) . '">';
+}
+
+/* Only this website's own exam and account pages may be the "next" page after signing in. */
+function site_safe_next($next) {
+    $next = (string) $next;
+    return preg_match('/^(exam\.php\?id=\d+|student\.php|exams\.html)$/', $next) ? $next : '';
+}
+
+function site_redirect($url) {
+    header('Location: ' . $url, true, 303);
+    exit;
+}
+
+function site_flash($text = null) {
+    student_session_start();
+    if ($text !== null) {
+        $_SESSION['flash'] = $text;
+        return '';
+    }
+    $flash = $_SESSION['flash'] ?? '';
+    unset($_SESSION['flash']);
+    return $flash;
+}
+
+const SITE_LOGO = '<svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#fff"/><path d="M32 14 8 25l24 11 18-8.3V40h4V25L32 14Z" fill="#3b3fd8"/><path d="M18 33v8c0 4 6.3 8 14 8s14-4 14-8v-8l-14 6.4L18 33Z" fill="#8f93f0"/></svg>';
+
+function page_start($title, $active = '', $bodyClass = '') {
+    site_security_headers();
+    header('Cache-Control: no-store');
+    $student = student_current();
+    $nav = [['index.html', 'Home', ''], ['exams.html', 'Exams', 'exams'], ['about.html', 'About', ''],
+            ['faq.html', 'FAQ', ''], ['contact.html', 'Contact', '']];
+    ?><!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title><?= h($title) ?> – Student Cart Online</title>
+  <meta name="theme-color" content="#22248f">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/style.css?v=20261206">
+</head>
+<body<?= $bodyClass ? ' class="' . h($bodyClass) . '"' : '' ?>>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="container nav">
+      <a class="logo" href="index.html"><?= SITE_LOGO ?><span>Student Cart Online</span></a>
+      <button class="menu-toggle" type="button" aria-controls="nav-links" aria-expanded="false" aria-label="Open menu">&#9776; Menu</button>
+      <ul class="nav-links" id="nav-links">
+<?php foreach ($nav as list($href, $label, $key)): ?>
+        <li><a href="<?= $href ?>"<?= $active === $key && $key !== '' ? ' aria-current="page"' : '' ?>><?= $label ?></a></li>
+<?php endforeach; ?>
+<?php if ($student): ?>
+        <li><a class="btn btn-light btn-sm" href="student.php"<?= $active === 'account' ? ' aria-current="page"' : '' ?>>My account</a></li>
+<?php else: ?>
+        <li><a href="login.html"<?= $active === 'login' ? ' aria-current="page"' : '' ?>>Log in</a></li>
+        <li><a class="btn btn-light btn-sm" href="register.html">Register free</a></li>
+<?php endif; ?>
+      </ul>
+    </div>
+  </header>
+  <main id="main">
+<?php
+}
+
+function page_end() {
+    ?>
+  </main>
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-bottom">
+        <span>&copy; <span data-year><?= date('Y') ?></span> Student Cart Online. All rights reserved.</span>
+        <span><a href="exams.html">Exams</a> · <a href="faq.html">Help</a> · <a href="contact.html">Contact</a> ·
+          <a href="privacy.html">Privacy</a> · <a href="terms.html">Terms</a></span>
+      </div>
+    </div>
+  </footer>
+  <script src="assets/site.js?v=20261206"></script>
+</body>
+</html>
+<?php
+}
+
+function fmt_num($n) {
+    return rtrim(rtrim(number_format((float) $n, 2, '.', ''), '0'), '.');
+}
+
+/* The marked answers of a finished attempt (shown to the student, and to the admin). */
+function render_review($attempt, $showAnswers = true) {
+    $answers = (array) $attempt['answers'];
+    echo '<div class="review">';
+    foreach ($attempt['questions'] as $n => $q) {
+        $given = array_key_exists($q['id'], $answers) ? $answers[$q['id']] : null;
+        if ($q['type'] === 'fill_blank') {
+            $ok = $given !== null && exam_text_answer_ok($given, $q['answer']);
+        } else {
+            $ok = $given !== null && (int) $given === (int) $q['answer'];
+        }
+        $state = $given === null ? 'skipped' : ($ok ? 'right' : 'wrong');
+        echo '<div class="card q-card q-', $state, '">';
+        echo '<div class="q-head"><span class="q-num">Question ', $n + 1, '</span><span class="tag ',
+             ['right' => 'tag-green', 'wrong' => 'tag-red', 'skipped' => ''][$state], '">',
+             ['right' => 'Correct', 'wrong' => 'Wrong', 'skipped' => 'Not answered'][$state], '</span></div>';
+        echo '<p class="q-text">', nl2br(h($q['text'])), '</p>';
+        if ($q['type'] === 'fill_blank') {
+            echo '<p>Your answer: <strong>', $given === null ? '–' : h($given), '</strong></p>';
+            if ($showAnswers && !$ok) {
+                echo '<p>Correct answer: <strong>', h(str_replace('|', ' / ', $q['answer'])), '</strong></p>';
+            }
+        } else {
+            echo '<ul class="q-review-options">';
+            foreach ($q['order'] ?? array_keys($q['options']) as $i) {
+                $classes = [];
+                if ($showAnswers && (int) $i === (int) $q['answer']) {
+                    $classes[] = 'is-correct';
+                }
+                if ($given !== null && (int) $i === (int) $given) {
+                    $classes[] = $ok ? 'is-correct' : 'is-wrong';
+                }
+                echo '<li class="', implode(' ', array_unique($classes)), '">', h($q['options'][$i]),
+                     $given !== null && (int) $i === (int) $given ? ' <span class="small">(your answer)</span>' : '', '</li>';
+            }
+            echo '</ul>';
+        }
+        if ($showAnswers && $q['explanation'] !== '') {
+            echo '<p class="q-explain">', h($q['explanation']), '</p>';
+        }
+        echo '</div>';
+    }
+    echo '</div>';
+}

@@ -1,0 +1,151 @@
+STUDENT CART ONLINE – HTML WEBSITE
+==================================
+
+The website, with online exams built in. It works on any hosting plan that runs
+PHP (Hostinger, GoDaddy, Bluehost, cPanel, hPanel...): no Python, no separate
+exam portal. Its data is kept in an SQL database, "student2_exam_portal": a
+database file that works straight away, or MySQL (part 5).
+Uploading them replaces the "403 Forbidden – Proudly powered by LiteSpeed Web
+Server" page on studentcartonline.in.
+
+Pages
+-----
+  index.html      Home page
+  exams.html      Exams
+  about.html      About us
+  faq.html        Frequently asked questions
+  contact.html    Contact us
+  login.html      Student log in (sends the form to student.php)
+  register.html   Student registration with a password (register.php): the
+                  student is logged in straight away
+  exam.php        An exam: start, the timed exam (answers saved as the student
+                  goes, sent by itself when the time is up), the result with the
+                  marked answers
+  student.php     "My account": results, open exams, change password, log out,
+                  "Forgot your password?" (a link by email)
+  contact.php     Sends the contact form: saves each message and emails it to you
+                  (needs PHP, which every cPanel / hPanel plan has)
+  register.php    Creates the student's account and emails you and the student
+  admin.html      Admin sign-in (linked at the bottom of every page)
+  admin.php       Website admin (password from contact-settings.php): Exams
+                  (write exams; add questions by hand, from a pasted question
+                  paper, or from a PDF – with AI if you add an AI key; open them
+                  for students), Results (scores, marked answers, download),
+                  Students (accounts, new password), contact messages, Check
+                  (finds broken pages and moves away files that do not belong
+                  here), Settings (contact details, notice bar, form emails,
+                  AI key, admin password)
+  admin-tools.php, admin-exams.php, exam-store.php, site-layout.php, site-db.php
+                  Used by the pages above (visitors cannot open them).
+                  site-db.php is the database: its tables are in the project's
+                  database/ folder as SQL files
+  contact-messages.php   Old address of the admin page (opens admin.php)
+  contact-storage.php    Shared by the PHP files above
+  privacy.html    Privacy policy
+  terms.html      Terms and conditions
+  refund.html     Refund and cancellation policy
+  404.html        "Page not found" page
+  403.html        "Access denied" page
+  assets/         Style sheet, script and icon used by every page; assets/pdfjs
+                  reads PDFs in the admin's browser (pdf.js, Apache License 2.0)
+  .htaccess       Server settings (opens index.html, error pages, optional https)
+  robots.txt, sitemap.xml   For Google and other search engines
+
+
+1. Add your details (2 minutes)
+-------------------------------
+Open assets/site.js in any text editor (Notepad is fine) and fill in:
+
+  email:     ""   your help email, e.g. "help@studentcartonline.in"
+  phone:     ""   your phone number, e.g. "+91 98765 43210"
+  whatsapp:  ""   WhatsApp number with country code, digits only, e.g. "919876543210"
+
+Keep the quotes. Save the file. (Or leave them empty and fill them in later in
+the website admin → Settings.)
+
+Contact form: create a file named contact-settings.php next to contact.php
+with (your own email address and a password of your choice):
+
+  <?php return ["to" => "you@example.com", "password" => "choose-a-password"];
+
+Messages are emailed to "to" (look in the spam folder too) and saved in the
+website's database. Until you connect MySQL (part 5), that is the file
+student2_exam_portal.sqlite in the private folder contact-messages next to
+public_html, with the students, exams and results: download a copy of the
+folder now and then (backup). Read, answer and download them
+in the website admin, https://studentcartonline.in/admin.html (the "Admin" link
+at the bottom of every page), with the password.
+(The ready-made cPanel package from deploy/make_cpanel_package.py makes this
+file for you.)
+
+
+2. Upload
+---------
+  1. Log in to your hosting control panel and open File Manager.
+  2. Open the public_html folder (for an addon domain, that domain's folder).
+  3. Delete or rename any old default page there: index.php, default.php,
+     index.html. If an old .htaccess is there, download a copy first, then
+     replace it with the one from this folder.
+     (The file manager may hide files that start with a dot: turn on
+     "Show hidden files" in its settings.)
+  4. Upload everything in this folder, keeping the assets folder as a folder.
+     Easiest: upload the zip file, then right-click it and choose Extract.
+     Make sure index.html ends up directly inside public_html, not inside a
+     sub-folder.
+     (Test: if yourdomain/html_site/ shows the site but yourdomain/ shows 403,
+     the files are one folder too deep: move them up into public_html.)
+  5. Permissions: folders 755, files 644 (the file manager's "Permissions" option).
+  6. Open https://studentcartonline.in – the home page should appear.
+     If you still see the old page, clear your browser cache or wait a few minutes.
+
+
+3. After it works
+-----------------
+  * Turn on https: in your control panel, install the free SSL certificate
+    (often called "SSL", "Let's Encrypt" or "AutoSSL"). When https://
+    works, open .htaccess and remove the # in front of the four Rewrite lines
+    so every visitor is sent to the secure address.
+  * Read privacy.html, terms.html and refund.html and change anything that does
+    not match how you run the website. They are a starting point, not legal
+    advice.
+  * Change the site name: it is written as "Student Cart Online" in every page.
+    Use your editor's Find and Replace on all the .html files if you want a
+    different name.
+  * Submit https://studentcartonline.in/sitemap.xml in Google Search Console.
+
+
+4. Your first exam
+------------------
+  1. Website admin → Exams → "+ New exam": a title, a subject and the time.
+  2. Add questions: type them, paste a question paper ("1. Question (a) … (b) …
+     Answer: b"), or upload a PDF. "Read the questions" reads typed PDFs with an
+     answer key in your browser. "Read with AI" reads any paper, also scanned
+     ones and papers without an answer key: add a free Google Gemini key in
+     Settings first (https://aistudio.google.com/apikey → "Create API key";
+     the free plan allows a few PDFs a minute and a daily limit, and the page
+     waits by itself when the minute's limit is reached).
+  3. Check the questions, then click "Open for students".
+  4. Students open https://studentcartonline.in/exams.html, register, and take
+     the exam. Their results are in the admin → Results.
+
+
+5. MySQL database "student2_exam_portal" (recommended)
+-----------------------------------------------------
+The website works without this step (a database file). With MySQL you can see
+and export the data in phpMyAdmin, and cPanel backs it up with your other
+databases.
+  1. cPanel → MySQL® Databases → Create New Database: student2_exam_portal.
+     cPanel puts your user name in front: youruser_student2_exam_portal.
+  2. On the same page, under MySQL Users, add a user with a strong password.
+  3. Under "Add User To Database", add that user to the database and tick
+     ALL PRIVILEGES.
+  4. Website admin → Settings → Database: the database name and the user as
+     cPanel shows them, the password, server localhost → "Connect and move
+     the data". The tables are made, and everything the website had (students,
+     exams, results, messages, registrations) is copied in.
+The settings are kept in contact-settings.php (and a private copy in
+contact-messages, so a new upload of the website keeps using the database).
+Only want the tables? database/student2_exam_portal.mysql.sql in the project
+is the same tables: phpMyAdmin → choose the database → Import (optional).
+Messages and registrations saved in .csv files by an older version of the
+website are copied into the database the first time it is used.

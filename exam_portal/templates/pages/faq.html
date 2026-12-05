@@ -1,0 +1,89 @@
+{% extends "pages/_page.html" %}
+{% block title %}Frequently asked questions{% endblock %}
+{% block page_title %}Frequently asked questions{% endblock %}
+{% block lead %}Quick answers about accounts, exams, results and payments.{% endblock %}
+{% block body_wrapper %}faq{% endblock %}
+{% block page_body %}
+<h2>Account</h2>
+<details>
+<summary>Who can use {{ site_name }}?</summary>
+<div><p>Anyone. The portal is open to learners of every age: school and college students, job and entrance exam aspirants, working professionals and lifelong learners.</p></div>
+</details>
+<details>
+<summary>How do I create an account?</summary>
+<div><p>Click <strong>Register</strong>, enter your name, email and a password, and you are ready. You can also sign up with your Google account if the site has Google sign-in turned on.</p></div>
+</details>
+<details>
+<summary>I forgot my password. What do I do?</summary>
+<div><p>On the log-in page, click <strong>Forgot your password?</strong> and enter your email address. If you do not receive an email, <a href="{% url 'contact' %}">contact us</a> and we will help you get back in.</p></div>
+</details>
+<details>
+<summary>How do I keep my account safe?</summary>
+<div><p>Use a strong password that you do not use anywhere else, and turn on two-factor authentication from your profile's security page. Never share your password or one-time codes with anyone, including people who say they work for us.</p></div>
+</details>
+
+<h2>Exams</h2>
+<details>
+<summary>How does an online exam work?</summary>
+<div><p>Open an exam, read the instructions and press <strong>Start</strong>. A timer starts counting down. Answer each question (most are multiple choice); you can move between questions and change answers until you submit. When the time runs out, the exam submits by itself.</p></div>
+</details>
+<details>
+<summary>What happens if my internet goes off during an exam?</summary>
+<div><p>The timer keeps running on our server. Reconnect and open the exam again as quickly as you can to continue. Answers that were not sent before the time ran out may not be counted.</p></div>
+</details>
+<details>
+<summary>Is there negative marking?</summary>
+<div><p>Some exams deduct marks for wrong answers. If an exam has negative marking, it is shown on the exam page before you start.</p></div>
+</details>
+<details>
+<summary>Can I take an exam again?</summary>
+<div><p>It depends on the exam. Practice tests usually allow retakes; some exams allow only one attempt. The exam page tells you which.</p></div>
+</details>
+<details>
+<summary>Can I take exams in Bengali or Hindi?</summary>
+<div><p>Yes, for exams that have been translated. Choose your language on the exam page before you start. You can also set your preferred language in your profile.</p></div>
+</details>
+<details>
+<summary>Do I need to install an app?</summary>
+<div><p>No. Everything works in the web browser on your phone, tablet or computer. Use an up-to-date browser such as Chrome, Edge, Firefox or Safari.</p></div>
+</details>
+
+<h2>Results &amp; marksheets</h2>
+<details>
+<summary>When will I get my result?</summary>
+<div><p>Immediately. As soon as you submit, you see your marks, percentage, pass or fail, and a review of every question with the correct answer.</p></div>
+</details>
+<details>
+<summary>How do I get a certificate?</summary>
+<div><p>When you pass an exam, open the result and click <strong>Certificate</strong>. You can print it or save it as a PDF from your browser.</p></div>
+</details>
+<details>
+<summary>What is an AI marksheet?</summary>
+<div><p>A marksheet brings your exam results together by subject, with total marks, a grade and remarks written for you and your parents. It has a verification code so a school or employer can check it is genuine. Your marksheets appear under <strong>Marksheet</strong> after you log in.</p></div>
+</details>
+
+<h2>Payments &amp; wallet</h2>
+<details>
+<summary>Are the exams free?</summary>
+<div><p>Many exams are free. Paid exams show their fee before you start, and the fee is taken from your wallet only when you start the exam.</p></div>
+</details>
+<details>
+<summary>How do I add money to my wallet?</summary>
+<div>
+  <ol>
+    <li>Log in and open <strong>Wallet</strong>.</li>
+    <li>Scan the UPI QR code with Google Pay, PhonePe, Paytm, BHIM or any UPI app, and pay the amount.</li>
+    <li>Enter the amount and the 12-digit UPI transaction ID (UTR) from your payment receipt. You can attach a screenshot too.</li>
+    <li>We check the payment and add the money to your wallet, usually within a few hours.</li>
+  </ol>
+</div>
+</details>
+<details>
+<summary>I paid but my wallet was not credited.</summary>
+<div><p>Payments are checked by hand, so it can take a little while. If it has been more than 24 hours, <a href="{% url 'contact' %}">contact us</a> with your UPI transaction ID (UTR), the amount and the date. Do not pay a second time.</p></div>
+</details>
+<details>
+<summary>Can I get a refund?</summary>
+<div><p>Please read our <a href="{% url 'refund_policy' %}">refund and cancellation policy</a>.</p></div>
+</details>
+{% endblock %}

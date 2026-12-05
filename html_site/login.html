@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Log in – Student Cart Online</title>
+  <meta name="description" content="Log in to Student Cart Online to take exams and see your results.">
+  <link rel="canonical" href="https://studentcartonline.in/login.html">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Log in – Student Cart Online">
+  <meta property="og:description" content="Log in to Student Cart Online to take exams and see your results.">
+  <meta property="og:url" content="https://studentcartonline.in/login.html">
+  <meta name="theme-color" content="#22248f">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/style.css?v=20261206">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="container nav">
+      <a class="logo" href="index.html"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#fff"/><path d="M32 14 8 25l24 11 18-8.3V40h4V25L32 14Z" fill="#3b3fd8"/><path d="M18 33v8c0 4 6.3 8 14 8s14-4 14-8v-8l-14 6.4L18 33Z" fill="#8f93f0"/></svg><span>Student Cart Online</span></a>
+      <button class="menu-toggle" type="button" aria-controls="nav-links" aria-expanded="false" aria-label="Open menu">&#9776; Menu</button>
+      <ul class="nav-links" id="nav-links">
+        <li><a href="index.html">Home</a></li>
+        <li><a href="exams.html">Exams</a></li>
+        <li><a href="about.html">About</a></li>
+        <li><a href="faq.html">FAQ</a></li>
+        <li><a href="contact.html">Contact</a></li>
+        <li><a href="login.html">Log in</a></li>
+        <li><a class="btn btn-light btn-sm" href="register.html">Register free</a></li>
+      </ul>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="page-head">
+      <div class="container">
+        <h1>Student log in</h1>
+        <p>Log in to take exams and see your results.</p>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container">
+        <div class="grid grid-2">
+          <div class="card">
+            <h2>Log in</h2>
+            <form method="post" action="student.php" id="login-form">
+              <input type="hidden" name="action" value="login">
+              <input type="hidden" name="next" value="" data-next>
+              <div class="field"><label for="email">Email</label><input id="email" name="email" type="email" required maxlength="254" autocomplete="email"></div>
+              <div class="field"><label for="password">Password</label><input id="password" name="password" type="password" required autocomplete="current-password"></div>
+              <button class="btn btn-primary" type="submit">Log in</button>
+            </form>
+            <p class="small" style="margin-top:16px"><a href="student.php?action=forgot">Forgot your password?</a></p>
+          </div>
+          <div>
+            <div class="card">
+              <h3>New here?</h3>
+              <p class="muted">Create a free account in a minute, then take any open exam straight away.</p>
+              <p><a class="btn btn-ghost" href="register.html">Register free</a></p>
+            </div>
+            <div class="card" style="margin-top:20px">
+              <h3>Need help?</h3>
+              <p class="muted"><a href="faq.html">FAQ</a> · <a href="contact.html">Contact us</a></p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div>
+          <h4>Student Cart Online</h4>
+          <p class="small">Online exams for school students, board exam candidates, job seekers and lifelong learners. Practise, take a test, and see your result the moment you submit.</p>
+          <p class="small" data-contact="email">Email: <a href="#">email</a></p>
+          <p class="small" data-contact="phone">Phone: <a href="#">phone</a></p>
+        </div>
+        <div>
+          <h4>Website</h4>
+          <ul>
+            <li><a href="index.html">Home</a></li>
+            <li><a href="exams.html">Exams</a></li>
+            <li><a href="about.html">About us</a></li>
+            <li><a href="contact.html">Contact us</a></li>
+          </ul>
+        </div>
+        <div>
+          <h4>Students</h4>
+          <ul>
+            <li><a href="register.html">Create an account</a></li>
+            <li><a href="login.html">Log in</a></li>
+            <li><a href="student.php">My results</a></li>
+            <li><a href="faq.html">Help &amp; FAQ</a></li>
+          </ul>
+        </div>
+        <div>
+          <h4>Policies</h4>
+          <ul>
+            <li><a href="privacy.html">Privacy policy</a></li>
+            <li><a href="terms.html">Terms and conditions</a></li>
+            <li><a href="refund.html">Refund policy</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>&copy; <span data-year>2026</span> Student Cart Online. All rights reserved.</span>
+        <span>studentcartonline.in · <a href="admin.html">Admin</a></span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="assets/site.js?v=20261206"></script>
+</body>
+</html>

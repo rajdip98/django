@@ -1,0 +1,22 @@
+{% load control_tags %}
+{% for item in items %}
+  {% if item.role == "user" %}
+    <div class="chat-msg chat-user"><div class="chat-bubble">{{ item.text|linebreaksbr }}</div></div>
+  {% elif item.role == "system" %}
+    <div class="chat-msg chat-system"><div class="chat-bubble small"><i class="bi bi-info-circle"></i> {{ item.text|cut:"[Portal update]"|linebreaksbr }}</div></div>
+  {% else %}
+    <div class="chat-msg chat-ai">
+      <div class="chat-bubble">
+        {% if item.text %}<div class="ai-text">{{ item.text|markdown_lite }}</div>{% endif %}
+        {% if item.tools %}<div class="small text-muted">{% for t in item.tools %}<span class="badge text-bg-light border me-1"><i class="bi bi-search"></i> {{ t }}</span>{% endfor %}</div>{% endif %}
+        {% for action in item.actions %}{% include "control/_action.html" %}{% endfor %}
+      </div>
+    </div>
+  {% endif %}
+{% empty %}
+  <p class="text-muted text-center my-5">Ask anything about the website, or tell the assistant what to do.</p>
+{% endfor %}
+{% if conversation.is_busy %}
+  <div class="chat-msg chat-ai"><div class="chat-bubble text-muted"><span class="spinner-border spinner-border-sm"></span> Working…</div></div>
+{% endif %}
+{% if conversation.error %}<div class="alert alert-danger small">{{ conversation.error }}</div>{% endif %}
