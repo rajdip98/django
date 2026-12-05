@@ -180,3 +180,39 @@ class ProjectHtaccessTests(TestCase):
     def test_ssl_checks_and_old_links(self):
         self.assertIn(r"RewriteRule ^\.well-known/ - [L]", self.text)
         self.assertIn("%{ENV:REDIRECT_STATUS} ^$", self.text)  # error pages are not redirected
+
+
+class AdminImportantPagesTests(TestCase):
+    """The admin home page lists every important page, and each one opens."""
+
+    def test_super_admin_sees_every_page_and_each_opens(self):
+        from accounts.tests import set_auth_records
+
+        admin_user = get_user_model().objects.create_superuser("boss", "boss@example.in", "pw-12345-long")
+        self.client.force_login(admin_user)
+        set_auth_records(self.client, admin_user, "password")
+        html = self.client.get(reverse("admin:index")).content.decode()
+        self.assertIn("All important pages", html)
+        links = re.findall(r'<div class="dash-group"><h3>.*?</ul>', html, re.S)
+        self.assertGreaterEqual(len(links), 6)
+        hrefs = re.findall(r'href="([^"]+)"', "".join(links))
+        self.assertGreaterEqual(len(hrefs), 30)
+        for href in hrefs:
+            with self.subTest(href=href):
+                # Some pages pass you on (site settings opens its one record), so follow redirects.
+                response = self.client.get(href.replace("&amp;", "&"), follow=True)
+                self.assertEqual(response.status_code, 200)
+
+    def test_staff_only_see_what_they_may_open(self):
+        from django.contrib.auth.models import Permission
+
+        from accounts.tests import set_auth_records
+
+        staff = get_user_model().objects.create_user("teacher", password="pw-12345-long", is_staff=True)
+        staff.user_permissions.add(Permission.objects.get(codename="view_exam"))
+        self.client.force_login(staff)
+        set_auth_records(self.client, staff, "password")
+        html = self.client.get(reverse("admin:index")).content.decode()
+        self.assertIn(reverse("admin:exams_exam_changelist"), html)
+        self.assertNotIn(reverse("admin:portal_sitesettings_changelist"), html)
+        self.assertNotIn(reverse("admin:payments_wallet_changelist"), html)

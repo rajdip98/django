@@ -15,6 +15,12 @@
   .dash-actions { display: flex; flex-wrap: wrap; gap: 8px; }
   .dash-actions a { padding: 8px 12px; border-radius: 6px; background: var(--button-bg); color: var(--button-fg); text-decoration: none; font-weight: 600; }
   .dash-actions a:hover { background: var(--button-hover-bg); }
+  .dash-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
+  .dash-group { padding: 12px 14px; border: 1px solid var(--hairline-color); border-radius: 8px; }
+  .dash-group h3 { margin: 0 0 6px; font-size: .95rem; }
+  .dash-group ul { margin: 0; padding-left: 18px; }
+  .dash-group li { margin: 3px 0; list-style: disc; }
+  .dash-pages h2 { font-size: 1.1rem; margin: 0 0 10px; }
   .dash-warn { padding: 10px 14px; border-radius: 8px; background: #fef2f2; border: 1px solid #fca5a5; color: #7f1d1d; margin-bottom: 16px; }
 </style>
 {% endblock %}
@@ -29,5 +35,8 @@
   {% if dash.todo %}<div class="dash-todo"><strong>Needs your attention</strong><ul>{% for label, url in dash.todo %}<li><a href="{{ url }}">{{ label }}</a></li>{% endfor %}</ul></div>{% endif %}
   {% if dash.actions %}<div class="dash-actions">{% for label, url, icon in dash.actions %}<a href="{{ url }}">{{ label }}</a>{% endfor %}</div>{% endif %}
 </div>
+{% if dash.pages %}<div class="dash dash-pages"><h2>All important pages</h2><div class="dash-groups">{% for title, links in dash.pages %}
+  <div class="dash-group"><h3>{{ title }}</h3><ul>{% for label, url in links %}<li><a href="{{ url }}">{{ label }}</a></li>{% endfor %}</ul></div>
+{% endfor %}</div></div>{% endif %}
 {{ block.super }}
 {% endblock %}

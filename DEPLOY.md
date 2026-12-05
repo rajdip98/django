@@ -177,6 +177,14 @@ show **403 Forbidden** for this site. You can still use your domain: host
 the site on Render or a VPS and point the domain at it, see
 [Use your own domain](#use-your-own-domain-for-example-studentcartonlinein).
 
+**Easiest: a ready-made package.** `python deploy/make_cpanel_package.py --domain
+yourdomain.com` (with `ADMIN_PASSWORD=...` set in your shell to fill in the admin
+password) builds `exam_portal_cpanel.zip`: the folder `exam_portal_app` with a
+filled-in `.env` (new secret key, your domain, DEBUG off, sample exams) and
+`CPANEL-SETUP.txt` with the steps. The site sets itself up when it starts
+(database tables, admin account, sample exams), so steps 3 and 5 below are not
+needed with it. The zip holds passwords: never commit or share it.
+
 **Never put the project inside `public_html`.** Upload it next to it, in your
 home folder. (The project includes a `.htaccess` that blocks `.env`, the
 database and the code if it does end up there, but keep it out anyway.)
@@ -199,7 +207,8 @@ database and the code if it does end up there, but keep it out anyway.)
    - leave `DATABASE_URL` empty (SQLite is used).
 4. Back in **Setup Python App**, in the "Configuration files" box enter
    `requirements.txt`, click **Add**, then **Run Pip Install**.
-5. Copy the command shown at the top of the app page ("Enter to the virtual
+5. (Done automatically when the site starts; only needed if you want to run
+   them yourself.) Copy the command shown at the top of the app page ("Enter to the virtual
    environment"), open cPanel **Terminal**, paste it, then run:
    ```sh
    python manage.py migrate

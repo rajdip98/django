@@ -96,4 +96,78 @@ def admin_dashboard(context):
                     ("AI control centre", reverse("control:index"), "robot")]
 
     site = SiteSettings.get(request)
-    return {"cards": cards, "todo": todo, "actions": actions, "site": site}
+    return {"cards": cards, "todo": todo, "actions": actions, "site": site, "pages": _important_pages(user)}
+
+
+# Every page an admin needs, grouped, shown on the admin home page. Each entry:
+# (label, admin URL name or a plain path, permission needed or "superuser").
+IMPORTANT_PAGES = [
+    ("Students and staff", [
+        ("Students", "admin:auth_user_changelist", "?is_staff__exact=0", "auth.view_user"),
+        ("Staff and admins", "admin:auth_user_changelist", "?is_staff__exact=1", "auth.view_user"),
+        ("Add a user", "admin:auth_user_add", "", "auth.add_user"),
+        ("Staff roles (groups)", "admin:auth_group_changelist", "", "auth.view_group"),
+        ("Login history", "admin:accounts_loginevent_changelist", "", "accounts.view_loginevent"),
+        ("Signed-in devices", "admin:usersessions_usersession_changelist", "", "usersessions.view_usersession"),
+    ]),
+    ("Exams and questions", [
+        ("Exams", "admin:exams_exam_changelist", "", "exams.view_exam"),
+        ("Add exam", "admin:exams_exam_add", "", "exams.add_exam"),
+        ("Questions", "admin:exams_question_changelist", "", "exams.view_question"),
+        ("Questions to review", "admin:exams_question_changelist", "?is_approved__exact=0", "exams.change_question"),
+        ("Translations", "admin:exams_questiontranslation_changelist", "", "exams.view_questiontranslation"),
+        ("Categories", "admin:exams_examcategory_changelist", "", "exams.view_examcategory"),
+        ("Boards", "admin:exams_board_changelist", "", "exams.view_board"),
+        ("Subjects", "admin:exams_subject_changelist", "", "exams.view_subject"),
+        ("Chapters", "admin:exams_chapter_changelist", "", "exams.view_chapter"),
+        ("AI questions from a PDF", "admin:questionbank_generationjob_changelist", "",
+         "questionbank.view_generationjob"),
+        ("AI translation", "admin:questionbank_translationjob_changelist", "", "questionbank.view_translationjob"),
+    ]),
+    ("Results", [
+        ("Exam attempts and results", "admin:results_attempt_changelist", "", "results.view_attempt"),
+        ("Marksheets", "admin:results_marksheet_changelist", "", "results.view_marksheet"),
+        ("Create marksheets", "admin:results_marksheet_create", "", "results.add_marksheet"),
+    ]),
+    ("Money", [
+        ("UPI payments to check", "admin:payments_topuprequest_changelist", "?status__exact=pending",
+         "payments.view_topuprequest"),
+        ("All UPI payments", "admin:payments_topuprequest_changelist", "", "payments.view_topuprequest"),
+        ("UPI ID and QR code", "admin:payments_upiaccount_changelist", "", "payments.view_upiaccount"),
+        ("Wallets", "admin:payments_wallet_changelist", "", "payments.view_wallet"),
+        ("Wallet transactions", "admin:payments_wallettransaction_changelist", "",
+         "payments.view_wallettransaction"),
+    ]),
+    ("Website", [
+        ("Site settings", "admin:portal_sitesettings_changelist", "", "superuser"),
+        ("Send a test email", "admin:portal_sitesettings_test_email", "", "superuser"),
+        ("Notices", "admin:portal_notice_changelist", "", "portal.view_notice"),
+        ("Notify students", "admin:portal_notification_broadcast", "", "portal.add_notification"),
+        ("Google sign-in accounts", "admin:socialaccount_socialaccount_changelist", "",
+         "socialaccount.view_socialaccount"),
+        ("Open the website", "home", "", None),
+    ]),
+    ("AI control centre", [
+        ("AI control centre", "control:index", "", "superuser"),
+        ("AI audit log", "admin:control_aiaction_changelist", "", "superuser"),
+        ("Scheduled AI tasks", "admin:control_scheduledtask_changelist", "", "superuser"),
+    ]),
+]
+
+
+def _important_pages(user):
+    groups = []
+    for title, entries in IMPORTANT_PAGES:
+        links = []
+        for label, name, query, perm in entries:
+            if perm == "superuser" and not user.is_superuser:
+                continue
+            if perm not in (None, "superuser") and not user.has_perm(perm):
+                continue
+            try:
+                links.append((label, reverse(name) + query))
+            except Exception:  # noqa: BLE001 - an app switched off: skip its link
+                continue
+        if links:
+            groups.append((title, links))
+    return groups
