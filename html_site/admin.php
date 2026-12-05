@@ -7,14 +7,18 @@
  * ("password", or "password_sha256" + "salt" as the cPanel package writes it).
  * The data stays in the private contact-messages folder next to public_html.
  * The exam portal has its own admin panel (portal address + /admin/).
+ *
+ * Pages: Overview, Messages, Registrations, Website check (finds and moves away files that do
+ * not belong on the website), Settings (contact details, notice, form emails, password).
  */
 
 require __DIR__ . '/contact-storage.php';
+require __DIR__ . '/admin-tools.php';
 
 const ADMIN_IDLE_SECONDS = 7200;      // signed out after 2 hours without a click
 const ADMIN_MAX_WRONG = 10;           // wrong passwords per hour, per visitor
 const ADMIN_PER_PAGE = 50;
-const ADMIN_VIEWS = ['overview', 'messages', 'registrations'];
+const ADMIN_VIEWS = ['overview', 'messages', 'registrations', 'check', 'settings'];
 
 header('Cache-Control: no-store');
 header('X-Frame-Options: DENY');
@@ -258,6 +262,80 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         admin_flash($done ? ($kind === 'messages' ? 'The message was deleted.' : 'The registration was deleted.')
                           : 'That entry was already gone.');
         admin_redirect($back);
+    } elseif ($action === 'fix_files') {
+        list($moved, $folder, $errors) = tools_fix($dir, $settings);
+        admin_flash(($moved ? "$moved file(s) or folder(s) were moved off the website, into the private folder " .
+                              basename(dirname(dirname($folder))) . '/' . basename(dirname($folder)) . '/' . basename($folder) . '. Nothing was deleted.'
+                            : 'Nothing needed moving.') .
+                    ($errors ? ' Could not move: ' . implode(', ', array_slice($errors, 0, 10)) . ' (move or delete them in cPanel → File Manager).' : ''));
+        admin_redirect(['view' => 'check']);
+    } elseif ($action === 'save_site') {
+        $new = [
+            'email' => form_one_line($_POST['email'] ?? '', 254),
+            'phone' => form_one_line($_POST['phone'] ?? '', 30),
+            'whatsapp' => preg_replace('/\D/', '', (string) ($_POST['whatsapp'] ?? '')),
+            'portalUrl' => rtrim(form_one_line($_POST['portalUrl'] ?? '', 200), '/'),
+            'notice' => form_one_line($_POST['notice'] ?? '', 200),
+        ];
+        $problem = '';
+        if ($new['email'] !== '' && !filter_var($new['email'], FILTER_VALIDATE_EMAIL)) {
+            $problem = 'The email address is not valid.';
+        } elseif ($new['phone'] !== '' && !preg_match('/^\+?[\d\s()\-]{6,20}$/', $new['phone'])) {
+            $problem = 'The phone number may only contain digits, spaces, + ( ) and -.';
+        } elseif ($new['whatsapp'] !== '' && (strlen($new['whatsapp']) < 8 || strlen($new['whatsapp']) > 15)) {
+            $problem = 'The WhatsApp number needs the country code, e.g. 919876543210.';
+        } elseif ($new['portalUrl'] !== '' && (!filter_var($new['portalUrl'], FILTER_VALIDATE_URL)
+                                               || !preg_match('#^https?://[^/?\#]+$#', $new['portalUrl']))) {
+            $problem = 'The exam portal address must look like https://exam.studentcartonline.in';
+        }
+        $problem = $problem ?: tools_save_site_values($new);
+        admin_flash($problem ?: 'Saved. The website shows the new details within a few minutes (reload the page).');
+        admin_redirect(['view' => 'settings']);
+    } elseif ($action === 'save_email') {
+        $to = tools_valid_emails((string) ($_POST['to'] ?? ''));
+        $from = form_one_line($_POST['from'] ?? '', 254);
+        if ($to === null) {
+            admin_flash('Please check the address for form emails (several: separate them with commas).');
+        } elseif ($from !== '' && !filter_var($from, FILTER_VALIDATE_EMAIL)) {
+            admin_flash('The “from” address is not valid.');
+        } else {
+            $settings['to'] = $to;
+            $settings['from'] = $from;
+            admin_flash(tools_save_settings($settings) ? 'Saved. Use “Send a test email” to check that it arrives.'
+                        : 'contact-settings.php could not be saved: check its permissions in cPanel → File Manager.');
+        }
+        admin_redirect(['view' => 'settings']);
+    } elseif ($action === 'test_email') {
+        $to = trim((string) ($settings['to'] ?? ''));
+        $sent = $to !== '' && form_mail($settings, $to, '[Student Cart Online] Test email from the website admin',
+            "This is a test email from the website admin of " . form_site_host()[0] . ".\n\n" .
+            "Contact messages and registrations are sent to this address.\n");
+        admin_flash($to === '' ? 'Set the address for form emails first.'
+            : ($sent ? "A test email was sent to $to. It should arrive within a few minutes (look in the spam folder too)."
+                     : 'The server refused to send the email. Messages are still saved here; ask your hosting company to enable PHP mail.'));
+        admin_redirect(['view' => 'settings']);
+    } elseif ($action === 'change_password') {
+        $current = (string) ($_POST['current'] ?? '');
+        $new = (string) ($_POST['new'] ?? '');
+        if (!contact_password_ok($settings, $current)) {
+            sleep(1);
+            admin_flash('The current password is not right. The password was not changed.');
+        } elseif (strlen($new) < 8) {
+            admin_flash('The new password needs at least 8 characters.');
+        } elseif ($new !== (string) ($_POST['confirm'] ?? '')) {
+            admin_flash('The two new passwords are not the same.');
+        } else {
+            $settings['salt'] = bin2hex(random_bytes(8));
+            $settings['password_sha256'] = hash('sha256', $settings['salt'] . $new);
+            unset($settings['password']);
+            if (tools_save_settings($settings)) {
+                session_regenerate_id(true);
+                admin_flash('Your admin password was changed. Use the new one next time you sign in.');
+            } else {
+                admin_flash('contact-settings.php could not be saved: check its permissions in cPanel → File Manager.');
+            }
+        }
+        admin_redirect(['view' => 'settings']);
     } else {
         admin_redirect($back);
     }
@@ -291,6 +369,8 @@ if ($signedIn) {
     unset($m);
     $registrations = admin_rows($files['registrations'] ?? null, $widths['registrations']);
     $waiting = count(array_filter($messages, function ($m) { return !$m['answered']; }));
+    $check = tools_check($settings);
+    $siteValues = tools_site_values();
     $newRegs = count(array_filter($registrations, function ($r) { return admin_recent($r, 7); }));
 }
 
@@ -369,7 +449,7 @@ function admin_registration_rows($rows, $csrf, $back, $actions = true) {
   <title><?= $signedIn ? h(ucfirst($view)) . ' – ' : '' ?>Admin – Student Cart Online</title>
   <meta name="theme-color" content="#22248f">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="assets/style.css">
+  <link rel="stylesheet" href="assets/style.css?v=20261205">
 </head>
 <body class="admin">
   <a class="skip-link" href="#main">Skip to content</a>
@@ -382,7 +462,9 @@ function admin_registration_rows($rows, $csrf, $back, $actions = true) {
         <li><a href="admin.php"<?= $view === 'overview' ? ' aria-current="page"' : '' ?>>Overview</a></li>
         <li><a href="admin.php?view=messages"<?= $view === 'messages' ? ' aria-current="page"' : '' ?>>Messages<?= $waiting ? ' <span class="admin-badge">' . $waiting . '</span>' : '' ?></a></li>
         <li><a href="admin.php?view=registrations"<?= $view === 'registrations' ? ' aria-current="page"' : '' ?>>Registrations</a></li>
-        <li><a href="index.html">View website</a></li>
+        <li><a href="admin.php?view=check"<?= $view === 'check' ? ' aria-current="page"' : '' ?>>Website check<?= $check['problems'] ? ' <span class="admin-badge admin-badge-red">' . $check['problems'] . '</span>' : '' ?></a></li>
+        <li><a href="admin.php?view=settings"<?= $view === 'settings' ? ' aria-current="page"' : '' ?>>Settings</a></li>
+        <li><a href="index.html" target="_blank" rel="noopener">View website</a></li>
         <li><form method="post" action="admin.php"><input type="hidden" name="csrf" value="<?= h($csrf) ?>"><button class="btn btn-light btn-sm" name="action" value="logout">Sign out</button></form></li>
       </ul>
 <?php else: ?>
@@ -422,10 +504,13 @@ function admin_registration_rows($rows, $csrf, $back, $actions = true) {
 <?php else: ?>
     <section class="page-head">
       <div class="container">
-        <h1><?= ['overview' => 'Website admin', 'messages' => 'Contact messages', 'registrations' => 'Registrations'][$view] ?></h1>
+        <h1><?= ['overview' => 'Website admin', 'messages' => 'Contact messages', 'registrations' => 'Registrations',
+                  'check' => 'Website check', 'settings' => 'Settings'][$view] ?></h1>
         <p><?= ['overview' => 'Everything sent through the website’s forms, in one place.',
                  'messages' => 'Sent with the form on the contact page. Reply by email, then mark them answered.',
-                 'registrations' => 'Students who registered on the website while the exam portal was not running.'][$view] ?></p>
+                 'registrations' => 'Students who registered on the website while the exam portal was not running.',
+                 'check' => 'Finds pages that are missing or broken, and files that should not be on the website.',
+                 'settings' => 'Contact details on the website, the notice bar, form emails and your admin password.'][$view] ?></p>
       </div>
     </section>
     <section class="section">
@@ -435,11 +520,28 @@ function admin_registration_rows($rows, $csrf, $back, $actions = true) {
           created next to <code>public_html</code>. Create it in cPanel → File Manager (permissions 700).</p><?php endif; ?>
 
 <?php if ($view === 'overview'): ?>
+        <?php if ($check['problems']): ?>
+        <div class="notice admin-error admin-alert"><strong><?= $check['problems'] ?> problem(s) on your website.</strong>
+          Some pages are broken, missing or show program code to visitors.
+          <a class="btn btn-primary btn-sm" href="admin.php?view=check">Open the website check</a></div>
+        <?php endif; ?>
+        <?php foreach ($check['notes'] as $note): if ($note[0] === 'warn' && isset($note[2])): ?>
+        <p class="notice notice-info admin-alert"><?= h($note[1]) ?> <a href="admin.php?view=settings">Settings →</a></p>
+        <?php endif; endforeach; ?>
         <div class="grid grid-4 admin-stats">
           <a class="card stat" href="admin.php?view=messages"><span class="admin-num"><?= count($messages) ?></span>Contact messages</a>
           <a class="card stat" href="admin.php?view=messages&amp;status=waiting"><span class="admin-num<?= $waiting ? ' admin-warn' : '' ?>"><?= $waiting ?></span>Waiting for a reply</a>
           <a class="card stat" href="admin.php?view=registrations"><span class="admin-num"><?= count($registrations) ?></span>Registrations</a>
           <a class="card stat" href="admin.php?view=registrations"><span class="admin-num"><?= $newRegs ?></span>New in the last 7 days</a>
+        </div>
+
+        <div class="admin-quick">
+          <a class="btn btn-primary" href="admin.php?view=messages&amp;status=waiting">Answer messages</a>
+          <a class="btn btn-ghost" href="admin.php?view=registrations">See registrations</a>
+          <a class="btn btn-ghost" href="admin.php?view=settings">Contact details &amp; notice</a>
+          <a class="btn btn-ghost" href="admin.php?view=check">Check the website</a>
+          <?php if ($portal): ?><a class="btn btn-ghost" href="<?= h($portal) ?>/admin/">Exam portal admin</a><?php endif; ?>
+          <a class="btn btn-ghost" href="index.html" target="_blank" rel="noopener">View website</a>
         </div>
 
         <div class="grid grid-2" style="margin-top:28px">
@@ -484,6 +586,111 @@ function admin_registration_rows($rows, $csrf, $back, $actions = true) {
             <thead><tr><th>Date</th><th>Name</th><th>Email / phone</th><th>I am a</th><th>Board / class</th><th>School / college</th></tr></thead>
             <tbody><?php admin_registration_rows(array_slice($registrations, 0, 5), $csrf, $back, false); ?></tbody>
           </table></div><?php endif; ?>
+        </div>
+
+<?php elseif ($view === 'check'): ?>
+        <?php if (!$check['problems'] && !$check['notes']): ?>
+          <p class="notice admin-ok"><strong>All good.</strong> Every page is in place and nothing private is on the website.</p>
+        <?php endif; ?>
+        <?php if ($check['move']): ?>
+        <div class="card admin-section-first">
+          <h2>Files that should not be on the website (<?= count($check['move']) ?>)</h2>
+          <p class="muted">These came from the exam portal or the setup zip. Visitors see program code, or could download
+            private settings. The button moves them into a private folder next to public_html (nothing is deleted;
+            the exam portal’s folder goes back next to public_html, where Setup Python App expects it).</p>
+          <div class="admin-table admin-table-flat"><table>
+            <thead><tr><th>File or folder</th><th>Why</th></tr></thead>
+            <tbody><?php foreach (array_slice($check['move'], 0, 200) as $item): ?>
+              <tr><td><code><?= h(tools_relative($item['path'])) ?><?= is_dir($item['path']) ? '/' : '' ?></code></td><td><?= h($item['why']) ?></td></tr>
+            <?php endforeach; ?></tbody>
+          </table></div>
+          <form method="post" action="admin.php" data-confirm="Move these <?= count($check['move']) ?> file(s) off the website, into the private folder?" style="margin-top:16px">
+            <input type="hidden" name="csrf" value="<?= h($csrf) ?>">
+            <button class="btn btn-primary" name="action" value="fix_files">Move them off the website</button>
+          </form>
+        </div>
+        <?php endif; ?>
+        <?php if ($check['broken_pages'] || $check['missing']): ?>
+        <div class="card admin-section-first">
+          <h2>Pages to put back (<?= count($check['broken_pages']) + count($check['missing']) ?>)</h2>
+          <p>These website files are missing or were replaced by exam portal files:
+            <?php foreach (array_merge($check['broken_pages'], $check['missing']) as $i => $name): ?><?= $i ? ', ' : '' ?><code><?= h($name) ?></code><?php endforeach; ?>.</p>
+          <p class="muted">To fix them: in cPanel → File Manager, open <strong>public_html</strong>, upload
+            <strong>website_public_html.zip</strong>, select it and click <strong>Extract</strong> (answer yes to replace the files).
+            Then delete the zip and come back here.</p>
+        </div>
+        <?php endif; ?>
+        <?php foreach ($check['notes'] as $note): ?>
+          <p class="notice <?= $note[0] === 'bad' ? 'admin-error' : 'notice-info' ?>"><?= h($note[1]) ?><?= isset($note[2]) ? ' <a href="admin.php?view=settings">Settings →</a>' : '' ?></p>
+        <?php endforeach; ?>
+        <div class="admin-section">
+          <div class="admin-head"><h2>Website pages</h2><span class="muted small">Open each one to see it as visitors do.</span></div>
+          <div class="admin-table"><table>
+            <thead><tr><th>Page</th><th>File</th><th>Status</th><th><span class="visually-hidden">Open</span></th></tr></thead>
+            <tbody><?php foreach ($check['pages'] as $pg): ?>
+              <tr><td><?= h($pg['label']) ?></td><td><code><?= h($pg['name']) ?></code></td>
+                <td><?= ['ok' => '<span class="tag tag-green">OK</span>', 'missing' => '<span class="tag tag-red">Missing</span>',
+                         'code' => '<span class="tag tag-red">Shows program code</span>'][$pg['state']] ?></td>
+                <td><?php if ($pg['state'] !== 'missing'): ?><a class="btn btn-ghost btn-sm" href="<?= h($pg['name']) ?>" target="_blank" rel="noopener">Open</a><?php endif; ?></td></tr>
+            <?php endforeach; ?></tbody>
+          </table></div>
+        </div>
+        <form method="get" action="admin.php" style="margin-top:20px"><input type="hidden" name="view" value="check">
+          <button class="btn btn-ghost">Check again</button></form>
+
+<?php elseif ($view === 'settings'): ?>
+        <div class="grid grid-2 admin-settings">
+          <div class="card">
+            <h2>Contact details on the website</h2>
+            <p class="muted small">Shown on the contact page and at the bottom of every page. Leave a box empty to hide it.</p>
+            <form method="post" action="admin.php">
+              <input type="hidden" name="csrf" value="<?= h($csrf) ?>">
+              <div class="field"><label for="s-email">Help email address</label>
+                <input type="email" id="s-email" name="email" value="<?= h($siteValues['email']) ?>" placeholder="help@studentcartonline.in"></div>
+              <div class="field"><label for="s-phone">Phone number</label>
+                <input type="tel" id="s-phone" name="phone" value="<?= h($siteValues['phone']) ?>" placeholder="+91 98765 43210"></div>
+              <div class="field"><label for="s-wa">WhatsApp number (with country code)</label>
+                <input type="tel" id="s-wa" name="whatsapp" value="<?= h($siteValues['whatsapp']) ?>" placeholder="919876543210"></div>
+              <div class="field"><label for="s-notice">Notice bar at the top of every page (optional)</label>
+                <input id="s-notice" name="notice" maxlength="200" value="<?= h($siteValues['notice']) ?>" placeholder="Board exam mock tests open on 15 January!"></div>
+              <div class="field"><label for="s-portal">Exam portal address</label>
+                <input type="url" id="s-portal" name="portalUrl" value="<?= h($siteValues['portalUrl']) ?>" placeholder="https://exam.studentcartonline.in">
+                <span class="small muted">Log in / Register open the portal while it is running at this address.</span></div>
+              <button class="btn btn-primary" name="action" value="save_site">Save website details</button>
+            </form>
+          </div>
+          <div>
+            <div class="card">
+              <h2>Form emails</h2>
+              <p class="muted small">Every contact message and registration is emailed here (and always saved in this admin).</p>
+              <form method="post" action="admin.php">
+                <input type="hidden" name="csrf" value="<?= h($csrf) ?>">
+                <div class="field"><label for="s-to">Send form emails to</label>
+                  <input id="s-to" name="to" value="<?= h($settings['to'] ?? '') ?>" placeholder="you@gmail.com">
+                  <span class="small muted">Several addresses: separate them with commas.</span></div>
+                <div class="field"><label for="s-from">Send them from (optional)</label>
+                  <input type="email" id="s-from" name="from" value="<?= h($settings['from'] ?? '') ?>" placeholder="noreply@<?= h($domain) ?>">
+                  <span class="small muted">Best an address of your own domain, e.g. noreply@<?= h($domain) ?>.</span></div>
+                <p class="btn-row"><button class="btn btn-primary" name="action" value="save_email">Save</button>
+                  <button class="btn btn-ghost" name="action" value="test_email" formnovalidate>Send a test email</button></p>
+              </form>
+            </div>
+            <div class="card" style="margin-top:24px">
+              <h2>Change admin password</h2>
+              <form method="post" action="admin.php">
+                <input type="hidden" name="csrf" value="<?= h($csrf) ?>">
+                <div class="field"><label for="s-cur">Current password</label>
+                  <input type="password" id="s-cur" name="current" required autocomplete="current-password"></div>
+                <div class="field"><label for="s-new">New password (at least 8 characters)</label>
+                  <input type="password" id="s-new" name="new" required minlength="8" autocomplete="new-password"></div>
+                <div class="field"><label for="s-conf">New password again</label>
+                  <input type="password" id="s-conf" name="confirm" required minlength="8" autocomplete="new-password"></div>
+                <button class="btn btn-primary" name="action" value="change_password">Change password</button>
+              </form>
+              <p class="small muted" style="margin:14px 0 0">This is the password of this website admin. The exam portal’s admin
+                password is changed in the portal (top right, “Change password”).</p>
+            </div>
+          </div>
         </div>
 
 <?php else:
@@ -540,6 +747,6 @@ function admin_registration_rows($rows, $csrf, $back, $actions = true) {
       </div>
     </div>
   </footer>
-  <script src="assets/site.js"></script>
+  <script src="assets/site.js?v=20261205"></script>
 </body>
 </html>

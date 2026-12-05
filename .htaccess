@@ -12,7 +12,7 @@ ErrorDocument 404 /404.html
 ErrorDocument 403 /403.html
 
 # Never hand out the settings file, the database, code or notes.
-<FilesMatch "(^\.env.*|\.sqlite3.*|\.py|\.pyc|\.sh|\.bat|\.log|\.md|\.yml|\.yaml|\.toml|\.cfg|\.ini|\.example|requirements\.txt|INSTRUCTIONS\.txt|\.csv|\.json|contact-settings\.php|contact-storage\.php)$">
+<FilesMatch "(^\.env.*|\.sqlite3.*|\.py|\.pyc|\.sh|\.bat|\.log|\.md|\.yml|\.yaml|\.toml|\.cfg|\.ini|\.example|requirements\.txt|INSTRUCTIONS\.txt|CPANEL-SETUP\.txt|\.zip|\.csv|\.json|contact-settings\.php|contact-storage\.php|admin-tools\.php)$">
   Require all denied
 </FilesMatch>
 

@@ -22,8 +22,12 @@ Pages
                   (needs PHP, which every cPanel / hPanel plan has)
   register.php    Saves website registrations (no passwords) and emails you and the student
   admin.html      Admin sign-in (linked at the bottom of every page)
-  admin.php       Website admin: read, answer, delete and download the contact
-                  messages and registrations (password from contact-settings.php)
+  admin.php       Website admin (password from contact-settings.php): contact
+                  messages and registrations (answer, delete, download), Website
+                  check (finds broken pages and moves away files that do not
+                  belong here), Settings (contact details, notice bar, form
+                  emails, test email, admin password)
+  admin-tools.php Used by admin.php
   contact-messages.php   Old address of the admin page (opens admin.php)
   contact-storage.php    Shared by the PHP files above
   privacy.html    Privacy policy

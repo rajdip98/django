@@ -321,6 +321,13 @@ The contact form is sent by `contact.php` (PHP, on every cPanel plan): each
 message is saved privately and emailed to you. Read, answer, delete and
 download messages and registrations in the website admin, `/admin.html`
 (linked at the bottom of every page; password from `contact-settings.php`).
+The admin's **Settings** page sets the email, phone and WhatsApp shown on the
+site, a notice bar, where form emails go (with a test email) and the admin
+password; **Website check** finds missing or broken pages and moves files that
+do not belong on the website (exam portal templates, setup files) into a
+private folder. `--website-out website_public_html.zip` on
+`deploy/make_cpanel_package.py` writes a zip of only the website, to extract
+inside `public_html`.
 
 A good setup for a PHP-only plan: keep these pages at `studentcartonline.in`
 and run the exam portal on Render at `exam.studentcartonline.in`. In Render

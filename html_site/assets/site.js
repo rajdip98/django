@@ -14,12 +14,16 @@
  *              they are saved and emailed to the address in contact-settings.php.
  *   phone      Phone number shown on the contact page, e.g. "+91 98765 43210".
  *   whatsapp   WhatsApp number with country code and no spaces or +, e.g. "919876543210".
+ *   notice     Short announcement shown in a bar at the top of every page ("" for none).
+ *
+ * The website admin (admin.html → Settings) changes these values for you.
  */
 var SITE = {
   portalUrl: "https://exam.studentcartonline.in",
   email: "",
   phone: "",
-  whatsapp: ""
+  whatsapp: "",
+  notice: ""
 };
 
 (function () {
@@ -110,6 +114,15 @@ var SITE = {
         el.appendChild(document.createTextNode(" " + url.replace(/^https?:\/\//, "")));
       });
     });
+
+    // Notice bar (Settings in the website admin)
+    if (SITE.notice && !document.body.classList.contains("admin")) {
+      var bar = document.createElement("div");
+      bar.className = "site-notice";
+      bar.setAttribute("role", "status");
+      bar.textContent = SITE.notice;
+      document.body.insertBefore(bar, document.body.firstChild);
+    }
 
     // Year in the footer
     document.querySelectorAll("[data-year]").forEach(function (el) { el.textContent = new Date().getFullYear(); });

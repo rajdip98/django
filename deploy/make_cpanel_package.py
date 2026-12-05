@@ -59,6 +59,11 @@ A. WEBSITE AND CONTACT FORM (2 minutes)
       public_html). Upload this zip there. Right-click → Extract.
       The website files in public_html are updated. Delete the zip afterwards
       (it contains your passwords).
+      (Only updating the website? Upload website_public_html.zip INTO
+      public_html and Extract it there instead.)
+      Never upload single files from the exam_portal folder into public_html:
+      they show program code to visitors. The website admin → "Website check"
+      finds such files and moves them away.
    2. Open https://{domain}/contact.html and send a test message.
       It is saved and emailed to: {contact_to}
       Website admin (messages and registrations): https://{domain}/admin.html
@@ -95,9 +100,8 @@ C. POSTGRESQL DATABASE (recommended; until it is set up the portal uses a
    simple SQLite file, which also works)
    1. cPanel → PostgreSQL Databases (under "Databases").
         Create New Database: student2_exam_portal → Create Database.
-        Add New User: user name exam, password:
-            {db_password}
-          (copy it exactly) → Create User.
+        Add New User: user name exam, password: copy it from
+          exam_portal_app/.env (the line DATABASE_PASSWORD=…) → Create User.
         Add User To Database: pick the user and the database → Submit.
       cPanel puts your cPanel user name in front of both names, e.g.
       CPANELUSER_student2_exam_portal and CPANELUSER_exam. The page shows them.
@@ -191,18 +195,7 @@ def build(domain, out, admin_user, admin_password, portal_domain=None, contact_e
         "GOOGLE_OAUTH_CLIENT_ID=",
         "GOOGLE_OAUTH_CLIENT_SECRET=",
     ]
-    salt = secrets.token_hex(8)
-    contact_settings = (
-        "<?php\n// Contact form settings (private). \"to\": where messages are emailed (several: separate\n"
-        "// with commas). The password opens the website admin, /admin.html (stored as a fingerprint).\n"
-        "return [\n"
-        f"    \"to\" => {_php_string(contact_email)},\n"
-        f"    \"from\" => {_php_string('noreply@' + bare)},\n"
-        "    \"site_name\" => \"Student Cart Online\",\n"
-        f"    \"salt\" => {_php_string(salt)},\n"
-        f"    \"password_sha256\" => {_php_string(hashlib.sha256((salt + admin_password).encode()).hexdigest() if admin_password else '')},\n"
-        "];\n"
-    )
+    contact_settings = _contact_settings(bare, admin_password, contact_email)
     files = subprocess.run(["git", "ls-files", "exam_portal", "html_site"], cwd=ROOT, check=True,
                            capture_output=True, text=True).stdout.split()
     requirements = "".join(
@@ -210,7 +203,7 @@ def build(domain, out, admin_user, admin_password, portal_domain=None, contact_e
         if not line.strip().lower().startswith(SKIP_REQUIREMENTS))
     setup = SETUP_TEXT.format(
         app=APP, domain=bare, portal=portal, portal_label=portal.removesuffix("." + bare),
-        admin_user=admin_user, db_password=db_password,
+        admin_user=admin_user,
         contact_to=contact_email or "(nobody yet: add an address in public_html/contact-settings.php)",
         password_note="the one in exam_portal_app/.env (ADMIN_PASSWORD)" if admin_password
         else "first type one after ADMIN_PASSWORD= in exam_portal_app/.env, then RESTART")
@@ -248,6 +241,43 @@ def build(domain, out, admin_user, admin_password, portal_domain=None, contact_e
     return out
 
 
+def _contact_settings(bare, admin_password, contact_email):
+    salt = secrets.token_hex(8)
+    fingerprint = hashlib.sha256((salt + admin_password).encode()).hexdigest() if admin_password else ""
+    return (
+        "<?php\n// Website settings (private). \"to\": where contact and registration emails go (several:\n"
+        "// separate with commas). The password opens the website admin, /admin.html (stored as a\n"
+        "// fingerprint). Change both in the website admin → Settings.\n"
+        "return [\n"
+        f"    \"to\" => {_php_string(contact_email)},\n"
+        f"    \"from\" => {_php_string('noreply@' + bare)},\n"
+        "    \"site_name\" => \"Student Cart Online\",\n"
+        f"    \"salt\" => {_php_string(salt)},\n"
+        f"    \"password_sha256\" => {_php_string(fingerprint)},\n"
+        "];\n"
+    )
+
+
+def build_website(domain, out, admin_password, contact_email=""):
+    """Only the website, with every file at the top of the zip: extract it INSIDE public_html."""
+    bare = _clean_domain(domain).removeprefix("www.")
+    files = subprocess.run(["git", "ls-files", "html_site"], cwd=ROOT, capture_output=True, text=True,
+                           check=True).stdout.split()
+    out = Path(out)
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        for name in files:
+            rel = Path(name).relative_to("html_site")
+            if (ROOT / name).is_file() and rel.name not in SITE_SKIP:
+                info = zipfile.ZipInfo.from_file(ROOT / name, rel.as_posix())
+                info.compress_type = zipfile.ZIP_DEFLATED
+                z.writestr(info, (ROOT / name).read_bytes())
+        info = zipfile.ZipInfo("contact-settings.php")
+        info.compress_type = zipfile.ZIP_DEFLATED
+        info.external_attr = (0o100000 | 0o600) << 16
+        z.writestr(info, _contact_settings(bare, admin_password, contact_email))
+    return out
+
+
 def _php_string(value):
     return "'" + str(value).replace("\\", "\\\\").replace("'", "\\'") + "'"
 
@@ -258,12 +288,17 @@ def main():
     parser.add_argument("--out", default="exam_portal_cpanel.zip")
     parser.add_argument("--portal-domain", help="address of the exam portal (default: exam.DOMAIN)")
     parser.add_argument("--admin-user", default="admin")
+    parser.add_argument("--website-out", help="also write a zip of only the website, to extract inside public_html")
     args = parser.parse_args()
     database = {key: os.environ.get(f"DATABASE_{key.upper()}", "") for key in ("name", "user", "password")}
     out = build(args.domain, args.out, args.admin_user, os.environ.get("ADMIN_PASSWORD", ""),
                 portal_domain=args.portal_domain, contact_email=os.environ.get("CONTACT_EMAIL", ""),
                 database=database)
     print(f"Wrote {out}. It contains secrets: share it only with the site owner.", file=sys.stderr)
+    if args.website_out:
+        site = build_website(args.domain, args.website_out, os.environ.get("ADMIN_PASSWORD", ""),
+                             contact_email=os.environ.get("CONTACT_EMAIL", ""))
+        print(f"Wrote {site} (extract it inside public_html).", file=sys.stderr)
 
 
 if __name__ == "__main__":

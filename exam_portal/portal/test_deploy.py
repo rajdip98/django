@@ -125,18 +125,26 @@ class StartupTests(TestCase):
 class CpanelPackageTests(TestCase):
     """deploy/make_cpanel_package.py: the zip extracted in the cPanel home folder."""
 
-    def build(self, **kwargs):
+    def module(self):
         import importlib.util
-        import tempfile
-        import zipfile
 
         root = Path(__file__).resolve().parents[2]
         spec = importlib.util.spec_from_file_location("make_cpanel_package", root / "deploy/make_cpanel_package.py")
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
+        return module
+
+    def build(self, website=False, **kwargs):
+        import tempfile
+        import zipfile
+
         tmp = tempfile.mkdtemp()
-        out = module.build("https://studentcartonline.in/", Path(tmp) / "pkg.zip", "admin", "Adm'in-pw-1",
-                           contact_email="owner@example.com", **kwargs)
+        if website:
+            out = self.module().build_website("studentcartonline.in", Path(tmp) / "site.zip", "Adm'in-pw-1",
+                                              contact_email="owner@example.com")
+        else:
+            out = self.module().build("https://studentcartonline.in/", Path(tmp) / "pkg.zip", "admin", "Adm'in-pw-1",
+                                      contact_email="owner@example.com", **kwargs)
         with zipfile.ZipFile(out) as z:
             return {name: z.read(name).decode("utf-8", "replace") for name in z.namelist()}
 
@@ -168,6 +176,26 @@ class CpanelPackageTests(TestCase):
         setup = files["CPANEL-SETUP.txt"]
         self.assertIn("https://exam.studentcartonline.in/accounts/google/login/callback/", setup)
         self.assertIn("PostgreSQL Databases", setup)
+        self.assertIn("https://studentcartonline.in/admin.html", setup)
+        # The setup text holds no password: it was once found readable on a live website.
+        db_password = env.split("DATABASE_PASSWORD=", 1)[1].split()[0]
+        self.assertNotIn(db_password, setup)
+        self.assertNotIn("Adm'in-pw-1", setup)
+
+    def test_website_zip_for_public_html(self):
+        files = self.build(website=True)
+        for name in ("index.html", "contact.html", "admin.html", "admin.php", "admin-tools.php", "contact.php",
+                     "register.php", ".htaccess", "assets/site.js", "assets/style.css", "contact-settings.php"):
+            self.assertIn(name, files)
+        self.assertFalse([n for n in files if n.startswith(("public_html/", "exam_portal")) or "/" in n.strip("/")
+                          and not n.startswith("assets/")], "everything at the top of the zip, website only")
+        self.assertNotIn("UPLOAD-INSTRUCTIONS.txt", files)
+        self.assertNotIn("CPANEL-SETUP.txt", files)
+        self.assertFalse([n for n, text in files.items() if n.endswith(".html") and "{%" in text])
+        php = files["contact-settings.php"]
+        self.assertIn("'owner@example.com'", php)
+        self.assertIn("password_sha256", php)
+        self.assertNotIn("Adm", php)
 
     def test_database_names_from_environment(self):
         files = self.build(database={"name": "cp_student2_exam_portal", "user": "cp_exam", "password": "pw#1"})

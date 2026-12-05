@@ -207,7 +207,8 @@ class HtmlSiteTests(TestCase):
         self.assertLess(php.index("admin_csrf_ok()"), php.index("admin_delete_row($files[$kind]"))
         # The private state file and the data files are never served directly.
         denied = re.search(r'<FilesMatch "(.+)">', (HTML_SITE / ".htaccess").read_text()).group(1)
-        for name in ("admin-state.json", "registrations.csv", "messages.csv"):
+        for name in ("admin-state.json", "registrations.csv", "messages.csv", "admin-tools.php", "CPANEL-SETUP.txt",
+                     "website_public_html.zip"):
             self.assertRegex(name, denied)
         self.assertIn("Disallow: /admin", (HTML_SITE / "robots.txt").read_text())
         self.assertNotIn("admin", (HTML_SITE / "sitemap.xml").read_text())
@@ -245,7 +246,7 @@ class ProjectHtaccessTests(TestCase):
         self.assertIn("RewriteRule ^$ html_site/ [L]", self.text)
         pattern = re.search(r"RewriteRule \^\((.+)\)\$ html_site/\$1 \[L\]", self.text).group(1)
         public = [f.relative_to(HTML_SITE).as_posix() for f in HTML_SITE.rglob("*")
-                  if f.is_file() and f.name not in {".htaccess", "UPLOAD-INSTRUCTIONS.txt", "contact-storage.php"}]
+                  if f.is_file() and f.name not in {".htaccess", "UPLOAD-INSTRUCTIONS.txt", "contact-storage.php", "admin-tools.php"}]
         self.assertIn("index.html", public)
         for path in public:
             self.assertRegex(path, rf"^({pattern})$")
