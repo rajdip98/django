@@ -13,9 +13,15 @@ Pages
   about.html      About us
   faq.html        Frequently asked questions
   contact.html    Contact us
+  login.html      Log in: opens the exam portal's log in page when the portal is
+                  running; until then explains that exams open soon
+  register.html   Register: opens the portal's register page when it is running;
+                  until then students register here (register.php) and get their
+                  account, with a set-password email, when the portal starts
   contact.php     Sends the contact form: saves each message and emails it to you
                   (needs PHP, which every cPanel / hPanel plan has)
-  contact-messages.php   Read all messages (password from contact-settings.php)
+  register.php    Saves website registrations (no passwords) and emails you and the student
+  contact-messages.php   Read all messages and registrations (password from contact-settings.php)
   contact-storage.php    Used by the two files above
   privacy.html    Privacy policy
   terms.html      Terms and conditions
@@ -34,7 +40,7 @@ Open assets/site.js in any text editor (Notepad is fine) and fill in:
   portalUrl       the address of your online exam portal; already set to
                   "https://exam.studentcartonline.in". The Log in / Register /
                   Start exam buttons open it as soon as it is running; until
-                  then they open the contact page with an "opening soon" note.
+                  then they open login.html and register.html on this website.
   email:     ""   your help email, e.g. "help@studentcartonline.in"
   phone:     ""   your phone number, e.g. "+91 98765 43210"
   whatsapp:  ""   WhatsApp number with country code, digits only, e.g. "919876543210"

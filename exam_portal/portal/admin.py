@@ -193,6 +193,38 @@ class ContactMessageAdmin(admin.ModelAdmin):
         query = urlencode({"subject": f"Re: {obj.get_topic_display()}"}, quote_via=quote)
         return format_html('<a class="button" href="mailto:{}?{}">Reply by email</a>', obj.email, query)
 
+    def get_urls(self):
+        return [path("import-registrations/", self.admin_site.admin_view(self.import_registrations_view),
+                     name="portal_import_registrations")] + super().get_urls()
+
+    def import_registrations_view(self, request):
+        from results import mailing
+
+        from . import registrations
+
+        if not request.user.has_perm("auth.add_user"):
+            raise PermissionDenied
+        if request.method == "POST":
+            try:
+                if request.POST.get("source") == "upload" and request.FILES.get("file"):
+                    result = registrations.import_rows(registrations.read_csv(request.FILES["file"]))
+                else:
+                    result = registrations.import_file()
+            except Exception as exc:  # noqa: BLE001 - shown to the admin
+                messages.error(request, f"The registrations could not be imported: {type(exc).__name__}: {exc}")
+            else:
+                if result is None:
+                    messages.warning(request, "There is no registrations file yet.")
+                else:
+                    messages.success(request, result.summary())
+            return redirect("admin:portal_import_registrations")
+        context = {
+            **self.admin_site.each_context(request), "title": "Website registrations",
+            "path": registrations.registrations_file(), "pending": registrations.pending_count(),
+            "email_configured": mailing.email_configured(),
+        }
+        return TemplateResponse(request, "admin/portal/contactmessage/import_registrations.html", context)
+
     @admin.action(description="Mark as answered", permissions=["change"])
     def mark_handled(self, request, queryset):
         n = queryset.update(is_handled=True)

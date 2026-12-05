@@ -51,3 +51,89 @@ function contact_storage_dir() {
     }
     return null;
 }
+
+function form_reply($status, $ok, $message) {
+    http_response_code($status);
+    echo json_encode(['ok' => $ok, 'message' => $message]);
+    exit;
+}
+
+function form_one_line($value, $max) {
+    $value = preg_replace('/[\r\n\t]+/', ' ', (string) $value);
+    return trim(function_exists('mb_substr') ? mb_substr($value, 0, $max) : substr($value, 0, $max));
+}
+
+/* True when this visitor already sent $max forms of this kind in the last hour (and counts this one). */
+function form_rate_limited($dir, $kind, $max) {
+    $key = hash('sha256', $kind . '|' . ($_SERVER['REMOTE_ADDR'] ?? '') . '|' . __DIR__);
+    $file = $dir . '/ratelimit.json';
+    $now = time();
+    $fh = fopen($file, 'c+');
+    if (!$fh) {
+        return false;
+    }
+    flock($fh, LOCK_EX);
+    $data = json_decode(stream_get_contents($fh), true);
+    if (!is_array($data)) {
+        $data = [];
+    }
+    foreach ($data as $k => $times) {
+        $data[$k] = array_values(array_filter((array) $times, function ($t) use ($now) { return $t > $now - 3600; }));
+        if (!$data[$k]) {
+            unset($data[$k]);
+        }
+    }
+    $limited = count($data[$key] ?? []) >= $max;
+    if (!$limited) {
+        $data[$key][] = $now;
+    }
+    ftruncate($fh, 0);
+    rewind($fh);
+    fwrite($fh, json_encode($data));
+    fflush($fh);
+    flock($fh, LOCK_UN);
+    fclose($fh);
+    @chmod($file, 0600);
+    return $limited;
+}
+
+/* Text that a spreadsheet would run as a formula gets a leading apostrophe (phone numbers stay as they are). */
+function form_csv_safe($value) {
+    return preg_match('/^[=+\-@\t\r]/', $value) && !preg_match('/^\+?[\d\s()\-]+$/', $value) ? "'" . $value : $value;
+}
+
+function form_csv_append($file, $header, $row) {
+    $isNew = !file_exists($file);
+    $out = fopen($file, 'a');
+    if (!$out) {
+        return false;
+    }
+    flock($out, LOCK_EX);
+    if ($isNew) {
+        fputcsv($out, $header);
+    }
+    fputcsv($out, array_map('form_csv_safe', $row));
+    flock($out, LOCK_UN);
+    fclose($out);
+    @chmod($file, 0600);
+    return true;
+}
+
+/* The site's own address (with port) and its domain without www. */
+function form_site_host() {
+    $site = strtolower(preg_replace('/[^A-Za-z0-9.:\-]/', '', $_SERVER['HTTP_HOST'] ?? 'localhost'));
+    $domain = preg_replace('/^www\./', '', preg_replace('/:\d+$/', '', $site));
+    return [$site, $domain];
+}
+
+function form_mail($settings, $to, $subject, $body, $replyTo = '') {
+    if (trim((string) $to) === '' || !function_exists('mail')) {
+        return false;
+    }
+    list(, $domain) = form_site_host();
+    $from = trim((string) ($settings['from'] ?? '')) ?: 'noreply@' . $domain;
+    $siteName = form_one_line($settings['site_name'] ?? 'Student Cart Online', 80);
+    $headers = "From: $siteName <$from>\r\n" . ($replyTo !== '' ? "Reply-To: $replyTo\r\n" : '') .
+        "MIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: 8bit";
+    return @mail($to, '=?UTF-8?B?' . base64_encode($subject) . '?=', $body, $headers, '-f' . $from);
+}

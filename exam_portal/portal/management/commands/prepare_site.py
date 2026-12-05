@@ -5,6 +5,8 @@ Start-up step for live hosting (run by start.sh after migrate):
   exist yet (an existing admin, and a password changed in the admin panel,
   are left alone);
 * with SEED_DEMO=1, adds the sample exams when the site has no exams yet;
+* creates accounts for students who registered on the HTML website
+  (import_website_registrations), when its registrations file exists;
 * with SITE_NAME set, names the site (Admin → Site settings) while it still has
   the default name.
 
@@ -42,3 +44,13 @@ class Command(BaseCommand):
                 self.stdout.write("Sample exams skipped: the site already has exams.")
             else:
                 call_command("seed_demo", stdout=self.stdout)
+        if os.environ.get("IMPORT_WEBSITE_REGISTRATIONS", "1").strip().lower() not in ("0", "false", "no", "off"):
+            from portal import registrations
+
+            try:
+                result = registrations.import_file()
+            except Exception as exc:  # noqa: BLE001 - the site must still start
+                self.stderr.write(f"Website registrations could not be imported: {exc}")
+            else:
+                if result is not None and (result.created or result.invalid):
+                    self.stdout.write(f"Website registrations: {result.summary()}")

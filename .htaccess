@@ -35,5 +35,5 @@ ErrorDocument 403 /403.html
   # The website: the home page and every page, picture and file of html_site/.
   RewriteRule ^$ html_site/ [L]
   RewriteCond %{REQUEST_FILENAME} !-f
-  RewriteRule ^([\w-]+\.html|contact\.php|contact-messages\.php|assets/[\w.-]+|robots\.txt|sitemap\.xml)$ html_site/$1 [L]
+  RewriteRule ^([\w-]+\.html|contact\.php|contact-messages\.php|register\.php|assets/[\w.-]+|robots\.txt|sitemap\.xml)$ html_site/$1 [L]
 </IfModule>

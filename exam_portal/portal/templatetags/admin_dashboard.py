@@ -73,6 +73,16 @@ def admin_dashboard(context):
         if n:
             todo.append((f"{n} contact message(s) to answer",
                          reverse("admin:portal_contactmessage_changelist") + "?is_handled__exact=0"))
+    if can("auth.add_user"):
+        from portal import registrations
+
+        try:
+            n = registrations.pending_count()
+        except Exception:  # noqa: BLE001 - an unreadable file must not break the admin home
+            n = None
+        if n:
+            todo.append((f"{n} student(s) registered on the website: create their accounts",
+                         reverse("admin:portal_import_registrations")))
     if user.is_superuser:
         from control.models import AIAction
 
@@ -113,6 +123,7 @@ IMPORTANT_PAGES = [
         ("Students", "admin:auth_user_changelist", "?is_staff__exact=0", "auth.view_user"),
         ("Staff and admins", "admin:auth_user_changelist", "?is_staff__exact=1", "auth.view_user"),
         ("Add a user", "admin:auth_user_add", "", "auth.add_user"),
+        ("Registrations from the website", "admin:portal_import_registrations", "", "auth.add_user"),
         ("Staff roles (groups)", "admin:auth_group_changelist", "", "auth.view_group"),
         ("Login history", "admin:accounts_loginevent_changelist", "", "accounts.view_loginevent"),
         ("Signed-in devices", "admin:usersessions_usersession_changelist", "", "usersessions.view_usersession"),

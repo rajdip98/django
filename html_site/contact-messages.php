@@ -23,7 +23,7 @@ if ($given !== '' && !$ok) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Contact messages</title>
+<title>Messages and registrations</title>
 <link rel="stylesheet" href="assets/style.css">
 <style>
   .msgs { width: 100%; border-collapse: collapse; font-size: .95rem; }
@@ -33,7 +33,7 @@ if ($given !== '' && !$ok) {
 </head>
 <body>
 <main class="section"><div class="container">
-<h1>Contact messages</h1>
+<h1>Messages and registrations</h1>
 <?php if (!$hasPassword): ?>
   <p class="notice notice-info">To read the messages here, add a password to <code>contact-settings.php</code>
     (<code>"password" =&gt; "…"</code>). The messages are also saved in <code>contact-messages/messages.csv</code>
@@ -66,6 +66,32 @@ if ($given !== '' && !$ok) {
         <td><a href="mailto:<?= h(rawurlencode($r[2])) ?>?subject=<?= h(rawurlencode('Re: ' . $r[4])) ?>"><?= h($r[2]) ?></a><br><?= h($r[3]) ?></td>
         <td><?= h($r[4]) ?></td>
         <td class="text"><?= h($r[5]) ?></td>
+      </tr>
+    <?php endforeach; ?>
+  </table></div>
+  <?php
+    $regs = [];
+    if ($dir && is_file($dir . '/registrations.csv') && ($fh = fopen($dir . '/registrations.csv', 'r'))) {
+        fgetcsv($fh);
+        while (($row = fgetcsv($fh)) !== false) {
+            $regs[] = array_map(function ($v) { return ltrim($v, "'") === $v ? $v : substr($v, 1); }, array_pad($row, 10, ''));
+        }
+        fclose($fh);
+    }
+    $regs = array_reverse($regs); ?>
+  <h2 style="margin-top:40px">Registrations</h2>
+  <p class="muted"><?= count($regs) ?> student(s) registered on the website, newest first. When the exam portal
+    starts, each of them gets an account and an email with a link to set their password.</p>
+  <div style="overflow-x:auto"><table class="msgs">
+    <tr><th>Date</th><th>Name</th><th>Email / phone</th><th>I am a</th><th>Board / class</th><th>School</th></tr>
+    <?php foreach ($regs as $r): ?>
+      <tr>
+        <td><?= h($r[0]) ?></td>
+        <td><?= h($r[1] . ' ' . $r[2]) ?></td>
+        <td><a href="mailto:<?= h(rawurlencode($r[3])) ?>"><?= h($r[3]) ?></a><br><?= h($r[4]) ?></td>
+        <td><?= h($r[5]) ?></td>
+        <td><?= h(trim($r[6] . ($r[7] !== '' ? ', class ' . $r[7] : ''), ', ')) ?></td>
+        <td><?= h($r[8]) ?></td>
       </tr>
     <?php endforeach; ?>
   </table></div>

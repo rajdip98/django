@@ -149,6 +149,31 @@ class HtmlSiteTests(TestCase):
         for key in ("email", "phone", "whatsapp"):
             self.assertRegex(js, rf'{key}: ""')
 
+    def test_login_and_register_never_go_to_contact_page(self):
+        fallback = {"/accounts/login/": "login.html", "/accounts/register/": "register.html",
+                    "/dashboard/": "login.html", "/results/": "login.html"}
+        for name in self.pages:
+            html = (HTML_SITE / name).read_text(encoding="utf-8")
+            for href, path in re.findall(r'<a [^>]*href="([^"]*)"[^>]*data-portal="([^"]+)"', html):
+                self.assertEqual(href, fallback[path], f"{name}: {path}")
+            self.assertNotIn('data-portal="/accounts/login/" href="contact', html)
+        js = (HTML_SITE / "assets/site.js").read_text()
+        self.assertNotIn("contact.html?soon=1", js)
+
+    def test_login_and_register_pages(self):
+        register = (HTML_SITE / "register.html").read_text(encoding="utf-8")
+        self.assertIn('data-gateway="/accounts/register/"', register)
+        self.assertIn('action="register.php"', register)
+        for field in ("first_name", "last_name", "email", "learner_type", "board", "class_level", "agree", "website"):
+            self.assertIn(f'name="{field}"', register)
+        self.assertNotIn('name="password', register)  # passwords are set later, in the portal
+        login = (HTML_SITE / "login.html").read_text(encoding="utf-8")
+        self.assertIn('data-gateway="/accounts/login/"', login)
+        self.assertIn('href="register.html"', login)
+        self.assertTrue((HTML_SITE / "register.php").is_file())
+        root = (HTML_SITE.parent / ".htaccess").read_text()
+        self.assertIn(r"register\.php", root)
+
     def test_contact_form_posts_to_php(self):
         html = (HTML_SITE / "contact.html").read_text(encoding="utf-8")
         self.assertIn('<form id="contact-form" method="post" action="contact.php">', html)

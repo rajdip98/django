@@ -5,9 +5,10 @@
  *
  *   portalUrl  Address of the online exam portal (the Django app), for example
  *              "https://exam.studentcartonline.in" or "https://exam-portal.onrender.com".
- *              The page checks that the portal is running (its /healthz/ address); until it
- *              is, or when this is empty, the Log in / Register / Start exam buttons open
- *              the contact page with an "opening soon" note.
+ *              The page checks that the portal is running (its /healthz/ address). Then the
+ *              Log in / Register / Start exam buttons open it; until then they open this
+ *              website's own login.html and register.html (students can register there,
+ *              and get their account when the portal starts).
  *   email      Help email address shown on the contact page and in the footer.
  *              Messages from the contact form are sent by contact.php (any cPanel host):
  *              they are saved and emailed to the address in contact-settings.php.
@@ -32,22 +33,38 @@ var SITE = {
   ready(function () {
     var portal = (SITE.portalUrl || "").replace(/\/+$/, "");
 
-    // Buttons that open the exam portal: <a data-portal="/accounts/login/">. They open the
-    // portal when it answers, otherwise the contact page with an "opening soon" note.
+    // Buttons that open the exam portal: <a href="login.html" data-portal="/accounts/login/">.
+    // They open the portal when it answers; otherwise they keep the website's own page
+    // (login.html / register.html), which works without the portal.
     function portalLinks(live) {
       document.querySelectorAll("[data-portal]").forEach(function (a) {
-        a.href = live ? portal + a.getAttribute("data-portal") : "contact.html?soon=1";
+        if (!a.hasAttribute("data-fallback")) a.setAttribute("data-fallback", a.getAttribute("href"));
+        a.href = live ? portal + a.getAttribute("data-portal") : a.getAttribute("data-fallback");
       });
-      var soonNote = document.getElementById("soon");
-      if (live && soonNote) soonNote.hidden = true;
     }
+
+    // login.html and register.html: go straight to the portal's page when it runs,
+    // otherwise show the website's own version.
+    var gateway = document.body.getAttribute("data-gateway");
+    function showOffline() {
+      document.querySelectorAll("[data-gateway-wait]").forEach(function (el) { el.hidden = true; });
+      document.querySelectorAll("[data-gateway-offline]").forEach(function (el) { el.hidden = false; });
+    }
+    var offlineTimer = gateway ? setTimeout(showOffline, 4000) : null;
+
     portalLinks(false);
-    if (portal && window.fetch) {
+    var checked = !portal || !window.fetch ? Promise.resolve(false) :
       fetch(portal + "/healthz/", { mode: "cors", cache: "no-store" })
         .then(function (r) { return r.ok ? r.json() : null; })
-        .then(function (data) { if (data && data.status === "ok") portalLinks(true); })
-        .catch(function () { /* not running yet: keep the "opening soon" links */ });
-    }
+        .then(function (data) { return !!(data && data.status === "ok"); })
+        .catch(function () { return false; });
+    checked.then(function (live) {
+      if (live) {
+        portalLinks(true);
+        if (gateway) { location.replace(portal + gateway); return; }
+      }
+      if (gateway) { clearTimeout(offlineTimer); showOffline(); }
+    });
 
     // Contact details: elements are hidden when the value is empty.
     var phoneDigits = (SITE.phone || "").replace(/[^\d+]/g, "");
@@ -71,12 +88,6 @@ var SITE = {
     document.querySelectorAll("[data-if-no-contact]").forEach(function (el) { el.hidden = !!anyContact; });
     document.querySelectorAll("[data-if-contact]").forEach(function (el) { el.hidden = !anyContact; });
 
-    // "Opening soon" note on contact.html?soon=1
-    if (/[?&]soon=1/.test(location.search)) {
-      var soon = document.getElementById("soon");
-      if (soon) soon.hidden = false;
-    }
-
     // Year in the footer
     document.querySelectorAll("[data-year]").forEach(function (el) { el.textContent = new Date().getFullYear(); });
 
@@ -90,15 +101,18 @@ var SITE = {
       });
     }
 
-    // Contact form: sent to contact.php, which saves the message and emails it to the site owner.
-    // Where PHP is not available, the visitor's email app (or WhatsApp) opens with the message.
-    var form = document.getElementById("contact-form");
-    if (form) {
-      var status = document.getElementById("form-status");
+    // Forms sent by PHP (contact.php, register.php): the answer is shown under the form.
+    // Where PHP is not available, the contact form opens the visitor's email app (or WhatsApp).
+    document.querySelectorAll("#contact-form, form[data-ajax-form]").forEach(function (form) {
+      var status = form.querySelector("[data-form-status]") || document.getElementById("form-status");
       var button = form.querySelector("button[type=submit]");
       function show(text) { status.textContent = text; status.hidden = false; }
       function fallback() {
         var f = form.elements;
+        if (form.id !== "contact-form" || !(SITE.email || SITE.whatsapp)) {
+          show("Sorry, this could not be sent right now. Please try again in a few minutes.");
+          return;
+        }
         var subject = f.subject.value + " – " + f.name.value;
         var body = f.message.value + "\n\nName: " + f.name.value + "\nEmail: " + f.email.value +
           (f.phone.value ? "\nPhone: " + f.phone.value : "");
@@ -106,12 +120,10 @@ var SITE = {
           location.href = "mailto:" + SITE.email + "?subject=" + encodeURIComponent(subject) +
             "&body=" + encodeURIComponent(body);
           show("Your email app should open with the message ready. Press Send there.");
-        } else if (SITE.whatsapp) {
+        } else {
           window.open("https://wa.me/" + SITE.whatsapp.replace(/\D/g, "") + "?text=" +
             encodeURIComponent(subject + "\n\n" + body), "_blank", "noopener");
           show("WhatsApp should open with the message ready. Press Send there.");
-        } else {
-          show("Sorry, the message could not be sent right now. Please try again in a few minutes.");
         }
       }
       form.addEventListener("submit", function (e) {
@@ -119,7 +131,7 @@ var SITE = {
         if (!form.reportValidity()) return;
         button.disabled = true;
         show("Sending…");
-        fetch(form.getAttribute("action") || "contact.php", {
+        fetch(form.getAttribute("action"), {
           method: "POST", body: new FormData(form), headers: { "Accept": "application/json" }
         })
           .then(function (r) {
@@ -128,12 +140,12 @@ var SITE = {
             return r.json().then(function (data) { return { ok: r.ok, data: data }; });
           })
           .then(function (res) {
-            show(res.data.message || (res.ok ? "Thank you. Your message has been sent." : "Please check the form."));
+            show(res.data.message || (res.ok ? "Thank you." : "Please check the form."));
             if (res.ok && res.data.ok) form.reset();
           })
           .catch(fallback)
           .then(function () { button.disabled = false; });
       });
-    }
+    });
   });
 })();

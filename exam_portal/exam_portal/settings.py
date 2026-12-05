@@ -302,6 +302,11 @@ DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "Exam Portal <noreply@
 # New contact-form messages are emailed here (comma-separated). Empty: the support email
 # from Admin → Site settings, else ADMIN_EMAIL.
 CONTACT_EMAIL = os.environ.get("CONTACT_EMAIL", "")
+# Students who registered on the plain HTML website (html_site/register.php) are saved here;
+# the portal creates their accounts (portal/registrations.py). On cPanel the website's
+# contact-messages folder sits next to the portal's folder, which is the default.
+WEBSITE_REGISTRATIONS_FILE = os.environ.get("WEBSITE_REGISTRATIONS_FILE") or str(
+    BASE_DIR.parent / "contact-messages" / "registrations.csv")
 ADMIN_EMAIL = os.environ.get("ADMIN_EMAIL", "")
 if os.environ.get("EMAIL_USE_SENDMAIL", "").lower() in ("1", "true", "yes"):
     # Shared hosting (cPanel): hand mail to the server's own mail program, like PHP's mail().

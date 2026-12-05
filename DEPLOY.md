@@ -311,7 +311,12 @@ page straight away.
 
 `html_site/UPLOAD-INSTRUCTIONS.txt` has the full steps. The **Log in**,
 **Register** and **Start exam** buttons open the exam portal at `portalUrl`
-once its `/healthz/` address answers; until then they show "opening soon".
+once its `/healthz/` address answers. Until then they open the website's own
+`login.html` and `register.html`: students can register there (`register.php`
+saves them, without passwords, and emails you and the student), and when the
+portal starts it creates their accounts and emails each one a link to set a
+password (`python manage.py import_website_registrations`, run by itself at
+start-up; also **Admin → Registrations from the website**).
 The contact form is sent by `contact.php` (PHP, on every cPanel plan): each
 message is saved privately and emailed to you; read them all at
 `/contact-messages.php`.

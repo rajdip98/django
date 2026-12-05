@@ -50,7 +50,9 @@ The zip has two folders:
                      admin panel, Google sign-in) for {portal}
 
 The website buttons "Log in", "Register" and "Start exam" open the portal as
-soon as it is running. Until then they show "opening soon".
+soon as it is running. Until then they open the website's own log in and
+register pages: students can register there, and when the portal starts it
+creates their accounts and emails each of them a link to set a password.
 
 A. WEBSITE AND CONTACT FORM (2 minutes)
    1. cPanel → File Manager → open your HOME folder (the one that CONTAINS
@@ -59,7 +61,7 @@ A. WEBSITE AND CONTACT FORM (2 minutes)
       (it contains your passwords).
    2. Open https://{domain}/contact.html and send a test message.
       It is saved and emailed to: {contact_to}
-      All messages: https://{domain}/contact-messages.php
+      All messages and registrations: https://{domain}/contact-messages.php
       (password: {password_note})
       Not in your inbox? Look in the spam folder. To change the address,
       edit public_html/contact-settings.php.
