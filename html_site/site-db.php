@@ -541,7 +541,7 @@ function db_question_from_row($r) {
     $type = $r['question_type'];
     return [
         'id' => $r['id'], 'type' => $type, 'text' => $r['question'], 'options' => json_decode($r['options'], true) ?: [],
-        'answer' => $type === 'fill_blank' ? (string) $r['answer'] : (int) $r['answer'],
+        'answer' => (string) $r['answer'] === '' ? null : ($type === 'fill_blank' ? (string) $r['answer'] : (int) $r['answer']),
         'explanation' => $r['explanation'], 'marks' => (int) $r['marks'], 'page' => $r['page'],
     ];
 }

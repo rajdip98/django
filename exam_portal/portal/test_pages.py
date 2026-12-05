@@ -198,7 +198,8 @@ class HtmlSiteTests(TestCase):
         for needle in ("'httponly' => true", "session_regenerate_id(true)", "frame-ancestors 'none'", "hash_equals("):
             self.assertIn(needle, layout)
         # The public exam list never includes the answers.
-        public = store[store.index("function exams_public()"):store.index("function exam_question_from_item(")]
+        start = store.index("function exams_public()")
+        public = store[start:store.index("\n}\n", start)]
         self.assertNotIn("'questions' => $exam['questions']", public)
         self.assertNotIn("answer", public)
 
@@ -325,6 +326,59 @@ class HtmlSiteTests(TestCase):
         self.assertEqual(data["wait"], [39, 20, 120])  # 2 s to spare
         self.assertEqual(data["items"][0], [{"type": "mcq"}])
         self.assertTrue(data["items"][1])
+
+    @skipUnless(shutil.which("php"), "PHP is not installed")
+    def test_answer_key_pdf_and_ai_choice(self):
+        """A separate answer key: read without AI, matched to the paper's numbers; questions waiting for it; AI order and speed."""
+        script = r"""
+        require 'exam-store.php';
+        $key = exam_parse_answer_key("Answer Key\n1. (b) Carbon dioxide\nExplanation: Plants take in CO2.\n2. False   3. 100\n\f4. c\n" .
+                                     "5-a, 6-b, 7-True\nQ8 – (d)\n9. Which gas? Ans: (a)");
+        $q = function ($n, $answer = null) { return ['type' => 'mcq', 'text' => 'q', 'options' => ['x', 'y'], 'answer' => $answer,
+                                                     'page' => $n ? "Q$n · Page 1" : 'Page 1']; };
+        $numbered = ['questions' => [$q(1, 0), $q(2), $q(1), $q(3, 1)]];
+        $plain = ['questions' => [$q(0), $q(0)]];
+        list($later) = exam_question_from_item(['type' => 'mcq', 'question' => 'Q?', 'options' => ['a', 'b'], 'answer' => '', 'number' => '7'], true);
+        list($none, $why) = exam_question_from_item(['type' => 'mcq', 'question' => 'Q?', 'options' => ['a', 'b'], 'answer' => '']);
+        list($lettered) = exam_question_from_item(['type' => 'mcq', 'question' => 'Q?', 'options' => ['Oxygen', 'Carbon dioxide'], 'answer' => '(b) CO2']);
+        list($tfLater) = exam_question_from_item(['type' => 'true_false', 'question' => 'Q?', 'answer' => ''], true);
+        list($items, $problems) = exam_parse_text("1. Capital?\n(a) Delhi (b) Pune\n\n2. Sky is blue. (True/False)", true);
+        echo json_encode([
+            'key' => $key,
+            'places' => [exam_answer_places($numbered, [1, 2, 3, 9]), exam_answer_places($plain, [1, 2, 3])],
+            'later' => [$later['answer'], $later['page'], $why, $lettered['answer'], $tfLater['answer'], $tfLater['options']],
+            'parsed' => [count($items), $problems, $items[0]['answer']],
+            'ready' => [exam_missing_answers($numbered), count(exam_ready_questions($numbered))],
+            'order' => [ai_preference(['gemini_key' => 'g', 'anthropic_key' => 'c']), ai_preference(['gemini_key' => 'g', 'anthropic_key' => 'c', 'ai_first' => 'claude']),
+                        ai_preference(['anthropic_key' => 'c']), ai_preference([])],
+            'speed' => [ai_speed([]), ai_speed(['ai_speed' => 'careful']), ai_speed(['ai_speed' => 'nonsense'])],
+            'thinking' => [gemini_thinking('gemini-2.5-flash', 'fast'), gemini_thinking('gemini-3.5-flash', 'fast'),
+                           gemini_thinking('gemini-2.5-flash', 'careful'), gemini_thinking('gemini-2.0-flash', 'fast')],
+            'lite' => gemini_speed_order(['gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-2.5-flash'], 'fastest'),
+            'answersSchema' => json_encode(gemini_schema(ai_answers_schema())),
+        ], JSON_UNESCAPED_UNICODE);
+        """
+        result = subprocess.run(["php", "-r", script], capture_output=True, text=True, cwd=HTML_SITE)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        import json
+        data = json.loads(result.stdout)
+        self.assertEqual(data["key"], [[1, "(b) Carbon dioxide", "Plants take in CO2."], [2, "False", ""], [3, "100", ""], [4, "c", ""],
+                                       [5, "a", ""], [6, "b", ""], [7, "True", ""], [8, "(d)", ""], [9, "(a)", ""]])
+        # Numbered questions: the one still waiting for its answer first; unknown numbers are left out.
+        self.assertEqual(data["places"][0], {"1": 3, "2": 2, "3": 4})
+        self.assertEqual(data["places"][1], {"1": 1, "2": 2})            # no numbers: answer 1 is the first question
+        self.assertEqual(data["later"][:2], [None, "Q7"])                 # waiting for its answer; the paper's number kept
+        self.assertIn("answer must be one of the options", data["later"][2])
+        self.assertEqual(data["later"][3:], [1, None, ["True", "False"]])
+        self.assertEqual(data["parsed"], [2, [], ""])
+        self.assertEqual(data["ready"], [2, 2])
+        self.assertEqual(data["order"], [["gemini", "claude"], ["claude", "gemini"], ["claude"], []])
+        self.assertEqual(data["speed"], ["fast", "careful", "fast"])
+        self.assertEqual(data["thinking"], [[{"thinkingBudget": 0}, None], [{"thinkingLevel": "minimal"}, {"thinkingLevel": "low"}, None],
+                                            [None], [None]])
+        self.assertEqual(data["lite"], ["gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-2.5-flash"])
+        self.assertNotIn("additionalProperties", data["answersSchema"])
+        self.assertIn('"item"', data["answersSchema"])
 
     @skipUnless(shutil.which("php"), "PHP is not installed")
     def test_database_schema_files_are_up_to_date(self):

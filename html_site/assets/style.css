@@ -284,6 +284,8 @@ body.taking-exam .site-header { position: static; }
 .admin-q ol { margin: 6px 0; padding-left: 22px; }
 .admin-q .is-answer { font-weight: 700; color: #0e7a50; }
 .admin-q details { margin-top: 8px; }
+.admin-q-missing { border-color: #e5a3a3; background: #fffafa; }
+.field-check label.light, [data-pdf-import] .field-check label { font-weight: 400; }
 .admin-form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0 16px; }
 .field-check label { display: flex; gap: 8px; align-items: center; font-weight: 600; }
 .field-check input { width: auto; }

@@ -175,7 +175,7 @@ if (isset($_GET['result'])) {
 
 /* ---- One exam ---- */
 $exam = exam_get($_GET['id'] ?? 0);
-if (!$exam || !$exam['published'] || !$exam['questions']) {
+if (!$exam || !$exam['published'] || !exam_ready_questions($exam)) {
     http_response_code(404);
     page_start('Exam not found', 'exams'); ?>
     <section class="section"><div class="container narrow"><div class="card">

@@ -86,11 +86,13 @@ A. WEBSITE AND CONTACT FORM (2 minutes)
         everything is copied in. (database/student2_exam_portal.mysql.sql in
         the project is the same tables, for phpMyAdmin → Import: optional.)
    4. EXAMS: website admin → Exams → "+ New exam". Give it a title and a time,
-      then add its questions: type them, paste a question paper, or upload a
-      PDF ("Read the questions" for typed papers with an answer key; "Read with
-      AI" for any paper, scanned ones too, after you add a free Google Gemini
-      key in Settings – sign in at https://aistudio.google.com/apikey with a
-      Google account → "Create API key"). Check the questions,
+      then add its questions: type them, paste a question paper, or upload
+      PDFs: box 1 is the question paper, box 2 its answer key when the answers
+      are in a separate PDF ("Read the questions/answers" for typed PDFs; "Read
+      with AI" for any PDF, scanned ones too, after you add a free Google
+      Gemini key in Settings – sign in at https://aistudio.google.com/apikey
+      with a Google account → "Create API key". A Claude key can be added too:
+      when one AI fails or is busy, the other one takes over). Check the questions,
       then click "Open for students". Students see it on
       https://{domain}/exams.html, register, and take it. Every result is in
       the admin → Results (with each student's marked answers, and a download).

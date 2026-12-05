@@ -89,14 +89,12 @@ function admin_upload_forget($file) {
 }
 
 /* One AI step: the first sends the PDF (kept privately until the last step), each returns up to AI_BATCH questions. */
-function admin_ai_import($settings) {
-    $exam = exam_get($_POST['exam'] ?? 0);
-    if (!$exam) {
-        admin_json(404, ['ok' => false, 'message' => 'This exam no longer exists.']);
-    }
-    if (ai_provider($settings) === '') {
-        admin_json(400, ['ok' => false, 'message' => 'Add your free Gemini AI key in Settings first, or use “Read the questions (no AI)”.']);
-    }
+/*
+ * The PDF of an AI request: uploaded now (it is kept in the private uploads folder for the next
+ * batches and removed when the import ends), or the one uploaded before ("upload" id). Ends the
+ * request with an error when there is none. Returns [path, upload id].
+ */
+function admin_pdf_upload() {
     $dir = admin_upload_dir();
     if (!$dir) {
         admin_json(500, ['ok' => false, 'message' => 'The private folder for uploads could not be created.']);
@@ -124,10 +122,24 @@ function admin_ai_import($settings) {
         admin_json(400, ['ok' => false, 'message' => 'Please choose the PDF again.']);
     }
     session_write_close();      // the admin can keep using other pages while the AI reads
+    return [$file, $upload];
+}
+
+/* Box 1, "Read with AI": copies the next batch of questions of the question paper PDF. */
+function admin_ai_import($settings) {
+    $exam = exam_get($_POST['exam'] ?? 0);
+    if (!$exam) {
+        admin_json(404, ['ok' => false, 'message' => 'This exam no longer exists.']);
+    }
+    if (ai_provider($settings) === '') {
+        admin_json(400, ['ok' => false, 'message' => 'Add your free Gemini AI key in Settings first, or use “Read the questions (no AI)”.']);
+    }
+    list($file, $upload) = admin_pdf_upload();
+    $later = !empty($_POST['answers_later']);
     $after = text_cut($_POST['after'] ?? '', 2000);
-    list($items, $finished, $error, $wait) = ai_extract_questions($settings, $file, $after);
+    list($items, $finished, $error, $wait, $ai) = ai_extract_questions($settings, $file, $after, !$later);
     if ($error !== '' && $wait > 0) {
-        // Gemini's free tier allows a few requests a minute: the page waits, then sends the same step again.
+        // A free plan's per-minute limit (and the other AI could not help): the page waits, then sends the same step again.
         admin_json(200, ['ok' => false, 'retry_after' => $wait, 'message' => $error, 'upload' => $upload]);
     }
     if ($error !== '') {
@@ -135,14 +147,88 @@ function admin_ai_import($settings) {
         admin_json(502, ['ok' => false, 'message' => $error]);
     }
     $start = max(1, (int) ($_POST['start'] ?? 1));
-    list($added, $problems) = exam_add_items($exam['id'], $items, $start);
+    list($added, $problems) = exam_add_items($exam['id'], $items, $start, $later);
     $last = $items ? (string) end($items)['question'] : '';
     $finished = $finished || !$items;
     if ($finished) {
         admin_upload_forget($file);
     }
-    admin_json(200, ['ok' => true, 'read' => count($items), 'added' => $added, 'problems' => $problems,
+    admin_json(200, ['ok' => true, 'read' => count($items), 'added' => $added, 'problems' => $problems, 'ai' => $ai,
                      'finished' => $finished, 'upload' => $finished ? '' : $upload, 'after' => $last]);
+}
+
+const ADMIN_ANSWER_BATCH = 100;      // questions matched to the answer key per AI request
+
+/* Box 2, "Add answers with AI": matches the answer key PDF to the next batch of the exam's questions. */
+function admin_ai_answers($settings) {
+    $exam = exam_get($_POST['exam'] ?? 0);
+    if (!$exam) {
+        admin_json(404, ['ok' => false, 'message' => 'This exam no longer exists.']);
+    }
+    if (!$exam['questions']) {
+        admin_json(400, ['ok' => false, 'message' => 'Add the questions first (box 1), then their answers.']);
+    }
+    if (ai_provider($settings) === '') {
+        admin_json(400, ['ok' => false, 'message' => 'Add your free Gemini AI key in Settings first, or use “Read the answers (no AI)”.']);
+    }
+    list($file, $upload) = admin_pdf_upload();
+    $from = max(0, (int) ($_POST['from'] ?? 0));
+    if (!empty($_POST['missing_only'])) {
+        // Only the questions still waiting for an answer: skip ahead to the first of them.
+        while ($from < count($exam['questions']) && $exam['questions'][$from]['answer'] !== null) {
+            $from++;
+        }
+    }
+    if ($from >= count($exam['questions'])) {
+        admin_upload_forget($file);
+        admin_json(200, ['ok' => true, 'changed' => 0, 'problems' => [], 'finished' => true, 'upload' => '', 'from' => $from, 'ai' => '']);
+    }
+    list($answers, $error, $wait, $ai) = ai_extract_answers($settings, $file, $exam, $from, ADMIN_ANSWER_BATCH);
+    if ($error !== '' && $wait > 0) {
+        admin_json(200, ['ok' => false, 'retry_after' => $wait, 'message' => $error, 'upload' => $upload]);
+    }
+    if ($error !== '') {
+        admin_upload_forget($file);
+        admin_json(502, ['ok' => false, 'message' => $error]);
+    }
+    if (!empty($_POST['missing_only'])) {
+        $answers = array_values(array_filter($answers, function ($a) use ($exam) { return $exam['questions'][$a[0] - 1]['answer'] === null; }));
+    }
+    list($changed, $problems) = $answers ? exam_set_answers($exam['id'], $answers) : [0, []];
+    $next = $from + ADMIN_ANSWER_BATCH;
+    $finished = $next >= count($exam['questions']);
+    if ($finished) {
+        admin_upload_forget($file);
+    }
+    admin_json(200, ['ok' => true, 'changed' => $changed, 'problems' => $problems, 'ai' => $ai, 'checked' => min($next, count($exam['questions'])),
+                     'total' => count($exam['questions']), 'finished' => $finished, 'upload' => $finished ? '' : $upload, 'from' => $next]);
+}
+
+/* Box 2, "Read the answers (no AI)": the text of a typed answer key (read in the browser). */
+function admin_text_answers() {
+    $exam = exam_get($_POST['exam'] ?? 0);
+    if (!$exam) {
+        admin_json(404, ['ok' => false, 'message' => 'This exam no longer exists.']);
+    }
+    $text = str_replace("\r", '', (string) ($_POST['text'] ?? ''));
+    if (!$exam['questions'] || trim($text) === '' || strlen($text) > 3000000) {
+        admin_json(400, ['ok' => false, 'message' => !$exam['questions'] ? 'Add the questions first (box 1), then their answers.'
+                                                     : (trim($text) === '' ? 'There is no text to read.' : 'This answer key is too long.')]);
+    }
+    $key = exam_parse_answer_key($text);
+    $places = exam_answer_places($exam, array_column($key, 0));
+    $answers = [];
+    $problems = [];
+    foreach ($key as $k) {
+        if (isset($places[$k[0]])) {
+            $answers[] = [$places[$k[0]], $k[1], $k[2]];
+        } else {
+            $problems[] = [$k[0], 'no question with this number in the exam'];
+        }
+    }
+    list($changed, $notSet) = $answers ? exam_set_answers($exam['id'], $answers) : [0, []];
+    admin_json(200, ['ok' => $changed > 0, 'changed' => $changed, 'found' => count($key), 'problems' => array_merge($problems, $notSet),
+                     'message' => $key ? '' : 'No answers were found. The answer key needs numbered answers, like “1. b  2. c  3. True” or “4) photosynthesis”.']);
 }
 
 /* Questions from the text of a question paper (pasted, or read from a PDF in the browser). */
@@ -157,8 +243,9 @@ function admin_text_import($ajax) {
         $ajax ? admin_json(400, ['ok' => false, 'message' => $message]) : admin_flash($message);
         admin_redirect(['view' => 'exam', 'id' => $exam['id']]);
     }
-    list($items, $problems) = exam_parse_text($text);
-    list($added, $notAdded) = exam_add_items($exam['id'], $items);
+    $later = !empty($_POST['answers_later']);
+    list($items, $problems) = exam_parse_text($text, $later);
+    list($added, $notAdded) = exam_add_items($exam['id'], $items, 1, $later);
     $problems = array_merge($problems, $notAdded);
     usort($problems, function ($a, $b) { return (int) $a[0] - (int) $b[0]; });
     $message = $added ? "$added question(s) added." : 'No questions were found. Each question needs a number (1. or Q1), ' .
@@ -207,6 +294,11 @@ function admin_exams_post($action, $settings) {
             exam_change($id, function ($exam) use ($open, &$why) {
                 if ($open && !$exam['questions']) {
                     $why = 'Add questions before opening the exam.';
+                    return null;
+                }
+                if ($open && ($missing = exam_missing_answers($exam))) {
+                    $why = $missing . ' question(s) have no answer yet. Add the answer key PDF (box 2 under “Add questions”), ' .
+                           'or edit or delete those questions, then open the exam.';
                     return null;
                 }
                 $exam['published'] = $open;
@@ -264,6 +356,10 @@ function admin_exams_post($action, $settings) {
             return true;
         case 'import_ai':
             admin_ai_import($settings);
+        case 'answers_ai':
+            admin_ai_answers($settings);
+        case 'answers_text':
+            admin_text_answers();
             return true;
         case 'result_delete':
             $done = result_delete((string) ($_POST['attempt'] ?? ''));
@@ -280,21 +376,32 @@ function admin_exams_post($action, $settings) {
             }
             admin_redirect(['view' => 'registrations', 'q' => $email]);
         case 'save_ai':
-            $field = ($_POST['provider'] ?? '') === 'claude' ? 'anthropic_key' : 'gemini_key';
+            $provider = (string) ($_POST['provider'] ?? 'gemini');
+            if ($provider === 'prefs') {
+                $settings['ai_first'] = ($_POST['ai_first'] ?? '') === 'claude' ? 'claude' : 'gemini';
+                $settings['ai_speed'] = in_array($_POST['ai_speed'] ?? '', ['fastest', 'careful'], true) ? $_POST['ai_speed'] : 'fast';
+                admin_flash(tools_save_settings($settings) ? 'Saved. ' . (count(ai_keys($settings)) === 2
+                    ? AI_NAMES[ai_provider($settings)] . ' is asked first; if it does not work, the other AI takes over.'
+                    : 'Add both keys to have one AI take over when the other one does not work.')
+                    : 'contact-settings.php could not be saved: check its permissions in cPanel → File Manager.');
+                admin_redirect(['view' => 'settings', '#' => 'ai']);
+            }
+            $field = $provider === 'claude' ? 'anthropic_key' : 'gemini_key';
             $key = trim((string) ($_POST[$field] ?? ''));
             if (!empty($_POST['remove'])) {
                 unset($settings[$field]);
                 if ($field === 'gemini_key') {
                     unset($settings['gemini_model']);
                 }
-            } elseif ($field === 'gemini_key' && $key === '' && isset($settings['gemini_key'])) {
+            } elseif ($key === '' && isset($settings[$field])) {
                 // only the model changed
-            } elseif ($key === '' || !preg_match('/^[A-Za-z0-9_\-.]{20,300}$/', $key)) {
+            } elseif ($key === '' || !preg_match('/^[A-Za-z0-9_\-.]{20,300}$/', $key) || ($field === 'anthropic_key' && strpos($key, 'sk-ant-') !== 0)) {
                 admin_flash($field === 'gemini_key' ? 'That does not look like a Gemini AI key (copy it from aistudio.google.com/apikey; it often starts with AIza).'
                                                     : 'That does not look like a Claude AI key (it starts with sk-ant-).');
                 admin_redirect(['view' => 'settings', '#' => 'ai']);
             } else {
                 $settings[$field] = $key;
+                ai_health_set($provider === 'claude' ? 'claude' : 'gemini', 0);     // a new key: try it again at once
             }
             if ($field === 'gemini_key' && empty($_POST['remove'])) {
                 $model = trim((string) ($_POST['gemini_model'] ?? ''));
@@ -305,8 +412,9 @@ function admin_exams_post($action, $settings) {
                 }
                 $settings['gemini_model'] = $model;
             }
-            admin_flash(tools_save_settings($settings) ? (!empty($_POST['remove']) ? 'The AI key was removed.' : 'Saved. “Read with AI” now uses ' .
-                        (ai_provider($settings) === 'gemini' ? 'Google Gemini' : 'Claude') . '.')
+            $order = array_map(function ($p) { return AI_NAMES[$p]; }, ai_preference($settings));
+            admin_flash(tools_save_settings($settings) ? (!empty($_POST['remove']) ? 'The ' . ($field === 'gemini_key' ? 'Gemini' : 'Claude') . ' key was removed.' : 'Saved.') .
+                        ($order ? ' The AI reads with ' . implode(', and if that does not work with ', $order) . '.' : '')
                         : 'contact-settings.php could not be saved: check its permissions in cPanel → File Manager.');
             admin_redirect(['view' => 'settings', '#' => 'ai']);
     }
@@ -340,6 +448,9 @@ function admin_exam_titles() {
 }
 
 function admin_exam_answer_text($q) {
+    if ($q['answer'] === null) {
+        return '';
+    }
     if ($q['type'] === 'fill_blank') {
         return (string) $q['answer'];
     }
@@ -457,6 +568,7 @@ function admin_exams_render($view, $csrf, $settings, $q, $page) {
         <div class="card"><h2>New exam</h2><?php admin_exam_settings_form($csrf, $exam); ?></div>
         <?php return; endif;
         $hasKey = ai_provider($settings) !== '';
+        $missing = exam_missing_answers($exam);
         $results = count(array_filter(results_all(), function ($r) use ($id) { return (int) $r['Exam ID'] === $id; }));
         ?>
         <p><a href="admin.php?view=exams">← All exams</a></p>
@@ -468,7 +580,7 @@ function admin_exams_render($view, $csrf, $settings, $q, $page) {
               <h2>Students</h2>
               <p><?= $exam['published'] ? '<span class="tag tag-green">Open</span> Students see this exam on the Exams page.'
                                         : '<span class="tag tag-orange">Draft</span> Students cannot see this exam yet.' ?></p>
-              <p class="muted small"><?= count($exam['questions']) ?> question(s)<?= ($m = exam_total_marks($exam)) ? ', ' . $m . ' marks' : '' ?> ·
+              <p class="muted small"><?= count($exam['questions']) ?> question(s)<?= ($m = exam_total_marks($exam)) ? ', ' . $m . ' marks' : '' ?><?= $missing ? ' (' . $missing . ' still need an answer)' : '' ?> ·
                 <?= (int) $exam['duration'] ?> minutes · <a href="admin.php?view=results&amp;exam=<?= $id ?>"><?= $results ?> result(s)</a></p>
               <form method="post" action="admin.php" class="btn-row">
                 <input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="exam" value="<?= $id ?>">
@@ -491,14 +603,15 @@ function admin_exams_render($view, $csrf, $settings, $q, $page) {
         <div class="admin-section" id="add-questions">
           <h2>Add questions</h2>
           <div class="grid grid-2">
-            <div class="card" data-pdf-import>
-              <h3>📄 Upload a PDF of questions</h3>
+            <div class="card" data-pdf-import="questions" data-max-bytes="<?= ADMIN_PDF_MAX_BYTES ?>">
+              <h3>1️⃣ Question paper PDF</h3>
               <p class="muted small">A question paper, worksheet or question bank. <strong>Read with AI</strong> copies every
-                question with its options, works out the answers if the paper has no answer key, and adds a short explanation
-                (also for scanned papers). <strong>Read the questions</strong> works without AI for typed PDFs with an answer key.</p>
+                question with its options (also from scanned papers). <strong>Read the questions</strong> works without AI for typed PDFs.</p>
               <form>
                 <input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="exam" value="<?= $id ?>">
-                <div class="field"><label for="pdf-file">PDF file</label><input id="pdf-file" type="file" name="pdf" accept="application/pdf,.pdf" required></div>
+                <div class="field"><label for="pdf-file">Question paper (PDF)</label><input id="pdf-file" type="file" name="pdf" accept="application/pdf,.pdf" required></div>
+                <div class="field field-check"><label><input type="checkbox" name="answers_later" value="1">
+                  The answers are in a separate answer key PDF (box 2): copy only the questions – faster</label></div>
                 <p class="btn-row">
                   <?php if ($hasKey): ?><button class="btn btn-primary" type="button" data-mode="ai">✨ Read with AI</button><?php endif; ?>
                   <button class="btn <?= $hasKey ? 'btn-ghost' : 'btn-primary' ?>" type="button" data-mode="text">Read the questions (no AI)</button>
@@ -506,9 +619,31 @@ function admin_exams_render($view, $csrf, $settings, $q, $page) {
                 <?php if (!$hasKey): ?><p class="small muted">To read with AI, add a free Google Gemini AI key in <a href="admin.php?view=settings#ai">Settings</a>.</p><?php endif; ?>
               </form>
               <p class="notice notice-info admin-progress" data-import-status role="status" hidden style="margin:12px 0 0"></p>
-              <p class="small muted" style="margin:12px 0 0">New questions are added to the end of the list below. Check them before
-                you open the exam for students.</p>
+              <p class="small muted" style="margin:12px 0 0">Without the tick, the AI takes the answers from the paper, or works
+                them out when it has none. New questions are added to the end of the list below.</p>
             </div>
+            <div class="card" data-pdf-import="answers" data-max-bytes="<?= ADMIN_PDF_MAX_BYTES ?>">
+              <h3>2️⃣ Answer key PDF</h3>
+              <p class="muted small">The answers to the questions already in this exam (<?= count($exam['questions']) ?>), from an answer key
+                or a solved paper. They are matched by the question numbers of the paper<?= $hasKey ? ' (the AI also checks the wording)' : '' ?>,
+                and replace the answers the questions have.</p>
+              <form>
+                <input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="exam" value="<?= $id ?>">
+                <div class="field"><label for="answer-file">Answer key (PDF)</label><input id="answer-file" type="file" name="pdf" accept="application/pdf,.pdf" required></div>
+                <div class="field field-check"><label><input type="checkbox" name="missing_only" value="1"<?= $missing ? ' checked' : '' ?>>
+                  Only questions still waiting for an answer<?= $missing ? ' (' . $missing . ')' : '' ?></label></div>
+                <p class="btn-row">
+                  <?php if ($hasKey): ?><button class="btn btn-primary" type="button" data-mode="ai"<?= $exam['questions'] ? '' : ' disabled' ?>>✨ Add answers with AI</button><?php endif; ?>
+                  <button class="btn <?= $hasKey ? 'btn-ghost' : 'btn-primary' ?>" type="button" data-mode="text"<?= $exam['questions'] ? '' : ' disabled' ?>>Read the answers (no AI)</button>
+                </p>
+                <?php if (!$exam['questions']): ?><p class="small muted">Add the questions first (box 1).</p><?php endif; ?>
+              </form>
+              <p class="notice notice-info admin-progress" data-import-status role="status" hidden style="margin:12px 0 0"></p>
+              <p class="small muted" style="margin:12px 0 0">“Read the answers” (no AI) reads typed keys such as “1. b  2. c  3. True” or
+                “4) photosynthesis”, one per line or several on a line.</p>
+            </div>
+          </div>
+          <div class="grid grid-2" style="margin-top:24px">
             <div class="card">
               <h3>📋 Paste a question paper</h3>
               <form method="post" action="admin.php">
@@ -528,11 +663,11 @@ Answer: 100"></textarea></div>
                   (“Answer: b”) or be in an answer key at the end (“Answers: 1. b 2. True 3. 100”).</p>
               </form>
             </div>
+            <details class="card">
+              <summary><strong>✏️ Type one question</strong></summary>
+              <div style="margin-top:14px"><?php admin_question_form($csrf, $id); ?></div>
+            </details>
           </div>
-          <details class="card" style="margin-top:24px">
-            <summary><strong>✏️ Type one question</strong></summary>
-            <div style="margin-top:14px"><?php admin_question_form($csrf, $id); ?></div>
-          </details>
         </div>
 
         <div class="admin-section" id="questions">
@@ -543,18 +678,22 @@ Answer: 100"></textarea></div>
               <button class="btn btn-ghost btn-sm admin-danger" name="action" value="q_delete_all">Delete all</button></form>
             <?php endif; ?></div>
           <?php if (!$exam['questions']): ?><p class="muted">No questions yet. Add them above.</p><?php endif; ?>
+          <?php if ($missing): ?><p class="notice admin-error"><?= $missing ?> question(s) still need an answer (marked below):
+            add the answer key PDF in box 2 above, or edit them. Students do not get these questions until then.</p><?php endif; ?>
           <?php foreach ($exam['questions'] as $n => $qq): ?>
-          <div class="admin-q">
+          <div class="admin-q<?= $qq['answer'] === null ? ' admin-q-missing' : '' ?>">
             <div class="q-head"><span class="q-num"><?= $n + 1 ?>.</span>
               <span><span class="tag"><?= h(EXAM_TYPES[$qq['type']] ?? $qq['type']) ?></span>
                 <span class="tag"><?= (int) $qq['marks'] ?> mark<?= $qq['marks'] > 1 ? 's' : '' ?></span>
-                <?php if (($qq['page'] ?? '') !== ''): ?><span class="small muted"><?= h($qq['page']) ?></span><?php endif; ?></span></div>
+                <?php if (($qq['page'] ?? '') !== ''): ?><span class="small muted"><?= h($qq['page']) ?></span><?php endif; ?>
+                <?php if ($qq['answer'] === null): ?><span class="tag tag-red">Answer missing</span><?php endif; ?></span></div>
             <p class="q-text" style="margin-bottom:4px"><?= nl2br(h($qq['text'])) ?></p>
             <?php if ($qq['type'] === 'fill_blank'): ?>
-              <p class="is-answer" style="margin:0">Answer: <?= h(str_replace('|', ' / ', $qq['answer'])) ?></p>
+              <p class="<?= $qq['answer'] === null ? 'muted' : 'is-answer' ?>" style="margin:0">Answer: <?= $qq['answer'] === null ? '–' : h(str_replace('|', ' / ', $qq['answer'])) ?></p>
             <?php else: ?>
               <ol type="<?= $qq['type'] === 'mcq' ? 'A' : '1' ?>"><?php foreach ($qq['options'] as $i => $o): ?>
-                <li<?= (int) $i === (int) $qq['answer'] ? ' class="is-answer"' : '' ?>><?= h($o) ?><?= (int) $i === (int) $qq['answer'] ? ' ✓' : '' ?></li>
+                <?php $right = $qq['answer'] !== null && (int) $i === (int) $qq['answer']; ?>
+                <li<?= $right ? ' class="is-answer"' : '' ?>><?= h($o) ?><?= $right ? ' ✓' : '' ?></li>
               <?php endforeach; ?></ol>
             <?php endif; ?>
             <?php if ($qq['explanation'] !== ''): ?><p class="small muted" style="margin:0"><?= h($qq['explanation']) ?></p><?php endif; ?>

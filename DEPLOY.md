@@ -321,12 +321,18 @@ explanations. `student.php` is “My account” (results, change password, forgo
 password by email). In the website admin, **Exams** writes exams (time, pass
 mark, attempts, negative marking, shuffling, a random set of questions per
 student) and adds questions by hand, from a pasted question paper, from a PDF
-read in the browser (pdf.js), or with **Read with AI** (Google Gemini reads any
-PDF, scanned ones too, once a free Gemini key from
-[aistudio.google.com/apikey](https://aistudio.google.com/apikey) is added in
-**Settings**; the newest free “Flash” model is chosen by itself, and when the
-free plan's per-minute limit is reached the page waits and goes on. A Claude key
-still works if no Gemini key is set); **Results** shows
+read in the browser (pdf.js), or with **Read with AI**. The question paper and
+its answer key are uploaded in two separate boxes: box 2 adds the answers of a
+separate answer key PDF to the questions already in the exam, matched by the
+paper's question numbers (typed keys are read without AI). The AI is Google
+Gemini (a free key from [aistudio.google.com/apikey](https://aistudio.google.com/apikey),
+added in **Settings**; the newest free “Flash” model is chosen by itself) and/or
+Claude: with both keys, when one fails, is out of credit or busy, the other one
+reads the PDF at once, and the one that failed rests for a while. **Settings →
+Speed** is “Fast” by default (Gemini Flash with little thinking, Claude Haiku).
+Server-wide default keys can also be set as `GEMINI_API_KEY` / `ANTHROPIC_API_KEY`
+environment variables. Questions waiting for their answer key are not shown to
+students, and the exam cannot be opened until they have one; **Results** shows
 every attempt with the marked answers and a CSV download; **Students** sets a
 new password for a student.
 

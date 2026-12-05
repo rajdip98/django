@@ -209,14 +209,14 @@ function tools_restore_site_values() {
 
 function tools_save_settings($settings) {
     $keep = [];
-    foreach (['to', 'from', 'site_name', 'salt', 'password_sha256', 'password', 'anthropic_key', 'gemini_key', 'gemini_model',
+    foreach (['to', 'from', 'site_name', 'salt', 'password_sha256', 'password', 'anthropic_key', 'gemini_key', 'gemini_model', 'ai_first', 'ai_speed',
               'db_driver', 'db_host', 'db_port', 'db_name', 'db_user', 'db_password'] as $key) {
         if (isset($settings[$key]) && (string) $settings[$key] !== '') {
             $keep[$key] = (string) $settings[$key];
         }
     }
     $php = "<?php\n// Website settings (private): \"to\" receives the contact and registration emails\n" .
-           "// (several: separate with commas); \"gemini_key\" (Google, free) or \"anthropic_key\" (Claude) is the AI key for PDF questions;\n" .
+           "// (several: separate with commas); \"gemini_key\" (Google, free) and/or \"anthropic_key\" (Claude) are the AI keys for PDFs;\n" .
            "// \"db_...\" is the MySQL database (student2_exam_portal) the website keeps its data in.\n" .
            "// Changed in the website admin, Settings.\n" .
            'return ' . var_export($keep, true) . ";\n";

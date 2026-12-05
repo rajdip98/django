@@ -118,12 +118,18 @@ file for you.)
 ------------------
   1. Website admin → Exams → "+ New exam": a title, a subject and the time.
   2. Add questions: type them, paste a question paper ("1. Question (a) … (b) …
-     Answer: b"), or upload a PDF. "Read the questions" reads typed PDFs with an
-     answer key in your browser. "Read with AI" reads any paper, also scanned
-     ones and papers without an answer key: add a free Google Gemini key in
-     Settings first (https://aistudio.google.com/apikey → "Create API key";
-     the free plan allows a few PDFs a minute and a daily limit, and the page
-     waits by itself when the minute's limit is reached).
+     Answer: b"), or upload PDFs:
+       Box 1, question paper PDF. "Read the questions" reads typed PDFs in your
+       browser. "Read with AI" reads any paper, also scanned ones, and works out
+       answers the paper does not give. When the answers are in a separate PDF,
+       tick "The answers are in a separate answer key PDF" (faster).
+       Box 2, answer key PDF: adds the answers to the questions already in the
+       exam, matched by the paper's question numbers ("Read the answers" for
+       typed keys like "1. b  2. c  3. True"; "Add answers with AI" for any key).
+     For the AI, add a free Google Gemini key in Settings first
+     (https://aistudio.google.com/apikey → "Create API key"). You can add a
+     Claude key too: when one AI fails, is out of credit or busy, the other one
+     reads the PDF at once. Settings → Speed: "Fast" is the default.
   3. Check the questions, then click "Open for students".
   4. Students open https://studentcartonline.in/exams.html, register, and take
      the exam. Their results are in the admin → Results.
