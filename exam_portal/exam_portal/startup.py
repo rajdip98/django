@@ -5,7 +5,8 @@ In demo mode (Vercel without a database) every new server instance starts
 with an empty SQLite file in /tmp: create the tables and the demo exams. With
 a real database, migrations still run at start-up so that a deploy brings the
 tables up to date (RUN_MIGRATIONS_ON_START=0 turns this off). If
-ADMIN_PASSWORD is set, the admin account is created or its password reset.
+ADMIN_PASSWORD is set and the admin account does not exist yet, it is created;
+an existing admin's password is left alone.
 """
 import logging
 import os
@@ -33,6 +34,6 @@ def prepare():
             call_command("seed_demo", verbosity=0)
     if os.environ.get("ADMIN_PASSWORD"):
         try:
-            call_command("ensure_admin", verbosity=0)
+            call_command("ensure_admin", create_only=True, verbosity=0)
         except Exception:  # noqa: BLE001 - a bad admin setting must not take the site down
             log.exception("ensure_admin failed at start-up")

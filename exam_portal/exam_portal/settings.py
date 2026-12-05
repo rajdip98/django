@@ -2,12 +2,14 @@
 Django settings for the Online Examination Portal.
 
 Values that differ between development and production are read from
-environment variables, with safe-for-development defaults.
+environment variables, with safe-for-development defaults. On hosts where
+setting environment variables is awkward (cPanel, PythonAnywhere, a VPS), put
+them in a file named .env next to manage.py instead (see .env.example).
 """
 import os
 import secrets
 from pathlib import Path
-from urllib.parse import unquote, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 from django.core.exceptions import ImproperlyConfigured
 
@@ -22,15 +24,45 @@ def _env_list(name, default=""):
     return [item.strip() for item in os.environ.get(name, default).split(",") if item.strip()]
 
 
+def load_env_file(path):
+    """Copy KEY=value lines from a .env file into os.environ.
+
+    Variables that are already set (by the host's control panel or the shell)
+    win over the file. Blank lines and lines starting with # are skipped;
+    values may be wrapped in single or double quotes.
+    """
+    try:
+        lines = Path(path).read_text(encoding="utf-8-sig").splitlines()
+    except (FileNotFoundError, NotADirectoryError, IsADirectoryError):
+        return
+    for line in lines:
+        line = line.strip()
+        if line.startswith("export "):
+            line = line[len("export "):].lstrip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = (part.strip() for part in line.split("=", 1))
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
+            value = value[1:-1]
+        if key:
+            os.environ.setdefault(key, value)
+
+
+load_env_file(os.environ.get("DJANGO_ENV_FILE") or BASE_DIR / ".env")
+
+
 # ---- Hosting platform --------------------------------------------------------
-# Vercel, Render and Railway set these themselves. On them the site runs
-# behind an HTTPS proxy and its own address is allowed automatically.
+# Vercel, Render, Railway, Fly.io and Koyeb set these themselves. On them the
+# site runs behind an HTTPS proxy and its own address is allowed automatically.
 ON_VERCEL = bool(os.environ.get("VERCEL"))
 PLATFORM_HOSTS = [h for h in (os.environ.get(k, "").strip() for k in (
     "VERCEL_URL", "VERCEL_BRANCH_URL", "VERCEL_PROJECT_PRODUCTION_URL",
-    "RENDER_EXTERNAL_HOSTNAME", "RAILWAY_PUBLIC_DOMAIN",
+    "RENDER_EXTERNAL_HOSTNAME", "RAILWAY_PUBLIC_DOMAIN", "KOYEB_PUBLIC_DOMAIN",
 )) if h]
-ON_PLATFORM = ON_VERCEL or bool(os.environ.get("RENDER") or os.environ.get("RAILWAY_ENVIRONMENT"))
+if os.environ.get("FLY_APP_NAME"):
+    PLATFORM_HOSTS.append(os.environ["FLY_APP_NAME"] + ".fly.dev")
+ON_PLATFORM = ON_VERCEL or any(os.environ.get(k) for k in (
+    "RENDER", "RAILWAY_ENVIRONMENT", "FLY_APP_NAME", "KOYEB_PUBLIC_DOMAIN"))
 
 # A database given as one URL (DATABASE_URL, as Render, Railway, Neon and
 # Vercel Postgres provide), or as separate DATABASE_* variables.
@@ -54,7 +86,9 @@ if not SECRET_KEY:
 elif not DEBUG and SECRET_KEY.startswith("django-insecure-"):
     raise ImproperlyConfigured("Set the DJANGO_SECRET_KEY environment variable when DEBUG is off.")
 
-ALLOWED_HOSTS = _env_list("ALLOWED_HOSTS", "localhost,127.0.0.1") + PLATFORM_HOSTS
+ALLOWED_HOSTS = _env_list("ALLOWED_HOSTS") + PLATFORM_HOSTS
+# Always answer on localhost too: health checks and the server's own tools use it.
+ALLOWED_HOSTS += [h for h in ("localhost", "127.0.0.1") if h not in ALLOWED_HOSTS]
 if ON_VERCEL:
     ALLOWED_HOSTS.append(".vercel.app")  # preview and branch addresses change with every push
 
@@ -143,7 +177,10 @@ if DATABASE_URL:
             "HOST": _db.hostname or "localhost",
             "PORT": str(_db.port or 5432),
             "CONN_MAX_AGE": 60,
-            "OPTIONS": {"sslmode": os.environ.get("DATABASE_SSLMODE", "require" if ON_PLATFORM else "prefer")},
+            # Encrypted when the database server offers it. An ?sslmode= in the
+            # address (Neon adds sslmode=require) or DATABASE_SSLMODE decides.
+            "OPTIONS": {"sslmode": os.environ.get("DATABASE_SSLMODE")
+                        or (parse_qs(_db.query).get("sslmode") or ["prefer"])[0]},
         }
     }
 elif os.environ.get("DATABASE_NAME"):
@@ -185,9 +222,22 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 # been run (always the case on Vercel); otherwise every stylesheet is a 404.
 WHITENOISE_USE_FINDERS = DEBUG or ON_VERCEL or not STATIC_ROOT.exists()
 
-# Uploaded chapter PDFs for the AI question generator. They are only read by
-# the server; no URL serves them.
+# Uploaded files: UPI QR codes, payment screenshots and chapter PDFs for the
+# AI question generator. The site serves the images through its own views
+# (only to signed-in users); no public URL serves them.
 MEDIA_ROOT = Path(os.environ.get("DJANGO_MEDIA_ROOT", "/tmp/media" if ON_VERCEL else BASE_DIR / "media"))
+# "files" keeps uploads in MEDIA_ROOT. "database" keeps them in the database,
+# for hosts whose disk is wiped on every deploy or restart (Render, Railway,
+# Vercel, Fly.io and Koyeb without a volume); it is the default there when a
+# database is set up.
+MEDIA_STORAGE = os.environ.get("MEDIA_STORAGE", "database" if ON_PLATFORM and HAS_DATABASE else "files")
+if MEDIA_STORAGE not in ("files", "database"):
+    raise ImproperlyConfigured('MEDIA_STORAGE must be "files" or "database".')
+STORAGES = {
+    "default": {"BACKEND": "portal.storage.DatabaseStorage" if MEDIA_STORAGE == "database"
+                else "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+}
 
 # ---- AI question generator ---------------------------------------------------
 # Needs the ANTHROPIC_API_KEY environment variable (or an `ant auth login` profile).
@@ -294,14 +344,17 @@ EXAM_SUBMIT_GRACE_SECONDS = 30
 
 # ---- Security (production) ---------------------------------------------
 if not DEBUG:
-    SESSION_COOKIE_SECURE = True
-    CSRF_COOKIE_SECURE = True
+    # Browsers only send these cookies back over HTTPS. To try the site on a
+    # plain http:// address (a server's IP before the domain and HTTPS are set
+    # up), set SECURE_COOKIES=0, or signing in fails with a 403 CSRF error.
+    SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = _env_bool("SECURE_COOKIES", default=True)
     SECURE_CONTENT_TYPE_NOSNIFF = True
     SECURE_REFERRER_POLICY = "same-origin"
     X_FRAME_OPTIONS = "DENY"
     # Set SECURE_SSL_REDIRECT=True when the app itself receives HTTPS traffic,
     # and BEHIND_HTTPS_PROXY=True when a load balancer terminates TLS.
     SECURE_SSL_REDIRECT = os.environ.get("SECURE_SSL_REDIRECT", "False").lower() in ("1", "true", "yes")
+    SECURE_REDIRECT_EXEMPT = [r"^healthz/$"]  # health checks call the server over plain HTTP
     if _env_bool("BEHIND_HTTPS_PROXY", default=ON_PLATFORM):
         SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
     SECURE_HSTS_SECONDS = int(os.environ.get("SECURE_HSTS_SECONDS", "0"))

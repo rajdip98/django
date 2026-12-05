@@ -128,3 +128,22 @@ def notify(users, title, body="", link="", batch=""):
     objs = [Notification(user=u, title=title[:200], body=body, link=link, batch=batch) for u in users]
     Notification.objects.bulk_create(objs, batch_size=500)
     return len(objs)
+
+
+class StoredFile(models.Model):
+    """An uploaded file kept in the database (MEDIA_STORAGE=database).
+
+    Used on hosts whose disk is wiped on every deploy, so that UPI QR codes,
+    payment screenshots and chapter PDFs survive. See portal/storage.py.
+    """
+
+    name = models.CharField(max_length=255, unique=True)
+    content = models.BinaryField()
+    size = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name

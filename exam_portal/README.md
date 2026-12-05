@@ -83,6 +83,12 @@ exam_portal/
 
 ## Run it locally
 
+Quickest: double-click `run_local.bat` (Windows) or run `./run_local.sh` (Mac/Linux) in the
+folder above this one. To put the site online, follow **[DEPLOY.md](../DEPLOY.md)** (Render,
+Railway, your own server with Docker and HTTPS, cPanel shared hosting, PythonAnywhere, Vercel).
+
+By hand:
+
 ```bash
 cd exam_portal
 python -m venv venv
@@ -113,8 +119,10 @@ export ADMIN_PASSWORD='your-password' # required
 python manage.py ensure_admin
 ```
 
-Run it again whenever you want to change the password. Turn on two-factor authentication
-for the admin from **Security** after logging in.
+Run it again to set the password back to `ADMIN_PASSWORD` (for example if you forgot it).
+Hosting start-up scripts run `python manage.py ensure_admin --create-only`, which only creates
+the admin when it is missing, so a password changed in the admin panel is kept after a restart.
+Turn on two-factor authentication for the admin from **Security** after logging in.
 
 ## UPI QR payments
 
@@ -265,7 +273,8 @@ python manage.py test
 
 ## Production settings
 
-Set these environment variables:
+Set these environment variables, or put them in a file named `.env` next to `manage.py`
+(copy `.env.example`; variables set by the host win over the file):
 
 | Variable | Purpose |
 |----------|---------|
@@ -284,37 +293,33 @@ Set these environment variables:
 | `WALLET_TOPUP_INSTRUCTIONS` | Text on the wallet page telling students how to pay money in. |
 | `MARKSHEET_AI`, `MARKSHEET_AI_MODEL` | `0` turns the AI marksheet remark off; the model it uses. |
 | `CONTROL_AI_MODEL`, `CONTROL_AI_RUN_IN_BACKGROUND` | AI control centre model, and `0` to run each instruction inside the web request instead of a background thread. |
-| `DJANGO_MEDIA_ROOT` | Where uploaded chapter PDFs, UPI QR codes and payment screenshots are stored (default `media/`). They are never served publicly. Use a persistent disk. |
+| `DJANGO_MEDIA_ROOT` | Where uploaded chapter PDFs, UPI QR codes and payment screenshots are stored (default `media/`). They are never served publicly. |
+| `MEDIA_STORAGE` | `files` (default) keeps uploads in `DJANGO_MEDIA_ROOT`; `database` keeps them in the database, for hosts that wipe their disk on every deploy. It is `database` by default on Render, Railway, Vercel, Fly.io and Koyeb when `DATABASE_URL` is set. |
+| `SECURE_COOKIES` | `0` only to try a live (`DEBUG=False`) site over plain `http://`; otherwise signing in fails with 403. |
+| `DATABASE_SSLMODE` | PostgreSQL encryption (`prefer` by default; an `?sslmode=` in `DATABASE_URL` is used too). |
 | `ADMIN_USERNAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Used by `python manage.py ensure_admin` to create the admin account or reset its password. |
 | `DATABASE_URL` (or `DATABASE_NAME`, `DATABASE_USER`, `DATABASE_PASSWORD`, `DATABASE_HOST`, `DATABASE_PORT`) | PostgreSQL. SQLite is used when they are not set. |
 
-Run `python manage.py collectstatic` and serve the app with `gunicorn exam_portal.wsgi`.
-WhiteNoise serves the static files.
+Run `python manage.py collectstatic` and serve the app with `gunicorn exam_portal.wsgi`
+(`sh start.sh` does all of it). WhiteNoise serves the static files. `/healthz/` answers
+`{"status": "ok"}` for uptime monitors.
 
 ## Deploying (and fixing 404 / 403 errors)
 
-**Vercel.** The repository has `vercel.json`, `api/index.py` and a top-level `requirements.txt`, so
-Vercel runs the portal (before, it found no app and every page was **404 NOT_FOUND**). In Vercel →
-Project → Settings → Environment Variables set:
+Step-by-step guides for every option are in **[DEPLOY.md](../DEPLOY.md)**. In short:
 
-| Variable | Value |
-|----------|-------|
-| `DJANGO_SECRET_KEY` | a long random string |
-| `DATABASE_URL` | a PostgreSQL address, e.g. from Neon or Vercel Postgres (`postgres://…`) |
-| `ADMIN_USERNAME`, `ADMIN_PASSWORD` | the admin login; it is created/updated at start-up |
-| `ANTHROPIC_API_KEY` | for the AI features (optional) |
-| `ALLOWED_HOSTS` | only for your own domain, e.g. `exams.example.in` (`*.vercel.app` is allowed already) |
+| Host | Files used |
+|------|-----------|
+| Render | `render.yaml` (New → Blueprint): website plus PostgreSQL |
+| Railway, Fly.io, Koyeb, Google Cloud Run, any Docker host | `Dockerfile` (runs `exam_portal/start.sh`) |
+| Your own server with a domain and HTTPS | `deploy/docker-compose.yml` (PostgreSQL + the site + Caddy) |
+| Heroku-style hosts | `Procfile` |
+| cPanel "Setup Python App", PythonAnywhere | `exam_portal/passenger_wsgi.py` and `exam_portal/.env` |
+| Vercel | `vercel.json`, `api/index.py`, top-level `requirements.txt` |
 
-Tables are created/updated automatically at start-up. Without `DATABASE_URL` the site runs as a
-**demo**: sample exams, a banner, and data that resets. Uploaded files (QR codes, PDFs, screenshots)
-are not kept on Vercel, so for real use with uploads prefer a host with a disk (below) or add a
-storage service.
-
-**Render / Railway / a VPS.** Root directory `exam_portal`, build command
-`pip install -r requirements.txt && python manage.py collectstatic --noinput && python manage.py migrate`,
-start command `gunicorn exam_portal.wsgi`. Set `DJANGO_SECRET_KEY`, `DATABASE_URL`, `ADMIN_PASSWORD`
-(then run `python manage.py ensure_admin` once) and a persistent disk for `DJANGO_MEDIA_ROOT`. The
-platform's address is allowed automatically on Render and Railway.
+On Vercel, without `DATABASE_URL` the site runs as a **demo**: sample exams, a banner, and data that
+resets. With `DATABASE_URL`, `DJANGO_SECRET_KEY` and `ADMIN_PASSWORD` set, tables are created at
+start-up and uploads are stored in the database.
 
 **403 Forbidden – CSRF verification failed** when logging in on an HTTPS site: the site's address is
 now trusted automatically (every `ALLOWED_HOSTS` entry, plus the Vercel/Render/Railway address); for

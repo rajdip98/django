@@ -1,0 +1,275 @@
+# Run and host the exam portal
+
+This guide shows how to run the site on your own computer, then how to put it
+on a live hosting server. Pick **one** hosting option.
+
+| Option | Cost | Good for | Uploads (UPI QR) kept? |
+|---|---|---|---|
+| [1. Your own computer](#1-run-it-on-your-own-computer) | Free | Trying it out | Yes |
+| [2. Render](#2-render-easiest-free-start) | Free to start | The easiest live site | Yes (stored in the database) |
+| [3. Railway](#3-railway) | Small monthly fee | Easy live site | Yes (stored in the database) |
+| [4. Your own server (VPS)](#4-your-own-server-vps-with-your-domain-and-https) | From about ₹400/month | A real site on your domain | Yes |
+| [5. Shared hosting with cPanel](#5-shared-hosting-with-cpanel-hostinger-godaddy-namecheap) | Plan you already pay for | If you already have cPanel hosting | Yes |
+| [6. PythonAnywhere](#6-pythonanywhere) | Free or small fee | Simple, no server to manage | Yes |
+| [7. Vercel](#7-vercel) | Free | Demo; real site needs a database | Yes, with a database |
+
+The site needs **Python 3.10 or newer** (3.12 or newer gets the newest Django).
+
+---
+
+## Things every live site needs
+
+Whatever host you choose, you will set these **settings** (also called
+"environment variables"). Each host has a page for them; on cPanel,
+PythonAnywhere and a VPS you can instead put them in a file named `.env`
+next to `manage.py` (copy `exam_portal/.env.example`).
+
+| Setting | What to put |
+|---|---|
+| `DJANGO_SECRET_KEY` | A long random text. Make one: `python -c "import secrets; print(secrets.token_urlsafe(50))"` |
+| `ALLOWED_HOSTS` | Your web address without `https://`, e.g. `exam.example.com,www.exam.example.com`. Render, Railway, Vercel, Fly.io and Koyeb addresses are added automatically. |
+| `DATABASE_URL` | Your PostgreSQL address, `postgres://USER:PASSWORD@HOST:5432/NAME`. Leave it out to use SQLite (fine on cPanel, PythonAnywhere and a VPS). |
+| `ADMIN_USERNAME`, `ADMIN_PASSWORD` | The admin account. It is created the first time the site starts. **Never put the password in the code or on GitHub.** |
+| `ANTHROPIC_API_KEY` | Optional: turns on the AI question generator, AI marksheet remarks and the AI control centre. |
+
+After the site is live:
+
+1. Open `https://YOUR-SITE/admin/` and log in with `ADMIN_USERNAME` / `ADMIN_PASSWORD`.
+2. Change the password: **Change password** at the top right. The new password
+   is kept; restarts do not undo it. (Forgot it? Run
+   `python manage.py ensure_admin` on the server: it sets the password back to
+   `ADMIN_PASSWORD`.)
+3. **Wallets and fees → UPI payment accounts → Add**: enter your UPI ID and upload your UPI QR code.
+4. **Website → Site settings**: site name, contact details.
+5. Add exams (or use the six sample exams), and try a test student account.
+
+---
+
+## 1. Run it on your own computer
+
+1. Install Python from <https://www.python.org/downloads/>. On Windows, tick
+   **"Add python.exe to PATH"** in the installer.
+2. Unzip the project.
+3. Start it:
+   - **Windows:** double-click `run_local.bat`.
+   - **Mac / Linux:** open a terminal in the folder and run `./run_local.sh`.
+4. Open <http://127.0.0.1:8000/>. Six sample exams are already there.
+5. Make your admin account (once). Stop the server with `Ctrl+C`, then run
+   (Windows: `exam_portal\.venv\Scripts\python exam_portal\manage.py createsuperuser`,
+   Mac/Linux: `exam_portal/.venv/bin/python exam_portal/manage.py createsuperuser`),
+   start the script again and log in at <http://127.0.0.1:8000/admin/>.
+
+Other people cannot reach this copy; for that, use one of the options below.
+
+---
+
+## 2. Render (easiest, free start)
+
+Render builds the site from GitHub using the `render.yaml` file in this
+project. It creates the website **and** a PostgreSQL database.
+
+1. Put the project on GitHub (it already is, if you use this repository).
+   Merge the pull request, or use the branch it is on.
+2. Sign up at <https://render.com> with your GitHub account.
+3. Click **New → Blueprint**, choose this repository and the branch.
+4. Render shows the settings from `render.yaml`. Fill in:
+   - `ADMIN_PASSWORD`: the admin password you want.
+   - `ANTHROPIC_API_KEY`: optional (leave empty to skip the AI features).
+5. Click **Apply**. The first build takes 5–10 minutes.
+6. Open the address Render shows (like `https://exam-portal-xxxx.onrender.com`),
+   then follow "After the site is live" above.
+
+Notes:
+
+- UPI QR codes and other uploads are saved **in the database**, because
+  Render's free disk is wiped on every deploy.
+- The free website sleeps after 15 minutes without visitors; the next visit
+  takes about a minute to wake it. A paid plan stays awake.
+- Render's free database is deleted after 30 days unless you upgrade it. For a
+  free database that lasts, create one at <https://neon.tech>, copy its
+  connection string, and paste it as `DATABASE_URL` in the Render service's
+  **Environment** page (remove the `fromDatabase` one).
+- Your own domain: Render service → **Settings → Custom Domains**. Then add
+  the domain to `ALLOWED_HOSTS` in **Environment**.
+
+---
+
+## 3. Railway
+
+1. Sign up at <https://railway.com> with GitHub.
+2. **New Project → Deploy from GitHub repo** → choose this repository.
+   Railway finds the `Dockerfile` and builds it.
+3. In the project, click **New → Database → PostgreSQL**.
+4. Open the web service → **Variables** and add:
+   - `DATABASE_URL` = `${{Postgres.DATABASE_URL}}`
+   - `DJANGO_SECRET_KEY` = a long random text
+   - `ADMIN_USERNAME` = `admin`, `ADMIN_PASSWORD` = your password
+   - optional: `ANTHROPIC_API_KEY`, `SEED_DEMO` = `1` (sample exams)
+5. **Settings → Networking → Generate Domain**. Open it and follow "After the
+   site is live".
+
+---
+
+## 4. Your own server (VPS) with your domain and HTTPS
+
+Works on any Linux server: DigitalOcean, Hostinger VPS, AWS Lightsail,
+Google Cloud, Azure, Contabo and others. You need a domain name.
+
+1. Buy a small VPS (1 GB RAM is enough) with **Ubuntu**.
+2. In your domain's DNS settings, add an **A record** pointing your domain
+   (e.g. `exam.example.com`) to the server's IP address.
+3. Connect to the server (`ssh root@SERVER-IP`) and install Docker:
+   ```sh
+   curl -fsSL https://get.docker.com | sh
+   ```
+4. Copy the project to the server, e.g. with git:
+   ```sh
+   git clone https://github.com/YOUR-NAME/YOUR-REPO.git exam && cd exam
+   ```
+   (or upload the zip and `unzip` it).
+5. Create the settings file:
+   ```sh
+   cd deploy
+   cp .env.example .env
+   nano .env
+   ```
+   Fill in `DOMAIN`, `POSTGRES_PASSWORD`, `DJANGO_SECRET_KEY`,
+   `ADMIN_PASSWORD` (and optionally `ANTHROPIC_API_KEY`, `SEED_DEMO=1`).
+   Save with `Ctrl+O`, `Enter`, `Ctrl+X`.
+6. Start everything:
+   ```sh
+   docker compose up -d --build
+   ```
+7. Open `https://YOUR-DOMAIN/`. The HTTPS certificate is made automatically
+   (give it a minute). Follow "After the site is live".
+
+Useful commands (run them in the `deploy` folder):
+
+| What | Command |
+|---|---|
+| See the logs | `docker compose logs -f web` |
+| Update after changing the code | `git pull && docker compose up -d --build` |
+| Back up the database | `docker compose exec db pg_dump -U exam_portal exam_portal > backup.sql` |
+| Reset the admin password to `ADMIN_PASSWORD` | `docker compose exec web python manage.py ensure_admin` |
+| Stop the site | `docker compose down` (data is kept) |
+
+The database and uploads are kept in Docker volumes, so they survive restarts
+and updates.
+
+**Without Docker** (any Linux server with Python 3.10+): copy
+`exam_portal/.env.example` to `exam_portal/.env`, fill it in, then run
+`pip install -r exam_portal/requirements.txt` and `sh exam_portal/start.sh`.
+It listens on port 8000 (`PORT` changes it); put Nginx or Caddy in front of it
+for HTTPS.
+
+---
+
+## 5. Shared hosting with cPanel (Hostinger, GoDaddy, Namecheap…)
+
+Your plan must have **"Setup Python App"** in cPanel (Python 3.10 or newer).
+If it does not, use another option.
+
+1. In cPanel open **File Manager** and upload the zip into your home folder
+   (not `public_html`). Extract it. You now have a folder like
+   `exam_portal_site/exam_portal` containing `manage.py`.
+2. Open **Setup Python App → Create Application**:
+   - Python version: the newest offered (3.10 or newer)
+   - Application root: `exam_portal_site/exam_portal`
+   - Application URL: your domain
+   - Application startup file: `passenger_wsgi.py`
+   - Application Entry point: `application`
+   Click **Create**.
+3. In File Manager, inside `exam_portal_site/exam_portal`, copy
+   `.env.example` to `.env` and edit it:
+   - `DJANGO_SECRET_KEY` = a long random text
+   - `ALLOWED_HOSTS` = `yourdomain.com,www.yourdomain.com`
+   - `ADMIN_PASSWORD` = your admin password
+   - leave `DATABASE_URL` empty (SQLite is used).
+4. Back in **Setup Python App**, in the "Configuration files" box enter
+   `requirements.txt`, click **Add**, then **Run Pip Install**.
+5. Copy the command shown at the top of the app page ("Enter to the virtual
+   environment"), open cPanel **Terminal**, paste it, then run:
+   ```sh
+   python manage.py migrate
+   python manage.py collectstatic --noinput
+   python manage.py ensure_admin --create-only
+   python manage.py seed_demo        # optional: six sample exams
+   ```
+   No Terminal? Use **Execute python script** on the app page with the same
+   commands (`manage.py migrate` and so on).
+6. Click **Restart** and open your domain. Follow "After the site is live".
+
+After changing files, click **Restart** again.
+
+---
+
+## 6. PythonAnywhere
+
+1. Sign up at <https://www.pythonanywhere.com>. The free plan gives
+   `YOURNAME.pythonanywhere.com`.
+2. Open a **Bash console** and run (replace the repository address, or upload
+   the zip in **Files** and `unzip` it):
+   ```sh
+   git clone https://github.com/YOUR-NAME/YOUR-REPO.git exam
+   cd exam/exam_portal
+   python3 -m venv .venv && . .venv/bin/activate
+   pip install -r requirements.txt
+   cp .env.example .env && nano .env
+   ```
+   In `.env` set `DJANGO_SECRET_KEY`, `ALLOWED_HOSTS=YOURNAME.pythonanywhere.com`
+   and `ADMIN_PASSWORD`; leave `DATABASE_URL` empty. Then:
+   ```sh
+   python manage.py migrate
+   python manage.py collectstatic --noinput
+   python manage.py ensure_admin --create-only
+   python manage.py seed_demo
+   ```
+3. **Web → Add a new web app → Manual configuration** → the same Python
+   version as your console.
+4. On the Web page set **Virtualenv** to `/home/YOURNAME/exam/exam_portal/.venv`.
+5. Click the **WSGI configuration file** link, delete everything in it and paste:
+   ```python
+   import sys
+   sys.path.insert(0, "/home/YOURNAME/exam/exam_portal")
+   from passenger_wsgi import application  # noqa
+   ```
+6. Under **Static files** add URL `/static/` → directory
+   `/home/YOURNAME/exam/exam_portal/staticfiles`.
+7. Click **Reload** and open your site.
+
+The free plan can only reach some outside websites, so the AI features may
+need a paid plan.
+
+---
+
+## 7. Vercel
+
+Vercel runs the site using `vercel.json` and `api/index.py`.
+
+- **Without a database** it runs as a **demo**: the sample exams are there, but
+  data and accounts are lost whenever Vercel restarts the server.
+- **For a real site** add a PostgreSQL database (Vercel **Storage → Neon**, or
+  <https://neon.tech>) and set these in **Project → Settings → Environment
+  Variables**: `DATABASE_URL`, `DJANGO_SECRET_KEY`, `ADMIN_USERNAME`,
+  `ADMIN_PASSWORD`, and optionally `ANTHROPIC_API_KEY`. Then redeploy.
+- In **Project → Settings → General** leave **Root Directory** empty and set
+  **Framework Preset** to **Other**.
+
+Vercel functions stop after a time limit, so very long AI jobs work better on
+Render, Railway or a VPS.
+
+---
+
+## Fixing common errors
+
+| You see | Cause and fix |
+|---|---|
+| **400 Bad Request** | The address is not in `ALLOWED_HOSTS`. Add it (without `https://`) and restart. |
+| **403 "The form expired" / CSRF** when logging in | You opened the site over plain `http://` while it expects HTTPS. Use `https://`, or while testing on a server IP set `SECURE_COOKIES=0`. Behind a proxy that is not detected, set `BEHIND_HTTPS_PROXY=1`. |
+| **404 on every page** | The host is not running the Django app (for example Netlify, which only serves static files). Use one of the options above. |
+| Page has **no colours / CSS** | Run `python manage.py collectstatic --noinput` and restart (Docker, Render and Railway do this for you). |
+| **500 Server Error** | Check the logs on your host. Usually `DJANGO_SECRET_KEY` or `DATABASE_URL` is missing or wrong. |
+| "Set the DJANGO_SECRET_KEY environment variable" | Add `DJANGO_SECRET_KEY` in the host's settings or `.env`. |
+| UPI QR code disappeared after a deploy | The host wipes its disk. With `DATABASE_URL` set on Render, Railway, Vercel, Fly.io or Koyeb uploads are stored in the database automatically; elsewhere set `MEDIA_STORAGE=database`. Upload the QR code again once. |
+| Admin password not accepted after a restart | Run `python manage.py ensure_admin` on the server to set it back to `ADMIN_PASSWORD`. |
+| Is the site up? | Open `/healthz/`: it shows `{"status": "ok"}` when the site and its database work. |

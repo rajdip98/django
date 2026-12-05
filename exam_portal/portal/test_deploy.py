@@ -21,11 +21,17 @@ def settings_with(env):
         "for k in ('DEBUG', 'DEMO_MODE', 'ALLOWED_HOSTS', 'CSRF_TRUSTED_ORIGINS', 'WHITENOISE_USE_FINDERS')} | "
         "{'db': settings.DATABASES['default'].get('ENGINE'), 'db_name': str(settings.DATABASES['default']['NAME']), "
         "'db_host': settings.DATABASES['default'].get('HOST', ''), "
-        "'proxy': list(getattr(settings, 'SECURE_PROXY_SSL_HEADER', None) or [])}))"
+        "'proxy': list(getattr(settings, 'SECURE_PROXY_SSL_HEADER', None) or []), "
+        "'media': settings.MEDIA_STORAGE, 'storage': settings.STORAGES['default']['BACKEND'], "
+        "'secure_cookies': getattr(settings, 'SESSION_COOKIE_SECURE', False)}))"
     )
     clean = {k: v for k, v in os.environ.items() if not k.startswith(("VERCEL", "RENDER", "RAILWAY", "DATABASE",
                                                                          "DJANGO_SECRET", "DEBUG", "ALLOWED",
-                                                                         "CSRF", "POSTGRES"))}
+                                                                         "CSRF", "POSTGRES", "FLY_", "KOYEB",
+                                                                         "MEDIA_STORAGE", "SECURE_",
+                                                                         "DJANGO_ENV_FILE"))}
+    # A developer's own exam_portal/.env must not change what these tests see.
+    env = {"DJANGO_ENV_FILE": str(PROJECT / "no-such-env-file"), **env}
     out = subprocess.run([sys.executable, "-c", code], cwd=PROJECT, capture_output=True, text=True,
                          env={**clean, "DJANGO_SETTINGS_MODULE": "exam_portal.settings", **env})
     if out.returncode:
@@ -64,7 +70,7 @@ class DeploymentSettingsTests(TestCase):
                            "DATABASE_URL": "postgres://u:p%40ss@db.example.com:6543/exams"})
         self.assertEqual((s["db"], s["db_name"], s["db_host"]),
                          ("django.db.backends.postgresql", "exams", "db.example.com"))
-        self.assertEqual(s["ALLOWED_HOSTS"], ["exams.example.in", "exams.onrender.com"])
+        self.assertEqual(s["ALLOWED_HOSTS"], ["exams.example.in", "exams.onrender.com", "localhost", "127.0.0.1"])
         self.assertEqual(s["CSRF_TRUSTED_ORIGINS"], ["https://exams.example.in", "https://exams.onrender.com"])
         self.assertFalse(s["DEMO_MODE"])
 
@@ -108,6 +114,8 @@ class StartupTests(TestCase):
             startup.prepare()  # only once per process
         names = [c.args[0] for c in call.call_args_list]
         self.assertEqual(names, ["migrate", "seed_demo", "ensure_admin"])
+        # Start-up never resets a password that was changed in the admin panel.
+        self.assertEqual(call.call_args_list[-1].kwargs.get("create_only"), True)
         startup._done = False
         with override_settings(DEMO_MODE=False, ON_VERCEL=False), mock.patch.object(startup, "call_command") as call:
             startup.prepare()

@@ -1,0 +1,62 @@
+# The exam portal on your own server (VPS) with a domain name and free HTTPS.
+#
+#   1. Point your domain's DNS "A" record at the server's IP address.
+#   2. Copy .env.example to .env in this folder and fill it in.
+#   3. Run:  docker compose up -d --build
+#
+# Caddy gets and renews the HTTPS certificate by itself. Data is kept in
+# Docker volumes (db, media), so it survives restarts and upgrades.
+# Full guide: DEPLOY.md, "Your own server (VPS)".
+name: exam-portal
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: exam_portal
+      POSTGRES_USER: exam_portal
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in deploy/.env}
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U exam_portal -d exam_portal"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  web:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://exam_portal:${POSTGRES_PASSWORD}@db:5432/exam_portal
+      DATABASE_SSLMODE: disable
+      ALLOWED_HOSTS: ${DOMAIN:?Set DOMAIN in deploy/.env}
+      BEHIND_HTTPS_PROXY: "1"
+    volumes:
+      - media:/app/media
+    depends_on:
+      db:
+        condition: service_healthy
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    command: caddy reverse-proxy --from ${DOMAIN} --to web:8000
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - web
+
+volumes:
+  db:
+  media:
+  caddy_data:
+  caddy_config:

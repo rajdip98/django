@@ -25,4 +25,4 @@ class MaintenanceModeMiddleware:
             return True
         # Staff must still be able to sign in (and finish two-factor) to switch it off.
         path = request.path
-        return path.startswith(("/static/", reverse("admin:index"), "/accounts/"))
+        return path.startswith(("/static/", reverse("admin:index"), "/accounts/", "/healthz/"))

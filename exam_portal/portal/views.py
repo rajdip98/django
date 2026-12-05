@@ -1,7 +1,10 @@
 from django.contrib.auth.decorators import login_required
+from django.db import DatabaseError, connection
+from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.http import url_has_allowed_host_and_scheme
-from django.views.decorators.http import require_POST
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_GET, require_POST
 
 from .models import Notification
 
@@ -23,3 +26,14 @@ def open_notification(request, pk):
     if item.link and url_has_allowed_host_and_scheme(item.link, allowed_hosts={request.get_host()}):
         return redirect(item.link)
     return redirect("notifications")
+
+
+@never_cache
+@require_GET
+def healthz(request):
+    """For uptime monitors and the hosting platform: 200 when the site and its database work."""
+    try:
+        connection.ensure_connection()
+    except DatabaseError:
+        return JsonResponse({"status": "database unavailable"}, status=503)
+    return JsonResponse({"status": "ok"})
