@@ -180,6 +180,11 @@ foreach ($certs as $c) {
     }
 }
 $certAuto = cert_options(contact_settings())['auto'];
+$purchases = [];
+try {
+    $purchases = shop_orders_of($student['email']);
+} catch (DbUnavailable | PDOException $e) {
+}
 $taken = [];
 foreach ($results as $r) {
     $taken[(int) $r['Exam ID']] = true;
@@ -247,6 +252,25 @@ page_start('My account', 'account'); ?>
         </div>
       </div>
       <?php endif; ?>
+
+      <div class="admin-section" id="purchases">
+        <div class="admin-head"><h2>My purchases</h2><a href="shop.php">Shop →</a></div>
+        <?php if (!$purchases): ?><p class="muted">You have not bought anything yet. See our <a href="shop.php">e-books, notes and question banks</a>.</p><?php else: ?>
+        <div class="admin-table"><table>
+          <thead><tr><th>Date</th><th>Item</th><th>Price</th><th>Status</th><th><span class="visually-hidden">Open</span></th></tr></thead>
+          <tbody>
+          <?php foreach ($purchases as $o): ?>
+            <tr><td class="nowrap"><?= h(substr($o['created_at'], 0, 10)) ?></td><td><?= h($o['product_title']) ?></td>
+              <td class="nowrap"><?= h(shop_rupees($o['amount_paise'])) ?></td>
+              <td><span class="tag <?= ['awaiting_payment' => 'tag-orange', 'submitted' => '', 'approved' => 'tag-green', 'rejected' => 'tag-red'][$o['status']] ?>"><?= h(SHOP_STATUSES[$o['status']]) ?></span></td>
+              <td class="admin-actions"><?php if ($o['status'] === 'approved'): ?><a class="btn btn-primary btn-sm" href="order.php?id=<?= h($o['id']) ?>&amp;download=1">⬇ Download</a>
+                <?php elseif ($o['status'] === 'awaiting_payment'): ?><a class="btn btn-primary btn-sm" href="order.php?id=<?= h($o['id']) ?>">Pay now</a>
+                <?php else: ?><a class="btn btn-ghost btn-sm" href="order.php?id=<?= h($o['id']) ?>">Open</a><?php endif; ?></td></tr>
+          <?php endforeach; ?>
+          </tbody>
+        </table></div>
+        <?php endif; ?>
+      </div>
 
       <div class="grid grid-2 admin-section">
         <div class="card">

@@ -16,11 +16,12 @@ require __DIR__ . '/contact-storage.php';
 require __DIR__ . '/admin-tools.php';
 require __DIR__ . '/admin-exams.php';
 require __DIR__ . '/admin-extras.php';
+require __DIR__ . '/admin-shop.php';
 
 const ADMIN_IDLE_SECONDS = 7200;      // signed out after 2 hours without a click
 const ADMIN_MAX_WRONG = 10;           // wrong passwords per hour, per visitor
 const ADMIN_PER_PAGE = 50;
-const ADMIN_VIEWS = ['overview', 'exams', 'exam', 'results', 'result', 'certificates', 'messages', 'registrations', 'check', 'settings'];
+const ADMIN_VIEWS = ['overview', 'exams', 'exam', 'results', 'result', 'certificates', 'shop', 'messages', 'registrations', 'check', 'settings'];
 
 header('Cache-Control: no-store');
 header('X-Frame-Options: DENY');
@@ -268,10 +269,15 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         }
         admin_redirect(['view' => 'settings']);
     } else {
+        admin_shop_post($action, $settings);    // the shop: items, uploads, payments, orders
         admin_extras_post($action, $settings);  // certificates, replies to messages
         admin_exams_post($action, $settings);   // exams, questions, results, student passwords, AI key
         admin_redirect($back);
     }
+}
+
+if ($signedIn && $view === 'shop') {
+    admin_shop_get($settings);                // payment screenshots, the QR code, an item's file
 }
 
 if ($signedIn && ($_GET['download'] ?? '') === 'results') {
@@ -307,9 +313,11 @@ if ($signedIn) {
         $students = students_all();
         $dbCounts = db_counts();
         $replies = replies_by_message();
+        $shopWaiting = shop_count_to_check();
     } catch (DbUnavailable | PDOException $e) {
         $dbError = $e->getMessage();
         $messages = $registrations = $examList = $results = $students = $dbCounts = $replies = [];
+        $shopWaiting = 0;
     }
     $waiting = count(array_filter($messages, function ($m) { return !$m['answered']; }));
     $newRegs = count(array_filter($registrations, function ($r) { return admin_recent($r, 7); }));
@@ -403,7 +411,7 @@ function admin_registration_rows($rows, $csrf, $back, $actions = true) {
   <title><?= $signedIn ? h(ucfirst($view === 'registrations' ? 'students' : $view)) . ' – ' : '' ?>Admin – Student Cart Online</title>
   <meta name="theme-color" content="#22248f">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="assets/style.css?v=20261211">
+  <link rel="stylesheet" href="assets/style.css?v=20261212">
 </head>
 <body class="admin">
   <a class="skip-link" href="#main">Skip to content</a>
@@ -417,6 +425,7 @@ function admin_registration_rows($rows, $csrf, $back, $actions = true) {
         <li><a href="admin.php?view=exams"<?= in_array($view, ['exams', 'exam'], true) ? ' aria-current="page"' : '' ?>>Exams</a></li>
         <li><a href="admin.php?view=results"<?= in_array($view, ['results', 'result'], true) ? ' aria-current="page"' : '' ?>>Results</a></li>
         <li><a href="admin.php?view=certificates"<?= $view === 'certificates' ? ' aria-current="page"' : '' ?>>Certificates</a></li>
+        <li><a href="admin.php?view=shop"<?= $view === 'shop' ? ' aria-current="page"' : '' ?>>Shop<?= $shopWaiting ? ' <span class="admin-badge admin-badge-red">' . $shopWaiting . '</span>' : '' ?></a></li>
         <li><a href="admin.php?view=messages"<?= $view === 'messages' ? ' aria-current="page"' : '' ?>>Messages<?= $waiting ? ' <span class="admin-badge">' . $waiting . '</span>' : '' ?></a></li>
         <li><a href="admin.php?view=registrations"<?= $view === 'registrations' ? ' aria-current="page"' : '' ?>>Students</a></li>
         <li><a href="admin.php?view=check"<?= $view === 'check' ? ' aria-current="page"' : '' ?>>Check<?= $check['problems'] ? ' <span class="admin-badge admin-badge-red">' . $check['problems'] . '</span>' : '' ?></a></li>
@@ -456,7 +465,7 @@ function admin_registration_rows($rows, $csrf, $back, $actions = true) {
 <?php else: ?>
     <section class="page-head">
       <div class="container">
-<?php $titles = admin_exam_titles() + admin_extra_titles() + [
+<?php $titles = admin_exam_titles() + admin_extra_titles() + admin_shop_titles() + [
             'overview' => ['Website admin', 'Exams, results, students and everything sent through the website’s forms.'],
             'messages' => ['Contact messages', 'Sent with the form on the contact page. The AI can tell you what each person needs and write the reply; you check it and send it.'],
             'registrations' => ['Students', 'Everyone who registered on the website. “Account: Yes” means they can log in and take exams.'],
@@ -477,6 +486,10 @@ function admin_registration_rows($rows, $csrf, $back, $actions = true) {
 
 <?php if ($dbError && !in_array($view, ['settings', 'check'], true)): ?>
 <?php elseif ($view === 'overview'): ?>
+        <?php if ($shopWaiting): ?>
+        <div class="notice notice-info admin-alert"><strong><?= $shopWaiting ?> payment(s) to check in the shop.</strong>
+          The buyers wait for you to approve their download. <a class="btn btn-primary btn-sm" href="admin.php?view=shop#check">Check payments</a></div>
+        <?php endif; ?>
         <?php if ($check['problems']): ?>
         <div class="notice admin-error admin-alert"><strong><?= $check['problems'] ?> problem(s) on your website.</strong>
           Some pages are broken, missing or show program code to visitors.
@@ -564,6 +577,9 @@ function admin_registration_rows($rows, $csrf, $back, $actions = true) {
 
 <?php elseif ($view === 'certificates'): ?>
 <?php admin_certificates_render($csrf, $settings, $q, $page); ?>
+
+<?php elseif ($view === 'shop'): ?>
+<?php admin_shop_render($csrf, $settings, $q, $page); ?>
 
 <?php elseif ($view === 'check'): ?>
         <?php if (!$check['problems'] && !$check['notes']): ?>
@@ -833,9 +849,12 @@ function admin_registration_rows($rows, $csrf, $back, $actions = true) {
       </div>
     </div>
   </footer>
-  <script src="assets/site.js?v=20261211"></script>
+  <script src="assets/site.js?v=20261212"></script>
 <?php if ($signedIn && $view === 'exam'): ?>
   <script src="assets/admin-exams.js?v=20261209"></script>
+<?php endif; ?>
+<?php if ($signedIn && $view === 'shop'): ?>
+  <script src="assets/admin-shop.js?v=20261212"></script>
 <?php endif; ?>
 </body>
 </html>

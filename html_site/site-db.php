@@ -27,7 +27,7 @@ if (basename($_SERVER['SCRIPT_FILENAME'] ?? '') === basename(__FILE__)) {
 require_once __DIR__ . '/contact-storage.php';
 
 const DB_NAME = 'student2_exam_portal';
-const DB_SCHEMA_VERSION = '3';   // 2: site_certificates and site_replies; 3: chapters, and certificate details from the AI
+const DB_SCHEMA_VERSION = '4';   // 2: site_certificates and site_replies; 3: chapters, and certificate details from the AI; 4: the shop
 const DB_DRIVERS = ['mysql' => 'MySQL / MariaDB', 'pgsql' => 'PostgreSQL', 'sqlite' => 'Database file (SQLite)'];
 
 /* Where the database cannot be used: the pages show a short "try again later" instead of an error. */
@@ -211,12 +211,56 @@ function db_tables() {
             'primary' => 'id',
             'keys' => ['site_replies_message' => 'message_id'],
         ],
+        'site_products' => [
+            'columns' => [
+                'id' => 'VARCHAR(20) NOT NULL',
+                'kind' => 'VARCHAR(20) NOT NULL',
+                'title' => 'VARCHAR(200) NOT NULL',
+                'description' => 'TEXT NOT NULL',
+                'class_level' => "VARCHAR(40) NOT NULL DEFAULT ''",
+                'subject' => "VARCHAR(100) NOT NULL DEFAULT ''",
+                'price_paise' => 'INTEGER NOT NULL',
+                'file_name' => 'VARCHAR(200) NOT NULL',
+                'file_path' => 'VARCHAR(255) NOT NULL',
+                'file_size' => 'BIGINT NOT NULL',
+                'pages' => "VARCHAR(20) NOT NULL DEFAULT ''",
+                'published' => 'SMALLINT NOT NULL',
+                'sort_order' => 'INTEGER NOT NULL',
+                'created_at' => '{DATETIME} NOT NULL',
+                'updated_at' => '{DATETIME} NOT NULL',
+            ],
+            'primary' => 'id',
+        ],
+        'site_orders' => [
+            'columns' => [
+                'id' => 'VARCHAR(24) NOT NULL',
+                'product_id' => 'VARCHAR(20) NOT NULL',
+                'product_title' => 'VARCHAR(200) NOT NULL',
+                'email' => 'VARCHAR(191) NOT NULL',
+                'name' => 'VARCHAR(200) NOT NULL',
+                'amount_paise' => 'INTEGER NOT NULL',
+                'status' => 'VARCHAR(20) NOT NULL',
+                'utr' => 'VARCHAR(40) NOT NULL',
+                'paid_from' => "VARCHAR(100) NOT NULL DEFAULT ''",
+                'screenshot' => 'VARCHAR(80) NOT NULL',
+                'submitted_at' => '{DATETIME} NULL',
+                'ai_verdict' => 'VARCHAR(20) NOT NULL',
+                'ai_notes' => 'VARCHAR(1000) NOT NULL',
+                'ai_name' => 'VARCHAR(20) NOT NULL',
+                'admin_note' => 'VARCHAR(500) NOT NULL',
+                'decided_at' => '{DATETIME} NULL',
+                'downloads' => 'INTEGER NOT NULL',
+                'created_at' => '{DATETIME} NOT NULL',
+            ],
+            'primary' => 'id',
+            'keys' => ['site_orders_email' => 'email', 'site_orders_utr' => 'utr', 'site_orders_status' => 'status'],
+        ],
     ];
 }
 
 /* The tables that hold the website's data (site_meta only keeps the database's own notes). */
 const DB_DATA_TABLES = ['site_students', 'site_exams', 'site_questions', 'site_attempts', 'site_messages', 'site_registrations',
-                        'site_certificates', 'site_replies'];
+                        'site_certificates', 'site_replies', 'site_products', 'site_orders'];
 
 /* The SQL that makes the tables, one statement per item. */
 function db_schema($driver) {
@@ -896,7 +940,7 @@ function db_move_to($settings) {
 function db_count_text($counts) {
     $names = ['site_students' => 'students', 'site_exams' => 'exams', 'site_questions' => 'questions',
               'site_attempts' => 'exam attempts', 'site_messages' => 'messages', 'site_registrations' => 'registrations',
-              'site_certificates' => 'certificates'];
+              'site_certificates' => 'certificates', 'site_products' => 'shop items', 'site_orders' => 'orders'];
     $out = [];
     foreach ($names as $table => $name) {
         $out[] = (int) ($counts[$table] ?? 0) . ' ' . $name;

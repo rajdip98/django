@@ -349,7 +349,27 @@ result page and sees it under “My account” (turn that off in **Certificates 
 Design**). Every certificate has a number such as `SCO-7K3M-Q9XP` and its own
 page, `certificate.php?code=…`, which shows that it is genuine (or cancelled)
 and prints on one A4 page (“Print / Save as PDF”). **Design** sets the name at
-the top, the usual title, who signs it and the colours.
+the top, the usual title, who signs it and the colours. Each certificate carries
+the Student Cart Online logo (`html_site/assets/cert-logo.webp`) and the
+student's name, class, subject, chapter, marks and percentage; the AI (Gemini
+first, Claude if Gemini cannot) writes its title, line and a short message from
+those details (“Let the AI write the wording”, on by default when an AI key is set).
+
+**Shop** (website admin → **Shop**; buyers use `shop.php`): sell e-books, notes
+and question banks. Add an item with its price and file (any type, 0 KB to 3 GB;
+a big file is uploaded in parts, so the hosting's upload limit does not matter),
+and under **Payment** your UPI QR code picture and UPI ID. A buyer must log in,
+presses **Buy**, scans the QR code (or taps “Open my UPI app” on a phone), pays,
+and types the 12-digit **UTR** with a screenshot of the payment (`order.php`).
+The UTR is checked: 12 digits, not already used for another order, not a
+made-up number; the AI reads the screenshot (amount, payee, UTR, date,
+“successful”) and says “looks fine”, “suspicious” or “looks fake”. **You get an
+email for every payment** with that verdict (⚠ in the subject when something is
+wrong). The AI cannot see your bank account, so check your UPI app, then
+**Approve** (the buyer gets an email and the download opens in “My purchases”)
+or **Reject** with a reason. Nothing can be downloaded without your approval.
+Files, QR code and screenshots are kept in the private `contact-messages/shop/`
+folder next to `public_html`, never on the website itself.
 
 **AI replies to messages** (website admin → **Settings → AI replies**): the
 AI (the same Gemini / Claude keys) reads each new contact message, writes what
@@ -365,7 +385,7 @@ quoted and your help email as the reply-to address.
 their questions, attempts and results, contact messages and registrations are
 kept in SQL tables (`site_students`, `site_exams`, `site_questions`,
 `site_attempts`, `site_messages`, `site_registrations`, `site_certificates`,
-`site_replies`; `html_site/site-db.php`). New tables are added to an existing
+`site_replies`, `site_products`, `site_orders`; `html_site/site-db.php`). New tables are added to an existing
 database by themselves the first time the new website runs.
 Out of the box they are in a database file (SQLite),
 `contact-messages/student2_exam_portal.sqlite` next to `public_html`: nothing to

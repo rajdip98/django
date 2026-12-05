@@ -1431,6 +1431,9 @@ function gemini_run($key, $settings, $job) {
         }
         $parts[] = $pdf;
     }
+    if (!empty($job['image'])) {                         // a small picture (a payment screenshot), sent with the request
+        $parts[] = ['inlineData' => ['mimeType' => $job['image']['mime'], 'data' => base64_encode(file_get_contents($job['image']['path']))]];
+    }
     $speed = ai_speed($settings);
     $chosen = trim((string) ($settings['gemini_model'] ?? ''));
     $models = $chosen !== '' ? [$chosen] : gemini_speed_order(gemini_models($key), $speed);
@@ -1548,6 +1551,10 @@ function claude_run($key, $settings, $job) {
         array_unshift($content, ['type' => 'document', 'source' => ['type' => 'base64', 'media_type' => 'application/pdf',
                                                                     'data' => base64_encode(file_get_contents($job['file']))],
                                  'cache_control' => ['type' => 'ephemeral']]);
+    }
+    if (!empty($job['image'])) {
+        array_unshift($content, ['type' => 'image', 'source' => ['type' => 'base64', 'media_type' => $job['image']['mime'],
+                                                                 'data' => base64_encode(file_get_contents($job['image']['path']))]]);
     }
     $careful = ai_speed($settings) === 'careful';
     $models = $careful ? [AI_MODEL] : [AI_MODEL_FAST, AI_MODEL];

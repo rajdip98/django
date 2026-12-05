@@ -52,7 +52,7 @@ var SITE = {
     // Log in page: after logging in, go back to the exam the student came from.
     var next = new URLSearchParams(location.search).get("next") || "";
     document.querySelectorAll("input[data-next]").forEach(function (input) {
-      if (/^(exam\.php\?id=\d+|student\.php|exams\.html)$/.test(next)) input.value = next;
+      if (/^(exam\.php\?id=\d+|student\.php|exams\.html|shop\.php(\?id=[a-f0-9]{16})?|order\.php\?id=[a-f0-9]{24})$/.test(next)) input.value = next;
     });
 
     // Exams page: the open exams (written in the website admin).

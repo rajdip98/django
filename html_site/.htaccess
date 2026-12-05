@@ -14,7 +14,7 @@ ErrorDocument 403 /403.html
 
 # Keep the upload instructions private, and never hand out settings, databases or
 # program code, even if files from the exam portal were uploaded here by mistake.
-<FilesMatch "(^\.env.*|\.sqlite3.*|\.py|\.pyc|\.sh|\.bat|\.log|\.md|\.yml|\.yaml|\.toml|\.cfg|\.ini|\.example|requirements\.txt|INSTRUCTIONS\.txt|CPANEL-SETUP\.txt|\.zip|\.csv|\.json|contact-settings\.php|contact-storage\.php|admin-tools\.php|admin-exams\.php|admin-extras\.php|cert-store\.php|reply-store\.php|exam-store\.php|site-layout\.php|site-db\.php|\.sqlite|\.sqlite-journal|\.sql)$">
+<FilesMatch "(^\.env.*|\.sqlite3.*|\.py|\.pyc|\.sh|\.bat|\.log|\.md|\.yml|\.yaml|\.toml|\.cfg|\.ini|\.example|requirements\.txt|INSTRUCTIONS\.txt|CPANEL-SETUP\.txt|\.zip|\.csv|\.json|contact-settings\.php|contact-storage\.php|admin-tools\.php|admin-exams\.php|admin-extras\.php|admin-shop\.php|cert-store\.php|reply-store\.php|shop-store\.php|exam-store\.php|site-layout\.php|site-db\.php|\.sqlite|\.sqlite-journal|\.sql)$">
   Require all denied
 </FilesMatch>
 

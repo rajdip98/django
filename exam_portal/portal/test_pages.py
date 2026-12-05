@@ -238,7 +238,7 @@ class HtmlSiteTests(TestCase):
                      "website_public_html.zip", "students.json", "exams.json", "results.csv", "exam-store.php",
                      "site-layout.php", "admin-exams.php", "site-settings.json", "site-db.php",
                      "student2_exam_portal.sqlite", "student2_exam_portal.mysql.sql", "admin-extras.php",
-                     "cert-store.php", "reply-store.php"):
+                     "cert-store.php", "reply-store.php", "shop-store.php", "admin-shop.php"):
             self.assertRegex(name, denied)
         self.assertIn("Disallow: /admin", (HTML_SITE / "robots.txt").read_text())
         self.assertNotIn("admin", (HTML_SITE / "sitemap.xml").read_text())
@@ -425,7 +425,7 @@ class HtmlSiteTests(TestCase):
                              f"database/student2_exam_portal.{driver}.sql is out of date: write it again with "
                              f"(cd html_site && php -r \"require 'site-db.php'; echo db_schema_file('{driver}');\")")
             for table in ("site_students", "site_exams", "site_questions", "site_attempts", "site_messages",
-                          "site_registrations", "site_meta", "site_certificates", "site_replies"):
+                          "site_registrations", "site_meta", "site_certificates", "site_replies", "site_products", "site_orders"):
                 self.assertIn(f"CREATE TABLE IF NOT EXISTS {table} (", committed)
         self.assertIn("ENGINE=InnoDB DEFAULT CHARSET=utf8mb4", committed if driver == "mysql" else
                       (HTML_SITE.parent / "database" / "student2_exam_portal.mysql.sql").read_text(encoding="utf-8"))
@@ -602,8 +602,114 @@ class HtmlSiteTests(TestCase):
         self.assertEqual(data["plain"], "For an outstanding performance in Light, Science, scoring 96%. Keep learning and keep shining!")
         self.assertEqual(data["noai"], "no AI key")
         self.assertEqual(data["render2"], [True, True, True, True, True, True, True])   # logo, class, details; the grade only on older ones
-        self.assertEqual(data["upgrade"], ["3", True, True, 1, ""])
+        self.assertEqual(data["upgrade"], ["4", True, True, 1, ""])
         self.assertTrue((HTML_SITE / "assets" / "cert-logo.webp").read_bytes()[8:12] == b"WEBP")
+
+    @skipUnless(shutil.which("php"), "PHP is not installed")
+    def test_shop_orders_and_utr_checks(self):
+        """The shop: prices, UTR rules, orders, approving, removing items, and the upgrade to schema 4, in SQLite in memory."""
+        check = subprocess.run(["php", "-r", "exit(class_exists('PDO') && in_array('sqlite', PDO::getAvailableDrivers()) ? 0 : 1);"])
+        if check.returncode:
+            self.skipTest("PHP has no pdo_sqlite")
+        script = r"""
+        require 'shop-store.php';
+        db(new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]));
+        db_prepare(db(), false);
+        $out = [];
+        $out['money'] = [shop_rupees(4900), shop_rupees(1950), shop_rupees(123456789), shop_paise_from('49'), shop_paise_from('₹ 19.5'),
+                         shop_paise_from('1,250.75'), shop_paise_from('abc'), shop_paise_from('1.234')];
+        $out['size'] = [shop_size_text(0), shop_size_text(3600016), shop_size_text(3 * 1024 * 1024 * 1024)];
+        $out['upi'] = [shop_valid_upi_id('rina@okaxis'), shop_valid_upi_id('9876543210@ybl'), shop_valid_upi_id('rina okaxis'), shop_valid_upi_id('@x')];
+        $out['names'] = [shop_clean_file_name('../../etc/passwd'), shop_clean_file_name('Notes "Class 10".pdf'), shop_clean_file_name('')];
+        $out['path'] = [shop_path('files', '../contact-settings.php'), shop_path('files', 'abc')];
+        list($id, $problem) = shop_product_save(['kind' => 'notes', 'title' => 'Science Notes', 'price_paise' => 4900, 'published' => true]);
+        $out['nofile'] = [$id, $problem];
+        list($id) = shop_product_save(['kind' => 'nope', 'title' => 'Science Notes', 'price_paise' => 4900, 'published' => true,
+                                       'file_name' => 'notes.pdf', 'file_path' => 'a1b2c3d4e5f6a1b2c3d4e5f6.pdf', 'file_size' => 10]);
+        $p = shop_product($id);
+        $out['product'] = [$p['kind'], $p['price_paise'], $p['published']];
+        $student = ['email' => 'Asha@Example.test', 'first_name' => 'Asha', 'last_name' => 'Roy'];
+        list($o) = shop_order_start($p, $student);
+        list($again) = shop_order_start($p, $student);
+        $out['order'] = [$o['status'], $o['email'], $o['name'], $o['amount_paise'], $again['id'] === $o['id'], (bool) preg_match('/^SC-[0-9A-F]{8}$/', shop_order_code($o['id']))];
+        $out['link'] = shop_upi_link(['upi_id' => 'rina@okaxis', 'upi_name' => 'Rina & Co'], $o);
+        $out['rules'] = [shop_utr_rules($o, '12345')[0] !== '', shop_utr_rules($o, '1234 5678 9012')[0] !== '',
+                         count(shop_utr_rules($o, '111111111111')[1]), count(shop_utr_rules($o, '123456789012')[1])];
+        db_update('site_orders', ['created_at' => db_now(time() - 600)], ['id' => $o['id']]);
+        $o = shop_order($o['id']);
+        $out['fine'] = shop_utr_rules($o, '412345678901');
+        // No AI key and no screenshot asked for: only the rules count.
+        list($ok, $msg) = shop_submit_payment(['shop_need_shot' => '0', 'upi_id' => 'rina@okaxis'], $o, '4123 4567 8901', 'asha@oksbi', null);
+        $o = shop_order($o['id']);
+        $out['sent'] = [$ok, $o['status'], $o['utr'], $o['paid_from'], $o['ai_verdict'], strpos($o['ai_notes'], 'No screenshot') !== false];
+        list($ok, $msg) = shop_submit_payment(['upi_id' => 'rina@okaxis'], $o, '412345678901', '', null);
+        $out['needshot'] = [$ok, strpos($msg, 'screenshot') !== false];
+        // Another buyer with the same UTR: "fake".
+        list($o2) = shop_order_start($p, ['email' => 'b@example.test', 'first_name' => 'B', 'last_name' => '']);
+        db_update('site_orders', ['created_at' => db_now(time() - 600)], ['id' => $o2['id']]);
+        shop_submit_payment(['shop_need_shot' => '0'], shop_order($o2['id']), '412345678901', '', null);
+        $o2 = shop_order($o2['id']);
+        $out['dup'] = [$o2['ai_verdict'], strpos($o2['ai_notes'], 'another buyer (asha@example.test)') !== false];
+        shop_decide([], $o['id'], true, 'Thanks');
+        shop_decide([], $o2['id'], false, '');
+        $out['decided'] = [shop_order($o['id'])['status'], shop_order($o['id'])['admin_note'], shop_order($o2['id'])['status'], shop_count_to_check()];
+        list($ok) = shop_submit_payment(['shop_need_shot' => '0'], shop_order($o['id']), '512345678901', '', null);
+        $out['closed'] = $ok;
+        list($o3) = shop_order_start($p, ['email' => 'b@example.test', 'first_name' => 'B', 'last_name' => '']);
+        $out['newafterreject'] = [$o3['id'] !== $o2['id'], $o3['status']];
+        $out['others'] = [shop_order('nothex'), count(shop_orders_of('asha@example.test')), count(shop_orders_all('approved'))];
+        $out['remove'] = [strpos(shop_product_remove($id), 'taken off sale') !== false, shop_product($id)['published'], count(shop_products(true))];
+        list($id2) = shop_product_save(['kind' => 'ebook', 'title' => 'Unsold', 'price_paise' => 100, 'published' => false]);
+        shop_order_start(shop_product($id2), $student);
+        $out['remove2'] = [shop_product_remove($id2), shop_product($id2), shop_product_start_error(), (int) db_value("SELECT COUNT(*) FROM site_orders WHERE product_id = ?", [$id2])];
+        // A database of schema 3 gets the shop's tables.
+        $pdo = db();
+        $pdo->exec('DROP TABLE site_orders');
+        $pdo->exec('DROP TABLE site_products');
+        db_meta_set('schema', '3', $pdo);
+        db_prepare($pdo, false);
+        $out['upgrade'] = [db_meta('schema', $pdo), count(shop_products()), count(shop_orders_all())];
+        echo json_encode($out, JSON_UNESCAPED_UNICODE);
+        function shop_product_start_error() { return shop_order_start(null, [])[1]; }
+        """
+        result = subprocess.run(["php", "-r", script], capture_output=True, text=True, cwd=HTML_SITE)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        import json
+        data = json.loads(result.stdout)
+        self.assertEqual(data["money"], ["₹49", "₹19.50", "₹1,234,567.89", 4900, 1950, 125075, None, None])
+        self.assertEqual(data["size"], ["0 bytes", "3.4 MB", "3 GB"])
+        self.assertEqual(data["upi"], [True, True, False, False])
+        self.assertEqual(data["names"], ["passwd", "Notes _Class 10_.pdf", "download"])
+        self.assertEqual(data["path"], [None, None])                 # only plain stored names, never ../
+        self.assertEqual(data["nofile"], ["", "Upload the file before putting the item on sale."])
+        self.assertEqual(data["product"], ["ebook", 4900, True])
+        self.assertEqual(data["order"], ["awaiting_payment", "asha@example.test", "Asha Roy", 4900, True, True])
+        self.assertTrue(data["link"].startswith("upi://pay?pa=rina%40okaxis&pn=Rina%20%26%20Co&am=49.00&cu=INR&tn=Order%20SC-"))
+        self.assertEqual(data["rules"], [True, True, 2, 2])          # 12 digits; made-up numbers and "too fast" are flagged
+        self.assertEqual(data["fine"], ["", []])
+        self.assertEqual(data["sent"], [True, "submitted", "412345678901", "asha@oksbi", "unchecked", True])
+        self.assertEqual(data["needshot"], [False, True])
+        self.assertEqual(data["dup"], ["fake", True])
+        self.assertEqual(data["decided"], ["approved", "Thanks", "rejected", 0])
+        self.assertFalse(data["closed"])                             # an approved order cannot be sent again
+        self.assertEqual(data["newafterreject"], [True, "awaiting_payment"])
+        self.assertEqual(data["others"], [None, 1, 1])
+        self.assertEqual(data["remove"], [True, False, 0])           # sold: hidden, not deleted
+        self.assertEqual(data["remove2"], ["“Unsold” was removed.", None, "This item is not on sale.", 0])
+        self.assertEqual(data["upgrade"], ["4", 0, 0])
+
+    def test_shop_pages_check_the_buyer(self):
+        order = (HTML_SITE / "order.php").read_text(encoding="utf-8")
+        self.assertIn("$order['email'] !== strtolower($student['email'])", order)      # someone else's order: 404
+        self.assertLess(order.index("$order['status'] !== 'approved'"), order.index("shop_stream_file($file"))
+        self.assertLess(order.index("student_csrf_ok()"), order.index("shop_submit_payment("))
+        shop = (HTML_SITE / "shop.php").read_text(encoding="utf-8")
+        self.assertLess(shop.index("student_csrf_ok()"), shop.index("shop_order_start("))
+        admin = (HTML_SITE / "admin.php").read_text(encoding="utf-8")
+        self.assertLess(admin.index("admin_csrf_ok()"), admin.index("admin_shop_post($action, $settings)"))
+        store = (HTML_SITE / "shop-store.php").read_text(encoding="utf-8")
+        self.assertIn("contact_storage_dir()", store)                                  # files are kept outside public_html
+        self.assertIn("'image' => ['path' => $shotPath", store)
 
     def test_contact_form_runs_the_ai_reply_after_answering(self):
         php = (HTML_SITE / "contact.php").read_text(encoding="utf-8")
@@ -627,7 +733,8 @@ class ProjectHtaccessTests(TestCase):
         public = [f.relative_to(HTML_SITE).as_posix() for f in HTML_SITE.rglob("*")
                   if f.is_file() and f.name not in {".htaccess", "UPLOAD-INSTRUCTIONS.txt", "contact-storage.php", "admin-tools.php",
                                                     "admin-exams.php", "exam-store.php", "site-layout.php", "site-db.php",
-                                                    "admin-extras.php", "cert-store.php", "reply-store.php"}]
+                                                    "admin-extras.php", "cert-store.php", "reply-store.php",
+                                                    "admin-shop.php", "shop-store.php"}]
         self.assertIn("index.html", public)
         for path in public:
             self.assertRegex(path, rf"^({pattern})$")

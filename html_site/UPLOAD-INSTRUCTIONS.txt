@@ -31,7 +31,8 @@ Pages
                   (write exams; add questions by hand, from a pasted question
                   paper, or from a PDF – with AI if you add an AI key; open them
                   for students), Results (scores, marked answers, download),
-                  Certificates (make, email, cancel; design), Students
+                  Certificates (make, email, cancel; design), Shop (items,
+                  UPI QR code, payments to approve), Students
                   (accounts, new password), contact messages (with AI replies
                   that you check and send, or that are sent at once), Check
                   (finds broken pages and moves away files that do not belong
@@ -39,8 +40,12 @@ Pages
                   AI key, AI replies, admin password)
   certificate.php A certificate (print or save as PDF) and "Check a
                   certificate" by its number, e.g. SCO-7K3M-Q9XP
+  shop.php        The shop: e-books, notes and question banks
+  order.php       An order: pay by UPI QR code, send the UTR, download once
+                  the admin has approved the payment
   admin-tools.php, admin-exams.php, admin-extras.php, exam-store.php,
-  site-layout.php, site-db.php, cert-store.php, reply-store.php
+  site-layout.php, site-db.php, cert-store.php, reply-store.php,
+  admin-shop.php, shop-store.php
                   Used by the pages above (visitors cannot open them).
                   site-db.php is the database: its tables are in the project's
                   database/ folder as SQL files
@@ -145,6 +150,25 @@ file for you.)
   5. Certificates: a student who passes gets one from the result page. Or make
      them in the admin → Certificates (by hand, or for everyone who passed an
      exam). Anyone can check one at /certificate.php with its number.
+     They show the logo and the student's class, subject, chapter, marks and
+     percentage; the AI (Gemini) writes the wording.
+
+
+Shop: e-books, notes and question banks (paid by UPI)
+-----------------------------------------------------
+  1. Admin → Shop → Payment: upload your UPI QR code picture (from Google Pay,
+     PhonePe, Paytm…: "My QR code"), type your UPI ID and name, Save.
+  2. Admin → Shop → Add an item: type, title, price, the file (0 KB to 3 GB;
+     keep the page open while a big file uploads), "On sale".
+  3. Buyers log in, press Buy, scan the QR code and pay, then type the
+     12-digit UTR and add a screenshot of the payment.
+  4. The UTR is checked (12 digits, not used before) and the AI reads the
+     screenshot. You get an email for EVERY payment with the AI's verdict;
+     "⚠ LOOKS FAKE" or "⚠ Suspicious" in the subject when something is wrong.
+  5. Open your UPI app: if the money with that UTR arrived, Admin → Shop →
+     Approve. The buyer gets an email and can download (My account → My
+     purchases). Otherwise Reject with a reason. Nobody can download without
+     your approval. The files are kept in the private contact-messages folder.
 
 
 AI replies to contact messages

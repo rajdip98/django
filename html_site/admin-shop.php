@@ -1,0 +1,489 @@
+<?php
+/*
+ * Used by admin.php: Shop (shop-store.php).
+ *   Payments to check   each payment a buyer sent: the UTR, the screenshot, the AI's verdict; Approve / Reject
+ *   Orders              every order and what it is at
+ *   Items               e-books, notes and question banks: title, price, the file (any type, 0 bytes to 3 GB,
+ *                       uploaded in parts by assets/admin-shop.js, so the hosting's upload limit does not matter)
+ *   Payment             the UPI ID, the name, the QR code picture buyers scan, a note for buyers
+ * Not a page of its own.
+ */
+
+if (basename($_SERVER['SCRIPT_FILENAME'] ?? '') === basename(__FILE__)) {
+    http_response_code(404);
+    exit;
+}
+
+require_once __DIR__ . '/shop-store.php';
+
+const ADMIN_SHOP_VIEWS = ['shop'];
+
+function admin_shop_titles() {
+    return [
+        'shop' => ['Shop', 'Sell e-books, notes and question banks. Buyers pay by UPI and send the UTR; the AI checks it and emails you; the download opens only after you approve.'],
+    ];
+}
+
+/* ------------------------------------------------------------------ uploads ---- */
+
+/* Old unfinished uploads (more than a day old) are cleared away. */
+function admin_shop_parts_dir() {
+    $dir = shop_dir('parts');
+    if ($dir) {
+        foreach (array_merge(glob("$dir/*.part") ?: [], glob("$dir/*.done") ?: []) as $old) {
+            if (@filemtime($old) < time() - 86400) {
+                @unlink($old);
+            }
+        }
+    }
+    return $dir;
+}
+
+/*
+ * One part of an item's file (sent by assets/admin-shop.js). Parts are added to parts/<id>.part in
+ * order; the last one turns it into <id>.done, which "Save item" then moves into files/.
+ * A part sent again is skipped; after a lost part the page sends again from where the server is.
+ */
+function admin_shop_chunk() {
+    $dir = admin_shop_parts_dir();
+    if (!$dir) {
+        admin_json(500, ['ok' => false, 'message' => 'The private folder for the shop could not be made on the server.']);
+    }
+    $total = (int) ($_POST['total'] ?? -1);
+    $offset = (int) ($_POST['offset'] ?? -1);
+    $upload = (string) ($_POST['upload'] ?? '');
+    if ($total < 0 || $total > SHOP_MAX_BYTES) {
+        admin_json(400, ['ok' => false, 'message' => 'Files up to 3 GB can be uploaded.']);
+    }
+    if ($upload === '') {
+        if ($offset !== 0) {
+            admin_json(400, ['ok' => false, 'message' => 'Please choose the file again.']);
+        }
+        $free = @disk_free_space($dir);
+        if ($free !== false && $free < $total + 50 * 1024 * 1024) {
+            admin_json(507, ['ok' => false, 'message' => 'There is not enough free space on the hosting for this file (' .
+                                                        shop_size_text($total) . '). Free some space in cPanel, or split the file.']);
+        }
+        $upload = store_id(10);
+        touch("$dir/$upload.part");
+        @chmod("$dir/$upload.part", 0600);
+    } elseif (!preg_match('/^[a-f0-9]{20}$/', $upload) || !is_file("$dir/$upload.part")) {
+        admin_json(400, ['ok' => false, 'message' => 'The upload was interrupted. Please choose the file again.']);
+    }
+    $part = "$dir/$upload.part";
+    clearstatcache();
+    $have = (int) filesize($part);
+    if ($total > 0) {
+        $f = $_FILES['chunk'] ?? null;
+        if (!$f || $f['error'] !== UPLOAD_ERR_OK || !is_uploaded_file($f['tmp_name'])) {
+            admin_json(400, ['ok' => false, 'message' => 'A part of the file did not arrive. Please try again.']);
+        }
+        $len = (int) filesize($f['tmp_name']);
+        if ($offset < 0 || $len < 1 || $offset + $len > $total) {
+            admin_json(400, ['ok' => false, 'message' => 'A part of the file did not fit. Please choose the file again.']);
+        }
+        if ($offset === $have) {
+            $in = fopen($f['tmp_name'], 'rb');
+            $out = fopen($part, 'ab');
+            $copied = $in && $out ? stream_copy_to_stream($in, $out) : false;
+            $in && fclose($in);
+            $out && fclose($out);
+            if ($copied !== $len) {
+                @unlink($part);
+                admin_json(507, ['ok' => false, 'message' => 'The file could not be saved on the server (is the hosting full?).']);
+            }
+            $have += $len;
+        } elseif ($offset + $len > $have) {
+            admin_json(409, ['ok' => false, 'upload' => $upload, 'have' => $have, 'message' => 'A part of the file was lost; sending it again.']);
+        }
+    }
+    $done = $have >= $total;
+    if ($done && !@rename($part, "$dir/$upload.done")) {
+        admin_json(500, ['ok' => false, 'message' => 'The file could not be saved on the server.']);
+    }
+    admin_json(200, ['ok' => true, 'upload' => $upload, 'have' => $have, 'done' => $done]);
+}
+
+/* Moves a finished upload into files/. Returns [stored name, size, problem]. */
+function admin_shop_take_upload($upload, $originalName) {
+    $parts = admin_shop_parts_dir();
+    $files = shop_dir('files');
+    if (!preg_match('/^[a-f0-9]{20}$/', $upload) || !$parts || !is_file("$parts/$upload.done")) {
+        return ['', 0, 'The uploaded file was not found (an upload is kept for one day). Please upload it again.'];
+    }
+    if (!$files) {
+        return ['', 0, 'The private folder for the shop could not be made on the server.'];
+    }
+    $ext = strtolower(pathinfo((string) $originalName, PATHINFO_EXTENSION));
+    $name = store_id(12) . (preg_match('/^[a-z0-9]{1,8}$/', $ext) ? ".$ext" : '');
+    if (!@rename("$parts/$upload.done", "$files/$name")) {
+        return ['', 0, 'The file could not be moved into the shop folder.'];
+    }
+    @chmod("$files/$name", 0600);
+    return [$name, (int) filesize("$files/$name"), ''];
+}
+
+/* ------------------------------------------------------------------ actions ---- */
+
+function admin_shop_post($action, $settings) {
+    switch ($action) {
+        case 'shop_chunk':
+            admin_shop_chunk();
+            return;
+
+        case 'shop_product_save':
+            $id = (string) ($_POST['id'] ?? '');
+            $old = $id !== '' ? shop_product($id) : null;
+            $p = [
+                'id' => $old ? $old['id'] : '', 'kind' => $_POST['kind'] ?? '', 'title' => $_POST['title'] ?? '',
+                'description' => $_POST['description'] ?? '', 'class_level' => $_POST['class_level'] ?? '', 'subject' => $_POST['subject'] ?? '',
+                'price_paise' => shop_paise_from($_POST['price'] ?? ''), 'pages' => $_POST['pages'] ?? '',
+                'published' => !empty($_POST['published']), 'sort_order' => (int) ($_POST['sort_order'] ?? 0),
+                'file_path' => $old ? $old['file_path'] : '',
+            ];
+            $upload = (string) ($_POST['upload'] ?? '');
+            $newFile = '';
+            if ($upload !== '') {
+                list($newFile, $size, $problem) = admin_shop_take_upload($upload, $_POST['upload_name'] ?? '');
+                if ($problem !== '') {
+                    admin_flash($problem);
+                    $_SESSION['shop_form'] = $_POST;
+                    admin_redirect(['view' => 'shop', 'edit' => $id, '#' => 'item']);
+                }
+                $p['file_name'] = shop_clean_file_name($_POST['upload_name'] ?? 'download');
+                $p['file_path'] = $newFile;
+                $p['file_size'] = $size;
+            }
+            list($savedId, $problem) = shop_product_save($p);
+            if ($problem !== '') {
+                if ($newFile !== '' && ($path = shop_path('files', $newFile))) {
+                    @unlink($path);                      // not kept: the admin uploads it again with the fixed form
+                }
+                admin_flash($problem);
+                $_SESSION['shop_form'] = $_POST;
+                unset($_SESSION['shop_form']['upload']);
+                admin_redirect(['view' => 'shop', 'edit' => $id, '#' => 'item']);
+            }
+            if ($newFile !== '' && $old && $old['file_path'] !== '' && ($path = shop_path('files', $old['file_path']))) {
+                @unlink($path);                          // the file it replaced (buyers now get the new one)
+            }
+            admin_flash(($old ? 'Saved.' : 'The item was added.') . (!empty($_POST['published']) ? ' It is on sale in the shop.' : ' It is not on sale yet (tick “On sale” to show it in the shop).'));
+            admin_redirect(['view' => 'shop', '#' => 'items']);
+            return;
+
+        case 'shop_product_remove':
+            admin_flash(shop_product_remove((string) ($_POST['id'] ?? '')));
+            admin_redirect(['view' => 'shop', '#' => 'items']);
+            return;
+
+        case 'shop_product_sale':
+            $p = shop_product((string) ($_POST['id'] ?? ''));
+            if ($p) {
+                $on = !empty($_POST['on']);
+                if ($on && !shop_path('files', $p['file_path'])) {
+                    admin_flash('Upload the file of “' . $p['title'] . '” first (Edit).');
+                } else {
+                    db_update('site_products', ['published' => $on ? 1 : 0, 'updated_at' => db_now()], ['id' => $p['id']]);
+                    admin_flash('“' . $p['title'] . '” is ' . ($on ? 'on sale.' : 'no longer on sale.'));
+                }
+            }
+            admin_redirect(['view' => 'shop', '#' => 'items']);
+            return;
+
+        case 'shop_approve':
+        case 'shop_reject':
+            $note = (string) ($_POST['note'] ?? '');
+            if ($action === 'shop_reject' && trim($note) === '') {
+                $note = 'We could not find this payment in our UPI account.';
+            }
+            admin_flash(shop_decide($settings, (string) ($_POST['id'] ?? ''), $action === 'shop_approve', $note));
+            admin_redirect(['view' => 'shop', 'show' => (string) ($_POST['show'] ?? '')]);
+            return;
+
+        case 'shop_payment':
+            $new = $settings;
+            $upiId = form_one_line($_POST['upi_id'] ?? '', 100);
+            if ($upiId !== '' && !shop_valid_upi_id($upiId)) {
+                admin_flash('The UPI ID does not look right: it is written like yourname@okaxis or 9876543210@ybl.');
+                admin_redirect(['view' => 'shop', '#' => 'payment']);
+            }
+            list($qr, $problem) = shop_keep_image($_FILES['qr'] ?? null, 'qr', SHOP_QR_MAX);
+            if ($problem !== '') {
+                admin_flash($problem);
+                admin_redirect(['view' => 'shop', '#' => 'payment']);
+            }
+            if ($qr !== '' || !empty($_POST['qr_remove'])) {
+                if (($oldQr = shop_path('qr', $settings['upi_qr'] ?? ''))) {
+                    @unlink($oldQr);
+                }
+                $new['upi_qr'] = $qr;
+            }
+            $new['upi_id'] = $upiId;
+            $new['upi_name'] = form_one_line($_POST['upi_name'] ?? '', 100);
+            $new['shop_note'] = text_cut(str_replace("\r", '', (string) ($_POST['shop_note'] ?? '')), 500);
+            $new['shop_need_shot'] = empty($_POST['shop_need_shot']) ? '0' : '1';
+            if (!tools_save_settings($new)) {
+                admin_flash('contact-settings.php could not be saved: check its permissions in cPanel → File Manager.');
+            } else {
+                admin_flash('Saved.' . (shop_can_pay($new) ? ' Buyers now see this on the payment page.' : ' Add the QR code or the UPI ID so buyers can pay.'));
+            }
+            admin_redirect(['view' => 'shop', '#' => 'payment']);
+            return;
+    }
+}
+
+/* Pictures and files the admin opens: ?view=shop&shot=<order>, &qr=1, &file=<item>. */
+function admin_shop_get($settings) {
+    if (isset($_GET['shot'])) {
+        $o = shop_order((string) $_GET['shot']);
+        shop_send_image($o ? shop_path('shots', $o['screenshot']) : null);
+    }
+    if (isset($_GET['qr'])) {
+        shop_send_image(shop_path('qr', $settings['upi_qr'] ?? ''));
+    }
+    if (isset($_GET['file'])) {
+        $p = shop_product((string) $_GET['file']);
+        $path = $p ? shop_path('files', $p['file_path']) : null;
+        if (!$path) {
+            http_response_code(404);
+            exit;
+        }
+        session_write_close();
+        shop_stream_file($path, shop_clean_file_name($p['file_name']));
+    }
+}
+
+/* ------------------------------------------------------------------ page ---- */
+
+function admin_shop_verdict_tag($v) {
+    $class = ['ok' => 'tag-green', 'suspicious' => 'tag-orange', 'fake' => 'tag-red', 'unchecked' => ''][$v] ?? '';
+    return '<span class="tag ' . $class . '">' . ($v === 'ok' ? '✓ ' : ($v === 'fake' || $v === 'suspicious' ? '⚠ ' : '')) .
+           'AI: ' . h(SHOP_VERDICTS[$v] ?? 'not checked') . '</span>';
+}
+
+function admin_shop_status_tag($s) {
+    $class = ['awaiting_payment' => 'tag-orange', 'submitted' => '', 'approved' => 'tag-green', 'rejected' => 'tag-red'][$s] ?? '';
+    return '<span class="tag ' . $class . '">' . h(SHOP_STATUSES[$s] ?? $s) . '</span>';
+}
+
+function admin_shop_decide_forms($o, $csrf, $show) {
+    $id = h($o['id']); ?>
+              <div class="shop-decide">
+                <form method="post" action="admin.php" data-confirm="Approve this order? Only approve when you have seen <?= h(shop_rupees($o['amount_paise'])) ?> with UTR <?= h($o['utr'] !== '' ? $o['utr'] : '(none)') ?> arrive in your UPI app.">
+                  <input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="id" value="<?= $id ?>"><input type="hidden" name="show" value="<?= h($show) ?>">
+                  <input name="note" maxlength="300" placeholder="Note for the buyer (optional)" aria-label="Note for the buyer">
+                  <button class="btn btn-primary btn-sm" name="action" value="shop_approve">✓ Approve – unlock the download</button>
+                </form>
+                <form method="post" action="admin.php">
+                  <input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="id" value="<?= $id ?>"><input type="hidden" name="show" value="<?= h($show) ?>">
+                  <input name="note" maxlength="300" placeholder="Reason (sent to the buyer)" aria-label="Reason for rejecting">
+                  <button class="btn btn-ghost btn-sm" name="action" value="shop_reject">✗ Reject</button>
+                </form>
+              </div>
+<?php }
+
+function admin_shop_render($csrf, $settings, $q, $page) {
+    $upi = shop_upi($settings);
+    $products = shop_products();
+    $orders = shop_orders_all();
+    $toCheck = array_values(array_filter($orders, function ($o) { return $o['status'] === 'submitted'; }));
+    $show = isset(SHOP_STATUSES[$_GET['show'] ?? '']) ? $_GET['show'] : '';
+    $focus = (string) ($_GET['order'] ?? '');
+    $listed = array_values(array_filter($orders, function ($o) use ($show, $q) {
+        return ($show === '' || $o['status'] === $show)
+            && ($q === '' || stripos(implode(' ', [shop_order_code($o['id']), $o['name'], $o['email'], $o['utr'], $o['product_title']]), $q) !== false);
+    }));
+    $pages = max(1, (int) ceil(count($listed) / ADMIN_PER_PAGE));
+    $shown = array_slice($listed, (min($page, $pages) - 1) * ADMIN_PER_PAGE, ADMIN_PER_PAGE);
+    $edit = isset($_GET['edit']) ? shop_product((string) $_GET['edit']) : null;
+    $form = $_SESSION['shop_form'] ?? [];
+    unset($_SESSION['shop_form']);
+    $f = function ($k, $default = '') use ($form, $edit) {
+        if (array_key_exists($k, $form)) {
+            return (string) $form[$k];
+        }
+        if ($edit) {
+            return $k === 'price' ? number_format($edit['price_paise'] / 100, $edit['price_paise'] % 100 ? 2 : 0, '.', '') : (string) ($edit[$k] ?? $default);
+        }
+        return $default;
+    };
+    $earned = 0;
+    foreach ($orders as $o) {
+        if ($o['status'] === 'approved') {
+            $earned += $o['amount_paise'];
+        }
+    }
+    $mailTo = trim((string) ($settings['to'] ?? ''));
+    $aiReady = (bool) ai_keys($settings); ?>
+        <?php if (!shop_can_pay($settings)): ?>
+        <p class="notice admin-error admin-alert"><strong>Buyers cannot pay yet.</strong> Add your UPI QR code and UPI ID below (Payment). <a class="btn btn-primary btn-sm" href="#payment">Set up payment</a></p>
+        <?php endif; ?>
+        <?php if ($mailTo === ''): ?>
+        <p class="notice notice-info admin-alert">Payment emails go to the address for form emails, which is not set. <a href="admin.php?view=settings">Settings →</a></p>
+        <?php endif; ?>
+        <?php if (!$aiReady): ?>
+        <p class="notice notice-info admin-alert">Add a free Google Gemini key in <a href="admin.php?view=settings">Settings</a> so the AI can read the payment screenshots. Until then only the UTR rules are checked.</p>
+        <?php endif; ?>
+
+        <div class="grid grid-4 admin-stats">
+          <a class="card stat" href="#check"><span class="admin-num<?= $toCheck ? ' admin-warn' : '' ?>"><?= count($toCheck) ?></span>Payments to check</a>
+          <a class="card stat" href="admin.php?view=shop&amp;show=approved#orders"><span class="admin-num"><?= count(array_filter($orders, function ($o) { return $o['status'] === 'approved'; })) ?></span>Sold</a>
+          <div class="card stat"><span class="admin-num"><?= h(shop_rupees($earned)) ?></span>Approved payments</div>
+          <a class="card stat" href="#items"><span class="admin-num"><?= count(array_filter($products, function ($p) { return $p['published']; })) ?></span>Items on sale (of <?= count($products) ?>)</a>
+        </div>
+
+        <div class="admin-section" id="check">
+          <div class="admin-head"><h2>Payments to check</h2></div>
+          <?php if (!$toCheck): ?><p class="muted">No payments are waiting. When a buyer sends a UTR, it appears here and you get an email.</p><?php endif; ?>
+          <?php foreach ($toCheck as $o): $fake = in_array($o['ai_verdict'], ['fake', 'suspicious'], true); ?>
+          <div class="card shop-order<?= $fake ? ' shop-order-warn' : '' ?><?= $focus === $o['id'] ? ' shop-order-focus' : '' ?>" id="o-<?= h($o['id']) ?>">
+            <div class="shop-order-head">
+              <strong><?= h(shop_rupees($o['amount_paise'])) ?> · <?= h($o['product_title']) ?></strong>
+              <?= admin_shop_verdict_tag($o['ai_verdict']) ?>
+            </div>
+            <div class="shop-order-body">
+              <dl class="shop-dl">
+                <dt>Order</dt><dd><?= h(shop_order_code($o['id'])) ?></dd>
+                <dt>Buyer</dt><dd><?= h($o['name']) ?> · <a href="mailto:<?= h($o['email']) ?>"><?= h($o['email']) ?></a></dd>
+                <dt>UTR</dt><dd><strong class="shop-utr-no"><?= h($o['utr']) ?></strong></dd>
+                <?php if ($o['paid_from'] !== ''): ?><dt>Paid from</dt><dd><?= h($o['paid_from']) ?></dd><?php endif; ?>
+                <dt>Sent</dt><dd><?= h($o['submitted_at']) ?> (order made <?= h($o['created_at']) ?>)</dd>
+              </dl>
+              <?php if ($o['screenshot'] !== ''): ?>
+              <a class="shop-shot" href="admin.php?view=shop&amp;shot=<?= h($o['id']) ?>" target="_blank" rel="noopener"><img src="admin.php?view=shop&amp;shot=<?= h($o['id']) ?>" alt="Payment screenshot sent by <?= h($o['name']) ?>" loading="lazy"></a>
+              <?php else: ?><p class="muted small">No screenshot.</p><?php endif; ?>
+            </div>
+            <?php if ($o['ai_notes'] !== ''): ?>
+            <ul class="shop-ai-notes small"><?php foreach (explode("\n", $o['ai_notes']) as $line): ?><li><?= h($line) ?></li><?php endforeach; ?></ul>
+            <?php endif; ?>
+            <p class="small muted">The AI<?= $o['ai_name'] !== '' ? ' (' . h($o['ai_name']) . ')' : '' ?> cannot see your bank account: open your UPI app and check that <?= h(shop_rupees($o['amount_paise'])) ?> with UTR <?= h($o['utr']) ?> arrived before you approve.</p>
+            <?php admin_shop_decide_forms($o, $csrf, $show); ?>
+          </div>
+          <?php endforeach; ?>
+        </div>
+
+        <div class="admin-section" id="orders">
+          <div class="admin-head"><h2>All orders</h2>
+            <form class="admin-search" method="get" action="admin.php"><input type="hidden" name="view" value="shop"><?php if ($show !== ''): ?><input type="hidden" name="show" value="<?= h($show) ?>"><?php endif; ?>
+              <input type="search" name="q" value="<?= h($q) ?>" placeholder="Order, name, email, UTR" aria-label="Search orders"><button class="btn btn-ghost btn-sm">Search</button></form></div>
+          <p class="small"><a href="admin.php?view=shop#orders"<?= $show === '' ? ' aria-current="page"' : '' ?>>All</a>
+            <?php foreach (SHOP_STATUSES as $s => $label): ?> · <a href="admin.php?view=shop&amp;show=<?= $s ?>#orders"<?= $show === $s ? ' aria-current="page"' : '' ?>><?= h($label) ?></a><?php endforeach; ?></p>
+          <?php if (!$shown): ?><p class="muted"><?= $orders ? 'No orders match.' : 'No orders yet.' ?></p><?php else: ?>
+          <div class="admin-table shop-orders"><table>
+            <thead><tr><th>Date</th><th>Order</th><th>Buyer</th><th>Item</th><th>Amount</th><th>UTR</th><th>Status</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
+            <tbody>
+            <?php foreach ($shown as $o): ?>
+              <tr><td class="nowrap"><?= h(substr($o['created_at'], 0, 16)) ?></td><td class="nowrap"><?= h(shop_order_code($o['id'])) ?></td>
+                <td><?= h($o['name']) ?><br><span class="small muted"><?= h($o['email']) ?></span></td><td><?= h($o['product_title']) ?></td>
+                <td class="nowrap"><?= h(shop_rupees($o['amount_paise'])) ?></td>
+                <td class="nowrap"><?= h($o['utr'] !== '' ? $o['utr'] : '–') ?><?= $o['ai_verdict'] !== '' ? '<br>' . admin_shop_verdict_tag($o['ai_verdict']) : '' ?></td>
+                <td><?= admin_shop_status_tag($o['status']) ?><?= $o['status'] === 'approved' ? '<br><span class="small muted">' . (int) $o['downloads'] . ' download(s)</span>' : '' ?>
+                  <?= $o['admin_note'] !== '' ? '<br><span class="small muted">' . h($o['admin_note']) . '</span>' : '' ?></td>
+                <td class="admin-actions">
+                  <?php if ($o['screenshot'] !== ''): ?><a class="btn btn-ghost btn-sm" href="admin.php?view=shop&amp;shot=<?= h($o['id']) ?>" target="_blank" rel="noopener">Screenshot</a><?php endif; ?>
+                  <?php if ($o['status'] !== 'approved'): ?>
+                  <form method="post" action="admin.php" data-confirm="Approve order <?= h(shop_order_code($o['id'])) ?> and unlock the download for <?= h($o['email']) ?>?"><input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="id" value="<?= h($o['id']) ?>"><input type="hidden" name="show" value="<?= h($show) ?>"><button class="btn btn-ghost btn-sm" name="action" value="shop_approve">Approve</button></form>
+                  <?php endif; ?>
+                  <?php if (!in_array($o['status'], ['rejected'], true)): ?>
+                  <form method="post" action="admin.php" data-confirm="<?= $o['status'] === 'approved' ? 'Lock the download again for ' . h($o['email']) . '?' : 'Reject order ' . h(shop_order_code($o['id'])) . '?' ?>"><input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="id" value="<?= h($o['id']) ?>"><input type="hidden" name="show" value="<?= h($show) ?>"><button class="btn btn-ghost btn-sm" name="action" value="shop_reject"><?= $o['status'] === 'approved' ? 'Lock again' : 'Reject' ?></button></form>
+                  <?php endif; ?>
+                </td></tr>
+            <?php endforeach; ?>
+            </tbody>
+          </table></div>
+          <?= admin_pages(count($listed), $page, ['view' => 'shop', 'show' => $show, 'q' => $q, '#' => 'orders']) ?>
+          <?php endif; ?>
+        </div>
+
+        <div class="admin-section" id="items">
+          <div class="admin-head"><h2>Items</h2><a class="btn btn-primary btn-sm" href="admin.php?view=shop#item">+ Add an item</a></div>
+          <?php if (!$products): ?><p class="muted">No items yet. Add your first e-book, notes or question bank below.</p><?php else: ?>
+          <div class="admin-table"><table>
+            <thead><tr><th>Item</th><th>Type</th><th>Price</th><th>File</th><th>Sold</th><th>Shop</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
+            <tbody>
+            <?php foreach ($products as $p):
+                $sold = count(array_filter($orders, function ($o) use ($p) { return $o['product_id'] === $p['id'] && $o['status'] === 'approved'; }));
+                $hasFile = (bool) shop_path('files', $p['file_path']); ?>
+              <tr><td><strong><?= h($p['title']) ?></strong><?= $p['subject'] !== '' || $p['class_level'] !== '' ? '<br><span class="small muted">' . h(trim($p['subject'] . ($p['class_level'] !== '' ? ' · Class ' . $p['class_level'] : ''), ' ·')) . '</span>' : '' ?></td>
+                <td><?= h(SHOP_KINDS[$p['kind']]) ?></td><td class="nowrap"><?= h(shop_rupees($p['price_paise'])) ?></td>
+                <td><?= $hasFile ? '<a href="admin.php?view=shop&amp;file=' . h($p['id']) . '">' . h($p['file_name']) . '</a><br><span class="small muted">' . h(shop_size_text($p['file_size'])) . '</span>' : '<span class="tag tag-red">No file</span>' ?></td>
+                <td><?= $sold ?></td>
+                <td><?= $p['published'] ? '<span class="tag tag-green">On sale</span>' : '<span class="tag">Hidden</span>' ?></td>
+                <td class="admin-actions">
+                  <a class="btn btn-ghost btn-sm" href="admin.php?view=shop&amp;edit=<?= h($p['id']) ?>#item">Edit</a>
+                  <?php if ($p['published']): ?><a class="btn btn-ghost btn-sm" href="shop.php?id=<?= h($p['id']) ?>" target="_blank" rel="noopener">View</a><?php endif; ?>
+                  <form method="post" action="admin.php"><input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="id" value="<?= h($p['id']) ?>"><input type="hidden" name="on" value="<?= $p['published'] ? '' : '1' ?>"><button class="btn btn-ghost btn-sm" name="action" value="shop_product_sale"><?= $p['published'] ? 'Hide' : 'Put on sale' ?></button></form>
+                  <form method="post" action="admin.php" data-confirm="Remove “<?= h($p['title']) ?>”? (An item someone paid for is only hidden; its buyers keep their download.)"><input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="id" value="<?= h($p['id']) ?>"><button class="btn btn-ghost btn-sm" name="action" value="shop_product_remove">Remove</button></form>
+                </td></tr>
+            <?php endforeach; ?>
+            </tbody>
+          </table></div>
+          <?php endif; ?>
+        </div>
+
+        <div class="grid grid-2 admin-section">
+          <div class="card" id="item" data-shop-upload data-max-bytes="<?= SHOP_MAX_BYTES ?>" data-chunk-bytes="<?= admin_chunk_bytes() ?>">
+            <h2><?= $edit ? 'Edit “' . h($edit['title']) . '”' : 'Add an item' ?></h2>
+            <form method="post" action="admin.php">
+              <input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="action" value="shop_product_save">
+              <input type="hidden" name="id" value="<?= h($edit['id'] ?? '') ?>">
+              <input type="hidden" name="upload" value="" data-upload-id><input type="hidden" name="upload_name" value="" data-upload-name>
+              <div class="grid grid-2">
+                <div class="field"><label for="p-kind">Type</label>
+                  <select id="p-kind" name="kind"><?php foreach (SHOP_KINDS as $k => $label): ?><option value="<?= $k ?>"<?= $f('kind', 'ebook') === $k ? ' selected' : '' ?>><?= h($label) ?></option><?php endforeach; ?></select></div>
+                <div class="field"><label for="p-price">Price (₹)</label>
+                  <input id="p-price" name="price" required inputmode="decimal" maxlength="10" value="<?= h($f('price')) ?>" placeholder="49"></div>
+              </div>
+              <div class="field"><label for="p-title">Title</label>
+                <input id="p-title" name="title" required maxlength="200" value="<?= h($f('title')) ?>" placeholder="Class 10 Science – Complete Notes"></div>
+              <div class="field"><label for="p-desc">Description (optional)</label>
+                <textarea id="p-desc" name="description" rows="4" maxlength="3000" placeholder="What is inside: chapters, number of questions, solutions…"><?= h($f('description')) ?></textarea></div>
+              <div class="grid grid-2">
+                <div class="field"><label for="p-class">Class (optional)</label><input id="p-class" name="class_level" maxlength="40" value="<?= h($f('class_level')) ?>" placeholder="10"></div>
+                <div class="field"><label for="p-subject">Subject (optional)</label><input id="p-subject" name="subject" maxlength="100" value="<?= h($f('subject')) ?>" placeholder="Science"></div>
+                <div class="field"><label for="p-pages">Pages (optional)</label><input id="p-pages" name="pages" maxlength="20" value="<?= h($f('pages')) ?>" placeholder="120"></div>
+                <div class="field"><label for="p-order">Order in the shop</label><input id="p-order" name="sort_order" type="number" min="-999" max="999" value="<?= h($f('sort_order', '0')) ?>"><span class="small muted">Smaller numbers come first.</span></div>
+              </div>
+              <div class="field">
+                <label for="p-file"><?= $edit && shop_path('files', $edit['file_path']) ? 'Replace the file (optional)' : 'The file' ?></label>
+                <input id="p-file" type="file" data-upload-file>
+                <span class="small muted">Any file: PDF, ZIP, EPUB, DOCX, video… from 0 KB up to 3 GB. A big file is sent in parts; keep this page open until it says “Uploaded”.
+                  <?php if ($edit && shop_path('files', $edit['file_path'])): ?><br>Now: <?= h($edit['file_name']) ?> (<?= h(shop_size_text($edit['file_size'])) ?>)<?php endif; ?></span>
+                <div class="shop-progress" hidden data-upload-bar><div></div></div>
+                <p class="small" role="status" aria-live="polite" data-upload-status></p>
+              </div>
+              <div class="field field-check"><label><input type="checkbox" name="published" value="1"<?= ($form ? !empty($form['published']) : ($edit ? $edit['published'] : true)) ? ' checked' : '' ?>> On sale (shown in the shop)</label></div>
+              <button class="btn btn-primary" type="submit" data-upload-submit><?= $edit ? 'Save' : 'Add the item' ?></button>
+              <?php if ($edit): ?><a class="btn btn-ghost" href="admin.php?view=shop#items">Cancel</a><?php endif; ?>
+            </form>
+          </div>
+
+          <div class="card" id="payment">
+            <h2>Payment (UPI)</h2>
+            <p class="muted small">Buyers scan this QR code with any UPI app, pay, then send the UTR. Use the QR code of your own UPI account
+              (Google Pay, PhonePe, Paytm, BHIM or your bank’s app: “My QR code” → save or screenshot it).</p>
+            <?php if ($upi['qr'] !== ''): ?>
+            <figure class="shop-qr shop-qr-admin"><img src="admin.php?view=shop&amp;qr=1" alt="Your UPI QR code" width="200" height="200"><figcaption>Your QR code now</figcaption></figure>
+            <?php endif; ?>
+            <form method="post" action="admin.php" enctype="multipart/form-data">
+              <input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="action" value="shop_payment">
+              <div class="field"><label for="u-qr"><?= $upi['qr'] !== '' ? 'Change the QR code' : 'UPI QR code (picture)' ?></label>
+                <input id="u-qr" name="qr" type="file" accept="image/jpeg,image/png,image/webp">
+                <span class="small muted">JPG, PNG or WebP, up to 3 MB. Crop it so the QR code fills most of the picture.</span></div>
+              <?php if ($upi['qr'] !== ''): ?><div class="field field-check"><label><input type="checkbox" name="qr_remove" value="1"> Remove the QR code</label></div><?php endif; ?>
+              <div class="grid grid-2">
+                <div class="field"><label for="u-id">UPI ID</label><input id="u-id" name="upi_id" maxlength="100" value="<?= h($upi['id']) ?>" placeholder="yourname@okaxis" autocomplete="off"></div>
+                <div class="field"><label for="u-name">Name on the account</label><input id="u-name" name="upi_name" maxlength="100" value="<?= h($upi['name']) ?>" placeholder="Student Cart Online"></div>
+              </div>
+              <div class="field"><label for="u-note">Note for buyers (optional)</label>
+                <textarea id="u-note" name="shop_note" rows="2" maxlength="500" placeholder="e.g. Payments are checked between 9 am and 9 pm."><?= h($upi['note']) ?></textarea></div>
+              <div class="field field-check"><label><input type="checkbox" name="shop_need_shot" value="1"<?= $upi['need_shot'] ? ' checked' : '' ?>> Buyers must add a screenshot of the payment (the AI reads it to spot fake payments)</label></div>
+              <button class="btn btn-primary" type="submit">Save payment settings</button>
+            </form>
+            <p class="small muted" style="margin-top:14px">How payments are checked: the UTR must be 12 digits and not used before; the AI (Gemini, else Claude)
+              reads the screenshot – amount, payee, UTR, date, “successful” – and you get an email for every payment, marked
+              “⚠ LOOKS FAKE” or “Suspicious” when something is wrong. The AI cannot see your bank account, so always check your UPI app before approving.</p>
+          </div>
+        </div>
+<?php
+}

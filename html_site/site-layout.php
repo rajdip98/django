@@ -12,6 +12,7 @@ if (basename($_SERVER['SCRIPT_FILENAME'] ?? '') === basename(__FILE__)) {
 
 require_once __DIR__ . '/exam-store.php';
 require_once __DIR__ . '/cert-store.php';
+require_once __DIR__ . '/shop-store.php';
 
 const STUDENT_IDLE_SECONDS = 4 * 3600;
 
@@ -106,10 +107,10 @@ function site_csrf_field() {
     return '<input type="hidden" name="csrf" value="' . h($_SESSION['csrf']) . '">';
 }
 
-/* Only this website's own exam and account pages may be the "next" page after signing in. */
+/* Only this website's own exam, shop and account pages may be the "next" page after signing in. */
 function site_safe_next($next) {
     $next = (string) $next;
-    return preg_match('/^(exam\.php\?id=\d+|student\.php|exams\.html)$/', $next) ? $next : '';
+    return preg_match('/^(exam\.php\?id=\d+|student\.php|exams\.html|shop\.php(\?id=[a-f0-9]{16})?|order\.php\?id=[a-f0-9]{24})$/', $next) ? $next : '';
 }
 
 function site_redirect($url) {
@@ -135,7 +136,7 @@ function page_start($title, $active = '', $bodyClass = '') {
     header('Cache-Control: no-store');
     $student = student_current();
     $nav = [['index.html', 'Home', ''], ['exams.html', 'Exams', 'exams'], ['about.html', 'About', ''],
-            ['faq.html', 'FAQ', ''], ['contact.html', 'Contact', '']];
+            ['shop.php', 'Shop', 'shop'], ['faq.html', 'FAQ', ''], ['contact.html', 'Contact', '']];
     ?><!DOCTYPE html>
 <html lang="en">
 <head>
@@ -145,7 +146,7 @@ function page_start($title, $active = '', $bodyClass = '') {
   <title><?= h($title) ?> – Student Cart Online</title>
   <meta name="theme-color" content="#22248f">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="assets/style.css?v=20261211">
+  <link rel="stylesheet" href="assets/style.css?v=20261212">
 </head>
 <body<?= $bodyClass ? ' class="' . h($bodyClass) . '"' : '' ?>>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -177,12 +178,12 @@ function page_end() {
     <div class="container">
       <div class="footer-bottom">
         <span>&copy; <span data-year><?= date('Y') ?></span> Student Cart Online. All rights reserved.</span>
-        <span><a href="exams.html">Exams</a> · <a href="faq.html">Help</a> · <a href="contact.html">Contact</a> ·
+        <span><a href="exams.html">Exams</a> · <a href="shop.php">Shop</a> · <a href="faq.html">Help</a> · <a href="contact.html">Contact</a> ·
           <a href="privacy.html">Privacy</a> · <a href="terms.html">Terms</a></span>
       </div>
     </div>
   </footer>
-  <script src="assets/site.js?v=20261211"></script>
+  <script src="assets/site.js?v=20261212"></script>
 </body>
 </html>
 <?php

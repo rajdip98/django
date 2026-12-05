@@ -168,3 +168,47 @@ CREATE TABLE IF NOT EXISTS site_replies (
   PRIMARY KEY (id),
   KEY site_replies_message (message_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS site_products (
+  id VARCHAR(20) NOT NULL,
+  kind VARCHAR(20) NOT NULL,
+  title VARCHAR(200) NOT NULL,
+  description TEXT NOT NULL,
+  class_level VARCHAR(40) NOT NULL DEFAULT '',
+  subject VARCHAR(100) NOT NULL DEFAULT '',
+  price_paise INTEGER NOT NULL,
+  file_name VARCHAR(200) NOT NULL,
+  file_path VARCHAR(255) NOT NULL,
+  file_size BIGINT NOT NULL,
+  pages VARCHAR(20) NOT NULL DEFAULT '',
+  published SMALLINT NOT NULL,
+  sort_order INTEGER NOT NULL,
+  created_at DATETIME NOT NULL,
+  updated_at DATETIME NOT NULL,
+  PRIMARY KEY (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS site_orders (
+  id VARCHAR(24) NOT NULL,
+  product_id VARCHAR(20) NOT NULL,
+  product_title VARCHAR(200) NOT NULL,
+  email VARCHAR(191) NOT NULL,
+  name VARCHAR(200) NOT NULL,
+  amount_paise INTEGER NOT NULL,
+  status VARCHAR(20) NOT NULL,
+  utr VARCHAR(40) NOT NULL,
+  paid_from VARCHAR(100) NOT NULL DEFAULT '',
+  screenshot VARCHAR(80) NOT NULL,
+  submitted_at DATETIME NULL,
+  ai_verdict VARCHAR(20) NOT NULL,
+  ai_notes VARCHAR(1000) NOT NULL,
+  ai_name VARCHAR(20) NOT NULL,
+  admin_note VARCHAR(500) NOT NULL,
+  decided_at DATETIME NULL,
+  downloads INTEGER NOT NULL,
+  created_at DATETIME NOT NULL,
+  PRIMARY KEY (id),
+  KEY site_orders_email (email),
+  KEY site_orders_utr (utr),
+  KEY site_orders_status (status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
