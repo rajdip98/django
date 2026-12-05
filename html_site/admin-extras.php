@@ -31,12 +31,25 @@ function admin_extras_post($action, $settings) {
             list($f, $problem) = cert_clean_fields($_POST, $opts);
             if (!$f) {
                 admin_flash($problem);
-                $_SESSION['cert_form'] = array_intersect_key($_POST, array_flip(['name', 'email', 'title', 'line', 'course', 'score', 'issued_on', 'design', 'signer', 'signer_role']));
+                $_SESSION['cert_form'] = array_intersect_key($_POST, array_flip(['name', 'email', 'title', 'line', 'course', 'score', 'issued_on', 'design',
+                    'signer', 'signer_role', 'class_level', 'subject', 'chapter', 'marks', 'percent', 'message', 'use_ai']));
                 admin_redirect(['view' => 'certificates', '#' => 'make']);
+            }
+            $aiNote = '';
+            if (!empty($_POST['use_ai'])) {
+                // What the admin typed stays; the AI writes the rest of the wording.
+                $f['keep_title'] = trim((string) ($_POST['title'] ?? '')) !== '';
+                $f['keep_line'] = $f['line'] !== '';
+                $f['keep_message'] = $f['message'] !== '';
+                list($f, $ai, $why) = cert_ai_wording($settings, $f);
+                $aiNote = $ai !== '' ? " $ai wrote the wording." : ' The AI could not write the wording (' . $why . '), so a plain wording was used.';
+            }
+            if ($f['message'] === '' && empty($_POST['use_ai']) && ($f['percent'] !== '' || $f['subject'] !== '' || $f['chapter'] !== '')) {
+                $f['message'] = cert_plain_message($f);
             }
             $code = cert_create($f);
             $mailed = !empty($_POST['send_email']) && $f['email'] !== '' && cert_email($settings, cert_get($code), $opts);
-            admin_flash('Certificate ' . $code . ' was made for ' . $f['name'] . '.' .
+            admin_flash('Certificate ' . $code . ' was made for ' . $f['name'] . '.' . $aiNote .
                         ($mailed ? ' Its link was emailed to ' . $f['email'] . '.' : (!empty($_POST['send_email']) && $f['email'] !== '' ? ' The email could not be sent.' : '')));
             admin_redirect(['view' => 'certificates', 'q' => $code]);
         case 'cert_from_result':
@@ -49,7 +62,7 @@ function admin_extras_post($action, $settings) {
                 admin_flash($attempt['name'] . ' did not pass this exam. To give a certificate anyway, make it by hand in Certificates.');
                 admin_redirect(['view' => 'results', 'exam' => (int) ($_POST['filter_exam'] ?? 0) ?: '']);
             }
-            list($code, $new) = cert_issue_for_attempt($attempt, $opts);
+            list($code, $new) = cert_issue_for_attempt($attempt, $opts, $settings);
             $mailed = $new && !empty($_POST['send_email']) && cert_email($settings, cert_get($code), $opts);
             admin_flash(($new ? 'Certificate ' . $code . ' was made for ' : 'Certificate ' . $code . ' was already made for ') . $attempt['name'] . '.' .
                         ($mailed ? ' Its link was emailed to the student.' : ''));
@@ -61,8 +74,10 @@ function admin_extras_post($action, $settings) {
                 admin_flash('Please choose an exam.');
                 admin_redirect(['view' => 'certificates']);
             }
-            list($made, $had, $mailed) = admin_certs_for_exam($settings, $opts, $examId, !empty($_POST['send_email']));
+            list($made, $had, $mailed, $worded) = admin_certs_for_exam($settings, $opts, $examId, !empty($_POST['send_email']));
             admin_flash($made || $had ? "$made new certificate(s) for “" . $exam['title'] . "”" . ($had ? " ($had student(s) already had one)" : '') . '.' .
+                                        ($made && $opts['ai'] && ai_keys($settings) ? " The AI wrote the wording of $worded" .
+                                            ($worded < $made ? ' (the others have a plain wording: “✨ Reword” writes theirs)' : '') . '.' : '') .
                                         (!empty($_POST['send_email']) ? " $mailed email(s) sent." : '')
                                       : 'Nobody has passed “' . $exam['title'] . '” yet.');
             admin_redirect(['view' => 'certificates', 'exam' => $examId]);
@@ -78,6 +93,10 @@ function admin_extras_post($action, $settings) {
             admin_flash(!$done ? 'That certificate no longer exists.' : ($action === 'cert_revoke'
                 ? 'The certificate was cancelled: its page now says it is not valid.' : 'The certificate is valid again.'));
             admin_redirect(admin_extras_back());
+        case 'cert_reword':
+            list(, $text) = cert_reword($settings, (string) ($_POST['code'] ?? ''));
+            admin_flash($text);
+            admin_redirect(admin_extras_back());
         case 'cert_delete':
             $done = cert_delete((string) ($_POST['code'] ?? ''));
             admin_flash($done ? 'The certificate was deleted. Its number no longer works.' : 'That certificate was already gone.');
@@ -89,6 +108,7 @@ function admin_extras_post($action, $settings) {
             $settings['cert_signer_role'] = form_one_line($_POST['cert_signer_role'] ?? '', 100);
             $settings['cert_design'] = isset(CERT_DESIGNS[$_POST['cert_design'] ?? '']) ? $_POST['cert_design'] : 'classic';
             $settings['cert_auto'] = !empty($_POST['cert_auto']) ? '1' : '0';
+            $settings['cert_ai'] = !empty($_POST['cert_ai']) ? '1' : '0';
             admin_flash(tools_save_settings($settings) ? 'Saved. New certificates use this design (the ones made before keep theirs).'
                         : 'contact-settings.php could not be saved: check its permissions in cPanel → File Manager.');
             admin_redirect(['view' => 'certificates', '#' => 'design']);
@@ -156,8 +176,9 @@ function admin_certs_for_exam($settings, $opts, $examId, $email) {
     foreach (db_all('SELECT email FROM site_certificates WHERE exam_id = ?', [$examId]) as $row) {
         $haveFor[strtolower($row['email'])] = true;
     }
-    $made = $had = $mailed = 0;
+    $made = $had = $mailed = $worded = 0;
     @set_time_limit(300);
+    $start = microtime(true);
     foreach ($best as $who => $r) {
         if (isset($haveFor[$who])) {
             $had++;
@@ -167,9 +188,11 @@ function admin_certs_for_exam($settings, $opts, $examId, $email) {
         if (!$attempt) {
             continue;
         }
-        list($code, $new) = cert_issue_for_attempt($attempt, $opts);
+        $left = (int) (CERT_AI_BATCH_SECONDS - (microtime(true) - $start));   // the AI words them while there is time
+        list($code, $new) = cert_issue_for_attempt($attempt, $opts, $settings, $left >= 10 ? min($left, CERT_AI_SECONDS) : 0);
         if ($code && $new) {
             $made++;
+            $worded += cert_get($code)['ai_name'] !== '' ? 1 : 0;
             if ($email && cert_email($settings, cert_get($code), $opts)) {
                 $mailed++;
             }
@@ -177,7 +200,7 @@ function admin_certs_for_exam($settings, $opts, $examId, $email) {
             $had++;
         }
     }
-    return [$made, $had, $mailed];
+    return [$made, $had, $mailed, $worded];
 }
 
 /* AI drafts (or, in "auto" mode, replies) for waiting messages that have none yet; a few per click. */
@@ -342,11 +365,15 @@ function admin_certificates_render($csrf, $settings, $q, $page) {
     $back = ['view' => 'certificates', 'q' => $q, 'page' => $page];
     $sample = ['code' => 'SCO-7K3M-Q9XP', 'name' => 'Rina Das', 'title' => $opts['title'], 'line' => 'for successfully passing the online exam',
                'course' => 'Class 10 Science – Mock Test 1', 'score' => '92% (46 / 50 marks)', 'issued_on' => date('Y-m-d'),
-               'design' => $opts['design'], 'signer' => $opts['signer'], 'signer_role' => $opts['signer_role'], 'revoked' => false]; ?>
+               'design' => $opts['design'], 'signer' => $opts['signer'], 'signer_role' => $opts['signer_role'], 'revoked' => false,
+               'class_level' => '10', 'subject' => 'Science', 'chapter' => 'Light – Reflection and Refraction', 'marks' => '46 / 50', 'percent' => '92%',
+               'message' => 'Scoring 92% in Light – Reflection and Refraction shows a clear understanding of Science. Keep shining and keep learning!'];
+    $aiReady = (bool) ai_keys($settings); ?>
         <div class="grid grid-2 admin-section-first">
           <div class="card" id="make">
             <h2>Make a certificate</h2>
-            <p class="muted small">For anyone: a student, a teacher, a winner of a quiz… With the student’s email address, it also appears in their “My account”.</p>
+            <p class="muted small">For anyone: a student, a teacher, a winner of a quiz… With the student’s email address, it also appears in their “My account”.
+              The logo, the student’s details and the AI’s wording are put on it for you.</p>
             <form method="post" action="admin.php">
               <input type="hidden" name="csrf" value="<?= h($csrf) ?>">
               <div class="grid grid-2">
@@ -355,16 +382,35 @@ function admin_certificates_render($csrf, $settings, $q, $page) {
                 <div class="field"><label for="c-email">Email (optional)</label>
                   <input id="c-email" name="email" type="email" maxlength="191" value="<?= h($form['email'] ?? '') ?>" placeholder="rina@example.com"></div>
               </div>
+              <div class="grid grid-2">
+                <div class="field"><label for="c-class">Class (optional)</label>
+                  <input id="c-class" name="class_level" maxlength="40" value="<?= h($form['class_level'] ?? '') ?>" placeholder="10"></div>
+                <div class="field"><label for="c-subject">Subject (optional)</label>
+                  <input id="c-subject" name="subject" maxlength="100" value="<?= h($form['subject'] ?? '') ?>" placeholder="Science"></div>
+              </div>
+              <div class="field"><label for="c-chapter">Chapter (optional)</label>
+                <input id="c-chapter" name="chapter" maxlength="150" value="<?= h($form['chapter'] ?? '') ?>" placeholder="Light – Reflection and Refraction"></div>
+              <div class="grid grid-2">
+                <div class="field"><label for="c-marks">Marks (optional)</label>
+                  <input id="c-marks" name="marks" maxlength="40" value="<?= h($form['marks'] ?? '') ?>" placeholder="46 / 50"></div>
+                <div class="field"><label for="c-percent">Percentage (optional)</label>
+                  <input id="c-percent" name="percent" maxlength="12" inputmode="decimal" value="<?= h($form['percent'] ?? '') ?>" placeholder="92"></div>
+              </div>
+              <div class="field field-check"><label><input type="checkbox" name="use_ai" value="1"<?= $aiReady && (!$form || !empty($form['use_ai'])) ? ' checked' : '' ?><?= $aiReady ? '' : ' disabled' ?>>
+                ✨ Let the AI (Gemini) write the wording – the title, the line and a message for the student – from these details</label>
+                <?php if (!$aiReady): ?><span class="small muted">Add a free Google Gemini key in Settings first.</span><?php endif; ?></div>
               <div class="field"><label for="c-title">Certificate</label>
-                <input id="c-title" name="title" maxlength="120" list="c-titles" value="<?= h($form['title'] ?? $opts['title']) ?>">
+                <input id="c-title" name="title" maxlength="120" list="c-titles" value="<?= h($form['title'] ?? '') ?>" placeholder="<?= h($aiReady ? 'Chosen by the AI – or ' . $opts['title'] : $opts['title']) ?>">
                 <datalist id="c-titles"><?php foreach (CERT_TITLES as $t): ?><option value="<?= h($t) ?>"><?php endforeach; ?></datalist></div>
               <div class="field"><label for="c-line">For (optional)</label>
                 <input id="c-line" name="line" maxlength="400" value="<?= h($form['line'] ?? '') ?>" placeholder="for securing first place in"></div>
+              <div class="field"><label for="c-message">Message (optional)</label>
+                <input id="c-message" name="message" maxlength="600" value="<?= h($form['message'] ?? '') ?>" placeholder="<?= $aiReady ? 'Written by the AI when empty' : 'For an outstanding performance in Science. Keep shining!' ?>"></div>
               <div class="grid grid-2">
                 <div class="field"><label for="c-course">Exam, course or event (optional)</label>
                   <input id="c-course" name="course" maxlength="200" value="<?= h($form['course'] ?? '') ?>" placeholder="Science Olympiad 2026"></div>
-                <div class="field"><label for="c-score">Score or grade (optional)</label>
-                  <input id="c-score" name="score" maxlength="80" value="<?= h($form['score'] ?? '') ?>" placeholder="95% · Grade A+"></div>
+                <div class="field"><label for="c-score">Grade or rank (optional)</label>
+                  <input id="c-score" name="score" maxlength="80" value="<?= h($form['score'] ?? '') ?>" placeholder="Grade A+ · 1st place"></div>
                 <div class="field"><label for="c-date">Date</label>
                   <input id="c-date" name="issued_on" type="date" required value="<?= h($form['issued_on'] ?? date('Y-m-d')) ?>"></div>
                 <div class="field"><label for="c-design">Design</label>
@@ -375,7 +421,7 @@ function admin_certificates_render($csrf, $settings, $q, $page) {
                   <input id="c-role" name="signer_role" maxlength="100" value="<?= h($form['signer_role'] ?? $opts['signer_role']) ?>"></div>
               </div>
               <div class="field field-check"><label><input type="checkbox" name="send_email" value="1" checked> Email the certificate’s link to them</label></div>
-              <button class="btn btn-primary" name="action" value="cert_create">Make the certificate</button>
+              <button class="btn btn-primary" name="action" value="cert_create" data-busy="Making the certificate…">Make the certificate</button>
             </form>
           </div>
           <div>
@@ -391,7 +437,7 @@ function admin_certificates_render($csrf, $settings, $q, $page) {
                     <option value="<?= (int) $e['id'] ?>"<?= $examFilter === (int) $e['id'] ? ' selected' : '' ?>><?= h($e['title']) ?> (<?= $n ?> passed)</option>
                     <?php endforeach; ?></select></div>
                 <div class="field field-check"><label><input type="checkbox" name="send_email" value="1" checked> Email each student their certificate</label></div>
-                <button class="btn btn-primary" name="action" value="cert_exam_passed">Make the certificates</button>
+                <button class="btn btn-primary" name="action" value="cert_exam_passed" data-busy="Making the certificates (up to a minute)…">Make the certificates</button>
               </form>
               <p class="small muted" style="margin:12px 0 0">One student: Results → “🏅 Certificate” next to their result.</p>
             </div>
@@ -413,6 +459,9 @@ function admin_certificates_render($csrf, $settings, $q, $page) {
                 </div>
                 <div class="field field-check"><label><input type="checkbox" name="cert_auto" value="1"<?= $opts['auto'] ? ' checked' : '' ?>>
                   Students who pass an exam get their certificate themselves (“Get your certificate” on the result page)</label></div>
+                <div class="field field-check"><label><input type="checkbox" name="cert_ai" value="1"<?= $opts['ai'] ? ' checked' : '' ?>>
+                  ✨ The AI (Gemini first) writes the wording of each new certificate from the student’s name, class, subject, chapter, marks and percentage</label>
+                  <?php if (!$aiReady): ?><span class="small muted">Needs a free Google Gemini key in Settings; until then a plain wording is used.</span><?php endif; ?></div>
                 <button class="btn btn-primary btn-sm" name="action" value="cert_settings">Save the design</button>
               </form>
               <div class="cert-preview" aria-label="Preview"><?= cert_render($sample, $opts) ?></div>
@@ -437,12 +486,16 @@ function admin_certificates_render($csrf, $settings, $q, $page) {
             <tbody><?php foreach ($shown as $c): ?>
               <tr><td class="nowrap"><code><?= h($c['code']) ?></code></td>
                 <td><strong><?= h($c['name']) ?></strong><?= $c['email'] !== '' ? '<br><a href="mailto:' . h($c['email']) . '">' . h($c['email']) . '</a>' : '' ?></td>
-                <td><?= h($c['title']) ?><?= $c['course'] !== '' ? '<br><span class="small muted">' . h($c['course']) . '</span>' : '' ?><?= $c['score'] !== '' ? '<br><span class="small muted">' . h($c['score']) . '</span>' : '' ?></td>
+                <td><?= h($c['title']) ?><?= $c['ai_name'] !== '' ? ' <span class="tag" title="Wording written by ' . h($c['ai_name']) . '">✨ ' . h($c['ai_name']) . '</span>' : '' ?>
+                  <?= $c['course'] !== '' ? '<br><span class="small muted">' . h($c['course']) . '</span>' : '' ?>
+                  <?php $bits = array_filter([$c['class_level'] !== '' ? 'Class ' . $c['class_level'] : '', $c['subject'], $c['chapter'], $c['marks'], $c['percent'] !== '' ? $c['percent'] : $c['score']]); ?>
+                  <?= $bits ? '<br><span class="small muted">' . h(implode(' · ', $bits)) . '</span>' : '' ?></td>
                 <td class="nowrap"><?= h(cert_date_text($c['issued_on'])) ?></td>
                 <td><?= $c['revoked'] ? '<span class="tag tag-red">Cancelled</span>' : '<span class="tag tag-green">Valid</span>' ?></td>
                 <td class="admin-actions"><a class="btn btn-primary btn-sm" href="certificate.php?code=<?= h($c['code']) ?>" target="_blank" rel="noopener">Open</a>
                   <form method="post" action="admin.php"><?= admin_hidden($csrf, $back) ?><input type="hidden" name="code" value="<?= h($c['code']) ?>">
                     <?php if (!$c['revoked'] && $c['email'] !== ''): ?><button class="btn btn-ghost btn-sm" name="action" value="cert_email">Email</button><?php endif; ?>
+                    <?php if (!$c['revoked'] && $aiReady): ?><button class="btn btn-ghost btn-sm" name="action" value="cert_reword" data-busy="Writing…" title="Write the title, line and message again with the AI">✨ Reword</button><?php endif; ?>
                     <button class="btn btn-ghost btn-sm" name="action" value="<?= $c['revoked'] ? 'cert_restore' : 'cert_revoke' ?>"><?= $c['revoked'] ? 'Make valid' : 'Cancel' ?></button></form>
                   <form method="post" action="admin.php" data-confirm="Delete certificate <?= h($c['code']) ?> of <?= h($c['name']) ?>? Its number stops working. (“Cancel” keeps it, marked not valid.)">
                     <?= admin_hidden($csrf, $back) ?><input type="hidden" name="code" value="<?= h($c['code']) ?>">

@@ -27,7 +27,7 @@ if (basename($_SERVER['SCRIPT_FILENAME'] ?? '') === basename(__FILE__)) {
 require_once __DIR__ . '/contact-storage.php';
 
 const DB_NAME = 'student2_exam_portal';
-const DB_SCHEMA_VERSION = '2';   // 2: site_certificates and site_replies
+const DB_SCHEMA_VERSION = '3';   // 2: site_certificates and site_replies; 3: chapters, and certificate details from the AI
 const DB_DRIVERS = ['mysql' => 'MySQL / MariaDB', 'pgsql' => 'PostgreSQL', 'sqlite' => 'Database file (SQLite)'];
 
 /* Where the database cannot be used: the pages show a short "try again later" instead of an error. */
@@ -71,6 +71,7 @@ function db_tables() {
                 'title' => 'VARCHAR(200) NOT NULL',
                 'subject' => 'VARCHAR(100) NOT NULL',
                 'class_level' => 'VARCHAR(40) NOT NULL',
+                'chapter' => "VARCHAR(150) NOT NULL DEFAULT ''",
                 'description' => 'TEXT NOT NULL',
                 'duration_minutes' => 'INTEGER NOT NULL',
                 'pass_percent' => 'INTEGER NOT NULL',
@@ -180,6 +181,13 @@ function db_tables() {
                 'exam_id' => 'INTEGER NULL',
                 'revoked_at' => '{DATETIME} NULL',
                 'created_at' => '{DATETIME} NOT NULL',
+                'class_level' => "VARCHAR(40) NOT NULL DEFAULT ''",
+                'subject' => "VARCHAR(100) NOT NULL DEFAULT ''",
+                'chapter' => "VARCHAR(150) NOT NULL DEFAULT ''",
+                'marks' => "VARCHAR(40) NOT NULL DEFAULT ''",
+                'percent' => "VARCHAR(12) NOT NULL DEFAULT ''",
+                'message' => "VARCHAR(600) NOT NULL DEFAULT ''",
+                'ai_name' => "VARCHAR(20) NOT NULL DEFAULT ''",
             ],
             'primary' => 'code',
             'keys' => ['site_certificates_email' => 'email', 'site_certificates_attempt' => 'attempt_id'],
@@ -409,9 +417,43 @@ function db_upgrade($pdo) {
         foreach (db_schema(db_driver($pdo)) as $sql) {
             $pdo->exec($sql);                            // CREATE … IF NOT EXISTS: tables that are there are left alone
         }
+        db_add_new_columns($pdo);
         db_meta_set('schema', DB_SCHEMA_VERSION, $pdo);
     } catch (PDOException $e) {
         throw new DbUnavailable('The new tables could not be made in ' . db_describe(db_config()) . ': ' . $e->getMessage());
+    }
+}
+
+/* The columns a table has now, in the database. */
+function db_columns_of($pdo, $table) {
+    $driver = db_driver($pdo);
+    if ($driver === 'sqlite') {
+        return array_column($pdo->query("PRAGMA table_info($table)")->fetchAll(PDO::FETCH_ASSOC), 'name');
+    }
+    $st = $pdo->prepare($driver === 'mysql'
+        ? 'SELECT column_name FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = ?'
+        : 'SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = ?');
+    $st->execute([$table]);
+    return array_map('strtolower', $st->fetchAll(PDO::FETCH_COLUMN));
+}
+
+/* Columns added in a later version (each has a DEFAULT, so the rows already there get it). */
+function db_add_new_columns($pdo) {
+    $types = ['mysql' => ['{DATETIME}' => 'DATETIME'], 'pgsql' => ['{DATETIME}' => 'TIMESTAMP(0)'], 'sqlite' => ['{DATETIME}' => 'TEXT']][db_driver($pdo)];
+    foreach (db_tables() as $table => $t) {
+        $have = db_columns_of($pdo, $table);
+        foreach ($t['columns'] as $name => $type) {
+            if (in_array($name, $have, true)) {
+                continue;
+            }
+            try {
+                $pdo->exec("ALTER TABLE $table ADD COLUMN $name " . strtr($type, $types));
+            } catch (PDOException $e) {
+                if (!in_array($name, db_columns_of($pdo, $table), true)) {   // not added by another request at the same moment
+                    throw $e;
+                }
+            }
+        }
     }
 }
 
@@ -565,8 +607,8 @@ function db_student_row($s) {
 function db_exam_row($e) {
     return [
         'id' => (int) $e['id'], 'title' => (string) $e['title'], 'subject' => (string) $e['subject'],
-        'class_level' => (string) $e['class_level'], 'description' => (string) $e['description'],
-        'duration_minutes' => (int) $e['duration'], 'pass_percent' => (int) $e['pass_percent'],
+        'class_level' => (string) $e['class_level'], 'chapter' => (string) ($e['chapter'] ?? ''),
+        'description' => (string) $e['description'], 'duration_minutes' => (int) $e['duration'], 'pass_percent' => (int) $e['pass_percent'],
         'attempts_allowed' => (int) $e['attempts'], 'questions_per_attempt' => (int) $e['per_attempt'],
         'shuffle_questions' => $e['shuffle'] ? 1 : 0, 'shuffle_options' => $e['shuffle_options'] ? 1 : 0,
         'negative_marks' => round((float) $e['negative'], 2), 'show_answers' => $e['show_answers'] ? 1 : 0,
@@ -577,7 +619,7 @@ function db_exam_row($e) {
 function db_exam_from_row($r, $questions) {
     return [
         'id' => (int) $r['id'], 'title' => $r['title'], 'subject' => $r['subject'], 'class_level' => $r['class_level'],
-        'description' => $r['description'], 'duration' => (int) $r['duration_minutes'], 'pass_percent' => (int) $r['pass_percent'],
+        'chapter' => (string) ($r['chapter'] ?? ''), 'description' => $r['description'], 'duration' => (int) $r['duration_minutes'], 'pass_percent' => (int) $r['pass_percent'],
         'attempts' => (int) $r['attempts_allowed'], 'per_attempt' => (int) $r['questions_per_attempt'],
         'shuffle' => (bool) $r['shuffle_questions'], 'shuffle_options' => (bool) $r['shuffle_options'],
         'negative' => (float) $r['negative_marks'], 'show_answers' => (bool) $r['show_answers'],

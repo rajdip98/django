@@ -37,6 +37,7 @@ function admin_exam_fields($exam) {
     $exam['title'] = form_one_line($_POST['title'] ?? '', 150);
     $exam['subject'] = form_one_line($_POST['subject'] ?? '', 80);
     $exam['class_level'] = form_one_line($_POST['class_level'] ?? '', 20);
+    $exam['chapter'] = form_one_line($_POST['chapter'] ?? '', 150);
     $exam['description'] = text_cut(str_replace("\r", '', (string) ($_POST['description'] ?? '')), 1500);
     $exam['duration'] = admin_int('duration', 1, 600, 10);
     $exam['pass_percent'] = admin_int('pass_percent', 0, 100, 33);
@@ -602,6 +603,8 @@ function admin_exam_settings_form($csrf, $exam) {
               <div class="field"><label for="x-class">Class (optional)</label><input id="x-class" name="class_level" maxlength="20" value="<?= h($exam['class_level']) ?>" placeholder="9"></div>
               <div class="field"><label for="x-duration">Time (minutes)</label><input id="x-duration" name="duration" type="number" min="1" max="600" required value="<?= (int) $exam['duration'] ?>"></div>
             </div>
+            <div class="field"><label for="x-chapter">Chapter or topic (optional, shown on certificates)</label>
+              <input id="x-chapter" name="chapter" maxlength="150" value="<?= h($exam['chapter']) ?>" placeholder="Chapter 3 – Atoms and Molecules"></div>
             <div class="field"><label for="x-desc">Instructions for students (optional)</label>
               <textarea id="x-desc" name="description" rows="3" maxlength="1500"><?= h($exam['description']) ?></textarea></div>
             <div class="admin-form-row">
@@ -875,7 +878,7 @@ Answer: 100"></textarea></div>
                 <?php elseif ($r['Result'] === 'Passed'): ?><form method="post" action="admin.php">
                   <input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="attempt" value="<?= h($r['Attempt']) ?>">
                   <input type="hidden" name="send_email" value="1">
-                  <button class="btn btn-ghost btn-sm" name="action" value="cert_from_result" title="Make a certificate and email its link to the student">🏅 Certificate</button></form><?php endif; ?>
+                  <button class="btn btn-ghost btn-sm" name="action" value="cert_from_result" data-busy="Making…" title="Make a certificate and email its link to the student">🏅 Certificate</button></form><?php endif; ?>
                 <form method="post" action="admin.php" data-confirm="Delete this result of <?= h($r['Name']) ?>? They can then take the exam again.">
                   <input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="attempt" value="<?= h($r['Attempt']) ?>">
                   <input type="hidden" name="filter_exam" value="<?= $examId ?: '' ?>">

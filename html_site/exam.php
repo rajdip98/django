@@ -166,7 +166,7 @@ if (isset($_GET['result'])) {
               $certOpen = $cert ? !$cert['revoked'] : ($attempt['passed'] && cert_options(contact_settings())['auto']); ?>
         <?php if ($certFlash): ?><p class="notice notice-info" role="status"><?= h($certFlash) ?></p><?php endif; ?>
         <p class="btn-row center">
-          <?php if ($certOpen): ?><a class="btn btn-primary" href="certificate.php?attempt=<?= h($attempt['id']) ?>">🏅 <?= $cert ? 'Your certificate' : 'Get your certificate' ?></a><?php endif; ?>
+          <?php if ($certOpen): ?><a class="btn btn-primary" href="certificate.php?attempt=<?= h($attempt['id']) ?>"<?= $cert ? '' : ' data-busy="Making your certificate…"' ?>>🏅 <?= $cert ? 'Your certificate' : 'Get your certificate' ?></a><?php endif; ?>
           <a class="btn <?= $certOpen ? 'btn-ghost' : 'btn-primary' ?>" href="student.php">My account</a>
           <a class="btn btn-ghost" href="exams.html">More exams</a></p>
       </div>

@@ -526,12 +526,14 @@ class HtmlSiteTests(TestCase):
         $out['revoked'] = [cert_get($code)['revoked'], count(certs_for_email('priya@example.test')), strpos(cert_render(cert_get($code), $opts), 'CANCELLED') !== false];
         cert_delete($code);
         $out['deleted'] = [cert_get($code), count(certs_all())];
+        $maths = exam_save(['title' => 'Maths 1', 'subject' => 'Maths', 'class_level' => '8', 'chapter' => 'Fractions'] + exam_defaults());
         $attempt = ['id' => 'a1', 'status' => 'done', 'passed' => true, 'name' => 'Rina Das', 'email' => 'rina@example.test', 'exam_title' => 'Maths 1',
-                    'exam_id' => 3, 'percent' => 72.5, 'score' => 7.25, 'total' => 10, 'submitted' => strtotime('2026-11-20 10:00:00')];
+                    'exam_id' => $maths['id'], 'percent' => 72.5, 'score' => 7.25, 'total' => 10, 'submitted' => strtotime('2026-11-20 10:00:00')];
         $first = cert_issue_for_attempt($attempt, $opts);
         $again = cert_issue_for_attempt($attempt, $opts);
         $fresh = cert_get($first[0]);
-        $out['attempt'] = [$first[1], $again[1], $first[0] === $again[0], $fresh['score'], $fresh['course'], $fresh['issued_on'], $fresh['exam_id'],
+        $out['details'] = [$fresh['class_level'], $fresh['subject'], $fresh['chapter'], $fresh['marks'], $fresh['percent'], $fresh['message'], $fresh['ai_name']];
+        $out['attempt'] = [$first[1], $again[1], $first[0] === $again[0], $fresh['score'], $fresh['course'], $fresh['issued_on'], $fresh['exam_id'] === $maths['id'],
                            cert_codes_by_attempt() === ['a1' => $first[0]], cert_issue_for_attempt(['passed' => false] + $attempt, $opts)];
         $out['reply'] = [reply_mode([]), reply_mode(['reply_mode' => 'auto']), reply_mode(['reply_mode' => 'weird']), reply_signature([]),
                          reply_signature(['reply_signature' => 'Help desk']), reply_schema()['required'], in_array('payment', REPLY_ALWAYS_CHECK, true),
@@ -547,6 +549,28 @@ class HtmlSiteTests(TestCase):
         $msg = reply_message($mid);
         $out['email'] = reply_email_text($msg, "Dear Asha,\n\nThanks.\n");
         $out['schema'] = db_counts()['site_certificates'] ?? null;
+        $out['percent'] = [cert_percent_text('92.50'), cert_percent_text('92.5 %'), cert_percent_text('abc'), cert_percent_text('120')];
+        $out['plain'] = cert_plain_message(['percent' => '96%', 'subject' => 'Science', 'chapter' => 'Light']);
+        $out['noai'] = cert_ai_wording([], ['name' => 'A'])[2];
+        $html = cert_render(['code' => 'SCO-7K3M-Q9XP', 'name' => 'Rina', 'title' => 'Certificate of Merit', 'line' => '', 'course' => 'Test', 'score' => 'Grade A',
+                             'issued_on' => '2026-12-01', 'design' => 'classic', 'signer' => '', 'signer_role' => 'Director', 'revoked' => false,
+                             'class_level' => 'Class 10', 'subject' => 'Science', 'chapter' => 'Light', 'marks' => '46 / 50', 'percent' => '92%', 'message' => 'Well done!'], $opts);
+        $old = cert_render(['code' => 'SCO-7K3M-Q9XP', 'name' => 'Rina', 'title' => 'Certificate of Merit', 'line' => '', 'course' => '', 'score' => 'Grade A',
+                            'issued_on' => '2026-12-01', 'design' => 'classic', 'signer' => '', 'signer_role' => 'Director', 'revoked' => false,
+                            'class_level' => '', 'subject' => '', 'chapter' => '', 'marks' => '', 'percent' => '', 'message' => ''], $opts);
+        $out['render2'] = [strpos($html, 'src="assets/cert-logo.webp"') !== false, strpos($html, 'of Class 10<') !== false,
+                           strpos($html, '<dt>Chapter</dt><dd>Light</dd>') !== false, strpos($html, '<dt>Percentage</dt><dd>92%</dd>') !== false,
+                           strpos($html, 'Grade A') === false, strpos($html, 'Well done!') !== false, strpos($old, '<dt>Score</dt><dd>Grade A</dd>') !== false];
+        // A database made by the version before (schema 2) gets the new columns, and keeps its rows.
+        $pdo = db();
+        foreach (['class_level', 'subject', 'chapter', 'marks', 'percent', 'message', 'ai_name'] as $col) {
+            $pdo->exec("ALTER TABLE site_certificates DROP COLUMN $col");
+        }
+        $pdo->exec('ALTER TABLE site_exams DROP COLUMN chapter');
+        db_meta_set('schema', '2', $pdo);
+        db_prepare($pdo, false);
+        $out['upgrade'] = [db_meta('schema', $pdo), in_array('message', db_columns_of($pdo, 'site_certificates'), true),
+                           in_array('chapter', db_columns_of($pdo, 'site_exams'), true), count(certs_all()), exam_get($maths['id'])['chapter']];
         echo json_encode($out, JSON_UNESCAPED_UNICODE);
         """
         result = subprocess.run(["php", "-r", script], capture_output=True, text=True, cwd=HTML_SITE)
@@ -564,7 +588,9 @@ class HtmlSiteTests(TestCase):
         self.assertEqual(data["render"], [True, True, True, False])      # the name is escaped
         self.assertEqual(data["revoked"], [True, 0, True])               # cancelled: hidden from the student, marked CANCELLED
         self.assertEqual(data["deleted"], [None, 0])
-        self.assertEqual(data["attempt"], [True, False, True, "72.5% (7.25 / 10 marks)", "Maths 1", "2026-11-20", 3, True,
+        self.assertEqual(data["details"], ["8", "Maths", "Fractions", "7.25 / 10", "72.5%",
+                                           "For a very good performance in Fractions, Maths, scoring 72.5%. Keep learning and keep shining!", ""])
+        self.assertEqual(data["attempt"], [True, False, True, "72.5% (7.25 / 10 marks)", "Maths 1", "2026-11-20", True, True,
                                            [None, False]])               # one certificate per passed attempt; none when failed
         self.assertEqual(data["reply"], ["draft", "auto", "draft", "Team Student Cart Online", "Help desk",
                                          ["need", "category", "needs_human", "subject", "reply"], True, "a@example.test"])
@@ -572,6 +598,12 @@ class HtmlSiteTests(TestCase):
         self.assertEqual(data["drafts"], [True, True, 1, None])          # one draft per message
         self.assertEqual(data["email"], "Dear Asha,\n\nThanks.\n\n--\nYou wrote on 2026-01-02 10:00:00:\n> Line one\n> Line two\n")
         self.assertEqual(data["schema"], 1)
+        self.assertEqual(data["percent"], ["92.5%", "92.5%", "", ""])
+        self.assertEqual(data["plain"], "For an outstanding performance in Light, Science, scoring 96%. Keep learning and keep shining!")
+        self.assertEqual(data["noai"], "no AI key")
+        self.assertEqual(data["render2"], [True, True, True, True, True, True, True])   # logo, class, details; the grade only on older ones
+        self.assertEqual(data["upgrade"], ["3", True, True, 1, ""])
+        self.assertTrue((HTML_SITE / "assets" / "cert-logo.webp").read_bytes()[8:12] == b"WEBP")
 
     def test_contact_form_runs_the_ai_reply_after_answering(self):
         php = (HTML_SITE / "contact.php").read_text(encoding="utf-8")

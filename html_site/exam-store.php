@@ -127,7 +127,7 @@ function student_token_ok($email, $token) {
 
 function exam_defaults() {
     return [
-        'id' => 0, 'title' => '', 'subject' => '', 'class_level' => '', 'description' => '',
+        'id' => 0, 'title' => '', 'subject' => '', 'class_level' => '', 'chapter' => '', 'description' => '',
         'duration' => 10, 'pass_percent' => 33, 'attempts' => 1, 'per_attempt' => 0,
         'shuffle' => true, 'shuffle_options' => true, 'negative' => 0, 'show_answers' => true,
         'published' => false, 'questions' => [], 'created' => '',
@@ -247,7 +247,7 @@ function exams_public() {
         }
         $list[] = [
             'id' => (int) $exam['id'], 'title' => $exam['title'], 'subject' => $exam['subject'],
-            'class_level' => $exam['class_level'], 'description' => $exam['description'],
+            'class_level' => $exam['class_level'], 'chapter' => $exam['chapter'], 'description' => $exam['description'],
             'duration' => (int) $exam['duration'], 'questions' => exam_question_count($exam),
             'marks' => exam_total_marks($exam), 'negative' => (float) $exam['negative'],
             'url' => 'exam.php?id=' . (int) $exam['id'],
@@ -1460,7 +1460,7 @@ function gemini_run($key, $settings, $job) {
             'generationConfig' => $config,
         ];
         list($status, $data, , , $curlError) = ai_http('POST', GEMINI_URL . '/v1beta/models/' . rawurlencode($model) . ':generateContent',
-                                                     gemini_headers($key), json_encode($body));
+                                                     gemini_headers($key), json_encode($body), $job['timeout'] ?? 280);
         if ($curlError !== '') {
             return [null, 'Could not reach Gemini (' . $curlError . ').', 0, 120];
         }
@@ -1560,7 +1560,7 @@ function claude_run($key, $settings, $job) {
             'messages' => [['role' => 'user', 'content' => $content]],
         ];
         list($status, $data, , $headers, $curlError) = ai_http('POST', AI_URL, ['Content-Type: application/json', 'x-api-key: ' . $key,
-                                                                               'anthropic-version: 2026-10-21'], json_encode($body));
+                                                                               'anthropic-version: 2026-10-21'], json_encode($body), $job['timeout'] ?? 280);
         if ($curlError !== '') {
             return [null, 'Could not reach Claude (' . $curlError . ').', 0, 120];
         }

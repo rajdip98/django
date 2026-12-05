@@ -31,6 +31,7 @@ CREATE TABLE IF NOT EXISTS site_exams (
   title VARCHAR(200) NOT NULL,
   subject VARCHAR(100) NOT NULL,
   class_level VARCHAR(40) NOT NULL,
+  chapter VARCHAR(150) NOT NULL DEFAULT '',
   description TEXT NOT NULL,
   duration_minutes INTEGER NOT NULL,
   pass_percent INTEGER NOT NULL,
@@ -143,6 +144,13 @@ CREATE TABLE IF NOT EXISTS site_certificates (
   exam_id INTEGER NULL,
   revoked_at TIMESTAMP(0) NULL,
   created_at TIMESTAMP(0) NOT NULL,
+  class_level VARCHAR(40) NOT NULL DEFAULT '',
+  subject VARCHAR(100) NOT NULL DEFAULT '',
+  chapter VARCHAR(150) NOT NULL DEFAULT '',
+  marks VARCHAR(40) NOT NULL DEFAULT '',
+  percent VARCHAR(12) NOT NULL DEFAULT '',
+  message VARCHAR(600) NOT NULL DEFAULT '',
+  ai_name VARCHAR(20) NOT NULL DEFAULT '',
   PRIMARY KEY (code)
 );
 

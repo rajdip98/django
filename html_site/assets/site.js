@@ -220,6 +220,23 @@ var SITE = {
       b.addEventListener("click", function () { window.print(); });
     });
 
+    // Slow actions (the AI writing a certificate): the clicked button or link says it is working.
+    function busy(el) {
+      if (el && el.hasAttribute("data-busy")) {
+        el.textContent = el.getAttribute("data-busy");
+        el.setAttribute("aria-busy", "true");
+        el.classList.add("is-busy");
+      }
+    }
+    document.addEventListener("submit", function (e) {
+      var button = e.submitter;
+      setTimeout(function () { if (!e.defaultPrevented) { busy(button); } }, 0);
+    });
+    document.addEventListener("click", function (e) {
+      var link = e.target.closest && e.target.closest("a[data-busy]");
+      if (link && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.button === 0) { busy(link); }
+    });
+
     // Mobile menu
     var toggle = document.querySelector(".menu-toggle");
     var links = document.getElementById("nav-links");

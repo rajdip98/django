@@ -30,7 +30,7 @@ if (isset($_GET['attempt'])) {
         site_redirect('certificate.php?code=' . rawurlencode($have['code']));
     }
     if (!$have && $opts['auto'] && ($attempt['status'] ?? '') === 'done' && !empty($attempt['passed'])) {
-        list($code) = cert_issue_for_attempt($attempt, $opts);
+        list($code) = cert_issue_for_attempt($attempt, $opts, $settings);   // the AI writes its wording (a few seconds)
         site_redirect('certificate.php?code=' . rawurlencode($code));
     }
     site_flash($have ? 'This certificate was cancelled. Please contact us if you think this is a mistake.'
@@ -77,7 +77,7 @@ list($site) = form_site_host();
   <title><?= h($cert['title'] . ' – ' . $cert['name']) ?> – <?= h($opts['org']) ?></title>
   <meta name="theme-color" content="#22248f">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="assets/style.css?v=20261210">
+  <link rel="stylesheet" href="assets/style.css?v=20261211">
   <style>@page { size: A4 landscape; margin: 0; }</style>
 </head>
 <body class="cert-page">
@@ -100,6 +100,6 @@ list($site) = form_site_host();
     <?= cert_render($cert, $opts) ?>
     <p class="small muted center no-print">Anyone can check this certificate at <?= h($site) ?>/certificate.php with its number.</p>
   </main>
-  <script src="assets/site.js?v=20261210"></script>
+  <script src="assets/site.js?v=20261211"></script>
 </body>
 </html>

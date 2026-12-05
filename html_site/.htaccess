@@ -26,10 +26,16 @@ ErrorDocument 403 /403.html
 # RewriteCond %{HTTP:X-Forwarded-Proto} !https
 # RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
 
-# Let browsers keep the style sheet, script and icon for a week.
+# The certificate logo is a .webp picture (older servers may not know the type).
+<IfModule mod_mime.c>
+  AddType image/webp .webp
+</IfModule>
+
+# Let browsers keep the style sheet, script, icon and logo for a week.
 <IfModule mod_expires.c>
   ExpiresActive On
   ExpiresByType text/css "access plus 7 days"
   ExpiresByType application/javascript "access plus 10 minutes"
   ExpiresByType image/svg+xml "access plus 7 days"
+  ExpiresByType image/webp "access plus 7 days"
 </IfModule>
