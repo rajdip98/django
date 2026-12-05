@@ -12,7 +12,7 @@
   <meta property="og:url" content="https://studentcartonline.in/exams.html">
   <meta name="theme-color" content="#22248f">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="assets/style.css?v=20261205">
+  <link rel="stylesheet" href="assets/style.css?v=20261206">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -26,8 +26,8 @@
         <li><a href="about.html">About</a></li>
         <li><a href="faq.html">FAQ</a></li>
         <li><a href="contact.html">Contact</a></li>
-        <li><a href="login.html" data-portal="/accounts/login/">Log in</a></li>
-        <li><a class="btn btn-light btn-sm" href="register.html" data-portal="/accounts/register/">Register free</a></li>
+        <li><a href="login.html">Log in</a></li>
+        <li><a class="btn btn-light btn-sm" href="register.html">Register free</a></li>
       </ul>
     </div>
   </header>
@@ -36,58 +36,18 @@
     <section class="page-head">
       <div class="container">
         <h1>Exams</h1>
-        <p>Timed multiple-choice exams with instant results. Log in to see every open exam, its fee (many are free) and its time limit.</p>
+        <p>Timed exams with instant results, right here on the website. Free account, no app needed.</p>
       </div>
     </section>
 
     <section class="section">
       <div class="container">
-        <h2 class="section-title">Popular exams</h2>
-        <p class="section-sub">A few of the exams you can take today. New exams are added regularly.</p>
-        <div class="grid grid-3">
-          <div class="card exam">
-            <div><span class="tag">General Knowledge</span></div>
-            <h3>India GK – Practice Test</h3>
-            <div class="meta"><span>⏱️ Timed</span><span>❓ MCQ</span><span>🗣️ English · বাংলা · हिन्दी</span></div>
-            <p class="muted">History, geography, polity and culture of India.</p>
-            <a class="btn btn-primary btn-sm" href="login.html" data-portal="/dashboard/">Take this exam</a>
-          </div>
-          <div class="card exam">
-            <div><span class="tag">Mathematics</span><span class="tag tag-orange">TBSE · Class 8</span></div>
-            <h3>Basic Mathematics</h3>
-            <div class="meta"><span>⏱️ Timed</span><span>❓ MCQ</span></div>
-            <p class="muted">Arithmetic, percentages, ratios and simple algebra.</p>
-            <a class="btn btn-primary btn-sm" href="login.html" data-portal="/dashboard/">Take this exam</a>
-          </div>
-          <div class="card exam">
-            <div><span class="tag">Biology</span><span class="tag tag-orange">CBSE · Class 11</span></div>
-            <h3>Class 11 Biology – Plant Kingdom</h3>
-            <div class="meta"><span>⏱️ Timed</span><span>❓ Chapter test</span></div>
-            <p class="muted">Algae, bryophytes, pteridophytes, gymnosperms and angiosperms.</p>
-            <a class="btn btn-primary btn-sm" href="login.html" data-portal="/dashboard/">Take this exam</a>
-          </div>
-          <div class="card exam">
-            <div><span class="tag">Competitive</span></div>
-            <h3>Reasoning &amp; Aptitude – Mock Test</h3>
-            <div class="meta"><span>⏱️ Timed</span><span>❓ MCQ</span></div>
-            <p class="muted">Series, coding-decoding, directions and number puzzles.</p>
-            <a class="btn btn-primary btn-sm" href="login.html" data-portal="/dashboard/">Take this exam</a>
-          </div>
-          <div class="card exam">
-            <div><span class="tag">Programming</span></div>
-            <h3>Python Fundamentals</h3>
-            <div class="meta"><span>⏱️ Timed</span><span>❓ MCQ</span></div>
-            <p class="muted">Variables, data types, loops, functions and lists.</p>
-            <a class="btn btn-primary btn-sm" href="login.html" data-portal="/dashboard/">Take this exam</a>
-          </div>
-          <div class="card exam">
-            <div><span class="tag">College</span></div>
-            <h3>Introduction to Economics</h3>
-            <div class="meta"><span>⏱️ Timed</span><span>❓ MCQ</span></div>
-            <p class="muted">Demand and supply, markets, money and national income.</p>
-            <a class="btn btn-primary btn-sm" href="login.html" data-portal="/dashboard/">Take this exam</a>
-          </div>
+        <h2 class="section-title">Open exams</h2>
+        <p class="section-sub">Pick an exam, log in, and start. You see your score the moment you submit.</p>
+        <div class="grid grid-3" data-exam-list>
+          <p class="muted">Loading the exams…</p>
         </div>
+        <p class="muted center" data-exam-empty hidden>No exams are open right now. New exams are added regularly – please check again soon.</p>
       </div>
     </section>
 
@@ -108,10 +68,10 @@
       <div class="container narrow">
         <h2 class="section-title">Before you start</h2>
         <div class="grid grid-2">
-          <div class="card"><h3>What you need</h3><ul><li>A free account</li><li>A phone or computer with internet</li><li>Enough wallet balance for paid exams</li></ul></div>
-          <div class="card"><h3>During the exam</h3><ul><li>The timer keeps running if you leave the page</li><li>You can move between questions</li><li>The exam submits by itself when time is up</li></ul></div>
+          <div class="card"><h3>What you need</h3><ul><li>A free account</li><li>A phone or computer with internet</li><li>A few quiet minutes</li></ul></div>
+          <div class="card"><h3>During the exam</h3><ul><li>The timer keeps running if you leave the page</li><li>Your answers are saved as you go</li><li>The exam submits by itself when time is up</li></ul></div>
         </div>
-        <p class="center" style="margin-top:28px"><a class="btn btn-primary" href="register.html" data-portal="/accounts/register/">Create free account</a></p>
+        <p class="center" style="margin-top:28px"><a class="btn btn-primary" href="register.html">Create free account</a></p>
       </div>
     </section>
   </main>
@@ -137,9 +97,9 @@
         <div>
           <h4>Students</h4>
           <ul>
-            <li><a href="register.html" data-portal="/accounts/register/">Create an account</a></li>
-            <li><a href="login.html" data-portal="/accounts/login/">Log in</a></li>
-            <li><a href="login.html" data-portal="/results/">My results</a></li>
+            <li><a href="register.html">Create an account</a></li>
+            <li><a href="login.html">Log in</a></li>
+            <li><a href="student.php">My results</a></li>
             <li><a href="faq.html">Help &amp; FAQ</a></li>
           </ul>
         </div>
@@ -159,6 +119,6 @@
     </div>
   </footer>
 
-  <script src="assets/site.js?v=20261205"></script>
+  <script src="assets/site.js?v=20261206"></script>
 </body>
 </html>

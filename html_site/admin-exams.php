@@ -1,0 +1,622 @@
+<?php
+/*
+ * Used by admin.php: Exams (write an exam, add questions by hand, from a pasted question paper,
+ * from a PDF, or with AI from a PDF; open it for students), Results (every student's score and
+ * marked answers; download), and the student accounts (set a new password). Not a page of its own.
+ */
+
+if (basename($_SERVER['SCRIPT_FILENAME'] ?? '') === basename(__FILE__)) {
+    http_response_code(404);
+    exit;
+}
+
+require_once __DIR__ . '/site-layout.php';
+
+const ADMIN_EXAM_VIEWS = ['exams', 'exam', 'results', 'result'];
+const ADMIN_PDF_MAX_BYTES = 30 * 1024 * 1024;   // the AI accepts PDFs up to about 32 MB (and 100 pages)
+
+/* ------------------------------------------------------------------ actions ---- */
+
+function admin_json($status, $data) {
+    http_response_code($status);
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode($data, JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+function admin_int($name, $min, $max, $default) {
+    $v = $_POST[$name] ?? '';
+    return is_numeric($v) ? max($min, min($max, (int) $v)) : $default;
+}
+
+/* The exam's settings from the form. Returns [exam, problem]. */
+function admin_exam_fields($exam) {
+    $exam['title'] = form_one_line($_POST['title'] ?? '', 150);
+    $exam['subject'] = form_one_line($_POST['subject'] ?? '', 80);
+    $exam['class_level'] = form_one_line($_POST['class_level'] ?? '', 20);
+    $exam['description'] = text_cut(str_replace("\r", '', (string) ($_POST['description'] ?? '')), 1500);
+    $exam['duration'] = admin_int('duration', 1, 600, 10);
+    $exam['pass_percent'] = admin_int('pass_percent', 0, 100, 33);
+    $exam['attempts'] = admin_int('attempts', 0, 100, 1);
+    $exam['per_attempt'] = admin_int('per_attempt', 0, EXAM_MAX_QUESTIONS, 0);
+    $negative = $_POST['negative'] ?? '0';
+    $exam['negative'] = is_numeric($negative) ? max(0, min(10, round((float) $negative, 2))) : 0;
+    foreach (['shuffle', 'shuffle_options', 'show_answers'] as $key) {
+        $exam[$key] = !empty($_POST[$key]);
+    }
+    return [$exam, $exam['title'] === '' ? 'Please give the exam a title.' : ''];
+}
+
+/* A question from the "Add a question" / "Edit" form. */
+function admin_question_item() {
+    $options = preg_split('/\r?\n/', (string) ($_POST['options'] ?? ''));
+    $options = array_values(array_filter(array_map(function ($o) {
+        return trim(preg_replace('/^\s*\(?[A-Fa-f][\).:]\s+/', '', $o));   // "A) Paris" → "Paris"
+    }, $options), 'strlen'));
+    return ['type' => (string) ($_POST['type'] ?? 'mcq'), 'question' => str_replace("\r", '', (string) ($_POST['question'] ?? '')),
+            'options' => $options, 'answer' => (string) ($_POST['answer'] ?? ''),
+            'explanation' => (string) ($_POST['explanation'] ?? ''), 'marks' => (int) ($_POST['marks'] ?? 1)];
+}
+
+function admin_problem_text($problems, $max = 12) {
+    $parts = [];
+    foreach (array_slice($problems, 0, $max) as $p) {
+        $parts[] = ($p[0] ? 'question ' . $p[0] . ': ' : '') . $p[1];
+    }
+    return $parts ? 'Not added – ' . implode('; ', $parts) . (count($problems) > $max ? '; and ' . (count($problems) - $max) . ' more' : '') . '.' : '';
+}
+
+function admin_upload_dir() {
+    $dir = contact_storage_dir();
+    if (!$dir) {
+        return null;
+    }
+    $dir .= '/uploads';
+    if (!is_dir($dir) && !@mkdir($dir, 0700, true)) {
+        return null;
+    }
+    foreach (glob($dir . '/*.pdf') ?: [] as $old) {         // left behind by an import that was stopped
+        if (filemtime($old) < time() - 86400) {
+            @unlink($old);
+        }
+    }
+    return $dir;
+}
+
+/* One AI step: the first sends the PDF (kept privately until the last step), each returns up to AI_BATCH questions. */
+function admin_ai_import($settings) {
+    $exam = exam_get($_POST['exam'] ?? 0);
+    $key = trim((string) ($settings['anthropic_key'] ?? ''));
+    if (!$exam) {
+        admin_json(404, ['ok' => false, 'message' => 'This exam no longer exists.']);
+    }
+    if ($key === '') {
+        admin_json(400, ['ok' => false, 'message' => 'Add your AI key in Settings first, or use “Read the questions (no AI)”.']);
+    }
+    $dir = admin_upload_dir();
+    if (!$dir) {
+        admin_json(500, ['ok' => false, 'message' => 'The private folder for uploads could not be created.']);
+    }
+    $upload = (string) ($_POST['upload'] ?? '');
+    if (isset($_FILES['pdf'])) {
+        $f = $_FILES['pdf'];
+        if (in_array($f['error'], [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true) || $f['size'] > ADMIN_PDF_MAX_BYTES) {
+            admin_json(400, ['ok' => false, 'message' => 'This PDF is too big (this server accepts ' . ini_get('upload_max_filesize') .
+                                                        '; the AI up to 30 MB and 100 pages). Split it into smaller PDFs.']);
+        }
+        if ($f['error'] !== UPLOAD_ERR_OK || !is_uploaded_file($f['tmp_name'])) {
+            admin_json(400, ['ok' => false, 'message' => 'The PDF did not arrive. Please try again.']);
+        }
+        if (file_get_contents($f['tmp_name'], false, null, 0, 5) !== '%PDF-') {
+            admin_json(400, ['ok' => false, 'message' => 'This file is not a PDF.']);
+        }
+        $upload = store_id(10);
+        if (!move_uploaded_file($f['tmp_name'], "$dir/$upload.pdf")) {
+            admin_json(500, ['ok' => false, 'message' => 'The PDF could not be saved on the server.']);
+        }
+    }
+    $file = preg_match('/^[a-f0-9]{20}$/', $upload) ? "$dir/$upload.pdf" : '';
+    if ($file === '' || !is_file($file)) {
+        admin_json(400, ['ok' => false, 'message' => 'Please choose the PDF again.']);
+    }
+    session_write_close();      // the admin can keep using other pages while the AI reads
+    $after = text_cut($_POST['after'] ?? '', 2000);
+    list($items, $finished, $error) = ai_extract_questions($key, file_get_contents($file), $after);
+    if ($error !== '') {
+        @unlink($file);
+        admin_json(502, ['ok' => false, 'message' => $error]);
+    }
+    $start = max(1, (int) ($_POST['start'] ?? 1));
+    list($added, $problems) = exam_add_items($exam['id'], $items, $start);
+    $last = $items ? (string) end($items)['question'] : '';
+    $finished = $finished || !$items;
+    if ($finished) {
+        @unlink($file);
+    }
+    admin_json(200, ['ok' => true, 'read' => count($items), 'added' => $added, 'problems' => $problems,
+                     'finished' => $finished, 'upload' => $finished ? '' : $upload, 'after' => $last]);
+}
+
+/* Questions from the text of a question paper (pasted, or read from a PDF in the browser). */
+function admin_text_import($ajax) {
+    $exam = exam_get($_POST['exam'] ?? 0);
+    $text = str_replace("\r", '', (string) ($_POST['text'] ?? ''));
+    if (!$exam) {
+        $ajax ? admin_json(404, ['ok' => false, 'message' => 'This exam no longer exists.']) : admin_redirect(['view' => 'exams']);
+    }
+    if (trim($text) === '' || strlen($text) > 3000000) {
+        $message = trim($text) === '' ? 'There is no text to read.' : 'This text is too long. Add the paper in parts.';
+        $ajax ? admin_json(400, ['ok' => false, 'message' => $message]) : admin_flash($message);
+        admin_redirect(['view' => 'exam', 'id' => $exam['id']]);
+    }
+    list($items, $problems) = exam_parse_text($text);
+    list($added, $notAdded) = exam_add_items($exam['id'], $items);
+    $problems = array_merge($problems, $notAdded);
+    usort($problems, function ($a, $b) { return (int) $a[0] - (int) $b[0]; });
+    $message = $added ? "$added question(s) added." : 'No questions were found. Each question needs a number (1. or Q1), ' .
+               'its options (a) … (b) …, and its answer (“Answer: b”, or an answer key at the end).';
+    if ($ajax) {
+        admin_json(200, ['ok' => $added > 0, 'added' => $added, 'problems' => $problems, 'message' => $message]);
+    }
+    admin_flash(trim($message . ' ' . admin_problem_text($problems)));
+    admin_redirect(['view' => 'exam', 'id' => $exam['id'], '#' => 'questions']);
+}
+
+/* A readable new password for a student who forgot theirs. */
+function admin_new_student_password() {
+    $chars = 'abcdefghjkmnpqrstuvwxyz23456789';
+    $out = '';
+    for ($i = 0; $i < 10; $i++) {
+        $out .= $chars[random_int(0, strlen($chars) - 1)] . ($i === 4 ? '-' : '');
+    }
+    return $out;
+}
+
+/* Handles the exam actions of admin.php (signed in, form token checked). False when $action is not one of them. */
+function admin_exams_post($action, $settings) {
+    $id = (int) ($_POST['exam'] ?? 0);
+    $toExam = ['view' => 'exam', 'id' => $id];
+    switch ($action) {
+        case 'exam_save':
+            $exam = $id ? exam_get($id) : exam_defaults();
+            if (!$exam) {
+                admin_redirect(['view' => 'exams']);
+            }
+            list($exam, $problem) = admin_exam_fields($exam);
+            if ($problem) {
+                admin_flash($problem);
+                admin_redirect($id ? $toExam : ['view' => 'exam']);
+            }
+            $saved = $id ? exam_change($id, function ($old) use ($exam) {
+                return array_merge($old, array_diff_key($exam, ['questions' => 1, 'published' => 1, 'id' => 1, 'created' => 1]));
+            }) : exam_save($exam);
+            admin_flash($saved ? ($id ? 'The exam was saved.' : 'The exam was created. Now add its questions below.')
+                               : 'The exam could not be saved on the server.');
+            admin_redirect($saved ? ['view' => 'exam', 'id' => $saved['id'], '#' => $id ? '' : 'add-questions'] : ['view' => 'exams']);
+        case 'exam_publish':
+            $open = !empty($_POST['open']);
+            $why = '';
+            exam_change($id, function ($exam) use ($open, &$why) {
+                if ($open && !$exam['questions']) {
+                    $why = 'Add questions before opening the exam.';
+                    return null;
+                }
+                $exam['published'] = $open;
+                return $exam;
+            });
+            admin_flash($why ?: ($open ? 'The exam is open: students see it on the Exams page.' : 'The exam is closed: students no longer see it.'));
+            admin_redirect($toExam);
+        case 'exam_delete':
+            exam_delete($id);
+            admin_flash('The exam was deleted. Its results stay in Results.');
+            admin_redirect(['view' => 'exams']);
+        case 'q_add':
+        case 'q_save':
+            $qid = (string) ($_POST['qid'] ?? '');
+            list($q, $why) = exam_question_from_item(admin_question_item());
+            if (!$q) {
+                admin_flash('The question was not saved: ' . $why . '.');
+                admin_redirect($toExam + ['#' => $action === 'q_add' ? 'add-questions' : 'questions']);
+            }
+            $ok = exam_change($id, function ($exam) use ($q, $qid, $action) {
+                if ($action === 'q_add') {
+                    if (count($exam['questions']) >= EXAM_MAX_QUESTIONS) {
+                        return null;
+                    }
+                    $exam['questions'][] = $q;
+                    return $exam;
+                }
+                foreach ($exam['questions'] as $i => $old) {
+                    if ($old['id'] === $qid) {
+                        $q['id'] = $qid;
+                        $q['page'] = $old['page'] ?? '';
+                        $exam['questions'][$i] = $q;
+                        return $exam;
+                    }
+                }
+                return null;
+            });
+            admin_flash($ok ? ($action === 'q_add' ? 'The question was added.' : 'The question was saved.') : 'The question could not be saved.');
+            admin_redirect($toExam + ['#' => $action === 'q_add' ? 'add-questions' : 'questions']);
+        case 'q_delete':
+        case 'q_delete_all':
+            $qid = (string) ($_POST['qid'] ?? '');
+            exam_change($id, function ($exam) use ($qid, $action) {
+                $exam['questions'] = $action === 'q_delete_all' ? [] : array_values(array_filter($exam['questions'],
+                    function ($q) use ($qid) { return $q['id'] !== $qid; }));
+                if (!$exam['questions']) {
+                    $exam['published'] = false;
+                }
+                return $exam;
+            });
+            admin_flash($action === 'q_delete_all' ? 'All questions were deleted (the exam is closed until it has questions).' : 'The question was deleted.');
+            admin_redirect($toExam + ['#' => 'questions']);
+        case 'import_text':
+            admin_text_import(!empty($_POST['ajax']));
+            return true;
+        case 'import_ai':
+            admin_ai_import($settings);
+            return true;
+        case 'result_delete':
+            $done = result_delete((string) ($_POST['attempt'] ?? ''));
+            admin_flash($done ? 'The result was deleted (the student may take the exam again).' : 'That result was already gone.');
+            admin_redirect(['view' => 'results', 'exam' => (int) ($_POST['filter_exam'] ?? 0) ?: '']);
+        case 'student_password':
+            $email = strtolower(form_one_line($_POST['email'] ?? '', 254));
+            if (!student_get($email)) {
+                admin_flash('There is no account for ' . $email . '. The student can register on the website.');
+            } else {
+                $new = admin_new_student_password();
+                student_set_password($email, $new);
+                admin_flash("New password for $email: $new  – give it to the student; they can change it in “My account”.");
+            }
+            admin_redirect(['view' => 'registrations', 'q' => $email]);
+        case 'save_ai':
+            $key = trim((string) ($_POST['anthropic_key'] ?? ''));
+            if (!empty($_POST['remove'])) {
+                unset($settings['anthropic_key']);
+            } elseif ($key === '' || !preg_match('/^[A-Za-z0-9_\-]{20,300}$/', $key)) {
+                admin_flash('That does not look like an AI key (it starts with sk-ant-).');
+                admin_redirect(['view' => 'settings', '#' => 'ai']);
+            } else {
+                $settings['anthropic_key'] = $key;
+            }
+            admin_flash(tools_save_settings($settings) ? (!empty($_POST['remove']) ? 'The AI key was removed.' : 'The AI key was saved.')
+                        : 'contact-settings.php could not be saved: check its permissions in cPanel → File Manager.');
+            admin_redirect(['view' => 'settings', '#' => 'ai']);
+    }
+    return false;
+}
+
+/* Download all results (or one exam's) as a spreadsheet. */
+function admin_results_download() {
+    $exam = (int) ($_GET['exam'] ?? 0);
+    header('Content-Type: text/csv; charset=utf-8');
+    header('Content-Disposition: attachment; filename="results-' . ($exam ? "exam-$exam-" : '') . date('Y-m-d') . '.csv"');
+    $out = fopen('php://output', 'w');
+    fputcsv($out, RESULT_HEADER, ',', '"', '\\');
+    foreach (array_reverse(results_all()) as $r) {
+        if (!$exam || (int) $r['Exam ID'] === $exam) {
+            fputcsv($out, array_map('form_csv_safe', array_values($r)), ',', '"', '\\');
+        }
+    }
+    exit;
+}
+
+/* -------------------------------------------------------------------- pages ---- */
+
+function admin_exam_titles() {
+    return [
+        'exams' => ['Exams', 'Write exams, add their questions (by hand, from a question paper, or with AI from a PDF) and open them for students.'],
+        'exam' => ['Exam', 'Its settings, its questions, and whether students can take it.'],
+        'results' => ['Results', 'Every finished exam: score, marked answers and time taken. Newest first.'],
+        'result' => ['Result', 'The student’s answers, marked.'],
+    ];
+}
+
+function admin_exam_answer_text($q) {
+    if ($q['type'] === 'fill_blank') {
+        return (string) $q['answer'];
+    }
+    if ($q['type'] === 'true_false') {
+        return (int) $q['answer'] === 0 ? 'True' : 'False';
+    }
+    return chr(65 + (int) $q['answer']);
+}
+
+function admin_question_form($csrf, $examId, $q = null) {
+    $qid = $q['id'] ?? '';
+    $f = $qid ? 'e' . $qid : 'new';
+    $type = $q['type'] ?? 'mcq';
+    $options = $q && $q['type'] === 'mcq' ? implode("\n", $q['options']) : '';
+    ?>
+          <form method="post" action="admin.php" class="admin-question-form">
+            <input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="exam" value="<?= (int) $examId ?>">
+            <?php if ($qid): ?><input type="hidden" name="qid" value="<?= h($qid) ?>"><?php endif; ?>
+            <div class="admin-form-row">
+              <div class="field"><label for="<?= $f ?>-type">Type</label>
+                <select id="<?= $f ?>-type" name="type"><?php foreach (EXAM_TYPES as $k => $label): ?>
+                  <option value="<?= $k ?>"<?= $type === $k ? ' selected' : '' ?>><?= h($label) ?></option><?php endforeach; ?></select></div>
+              <div class="field"><label for="<?= $f ?>-marks">Marks</label>
+                <input id="<?= $f ?>-marks" name="marks" type="number" min="1" max="10" value="<?= (int) ($q['marks'] ?? 1) ?>"></div>
+            </div>
+            <div class="field"><label for="<?= $f ?>-q">Question</label>
+              <textarea id="<?= $f ?>-q" name="question" rows="2" required maxlength="2000"><?= h($q['text'] ?? '') ?></textarea></div>
+            <div class="field"><label for="<?= $f ?>-o">Options (multiple choice: one per line, 2 to 6)</label>
+              <textarea id="<?= $f ?>-o" name="options" rows="4" placeholder="Paris&#10;London&#10;Delhi&#10;Tokyo"><?= h($options) ?></textarea></div>
+            <div class="field"><label for="<?= $f ?>-a">Correct answer</label>
+              <input id="<?= $f ?>-a" name="answer" required maxlength="300" value="<?= h($q ? admin_exam_answer_text($q) : '') ?>"
+                     placeholder="A, B, C… (or the option’s text) · True / False · the missing word">
+              <span class="small muted">Fill in the blank: several accepted answers separated by | (for example: colour | color).</span></div>
+            <div class="field"><label for="<?= $f ?>-x">Explanation shown with the result (optional)</label>
+              <input id="<?= $f ?>-x" name="explanation" maxlength="1000" value="<?= h($q['explanation'] ?? '') ?>"></div>
+            <button class="btn btn-primary btn-sm" name="action" value="<?= $qid ? 'q_save' : 'q_add' ?>"><?= $qid ? 'Save question' : 'Add question' ?></button>
+          </form>
+<?php
+}
+
+function admin_exam_settings_form($csrf, $exam) {
+    $id = (int) $exam['id'];
+    $check = function ($key, $label) use ($exam) {
+        echo '<div class="field field-check"><label><input type="checkbox" name="', $key, '" value="1"',
+             $exam[$key] ? ' checked' : '', '> ', h($label), '</label></div>';
+    };
+    ?>
+          <form method="post" action="admin.php">
+            <input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="exam" value="<?= $id ?>">
+            <div class="field"><label for="x-title">Title</label>
+              <input id="x-title" name="title" required maxlength="150" value="<?= h($exam['title']) ?>" placeholder="Class 9 Science – Unit Test 1"></div>
+            <div class="admin-form-row">
+              <div class="field"><label for="x-subject">Subject</label><input id="x-subject" name="subject" maxlength="80" value="<?= h($exam['subject']) ?>" placeholder="Science"></div>
+              <div class="field"><label for="x-class">Class (optional)</label><input id="x-class" name="class_level" maxlength="20" value="<?= h($exam['class_level']) ?>" placeholder="9"></div>
+              <div class="field"><label for="x-duration">Time (minutes)</label><input id="x-duration" name="duration" type="number" min="1" max="600" required value="<?= (int) $exam['duration'] ?>"></div>
+            </div>
+            <div class="field"><label for="x-desc">Instructions for students (optional)</label>
+              <textarea id="x-desc" name="description" rows="3" maxlength="1500"><?= h($exam['description']) ?></textarea></div>
+            <div class="admin-form-row">
+              <div class="field"><label for="x-pass">Pass mark (%)</label><input id="x-pass" name="pass_percent" type="number" min="0" max="100" value="<?= (int) $exam['pass_percent'] ?>"></div>
+              <div class="field"><label for="x-att">Attempts per student</label><input id="x-att" name="attempts" type="number" min="0" max="100" value="<?= (int) $exam['attempts'] ?>">
+                <span class="small muted">0 = no limit</span></div>
+              <div class="field"><label for="x-per">Questions per student</label><input id="x-per" name="per_attempt" type="number" min="0" max="<?= EXAM_MAX_QUESTIONS ?>" value="<?= (int) $exam['per_attempt'] ?>">
+                <span class="small muted">0 = all; fewer = a random set each time</span></div>
+              <div class="field"><label for="x-neg">Marks off per wrong answer</label><input id="x-neg" name="negative" type="number" min="0" max="10" step="0.25" value="<?= h(fmt_num($exam['negative'])) ?>"></div>
+            </div>
+            <?php $check('shuffle', 'Shuffle the questions for each student'); $check('shuffle_options', 'Shuffle the options of each question');
+                  $check('show_answers', 'Show the correct answers and explanations with the result'); ?>
+            <button class="btn btn-primary" name="action" value="exam_save"><?= $id ? 'Save settings' : 'Create exam' ?></button>
+          </form>
+<?php
+}
+
+/* Draws the Exams / Exam / Results / Result pages. */
+function admin_exams_render($view, $csrf, $settings, $q, $page) {
+    if ($view === 'exams') {
+        $exams = exams_all();
+        $counts = [];
+        foreach (results_all() as $r) {
+            $counts[(int) $r['Exam ID']] = ($counts[(int) $r['Exam ID']] ?? 0) + 1;
+        }
+        ?>
+        <div class="admin-quick admin-section-first" style="margin-top:0"><a class="btn btn-primary" href="admin.php?view=exam">+ New exam</a>
+          <a class="btn btn-ghost" href="admin.php?view=results">See results</a>
+          <a class="btn btn-ghost" href="exams.html" target="_blank" rel="noopener">The Exams page students see</a></div>
+        <?php if (!$exams): ?>
+          <div class="card"><h2>No exams yet</h2><p class="muted">Click <strong>New exam</strong>: give it a title and a time, then add
+            its questions – type them, paste a question paper, or upload a PDF and let the AI copy the questions.
+            When it is ready, click <strong>Open for students</strong>.</p></div>
+        <?php else: ?>
+        <div class="admin-table"><table>
+          <thead><tr><th>Exam</th><th>Questions</th><th>Time</th><th>Status</th><th>Results</th><th><span class="visually-hidden">Open</span></th></tr></thead>
+          <tbody><?php foreach ($exams as $e): ?>
+            <tr><td><strong><?= h($e['title']) ?></strong><br><span class="small muted"><?= h(trim($e['subject'] . ($e['class_level'] !== '' ? ' · Class ' . $e['class_level'] : ''), ' ·')) ?></span></td>
+              <td><?= count($e['questions']) ?><?= $e['per_attempt'] > 0 ? ' <span class="small muted">(' . (int) $e['per_attempt'] . ' each)</span>' : '' ?></td>
+              <td class="nowrap"><?= (int) $e['duration'] ?> min</td>
+              <td><?= $e['published'] ? '<span class="tag tag-green">Open</span>' : '<span class="tag tag-orange">Draft</span>' ?></td>
+              <td><?php if (!empty($counts[$e['id']])): ?><a href="admin.php?view=results&amp;exam=<?= (int) $e['id'] ?>"><?= $counts[$e['id']] ?></a><?php else: ?>0<?php endif; ?></td>
+              <td class="admin-actions"><a class="btn btn-primary btn-sm" href="admin.php?view=exam&amp;id=<?= (int) $e['id'] ?>">Open</a></td></tr>
+          <?php endforeach; ?></tbody>
+        </table></div>
+        <?php endif;
+        return;
+    }
+
+    if ($view === 'exam') {
+        $exam = isset($_GET['id']) ? exam_get($_GET['id']) : exam_defaults();
+        if (!$exam) {
+            echo '<div class="card"><p>This exam no longer exists. <a href="admin.php?view=exams">All exams</a></p></div>';
+            return;
+        }
+        $id = (int) $exam['id'];
+        if (!$id): ?>
+        <p><a href="admin.php?view=exams">← All exams</a></p>
+        <div class="card"><h2>New exam</h2><?php admin_exam_settings_form($csrf, $exam); ?></div>
+        <?php return; endif;
+        $hasKey = trim((string) ($settings['anthropic_key'] ?? '')) !== '';
+        $results = count(array_filter(results_all(), function ($r) use ($id) { return (int) $r['Exam ID'] === $id; }));
+        ?>
+        <p><a href="admin.php?view=exams">← All exams</a></p>
+        <h2 style="font-size:1.6rem"><?= h($exam['title']) ?></h2>
+        <div class="grid grid-2">
+          <div class="card"><h2>Settings</h2><?php admin_exam_settings_form($csrf, $exam); ?></div>
+          <div>
+            <div class="card">
+              <h2>Students</h2>
+              <p><?= $exam['published'] ? '<span class="tag tag-green">Open</span> Students see this exam on the Exams page.'
+                                        : '<span class="tag tag-orange">Draft</span> Students cannot see this exam yet.' ?></p>
+              <p class="muted small"><?= count($exam['questions']) ?> question(s)<?= ($m = exam_total_marks($exam)) ? ', ' . $m . ' marks' : '' ?> ·
+                <?= (int) $exam['duration'] ?> minutes · <a href="admin.php?view=results&amp;exam=<?= $id ?>"><?= $results ?> result(s)</a></p>
+              <form method="post" action="admin.php" class="btn-row">
+                <input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="exam" value="<?= $id ?>">
+                <input type="hidden" name="open" value="<?= $exam['published'] ? '' : '1' ?>">
+                <button class="btn <?= $exam['published'] ? 'btn-ghost' : 'btn-primary' ?>" name="action" value="exam_publish"><?= $exam['published'] ? 'Close the exam' : 'Open for students' ?></button>
+                <?php if ($exam['published']): ?><a class="btn btn-ghost" href="exam.php?id=<?= $id ?>" target="_blank" rel="noopener">See it as a student</a><?php endif; ?>
+              </form>
+              <?php if ($exam['published']): ?><p class="small muted" style="margin:12px 0 0">Link for students: <code><?= h('https://' . form_site_host()[0] . '/exam.php?id=' . $id) ?></code></p><?php endif; ?>
+            </div>
+            <div class="card" style="margin-top:24px">
+              <h2>Delete</h2>
+              <form method="post" action="admin.php" data-confirm="Delete the exam “<?= h($exam['title']) ?>” and its questions? Results stay. This cannot be undone.">
+                <input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="exam" value="<?= $id ?>">
+                <button class="btn btn-ghost admin-danger" name="action" value="exam_delete">Delete this exam</button>
+              </form>
+            </div>
+          </div>
+        </div>
+
+        <div class="admin-section" id="add-questions">
+          <h2>Add questions</h2>
+          <div class="grid grid-2">
+            <div class="card" data-pdf-import>
+              <h3>📄 Upload a PDF of questions</h3>
+              <p class="muted small">A question paper, worksheet or question bank. <strong>Read with AI</strong> copies every
+                question with its options, works out the answers if the paper has no answer key, and adds a short explanation
+                (also for scanned papers). <strong>Read the questions</strong> works without AI for typed PDFs with an answer key.</p>
+              <form>
+                <input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="exam" value="<?= $id ?>">
+                <div class="field"><label for="pdf-file">PDF file</label><input id="pdf-file" type="file" name="pdf" accept="application/pdf,.pdf" required></div>
+                <p class="btn-row">
+                  <?php if ($hasKey): ?><button class="btn btn-primary" type="button" data-mode="ai">✨ Read with AI</button><?php endif; ?>
+                  <button class="btn <?= $hasKey ? 'btn-ghost' : 'btn-primary' ?>" type="button" data-mode="text">Read the questions (no AI)</button>
+                </p>
+                <?php if (!$hasKey): ?><p class="small muted">To read with AI, add your AI key in <a href="admin.php?view=settings#ai">Settings</a>.</p><?php endif; ?>
+              </form>
+              <p class="notice notice-info admin-progress" data-import-status role="status" hidden style="margin:12px 0 0"></p>
+              <p class="small muted" style="margin:12px 0 0">New questions are added to the end of the list below. Check them before
+                you open the exam for students.</p>
+            </div>
+            <div class="card">
+              <h3>📋 Paste a question paper</h3>
+              <form method="post" action="admin.php">
+                <input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="exam" value="<?= $id ?>">
+                <div class="field"><label for="paste" class="visually-hidden">Questions</label>
+                  <textarea id="paste" name="text" class="admin-paste" required placeholder="1. What is the capital of India?
+(a) Mumbai (b) New Delhi (c) Kolkata (d) Chennai
+Answer: b
+
+2. The Sun is a star. (True/False)
+Ans: True
+
+3. Water boils at ____ degrees Celsius.
+Answer: 100"></textarea></div>
+                <button class="btn btn-primary btn-sm" name="action" value="import_text">Add these questions</button>
+                <p class="small muted" style="margin:10px 0 0">Number each question. Answers can follow each question
+                  (“Answer: b”) or be in an answer key at the end (“Answers: 1. b 2. True 3. 100”).</p>
+              </form>
+            </div>
+          </div>
+          <details class="card" style="margin-top:24px">
+            <summary><strong>✏️ Type one question</strong></summary>
+            <div style="margin-top:14px"><?php admin_question_form($csrf, $id); ?></div>
+          </details>
+        </div>
+
+        <div class="admin-section" id="questions">
+          <div class="admin-head"><h2>Questions (<?= count($exam['questions']) ?>)</h2>
+            <?php if ($exam['questions']): ?>
+            <form method="post" action="admin.php" data-confirm="Delete all <?= count($exam['questions']) ?> questions of this exam? This cannot be undone.">
+              <input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="exam" value="<?= $id ?>">
+              <button class="btn btn-ghost btn-sm admin-danger" name="action" value="q_delete_all">Delete all</button></form>
+            <?php endif; ?></div>
+          <?php if (!$exam['questions']): ?><p class="muted">No questions yet. Add them above.</p><?php endif; ?>
+          <?php foreach ($exam['questions'] as $n => $qq): ?>
+          <div class="admin-q">
+            <div class="q-head"><span class="q-num"><?= $n + 1 ?>.</span>
+              <span><span class="tag"><?= h(EXAM_TYPES[$qq['type']] ?? $qq['type']) ?></span>
+                <span class="tag"><?= (int) $qq['marks'] ?> mark<?= $qq['marks'] > 1 ? 's' : '' ?></span>
+                <?php if (($qq['page'] ?? '') !== ''): ?><span class="small muted"><?= h($qq['page']) ?></span><?php endif; ?></span></div>
+            <p class="q-text" style="margin-bottom:4px"><?= nl2br(h($qq['text'])) ?></p>
+            <?php if ($qq['type'] === 'fill_blank'): ?>
+              <p class="is-answer" style="margin:0">Answer: <?= h(str_replace('|', ' / ', $qq['answer'])) ?></p>
+            <?php else: ?>
+              <ol type="<?= $qq['type'] === 'mcq' ? 'A' : '1' ?>"><?php foreach ($qq['options'] as $i => $o): ?>
+                <li<?= (int) $i === (int) $qq['answer'] ? ' class="is-answer"' : '' ?>><?= h($o) ?><?= (int) $i === (int) $qq['answer'] ? ' ✓' : '' ?></li>
+              <?php endforeach; ?></ol>
+            <?php endif; ?>
+            <?php if ($qq['explanation'] !== ''): ?><p class="small muted" style="margin:0"><?= h($qq['explanation']) ?></p><?php endif; ?>
+            <details><summary class="small">Edit or delete</summary>
+              <?php admin_question_form($csrf, $id, $qq); ?>
+              <form method="post" action="admin.php" style="margin-top:10px" data-confirm="Delete question <?= $n + 1 ?>?">
+                <input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="exam" value="<?= $id ?>">
+                <input type="hidden" name="qid" value="<?= h($qq['id']) ?>">
+                <button class="btn btn-ghost btn-sm admin-danger" name="action" value="q_delete">Delete question</button></form>
+            </details>
+          </div>
+          <?php endforeach; ?>
+        </div>
+        <?php
+        return;
+    }
+
+    if ($view === 'result') {
+        $attempt = attempt_get($_GET['id'] ?? '');
+        if (!$attempt || $attempt['status'] === 'open') {
+            echo '<div class="card"><p>This result is not available. <a href="admin.php?view=results">All results</a></p></div>';
+            return;
+        }
+        $taken = max(0, $attempt['submitted'] - $attempt['started']);
+        ?>
+        <p><a href="admin.php?view=results&amp;exam=<?= (int) $attempt['exam_id'] ?>">← Results of this exam</a></p>
+        <div class="card">
+          <h2><?= h($attempt['name']) ?> – <?= h($attempt['exam_title']) ?></h2>
+          <p><a href="mailto:<?= h($attempt['email']) ?>"><?= h($attempt['email']) ?></a> · submitted <?= h(date('d M Y, H:i', $attempt['submitted'])) ?>
+            · time taken <?= intdiv($taken, 60) ?> min <?= $taken % 60 ?> s<?= $attempt['note'] !== '' ? ' · ' . h($attempt['note']) : '' ?></p>
+          <p><strong><?= fmt_num($attempt['score']) ?> / <?= (int) $attempt['total'] ?></strong> (<?= fmt_num($attempt['percent']) ?>%)
+            <span class="tag <?= $attempt['passed'] ? 'tag-green' : 'tag-red' ?>"><?= $attempt['passed'] ? 'Passed' : 'Not passed' ?></span>
+            · <?= (int) $attempt['correct'] ?> correct, <?= (int) $attempt['wrong'] ?> wrong, <?= (int) $attempt['unanswered'] ?> not answered</p>
+        </div>
+        <div class="admin-section"><?php render_review($attempt, true); ?></div>
+        <?php
+        return;
+    }
+
+    // Results
+    $examId = (int) ($_GET['exam'] ?? 0);
+    $exams = exams_all();
+    $all = results_all();
+    $rows = array_values(array_filter($all, function ($r) use ($examId, $q) {
+        return (!$examId || (int) $r['Exam ID'] === $examId)
+            && ($q === '' || stripos($r['Name'] . ' ' . $r['Email'] . ' ' . $r['Exam'], $q) !== false);
+    }));
+    $passed = count(array_filter($rows, function ($r) { return $r['Result'] === 'Passed'; }));
+    $average = $rows ? array_sum(array_map(function ($r) { return (float) $r['Percent']; }, $rows)) / count($rows) : 0;
+    $shown = array_slice($rows, (min($page, max(1, (int) ceil(count($rows) / ADMIN_PER_PAGE))) - 1) * ADMIN_PER_PAGE, ADMIN_PER_PAGE);
+    ?>
+        <form class="admin-filter" method="get" action="admin.php" role="search">
+          <input type="hidden" name="view" value="results">
+          <label class="visually-hidden" for="r-exam">Exam</label>
+          <select id="r-exam" name="exam"><option value="">All exams</option>
+            <?php foreach ($exams as $e): ?><option value="<?= (int) $e['id'] ?>"<?= $examId === (int) $e['id'] ? ' selected' : '' ?>><?= h($e['title']) ?></option><?php endforeach; ?></select>
+          <label class="visually-hidden" for="q">Search</label>
+          <input type="search" id="q" name="q" value="<?= h($q) ?>" placeholder="Search student name or email…">
+          <button class="btn btn-primary btn-sm" type="submit">Show</button>
+          <a class="btn btn-ghost btn-sm admin-download" href="admin.php?download=results<?= $examId ? '&amp;exam=' . $examId : '' ?>">Download (CSV)</a>
+        </form>
+        <div class="grid grid-3 admin-stats" style="margin-bottom:20px">
+          <div class="card stat"><span class="admin-num"><?= count($rows) ?></span>Results</div>
+          <div class="card stat"><span class="admin-num"><?= $passed ?></span>Passed</div>
+          <div class="card stat"><span class="admin-num"><?= $rows ? fmt_num(round($average, 1)) . '%' : '–' ?></span>Average score</div>
+        </div>
+        <?php if (!$rows): ?>
+          <div class="card"><p class="muted" style="margin:0"><?= $all ? 'Nothing matches.' : 'No results yet. They appear here the moment a student submits an exam.' ?></p></div>
+        <?php else: ?>
+        <div class="admin-table"><table>
+          <thead><tr><th>Date</th><th>Student</th><th>Exam</th><th>Score</th><th>Result</th><th>Time</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
+          <tbody><?php foreach ($shown as $r): ?>
+            <tr><td class="nowrap"><?= h($r['Date']) ?></td>
+              <td><strong><?= h($r['Name']) ?></strong><br><a href="mailto:<?= h($r['Email']) ?>"><?= h($r['Email']) ?></a></td>
+              <td><?= h($r['Exam']) ?></td>
+              <td class="nowrap"><?= h($r['Score']) ?> / <?= h($r['Out of']) ?><br><span class="small muted"><?= h($r['Percent']) ?>%</span></td>
+              <td><span class="tag <?= $r['Result'] === 'Passed' ? 'tag-green' : 'tag-red' ?>"><?= h($r['Result']) ?></span>
+                <?php if ($r['Note'] !== ''): ?><br><span class="small muted"><?= h($r['Note']) ?></span><?php endif; ?></td>
+              <td class="nowrap small"><?= h($r['Time taken']) ?></td>
+              <td class="admin-actions"><a class="btn btn-primary btn-sm" href="admin.php?view=result&amp;id=<?= h($r['Attempt']) ?>">Answers</a>
+                <form method="post" action="admin.php" data-confirm="Delete this result of <?= h($r['Name']) ?>? They can then take the exam again.">
+                  <input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="attempt" value="<?= h($r['Attempt']) ?>">
+                  <input type="hidden" name="filter_exam" value="<?= $examId ?: '' ?>">
+                  <button class="btn btn-ghost btn-sm admin-danger" name="action" value="result_delete">Delete</button></form></td></tr>
+          <?php endforeach; ?></tbody>
+        </table></div>
+        <?php endif; ?>
+        <?= admin_pages(count($rows), $page, ['view' => 'results', 'exam' => $examId ?: '', 'q' => $q]) ?>
+<?php
+}

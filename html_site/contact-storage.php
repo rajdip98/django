@@ -56,9 +56,9 @@ function contact_storage_dir() {
     return null;
 }
 
-function form_reply($status, $ok, $message) {
+function form_reply($status, $ok, $message, $extra = []) {
     http_response_code($status);
-    echo json_encode(['ok' => $ok, 'message' => $message]);
+    echo json_encode(['ok' => $ok, 'message' => $message] + $extra);
     exit;
 }
 

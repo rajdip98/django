@@ -1,8 +1,9 @@
 STUDENT CART ONLINE – HTML WEBSITE
 ==================================
 
-These are plain HTML pages. They work on any hosting plan, including shared
-hosting that only runs PHP (Hostinger, GoDaddy, Bluehost, cPanel, hPanel...).
+The website, with online exams built in. It works on any hosting plan that runs
+PHP (Hostinger, GoDaddy, Bluehost, cPanel, hPanel...): no Python, no database,
+no separate exam portal.
 Uploading them replaces the "403 Forbidden – Proudly powered by LiteSpeed Web
 Server" page on studentcartonline.in.
 
@@ -13,21 +14,28 @@ Pages
   about.html      About us
   faq.html        Frequently asked questions
   contact.html    Contact us
-  login.html      Log in: opens the exam portal's log in page when the portal is
-                  running; until then explains that exams open soon
-  register.html   Register: opens the portal's register page when it is running;
-                  until then students register here (register.php) and get their
-                  account, with a set-password email, when the portal starts
+  login.html      Student log in (sends the form to student.php)
+  register.html   Student registration with a password (register.php): the
+                  student is logged in straight away
+  exam.php        An exam: start, the timed exam (answers saved as the student
+                  goes, sent by itself when the time is up), the result with the
+                  marked answers
+  student.php     "My account": results, open exams, change password, log out,
+                  "Forgot your password?" (a link by email)
   contact.php     Sends the contact form: saves each message and emails it to you
                   (needs PHP, which every cPanel / hPanel plan has)
-  register.php    Saves website registrations (no passwords) and emails you and the student
+  register.php    Creates the student's account and emails you and the student
   admin.html      Admin sign-in (linked at the bottom of every page)
-  admin.php       Website admin (password from contact-settings.php): contact
-                  messages and registrations (answer, delete, download), Website
-                  check (finds broken pages and moves away files that do not
-                  belong here), Settings (contact details, notice bar, form
-                  emails, test email, admin password)
-  admin-tools.php Used by admin.php
+  admin.php       Website admin (password from contact-settings.php): Exams
+                  (write exams; add questions by hand, from a pasted question
+                  paper, or from a PDF – with AI if you add an AI key; open them
+                  for students), Results (scores, marked answers, download),
+                  Students (accounts, new password), contact messages, Check
+                  (finds broken pages and moves away files that do not belong
+                  here), Settings (contact details, notice bar, form emails,
+                  AI key, admin password)
+  admin-tools.php, admin-exams.php, exam-store.php, site-layout.php
+                  Used by the pages above (visitors cannot open them)
   contact-messages.php   Old address of the admin page (opens admin.php)
   contact-storage.php    Shared by the PHP files above
   privacy.html    Privacy policy
@@ -35,7 +43,8 @@ Pages
   refund.html     Refund and cancellation policy
   404.html        "Page not found" page
   403.html        "Access denied" page
-  assets/         Style sheet, script and icon used by every page
+  assets/         Style sheet, script and icon used by every page; assets/pdfjs
+                  reads PDFs in the admin's browser (pdf.js, Apache License 2.0)
   .htaccess       Server settings (opens index.html, error pages, optional https)
   robots.txt, sitemap.xml   For Google and other search engines
 
@@ -44,15 +53,12 @@ Pages
 -------------------------------
 Open assets/site.js in any text editor (Notepad is fine) and fill in:
 
-  portalUrl       the address of your online exam portal; already set to
-                  "https://exam.studentcartonline.in". The Log in / Register /
-                  Start exam buttons open it as soon as it is running; until
-                  then they open login.html and register.html on this website.
   email:     ""   your help email, e.g. "help@studentcartonline.in"
   phone:     ""   your phone number, e.g. "+91 98765 43210"
   whatsapp:  ""   WhatsApp number with country code, digits only, e.g. "919876543210"
 
-Keep the quotes. Save the file.
+Keep the quotes. Save the file. (Or leave them empty and fill them in later in
+the website admin → Settings.)
 
 Contact form: create a file named contact-settings.php next to contact.php
 with (your own email address and a password of your choice):
@@ -60,7 +66,8 @@ with (your own email address and a password of your choice):
   <?php return ["to" => "you@example.com", "password" => "choose-a-password"];
 
 Messages are emailed to "to" (look in the spam folder too) and saved in the
-folder contact-messages next to public_html. Read, answer and download them
+folder contact-messages next to public_html. Students, exams and results are
+kept in the same private folder: download a copy of it now and then (backup). Read, answer and download them
 in the website admin, https://studentcartonline.in/admin.html (the "Admin" link
 at the bottom of every page), with the password.
 (The ready-made cPanel package from deploy/make_cpanel_package.py makes this
@@ -102,10 +109,14 @@ file for you.)
   * Submit https://studentcartonline.in/sitemap.xml in Google Search Console.
 
 
-The online exam portal
-----------------------
-The exam portal itself (accounts, exams, results, wallet) is a Python/Django
-program and cannot run on a PHP-only plan. Host it on Render, Railway, a VPS or
-a plan with "Setup Python App" (see DEPLOY.md in the project), for example on
-the address exam.studentcartonline.in, then put that address in portalUrl.
-These HTML pages stay as the main website at studentcartonline.in.
+4. Your first exam
+------------------
+  1. Website admin → Exams → "+ New exam": a title, a subject and the time.
+  2. Add questions: type them, paste a question paper ("1. Question (a) … (b) …
+     Answer: b"), or upload a PDF. "Read the questions" reads typed PDFs with an
+     answer key in your browser. "Read with AI" reads any paper, also scanned
+     ones and papers without an answer key: add an AI key in Settings first
+     (https://console.anthropic.com → API keys; you pay for what you use).
+  3. Check the questions, then click "Open for students".
+  4. Students open https://studentcartonline.in/exams.html, register, and take
+     the exam. Their results are in the admin → Results.

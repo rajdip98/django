@@ -7,7 +7,7 @@
   <meta name="robots" content="noindex, nofollow">
   <meta name="theme-color" content="#22248f">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="assets/style.css?v=20261205">
+  <link rel="stylesheet" href="assets/style.css?v=20261206">
 </head>
 <body class="admin">
   <a class="skip-link" href="#main">Skip to content</a>
@@ -22,7 +22,7 @@
     <section class="page-head">
       <div class="container">
         <h1>Admin</h1>
-        <p>For the owners of Student Cart Online. Students: please use <a class="btn btn-light btn-sm" href="login.html" data-portal="/accounts/login/">Log in</a></p>
+        <p>For the owners of Student Cart Online. Students: please use <a class="btn btn-light btn-sm" href="login.html">Log in</a></p>
       </div>
     </section>
     <section class="section">
@@ -30,7 +30,7 @@
         <div class="grid grid-2">
           <div class="card">
             <h2>Website admin</h2>
-            <p class="muted">Contact messages and the students who registered on this website: read, reply, mark answered, delete and download.</p>
+            <p class="muted">Exams, questions, results, students and contact messages.</p>
             <form method="post" action="admin.php">
               <input type="hidden" name="action" value="login">
               <div class="field"><label for="password">Admin password</label>
@@ -40,11 +40,14 @@
             <p class="small muted" style="margin:16px 0 0">The password is in <code>contact-settings.php</code> (cPanel → File Manager → public_html).</p>
           </div>
           <div class="card">
-            <h2>Exam portal admin</h2>
-            <p class="muted">Exams, questions, students, payments, results and marksheets are managed in the exam portal’s own admin panel.</p>
-            <p data-portal-status data-portal-url="https://exam.studentcartonline.in"><span class="tag">Checking…</span></p>
-            <p class="btn-row"><a class="btn btn-primary" href="https://exam.studentcartonline.in/admin/">Open the exam portal admin</a></p>
-            <p class="small muted" style="margin:0">Sign in there with the admin user name and password of the portal.</p>
+            <h2>What you can do there</h2>
+            <ul class="muted">
+              <li>Write exams, and add questions by hand, by pasting a question paper, or from a PDF (with AI)</li>
+              <li>Open and close exams for students</li>
+              <li>See every student’s result, and download them all</li>
+              <li>Read contact messages and see who registered</li>
+              <li>Set a new password for a student who forgot theirs</li>
+            </ul>
           </div>
         </div>
       </div>
@@ -60,6 +63,6 @@
     </div>
   </footer>
 
-  <script src="assets/site.js?v=20261205"></script>
+  <script src="assets/site.js?v=20261206"></script>
 </body>
 </html>

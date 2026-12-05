@@ -1,24 +1,25 @@
 <?php
 /*
- * Website admin: read and answer contact messages, see the students who registered
- * on the website, delete entries and download everything as a spreadsheet (CSV).
+ * Website admin: exams (questions by hand, from a question paper or with AI from a PDF),
+ * results, students, contact messages; delete entries and download everything as a spreadsheet (CSV).
  *
  * Sign in at /admin.html (or here) with the password from contact-settings.php
  * ("password", or "password_sha256" + "salt" as the cPanel package writes it).
  * The data stays in the private contact-messages folder next to public_html.
- * The exam portal has its own admin panel (portal address + /admin/).
  *
- * Pages: Overview, Messages, Registrations, Website check (finds and moves away files that do
- * not belong on the website), Settings (contact details, notice, form emails, password).
+ * Pages: Overview, Exams and Results (admin-exams.php), Messages, Students, Website check (finds and
+ * moves away files that do not belong on the website), Settings (contact details, notice, form
+ * emails, AI key, password).
  */
 
 require __DIR__ . '/contact-storage.php';
 require __DIR__ . '/admin-tools.php';
+require __DIR__ . '/admin-exams.php';
 
 const ADMIN_IDLE_SECONDS = 7200;      // signed out after 2 hours without a click
 const ADMIN_MAX_WRONG = 10;           // wrong passwords per hour, per visitor
 const ADMIN_PER_PAGE = 50;
-const ADMIN_VIEWS = ['overview', 'messages', 'registrations', 'check', 'settings'];
+const ADMIN_VIEWS = ['overview', 'exams', 'exam', 'results', 'result', 'messages', 'registrations', 'check', 'settings'];
 
 header('Cache-Control: no-store');
 header('X-Frame-Options: DENY');
@@ -79,8 +80,10 @@ function admin_params($params) {
 }
 
 function admin_url($params) {
+    $anchor = (string) ($params['#'] ?? '');
+    unset($params['#']);
     $params = admin_params($params);
-    return 'admin.php' . ($params ? '?' . http_build_query($params) : '');
+    return 'admin.php' . ($params ? '?' . http_build_query($params) : '') . ($anchor !== '' ? '#' . $anchor : '');
 }
 
 function admin_redirect($params = []) {
@@ -182,12 +185,6 @@ function admin_recent($row, $days) {
     return $t && $t >= time() - $days * 86400;
 }
 
-/* The exam portal's address, from the website settings in assets/site.js. */
-function admin_portal_url() {
-    $js = @file_get_contents(__DIR__ . '/assets/site.js');
-    return $js && preg_match('/portalUrl:\s*"(https?:\/\/[^"\s]+)"/', $js, $m) ? rtrim($m[1], '/') : '';
-}
-
 /* ---- Requests ---- */
 
 admin_session_start();
@@ -274,7 +271,6 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             'email' => form_one_line($_POST['email'] ?? '', 254),
             'phone' => form_one_line($_POST['phone'] ?? '', 30),
             'whatsapp' => preg_replace('/\D/', '', (string) ($_POST['whatsapp'] ?? '')),
-            'portalUrl' => rtrim(form_one_line($_POST['portalUrl'] ?? '', 200), '/'),
             'notice' => form_one_line($_POST['notice'] ?? '', 200),
         ];
         $problem = '';
@@ -284,9 +280,6 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             $problem = 'The phone number may only contain digits, spaces, + ( ) and -.';
         } elseif ($new['whatsapp'] !== '' && (strlen($new['whatsapp']) < 8 || strlen($new['whatsapp']) > 15)) {
             $problem = 'The WhatsApp number needs the country code, e.g. 919876543210.';
-        } elseif ($new['portalUrl'] !== '' && (!filter_var($new['portalUrl'], FILTER_VALIDATE_URL)
-                                               || !preg_match('#^https?://[^/?\#]+$#', $new['portalUrl']))) {
-            $problem = 'The exam portal address must look like https://exam.studentcartonline.in';
         }
         $problem = $problem ?: tools_save_site_values($new);
         admin_flash($problem ?: 'Saved. The website shows the new details within a few minutes (reload the page).');
@@ -337,8 +330,13 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         }
         admin_redirect(['view' => 'settings']);
     } else {
+        admin_exams_post($action, $settings);   // exams, questions, results, student passwords, AI key
         admin_redirect($back);
     }
+}
+
+if ($signedIn && ($_GET['download'] ?? '') === 'results') {
+    admin_results_download();
 }
 
 // Download a spreadsheet of all messages or registrations.
@@ -358,7 +356,6 @@ $flash = $_SESSION['flash'] ?? '';
 unset($_SESSION['flash']);
 $csrf = $_SESSION['csrf'];
 list($site, $domain) = form_site_host();
-$portal = admin_portal_url();
 
 if ($signedIn) {
     $answered = admin_state($dir)['answered'];
@@ -372,6 +369,11 @@ if ($signedIn) {
     $check = tools_check($settings);
     $siteValues = tools_site_values();
     $newRegs = count(array_filter($registrations, function ($r) { return admin_recent($r, 7); }));
+    tools_restore_site_values();
+    $examList = exams_all();
+    $openExams = count(array_filter($examList, function ($e) { return $e['published'] && $e['questions']; }));
+    $results = results_all();
+    $students = students_all();
 }
 
 function admin_hidden($csrf, $back) {
@@ -432,7 +434,16 @@ function admin_registration_rows($rows, $csrf, $back, $actions = true) {
         echo '<td>', h($school), '</td>';
         if ($actions) {
             echo '<td>', $guardian !== '' ? '<a href="mailto:' . h(rawurlencode($guardian)) . '">' . h($guardian) . '</a>' : '', '</td>';
-            echo '<td class="admin-actions"><form method="post" action="admin.php" data-confirm="Delete the registration of ',
+            $account = student_get($email);
+            echo '<td>', $account ? '<span class="tag tag-green">Yes</span>' : '<span class="tag">No</span>', '</td>';
+            echo '<td class="admin-actions">';
+            if ($account) {
+                echo '<form method="post" action="admin.php" data-confirm="Make a new password for ', h($email),
+                     '? Their old password stops working.">', admin_hidden($csrf, []),
+                     '<input type="hidden" name="email" value="', h($email), '">',
+                     '<button class="btn btn-ghost btn-sm" name="action" value="student_password">New password</button></form>';
+            }
+            echo '<form method="post" action="admin.php" data-confirm="Delete the registration of ',
                  h(trim("$first $last")), '? This cannot be undone.">', admin_hidden($csrf, $back),
                  '<input type="hidden" name="kind" value="registrations"><input type="hidden" name="id" value="', h($r['id']), '">',
                  '<button class="btn btn-ghost btn-sm admin-danger" name="action" value="delete">Delete</button></form></td>';
@@ -446,10 +457,10 @@ function admin_registration_rows($rows, $csrf, $back, $actions = true) {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
-  <title><?= $signedIn ? h(ucfirst($view)) . ' – ' : '' ?>Admin – Student Cart Online</title>
+  <title><?= $signedIn ? h(ucfirst($view === 'registrations' ? 'students' : $view)) . ' – ' : '' ?>Admin – Student Cart Online</title>
   <meta name="theme-color" content="#22248f">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="assets/style.css?v=20261205">
+  <link rel="stylesheet" href="assets/style.css?v=20261206">
 </head>
 <body class="admin">
   <a class="skip-link" href="#main">Skip to content</a>
@@ -460,11 +471,12 @@ function admin_registration_rows($rows, $csrf, $back, $actions = true) {
       <button class="menu-toggle" type="button" aria-controls="nav-links" aria-expanded="false" aria-label="Open menu">&#9776; Menu</button>
       <ul class="nav-links" id="nav-links">
         <li><a href="admin.php"<?= $view === 'overview' ? ' aria-current="page"' : '' ?>>Overview</a></li>
+        <li><a href="admin.php?view=exams"<?= in_array($view, ['exams', 'exam'], true) ? ' aria-current="page"' : '' ?>>Exams</a></li>
+        <li><a href="admin.php?view=results"<?= in_array($view, ['results', 'result'], true) ? ' aria-current="page"' : '' ?>>Results</a></li>
         <li><a href="admin.php?view=messages"<?= $view === 'messages' ? ' aria-current="page"' : '' ?>>Messages<?= $waiting ? ' <span class="admin-badge">' . $waiting . '</span>' : '' ?></a></li>
-        <li><a href="admin.php?view=registrations"<?= $view === 'registrations' ? ' aria-current="page"' : '' ?>>Registrations</a></li>
-        <li><a href="admin.php?view=check"<?= $view === 'check' ? ' aria-current="page"' : '' ?>>Website check<?= $check['problems'] ? ' <span class="admin-badge admin-badge-red">' . $check['problems'] . '</span>' : '' ?></a></li>
+        <li><a href="admin.php?view=registrations"<?= $view === 'registrations' ? ' aria-current="page"' : '' ?>>Students</a></li>
+        <li><a href="admin.php?view=check"<?= $view === 'check' ? ' aria-current="page"' : '' ?>>Check<?= $check['problems'] ? ' <span class="admin-badge admin-badge-red">' . $check['problems'] . '</span>' : '' ?></a></li>
         <li><a href="admin.php?view=settings"<?= $view === 'settings' ? ' aria-current="page"' : '' ?>>Settings</a></li>
-        <li><a href="index.html" target="_blank" rel="noopener">View website</a></li>
         <li><form method="post" action="admin.php"><input type="hidden" name="csrf" value="<?= h($csrf) ?>"><button class="btn btn-light btn-sm" name="action" value="logout">Sign out</button></form></li>
       </ul>
 <?php else: ?>
@@ -479,7 +491,7 @@ function admin_registration_rows($rows, $csrf, $back, $actions = true) {
       <div class="container narrow">
         <div class="card admin-login">
           <h1>Website admin</h1>
-          <p class="muted">Contact messages and student registrations.</p>
+          <p class="muted">Exams, results, students and contact messages.</p>
           <?php if ($flash): ?><p class="notice notice-info" role="status"><?= h($flash) ?></p><?php endif; ?>
           <?php if ($error): ?><p class="notice admin-error" role="alert"><?= h($error) ?></p><?php endif; ?>
           <?php if (!$hasPassword): ?>
@@ -495,22 +507,19 @@ function admin_registration_rows($rows, $csrf, $back, $actions = true) {
             </form>
           <?php endif; ?>
         </div>
-        <?php if ($portal): ?>
-        <p class="small muted center" style="margin-top:20px">Exams, students and results are managed in the exam portal’s own
-          admin panel: <a href="<?= h($portal) ?>/admin/"><?= h(preg_replace('#^https?://#', '', $portal)) ?>/admin/</a></p>
-        <?php endif; ?>
       </div>
     </section>
 <?php else: ?>
     <section class="page-head">
       <div class="container">
-        <h1><?= ['overview' => 'Website admin', 'messages' => 'Contact messages', 'registrations' => 'Registrations',
-                  'check' => 'Website check', 'settings' => 'Settings'][$view] ?></h1>
-        <p><?= ['overview' => 'Everything sent through the website’s forms, in one place.',
-                 'messages' => 'Sent with the form on the contact page. Reply by email, then mark them answered.',
-                 'registrations' => 'Students who registered on the website while the exam portal was not running.',
-                 'check' => 'Finds pages that are missing or broken, and files that should not be on the website.',
-                 'settings' => 'Contact details on the website, the notice bar, form emails and your admin password.'][$view] ?></p>
+<?php $titles = admin_exam_titles() + [
+            'overview' => ['Website admin', 'Exams, results, students and everything sent through the website’s forms.'],
+            'messages' => ['Contact messages', 'Sent with the form on the contact page. Reply by email, then mark them answered.'],
+            'registrations' => ['Students', 'Everyone who registered on the website. “Account: Yes” means they can log in and take exams.'],
+            'check' => ['Website check', 'Finds pages that are missing or broken, and files that should not be on the website.'],
+            'settings' => ['Settings', 'Contact details on the website, the notice bar, form emails, the AI key and your admin password.']]; ?>
+        <h1><?= h($titles[$view][0]) ?></h1>
+        <p><?= h($titles[$view][1]) ?></p>
       </div>
     </section>
     <section class="section">
@@ -529,32 +538,43 @@ function admin_registration_rows($rows, $csrf, $back, $actions = true) {
         <p class="notice notice-info admin-alert"><?= h($note[1]) ?> <a href="admin.php?view=settings">Settings →</a></p>
         <?php endif; endforeach; ?>
         <div class="grid grid-4 admin-stats">
+          <a class="card stat" href="admin.php?view=exams"><span class="admin-num"><?= $openExams ?></span>Exams open (of <?= count($examList) ?>)</a>
+          <a class="card stat" href="admin.php?view=results"><span class="admin-num"><?= count($results) ?></span>Exams taken</a>
+          <a class="card stat" href="admin.php?view=registrations"><span class="admin-num"><?= count($students) ?></span>Student accounts</a>
+          <a class="card stat" href="admin.php?view=registrations"><span class="admin-num"><?= $newRegs ?></span>New in the last 7 days</a>
+        </div>
+        <div class="grid grid-4 admin-stats" style="margin-top:20px">
           <a class="card stat" href="admin.php?view=messages"><span class="admin-num"><?= count($messages) ?></span>Contact messages</a>
           <a class="card stat" href="admin.php?view=messages&amp;status=waiting"><span class="admin-num<?= $waiting ? ' admin-warn' : '' ?>"><?= $waiting ?></span>Waiting for a reply</a>
           <a class="card stat" href="admin.php?view=registrations"><span class="admin-num"><?= count($registrations) ?></span>Registrations</a>
-          <a class="card stat" href="admin.php?view=registrations"><span class="admin-num"><?= $newRegs ?></span>New in the last 7 days</a>
+          <a class="card stat" href="admin.php?view=check"><span class="admin-num<?= $check['problems'] ? ' admin-warn' : '' ?>"><?= $check['problems'] ?></span>Website problems</a>
         </div>
 
         <div class="admin-quick">
-          <a class="btn btn-primary" href="admin.php?view=messages&amp;status=waiting">Answer messages</a>
-          <a class="btn btn-ghost" href="admin.php?view=registrations">See registrations</a>
+          <a class="btn btn-primary" href="admin.php?view=exam">+ New exam</a>
+          <a class="btn btn-ghost" href="admin.php?view=results">See results</a>
+          <a class="btn btn-ghost" href="admin.php?view=messages&amp;status=waiting">Answer messages</a>
+          <a class="btn btn-ghost" href="admin.php?view=registrations">See students</a>
           <a class="btn btn-ghost" href="admin.php?view=settings">Contact details &amp; notice</a>
           <a class="btn btn-ghost" href="admin.php?view=check">Check the website</a>
-          <?php if ($portal): ?><a class="btn btn-ghost" href="<?= h($portal) ?>/admin/">Exam portal admin</a><?php endif; ?>
           <a class="btn btn-ghost" href="index.html" target="_blank" rel="noopener">View website</a>
         </div>
 
         <div class="grid grid-2" style="margin-top:28px">
           <div class="card">
-            <h2>Exam portal</h2>
-            <?php if ($portal): ?>
-              <p data-portal-status data-portal-url="<?= h($portal) ?>"><span class="tag">Checking…</span></p>
-              <p class="muted small">Exams, questions, students, payments and results are managed in the portal’s admin panel.
-                While it is not running, students register here and get their account automatically when it starts.</p>
-              <p class="btn-row"><a class="btn btn-primary" href="<?= h($portal) ?>/admin/">Open the exam portal admin</a></p>
+            <h2>Exams</h2>
+            <?php if (!$examList): ?>
+              <p class="muted">No exams yet. Write one: add its questions by hand, paste a question paper, or upload a PDF
+                and let the AI copy the questions. Students take it right here on the website.</p>
             <?php else: ?>
-              <p class="muted">No exam portal address is set. Add it as <code>portalUrl</code> in <code>assets/site.js</code>.</p>
+              <ul class="admin-list"><?php foreach (array_slice($examList, 0, 5) as $e): ?>
+                <li><a href="admin.php?view=exam&amp;id=<?= (int) $e['id'] ?>"><?= h($e['title']) ?></a>
+                  <?= $e['published'] ? '<span class="tag tag-green">Open</span>' : '<span class="tag tag-orange">Draft</span>' ?>
+                  <span class="small muted"><?= count($e['questions']) ?> questions</span></li>
+              <?php endforeach; ?></ul>
             <?php endif; ?>
+            <p class="btn-row" style="margin-top:14px"><a class="btn btn-primary" href="admin.php?view=exam">+ New exam</a>
+              <a class="btn btn-ghost" href="admin.php?view=exams">All exams</a></p>
           </div>
           <div class="card">
             <h2>Settings</h2>
@@ -563,7 +583,9 @@ function admin_registration_rows($rows, $csrf, $back, $actions = true) {
                 <?= trim((string) ($settings['to'] ?? '')) !== '' ? h($settings['to'])
                     : '<span class="tag tag-orange">not set</span> add <code>"to" =&gt; "you@example.com"</code> to <code>contact-settings.php</code>' ?></li>
               <li><strong>Saved in:</strong> <code><?= h($dir ? basename(dirname($dir)) . '/' . basename($dir) : '–') ?></code> (private, cPanel → File Manager)</li>
-              <li><strong>Download:</strong> <a href="admin.php?download=messages">messages.csv</a> ·
+              <li><strong>AI for PDF questions:</strong> <?= trim((string) ($settings['anthropic_key'] ?? '')) !== '' ? '<span class="tag tag-green">key added</span>'
+                    : '<span class="tag">no key</span> <a href="admin.php?view=settings#ai">add it</a> (optional)' ?></li>
+              <li><strong>Download:</strong> <a href="admin.php?download=results">results.csv</a> · <a href="admin.php?download=messages">messages.csv</a> ·
                 <a href="admin.php?download=registrations">registrations.csv</a></li>
               <li><strong>Hosting:</strong> <a href="https://<?= h($domain) ?>/cpanel" rel="noopener">cPanel</a> ·
                 <a href="contact.html">Contact page</a> · <a href="register.html">Register page</a></li>
@@ -587,6 +609,9 @@ function admin_registration_rows($rows, $csrf, $back, $actions = true) {
             <tbody><?php admin_registration_rows(array_slice($registrations, 0, 5), $csrf, $back, false); ?></tbody>
           </table></div><?php endif; ?>
         </div>
+
+<?php elseif (in_array($view, ADMIN_EXAM_VIEWS, true)): ?>
+<?php admin_exams_render($view, $csrf, $settings, $q, $page); ?>
 
 <?php elseif ($view === 'check'): ?>
         <?php if (!$check['problems'] && !$check['notes']): ?>
@@ -653,9 +678,6 @@ function admin_registration_rows($rows, $csrf, $back, $actions = true) {
                 <input type="tel" id="s-wa" name="whatsapp" value="<?= h($siteValues['whatsapp']) ?>" placeholder="919876543210"></div>
               <div class="field"><label for="s-notice">Notice bar at the top of every page (optional)</label>
                 <input id="s-notice" name="notice" maxlength="200" value="<?= h($siteValues['notice']) ?>" placeholder="Board exam mock tests open on 15 January!"></div>
-              <div class="field"><label for="s-portal">Exam portal address</label>
-                <input type="url" id="s-portal" name="portalUrl" value="<?= h($siteValues['portalUrl']) ?>" placeholder="https://exam.studentcartonline.in">
-                <span class="small muted">Log in / Register open the portal while it is running at this address.</span></div>
               <button class="btn btn-primary" name="action" value="save_site">Save website details</button>
             </form>
           </div>
@@ -675,6 +697,24 @@ function admin_registration_rows($rows, $csrf, $back, $actions = true) {
                   <button class="btn btn-ghost" name="action" value="test_email" formnovalidate>Send a test email</button></p>
               </form>
             </div>
+            <div class="card" style="margin-top:24px" id="ai">
+              <h2>AI for PDF questions</h2>
+              <?php $aiKey = trim((string) ($settings['anthropic_key'] ?? '')); ?>
+              <p class="muted small">Optional. With an AI key, <strong>Read with AI</strong> (Exams → an exam → Add questions) copies
+                the questions of any PDF – also scanned papers and papers without an answer key. Get a key at
+                <a href="https://console.anthropic.com/settings/keys" rel="noopener" target="_blank">console.anthropic.com</a>
+                (Claude; you pay the AI company for what you use, a few rupees per paper). It is kept in the private
+                <code>contact-settings.php</code>.</p>
+              <?php if ($aiKey !== ''): ?><p><span class="tag tag-green">Key added</span> <code>…<?= h(substr($aiKey, -4)) ?></code></p><?php endif; ?>
+              <form method="post" action="admin.php">
+                <input type="hidden" name="csrf" value="<?= h($csrf) ?>">
+                <div class="field"><label for="s-ai"><?= $aiKey !== '' ? 'New AI key' : 'AI key' ?></label>
+                  <input type="password" id="s-ai" name="anthropic_key" autocomplete="off" placeholder="sk-ant-…"></div>
+                <p class="btn-row"><button class="btn btn-primary" name="action" value="save_ai">Save key</button>
+                  <?php if ($aiKey !== ''): ?><button class="btn btn-ghost admin-danger" name="remove" value="1" formnovalidate>Remove key</button>
+                  <input type="hidden" name="action" value="save_ai"><?php endif; ?></p>
+              </form>
+            </div>
             <div class="card" style="margin-top:24px">
               <h2>Change admin password</h2>
               <form method="post" action="admin.php">
@@ -687,8 +727,8 @@ function admin_registration_rows($rows, $csrf, $back, $actions = true) {
                   <input type="password" id="s-conf" name="confirm" required minlength="8" autocomplete="new-password"></div>
                 <button class="btn btn-primary" name="action" value="change_password">Change password</button>
               </form>
-              <p class="small muted" style="margin:14px 0 0">This is the password of this website admin. The exam portal’s admin
-                password is changed in the portal (top right, “Change password”).</p>
+              <p class="small muted" style="margin:14px 0 0">This is the password of this website admin. Students’ passwords:
+                Students → “New password”.</p>
             </div>
           </div>
         </div>
@@ -726,11 +766,12 @@ function admin_registration_rows($rows, $csrf, $back, $actions = true) {
           </table></div>
         <?php else: ?>
           <div class="admin-table"><table>
-            <thead><tr><th>Date</th><th>Name</th><th>Email / phone</th><th>I am a</th><th>Board / class</th><th>School / college</th><th>Guardian email</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
+            <thead><tr><th>Date</th><th>Name</th><th>Email / phone</th><th>I am a</th><th>Board / class</th><th>School / college</th><th>Guardian email</th><th>Account</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
             <tbody><?php admin_registration_rows($shown, $csrf, $back); ?></tbody>
           </table></div>
-          <p class="small muted">When the exam portal starts, each of these students gets an account and an email with a
-            link to set their password. Nothing to do here.</p>
+          <p class="small muted">Students who forgot their password can set a new one with “Forgot your password?” on the
+            log in page (by email), or you click “New password” and tell them the new one. “Account: No” – registered
+            before exams were on the website: they register again on the website, with the same email address.</p>
         <?php endif; ?>
         <?= admin_pages(count($rows), $page, $params) ?>
 <?php endif; ?>
@@ -747,6 +788,9 @@ function admin_registration_rows($rows, $csrf, $back, $actions = true) {
       </div>
     </div>
   </footer>
-  <script src="assets/site.js?v=20261205"></script>
+  <script src="assets/site.js?v=20261206"></script>
+<?php if ($signedIn && $view === 'exam'): ?>
+  <script src="assets/admin-exams.js?v=20261206"></script>
+<?php endif; ?>
 </body>
 </html>

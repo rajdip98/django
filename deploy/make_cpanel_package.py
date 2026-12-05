@@ -45,14 +45,13 @@ STUDENT CART ONLINE ON cPANEL – SETUP
 =====================================
 
 The zip has two folders:
-  public_html/       the website for {domain} (home, exams, about, contact…)
-  {app}/   the exam portal (registration, login, exams, results, wallet,
-                     admin panel, Google sign-in) for {portal}
+  public_html/       the website for {domain}, WITH ONLINE EXAMS: students
+                     register, log in, take timed exams and see their results
+                     right on the website. Needs nothing but PHP (every cPanel).
+  {app}/   the separate exam portal (wallet, marksheets, Google sign-in)
+                     for {portal}. OPTIONAL: steps B to E only if you want it.
 
-The website buttons "Log in", "Register" and "Start exam" open the portal as
-soon as it is running. Until then they open the website's own log in and
-register pages: students can register there, and when the portal starts it
-creates their accounts and emails each of them a link to set a password.
+Most sites need only step A.
 
 A. WEBSITE AND CONTACT FORM (2 minutes)
    1. cPanel → File Manager → open your HOME folder (the one that CONTAINS
@@ -66,12 +65,20 @@ A. WEBSITE AND CONTACT FORM (2 minutes)
       finds such files and moves them away.
    2. Open https://{domain}/contact.html and send a test message.
       It is saved and emailed to: {contact_to}
-      Website admin (messages and registrations): https://{domain}/admin.html
+      Website admin: https://{domain}/admin.html
       (password: {password_note})
       Not in your inbox? Look in the spam folder. To change the address,
       edit public_html/contact-settings.php.
+   3. EXAMS: website admin → Exams → "+ New exam". Give it a title and a time,
+      then add its questions: type them, paste a question paper, or upload a
+      PDF ("Read the questions" for typed papers with an answer key; "Read with
+      AI" for any paper, scanned ones too, after you add an AI key in Settings –
+      get one at https://console.anthropic.com → API keys). Check the questions,
+      then click "Open for students". Students see it on
+      https://{domain}/exams.html, register, and take it. Every result is in
+      the admin → Results (with each student's marked answers, and a download).
 
-B. EXAM PORTAL (about 10 minutes)
+B. SEPARATE EXAM PORTAL – OPTIONAL (about 10 minutes)
    1. Create the address {portal}:
       cPanel → Domains → Create A New Domain (older cPanel: Subdomains)
         Domain ............ {portal}
@@ -127,7 +134,8 @@ D. GOOGLE SIGN-IN (optional)
    d. Setup Python App → RESTART. "Continue with Google" appears on the
       login and register pages.
 
-E. AI PDF QUESTION UPLOAD (admin panel → "AI: upload a PDF of questions")
+E. AI PDF QUESTION UPLOAD IN THE PORTAL (portal admin panel → "AI: upload a PDF of
+   questions"; exams on the website use the website admin, A3)
    * A question paper (exam paper, worksheet): choose "Copy the questions of a
      question paper", pick the exam, upload the PDF. Every question is added,
      with the answer from the paper's answer key. Works without an AI key for

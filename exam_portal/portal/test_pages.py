@@ -146,36 +146,57 @@ class HtmlSiteTests(TestCase):
 
     def test_settings(self):
         js = (HTML_SITE / "assets/site.js").read_text()
-        # The portal's address is set; the buttons use it only once its /healthz/ answers.
-        self.assertIn('portalUrl: "https://exam.studentcartonline.in"', js)
-        self.assertIn('portal + "/healthz/"', js)
+        # Exams run on the website itself: no exam portal address, no portal checks.
+        self.assertNotIn("portalUrl", js)
+        self.assertNotIn("/healthz/", js)
+        self.assertIn('fetch("exam.php?list=1"', js)
         for key in ("email", "phone", "whatsapp"):
             self.assertRegex(js, rf'{key}: ""')
 
-    def test_login_and_register_never_go_to_contact_page(self):
-        fallback = {"/accounts/login/": "login.html", "/accounts/register/": "register.html",
-                    "/dashboard/": "login.html", "/results/": "login.html"}
+    def test_no_page_needs_the_exam_portal(self):
         for name in self.pages:
             html = (HTML_SITE / name).read_text(encoding="utf-8")
-            for href, path in re.findall(r'<a [^>]*href="([^"]*)"[^>]*data-portal="([^"]+)"', html):
-                self.assertEqual(href, fallback[path], f"{name}: {path}")
-            self.assertNotIn('data-portal="/accounts/login/" href="contact', html)
+            self.assertNotIn("data-portal", html, name)
+            self.assertNotIn("data-gateway", html, name)
+            self.assertNotIn("exam.studentcartonline.in", html, name)
+            self.assertNotIn("/accounts/", html, name)
         js = (HTML_SITE / "assets/site.js").read_text()
         self.assertNotIn("contact.html?soon=1", js)
 
     def test_login_and_register_pages(self):
         register = (HTML_SITE / "register.html").read_text(encoding="utf-8")
-        self.assertIn('data-gateway="/accounts/register/"', register)
         self.assertIn('action="register.php"', register)
-        for field in ("first_name", "last_name", "email", "learner_type", "board", "class_level", "agree", "website"):
+        for field in ("first_name", "last_name", "email", "password", "password2", "learner_type", "board",
+                      "class_level", "agree", "website"):
             self.assertIn(f'name="{field}"', register)
-        self.assertNotIn('name="password', register)  # passwords are set later, in the portal
         login = (HTML_SITE / "login.html").read_text(encoding="utf-8")
-        self.assertIn('data-gateway="/accounts/login/"', login)
+        self.assertIn('<form method="post" action="student.php" id="login-form">', login)
+        self.assertIn('name="action" value="login"', login)
+        self.assertIn('href="student.php?action=forgot"', login)
         self.assertIn('href="register.html"', login)
-        self.assertTrue((HTML_SITE / "register.php").is_file())
+        register_php = (HTML_SITE / "register.php").read_text(encoding="utf-8")
+        for needle in ("student_create(", "student_sign_in(", "site_same_origin()", "form_rate_limited($dir, 'register'"):
+            self.assertIn(needle, register_php)
         root = (HTML_SITE.parent / ".htaccess").read_text()
-        self.assertIn(r"register\.php", root)
+        for name in ("register", "exam", "student"):
+            self.assertIn(name + r"\.php", root)
+
+    def test_exam_pages(self):
+        exams = (HTML_SITE / "exams.html").read_text(encoding="utf-8")
+        self.assertIn("data-exam-list", exams)
+        store = (HTML_SITE / "exam-store.php").read_text(encoding="utf-8")
+        for needle in ("password_hash(", "flock(", "EXAM_GRACE_SECONDS", "random_bytes("):
+            self.assertIn(needle, store)
+        exam = (HTML_SITE / "exam.php").read_text(encoding="utf-8")
+        self.assertIn("student_csrf_ok()", exam)
+        self.assertIn("exam_owned_attempt(", exam)
+        layout = (HTML_SITE / "site-layout.php").read_text(encoding="utf-8")
+        for needle in ("'httponly' => true", "session_regenerate_id(true)", "frame-ancestors 'none'", "hash_equals("):
+            self.assertIn(needle, layout)
+        # The public exam list never includes the answers.
+        public = store[store.index("function exams_public()"):store.index("function exam_question_from_item(")]
+        self.assertNotIn("'questions' => $exam['questions']", public)
+        self.assertNotIn("answer", public)
 
     def test_contact_form_posts_to_php(self):
         html = (HTML_SITE / "contact.html").read_text(encoding="utf-8")
@@ -196,7 +217,7 @@ class HtmlSiteTests(TestCase):
         self.assertIn('name="action" value="login"', html)
         self.assertIn('type="password"', html)
         self.assertIn('<meta name="robots" content="noindex, nofollow">', html)
-        self.assertIn("https://exam.studentcartonline.in/admin/", html)
+        self.assertNotIn("exam.studentcartonline.in", html)
         php = (HTML_SITE / "admin.php").read_text(encoding="utf-8")
         for needle in ("contact_password_ok(", "session_regenerate_id(true)", "admin_csrf_ok()", "hash_equals(",
                        "'httponly' => true", "frame-ancestors 'none'", "form_rate_limited($dir, 'admin-login'",
@@ -208,12 +229,18 @@ class HtmlSiteTests(TestCase):
         # The private state file and the data files are never served directly.
         denied = re.search(r'<FilesMatch "(.+)">', (HTML_SITE / ".htaccess").read_text()).group(1)
         for name in ("admin-state.json", "registrations.csv", "messages.csv", "admin-tools.php", "CPANEL-SETUP.txt",
-                     "website_public_html.zip"):
+                     "website_public_html.zip", "students.json", "exams.json", "results.csv", "exam-store.php",
+                     "site-layout.php", "admin-exams.php", "site-settings.json"):
             self.assertRegex(name, denied)
         self.assertIn("Disallow: /admin", (HTML_SITE / "robots.txt").read_text())
         self.assertNotIn("admin", (HTML_SITE / "sitemap.xml").read_text())
         old = (HTML_SITE / "contact-messages.php").read_text()
         self.assertIn("Location: admin.php", old)
+        # Exam actions run only after the form token check, like every other change.
+        self.assertLess(php.index("admin_csrf_ok()"), php.index("admin_exams_post($action, $settings)"))
+        exams = (HTML_SITE / "admin-exams.php").read_text(encoding="utf-8")
+        self.assertIn("'anthropic_key'", exams)
+        self.assertIn("'anthropic_key'", (HTML_SITE / "admin-tools.php").read_text(encoding="utf-8"))
 
     def test_every_page_links_to_admin(self):
         for name in self.pages:
@@ -226,13 +253,31 @@ class HtmlSiteTests(TestCase):
             result = subprocess.run(["php", "-l", str(path)], capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
-    def test_portal_paths_exist_in_the_portal(self):
-        paths = set()
-        for name in self.pages:
-            paths.update(re.findall(r'data-portal="([^"]+)"', (HTML_SITE / name).read_text(encoding="utf-8")))
-        self.assertTrue(paths)
-        for path in paths:
-            self.assertIn(path, {reverse("login"), reverse("register"), reverse("dashboard"), reverse("my_results")})
+    @skipUnless(shutil.which("php"), "PHP is not installed")
+    def test_question_paper_reader_and_marking(self):
+        """The website's PHP reads a pasted question paper and marks answers (no files are written)."""
+        script = r"""
+        require 'exam-store.php';
+        list($items, $problems) = exam_parse_text("1. Capital of India?\n(a) Mumbai (b) New Delhi (c) Pune\nAnswer: b\n\n" .
+            "2. The Sun is a star. (True/False)\nAns: True\n\n3. Water boils at ____ degrees Celsius.\nAnswer: 100\n\n" .
+            "4. Explain photosynthesis.\nAnswer: Plants make food.\n");
+        $out = [];
+        foreach ($items as $item) {
+            list($q, $why) = exam_question_from_item($item);
+            $out[] = $q ? [$q['type'], $q['answer'], $q['options']] : ['not added', $why];
+        }
+        echo json_encode(['questions' => $out, 'blank' => [exam_text_answer_ok(' 100 ', '100'), exam_text_answer_ok('colour', 'color | colour'),
+                          exam_text_answer_ok('99', '100')]]);
+        """
+        result = subprocess.run(["php", "-r", script], capture_output=True, text=True, cwd=HTML_SITE)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        import json
+        data = json.loads(result.stdout)
+        self.assertEqual(data["questions"][0], ["mcq", 1, ["Mumbai", "New Delhi", "Pune"]])
+        self.assertEqual(data["questions"][1], ["true_false", 0, ["True", "False"]])
+        self.assertEqual(data["questions"][2][:2], ["fill_blank", "100"])
+        self.assertEqual(data["questions"][3][0], "not added")
+        self.assertEqual(data["blank"], [True, True, False])
 
 
 class ProjectHtaccessTests(TestCase):
@@ -246,7 +291,8 @@ class ProjectHtaccessTests(TestCase):
         self.assertIn("RewriteRule ^$ html_site/ [L]", self.text)
         pattern = re.search(r"RewriteRule \^\((.+)\)\$ html_site/\$1 \[L\]", self.text).group(1)
         public = [f.relative_to(HTML_SITE).as_posix() for f in HTML_SITE.rglob("*")
-                  if f.is_file() and f.name not in {".htaccess", "UPLOAD-INSTRUCTIONS.txt", "contact-storage.php", "admin-tools.php"}]
+                  if f.is_file() and f.name not in {".htaccess", "UPLOAD-INSTRUCTIONS.txt", "contact-storage.php", "admin-tools.php",
+                                                    "admin-exams.php", "exam-store.php", "site-layout.php"}]
         self.assertIn("index.html", public)
         for path in public:
             self.assertRegex(path, rf"^({pattern})$")

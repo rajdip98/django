@@ -183,17 +183,18 @@ the site on Render or a VPS and point the domain at it, see
 home folder it gives:
 
 - `public_html/`: the website ([Plain HTML website](#plain-html-website-any-hosting-plan))
-  at your domain, with a working contact form (`contact.php` saves each message
-  and emails it to `CONTACT_EMAIL`; messages and registrations in the website
-  admin at `/admin.html`, with the admin password);
-- `exam_portal_app/`: the exam portal for **Setup Python App** at
+  at your domain, **with online exams built in** (students register, take timed
+  exams and see their results on the website; exams, questions, PDF/AI question
+  import and results in the website admin at `/admin.html`, with the admin
+  password), and a working contact form (`contact.php` saves each message and
+  emails it to `CONTACT_EMAIL`);
+- `exam_portal_app/` (optional): the separate exam portal for **Setup Python App** at
   `exam.yourdomain.com` (`--portal-domain` to change it), with a filled-in
   `.env` (new secret key, DEBUG off, email through the server, sample exams,
   the PostgreSQL lines) and `CPANEL-SETUP.txt` with every step, including the
   subdomain, the PostgreSQL database and Google sign-in.
 
-The website's Log in / Register / Start exam buttons open the portal as soon as
-it answers at `exam.yourdomain.com/healthz/`. The portal sets itself up when it
+The website does not need the portal: its exams run in PHP. The portal sets itself up when it
 starts (database tables, admin account, sample exams), so steps 3 and 5 below
 are not needed with it. The zip holds passwords: never commit or share it.
 
@@ -301,25 +302,35 @@ exams, about, FAQ, contact, privacy policy, terms, refund policy and the
 that cannot run Django, so uploading it replaces the LiteSpeed "403 Forbidden"
 page straight away.
 
-1. Open `html_site/assets/site.js` and fill in `email`, `phone`, `whatsapp`
-   and `portalUrl` (set to `https://exam.studentcartonline.in`).
+1. Open `html_site/assets/site.js` and fill in `email`, `phone` and `whatsapp`
+   (or set them later in the website admin → Settings).
 2. Create `contact-settings.php` next to `contact.php` with the address that
-   receives contact messages (see `UPLOAD-INSTRUCTIONS.txt`).
+   receives contact messages and the admin password (see `UPLOAD-INSTRUCTIONS.txt`).
 3. Upload everything in `html_site/` (including `.htaccess` and the `assets`
    folder) into `public_html`, so `index.html` sits directly inside it.
 4. Open your domain.
 
-`html_site/UPLOAD-INSTRUCTIONS.txt` has the full steps. The **Log in**,
-**Register** and **Start exam** buttons open the exam portal at `portalUrl`
-once its `/healthz/` address answers. Until then they open the website's own
-`login.html` and `register.html`: students can register there (`register.php`
-saves them, without passwords, and emails you and the student), and when the
-portal starts it creates their accounts and emails each one a link to set a
-password (`python manage.py import_website_registrations`, run by itself at
-start-up; also **Admin → Registrations from the website**).
+`html_site/UPLOAD-INSTRUCTIONS.txt` has the full steps.
+
+**Exams on the website (PHP, no portal needed).** Students register on
+`register.html` (with a password), log in on `login.html`, pick an exam on
+`exams.html`, and take it on `exam.php`: a timer, answers saved as they go
+(the server keeps the deadline; late answers are not counted), the exam sent by
+itself when time is up, then the score and the marked answers with
+explanations. `student.php` is “My account” (results, change password, forgot
+password by email). In the website admin, **Exams** writes exams (time, pass
+mark, attempts, negative marking, shuffling, a random set of questions per
+student) and adds questions by hand, from a pasted question paper, from a PDF
+read in the browser (pdf.js), or with **Read with AI** (Claude reads any PDF,
+scanned ones too, once an AI key is added in **Settings**); **Results** shows
+every attempt with the marked answers and a CSV download; **Students** sets a
+new password for a student. Everything is kept as files in the private
+`contact-messages` folder next to `public_html` (`students.json`, `exams.json`,
+`attempts/`, `results.csv`): back that folder up.
+
 The contact form is sent by `contact.php` (PHP, on every cPanel plan): each
 message is saved privately and emailed to you. Read, answer, delete and
-download messages and registrations in the website admin, `/admin.html`
+download messages in the website admin, `/admin.html`
 (linked at the bottom of every page; password from `contact-settings.php`).
 The admin's **Settings** page sets the email, phone and WhatsApp shown on the
 site, a notice bar, where form emails go (with a test email) and the admin

@@ -12,9 +12,9 @@
   <meta property="og:url" content="https://studentcartonline.in/register.html">
   <meta name="theme-color" content="#22248f">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="assets/style.css?v=20261205">
+  <link rel="stylesheet" href="assets/style.css?v=20261206">
 </head>
-<body data-gateway="/accounts/register/">
+<body>
   <a class="skip-link" href="#main">Skip to content</a>
   <header class="site-header">
     <div class="container nav">
@@ -26,8 +26,8 @@
         <li><a href="about.html">About</a></li>
         <li><a href="faq.html">FAQ</a></li>
         <li><a href="contact.html">Contact</a></li>
-        <li><a href="login.html" data-portal="/accounts/login/">Log in</a></li>
-        <li><a class="btn btn-light btn-sm" href="register.html" data-portal="/accounts/register/">Register free</a></li>
+        <li><a href="login.html">Log in</a></li>
+        <li><a class="btn btn-light btn-sm" href="register.html">Register free</a></li>
       </ul>
     </div>
   </header>
@@ -36,24 +36,26 @@
     <section class="page-head">
       <div class="container">
         <h1>Create your free account</h1>
-        <p>Register once to take online exams, see your results and get your marksheets.</p>
+        <p>Register once to take online exams and see your results.</p>
       </div>
     </section>
 
     <section class="section">
       <div class="container">
-        <p class="notice notice-info" data-gateway-wait>Opening the registration page…</p>
-        <div class="grid grid-2" data-gateway-offline hidden>
+        <div class="grid grid-2">
           <div class="card">
             <h2>Register</h2>
-            <p class="muted small">Online exams are opening soon. Register now: when they open, we email you a link to set your
-              password and log in. Your registration is kept – you will not need to fill this in again.</p>
+            <p class="muted small">Free. When you finish, you are logged in and can take an exam straight away.</p>
             <form id="register-form" method="post" action="register.php" data-ajax-form>
               <div class="grid grid-2" style="gap:0 16px">
                 <div class="field"><label for="first_name">First name</label><input id="first_name" name="first_name" required maxlength="150" autocomplete="given-name"></div>
                 <div class="field"><label for="last_name">Last name</label><input id="last_name" name="last_name" required maxlength="150" autocomplete="family-name"></div>
               </div>
               <div class="field"><label for="email">Email</label><input id="email" name="email" type="email" required maxlength="254" autocomplete="email"></div>
+              <div class="grid grid-2" style="gap:0 16px">
+                <div class="field"><label for="password">Password (at least 8 characters)</label><input id="password" name="password" type="password" required minlength="8" autocomplete="new-password"></div>
+                <div class="field"><label for="password2">Password again</label><input id="password2" name="password2" type="password" required minlength="8" autocomplete="new-password"></div>
+              </div>
               <div class="field"><label for="phone">Mobile number (optional)</label><input id="phone" name="phone" type="tel" maxlength="30" autocomplete="tel"></div>
               <div class="field">
                 <label for="learner_type">I am a</label>
@@ -80,8 +82,8 @@
           <div>
             <div class="card">
               <h3>Already registered?</h3>
-              <p class="muted">When online exams open, we email you a link to set your password. Then log in on the
-                <a href="login.html">log in page</a>.</p>
+              <p class="muted">Log in with your email and password on the <a href="login.html">log in page</a>.
+                Forgot your password? <a href="student.php?action=forgot">Set a new one</a>.</p>
             </div>
             <div class="card" style="margin-top:20px">
               <h3>Questions?</h3>
@@ -114,9 +116,9 @@
         <div>
           <h4>Students</h4>
           <ul>
-            <li><a href="register.html" data-portal="/accounts/register/">Create an account</a></li>
-            <li><a href="login.html" data-portal="/accounts/login/">Log in</a></li>
-            <li><a href="login.html" data-portal="/results/">My results</a></li>
+            <li><a href="register.html">Create an account</a></li>
+            <li><a href="login.html">Log in</a></li>
+            <li><a href="student.php">My results</a></li>
             <li><a href="faq.html">Help &amp; FAQ</a></li>
           </ul>
         </div>
@@ -136,6 +138,6 @@
     </div>
   </footer>
 
-  <script src="assets/site.js?v=20261205"></script>
+  <script src="assets/site.js?v=20261206"></script>
 </body>
 </html>

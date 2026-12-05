@@ -1,6 +1,6 @@
 <?php
 /* Used by admin.php: the website check (finds and moves away files that do not belong on the
-   website) and the settings (contact details in assets/site.js, contact-settings.php). */
+   website) and the settings (contact details in assets/site.js, contact-settings.php, the AI key). */
 
 if (basename($_SERVER['SCRIPT_FILENAME'] ?? '') === basename(__FILE__)) {
     http_response_code(404);
@@ -16,7 +16,9 @@ const WEBSITE_PAGES = [
 ];
 /* The other files the website needs. */
 const WEBSITE_FILES = ['contact.php', 'register.php', 'contact-storage.php', 'admin.php', 'admin-tools.php',
+                       'admin-exams.php', 'exam.php', 'student.php', 'exam-store.php', 'site-layout.php',
                        'contact-messages.php', 'assets/site.js', 'assets/style.css', 'assets/favicon.svg',
+                       'assets/admin-exams.js', 'assets/pdfjs/pdf.min.js', 'assets/pdfjs/pdf.worker.min.js',
                        '.htaccess', 'robots.txt', 'sitemap.xml'];
 /* Files and folders of the exam portal or of the setup that must never be on the public website. */
 const PRIVATE_NAMES = '/^(CPANEL-SETUP\.txt|\.env.*|.+\.zip|.+\.py|.+\.pyc|.+\.sqlite3|requirements\.txt|DEPLOY\.md|' .
@@ -86,7 +88,7 @@ function tools_check($settings) {
     $walk(__DIR__, 0);
     // Settings worth a look.
     $htaccess = @file_get_contents(__DIR__ . '/.htaccess');
-    if ($htaccess !== false && strpos($htaccess, 'contact-settings') === false) {
+    if ($htaccess !== false && (strpos($htaccess, 'contact-settings') === false || strpos($htaccess, 'exam-store') === false)) {
         $result['notes'][] = ['bad', 'The .htaccess file is an old version: upload the website zip again.'];
     }
     $site = tools_site_values();
@@ -145,7 +147,8 @@ function tools_fix($dir, $settings) {
 
 /* ---- Settings shown on the website: the SITE block at the top of assets/site.js ---- */
 
-const SITE_KEYS = ['portalUrl', 'email', 'phone', 'whatsapp', 'notice'];
+const SITE_KEYS = ['email', 'phone', 'whatsapp', 'notice'];
+const SITE_SAVED = 'site-settings.json';   // a private copy, put back when a new zip replaced assets/site.js
 
 function tools_site_values() {
     $js = (string) @file_get_contents(__DIR__ . '/assets/site.js');
@@ -182,20 +185,38 @@ function tools_save_site_values($new) {
     if (@file_put_contents($file, $js, LOCK_EX) === false) {
         return 'assets/site.js could not be saved: in cPanel → File Manager, give it permission 644 and try again.';
     }
+    $dir = contact_storage_dir();
+    if ($dir) {
+        @file_put_contents($dir . '/' . SITE_SAVED, json_encode(array_intersect_key(tools_site_values(), array_flip(SITE_KEYS))), LOCK_EX);
+    }
     return '';
+}
+
+/* Uploading the website zip again replaces assets/site.js with empty settings: put the saved ones back. */
+function tools_restore_site_values() {
+    $dir = contact_storage_dir();
+    $saved = $dir ? json_decode((string) @file_get_contents($dir . '/' . SITE_SAVED), true) : null;
+    if (!is_array($saved)) {
+        return;
+    }
+    $now = tools_site_values();
+    if (!array_filter($now, 'strlen') && array_filter($saved, 'strlen')) {
+        tools_save_site_values(array_intersect_key($saved, array_flip(SITE_KEYS)));
+    }
 }
 
 /* ---- contact-settings.php: where form emails go, and the admin password ---- */
 
 function tools_save_settings($settings) {
     $keep = [];
-    foreach (['to', 'from', 'site_name', 'salt', 'password_sha256', 'password'] as $key) {
+    foreach (['to', 'from', 'site_name', 'salt', 'password_sha256', 'password', 'anthropic_key'] as $key) {
         if (isset($settings[$key]) && (string) $settings[$key] !== '') {
             $keep[$key] = (string) $settings[$key];
         }
     }
     $php = "<?php\n// Website settings (private): \"to\" receives the contact and registration emails\n" .
-           "// (several: separate with commas). Changed in the website admin, Settings.\n" .
+           "// (several: separate with commas); \"anthropic_key\" is the AI key for PDF questions.\n" .
+           "// Changed in the website admin, Settings.\n" .
            'return ' . var_export($keep, true) . ";\n";
     $file = __DIR__ . '/contact-settings.php';
     if (@file_put_contents($file, $php, LOCK_EX) === false) {
