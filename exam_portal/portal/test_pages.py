@@ -148,3 +148,30 @@ class HtmlSiteTests(TestCase):
         self.assertTrue(paths)
         for path in paths:
             self.assertIn(path, {reverse("login"), reverse("register"), reverse("dashboard"), reverse("my_results")})
+
+
+class ProjectHtaccessTests(TestCase):
+    """The top-level .htaccess, for when the whole project was uploaded into public_html."""
+
+    def setUp(self):
+        self.text = (HTML_SITE.parent / ".htaccess").read_text()
+
+    def test_website_served_at_the_domain(self):
+        self.assertIn("DirectoryIndex index.html", self.text)
+        self.assertIn("RewriteRule ^$ html_site/ [L]", self.text)
+        pattern = re.search(r"RewriteRule \^\((.+)\)\$ html_site/\$1 \[L\]", self.text).group(1)
+        public = [f.relative_to(HTML_SITE).as_posix() for f in HTML_SITE.rglob("*")
+                  if f.is_file() and f.name not in {".htaccess", "UPLOAD-INSTRUCTIONS.txt"}]
+        self.assertIn("index.html", public)
+        for path in public:
+            self.assertRegex(path, rf"^({pattern})$")
+
+    def test_code_and_settings_stay_private(self):
+        self.assertIn("RewriteRule ^(exam_portal|deploy|app|api)(/|$) - [F,L]", self.text)
+        for name in (".env", "db.sqlite3", "settings.py", "DEPLOY.md", "requirements.txt", "render.yaml"):
+            self.assertRegex(name, re.search(r'<FilesMatch "(.+)">', self.text).group(1))
+        self.assertNotRegex("robots.txt", re.search(r'<FilesMatch "(.+)">', self.text).group(1))
+
+    def test_ssl_checks_and_old_links(self):
+        self.assertIn(r"RewriteRule ^\.well-known/ - [L]", self.text)
+        self.assertIn("%{ENV:REDIRECT_STATUS} ^$", self.text)  # error pages are not redirected

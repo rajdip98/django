@@ -237,7 +237,16 @@ Django. Check these in order:
    lines gives exactly this 403.
 4. **File permissions.** In File Manager, folders must be `755` and files
    `644` (not `777`). `public_html` itself is usually `750`.
-5. **Look at the error.** **Setup Python App** shows the app's log file
+5. **Is the website inside a sub-folder?** If `yourdomain/html_site/` opens the
+   website but `yourdomain/` shows 403, the files were uploaded one folder too
+   deep (for example the whole project was extracted into `public_html`). Either
+   upload the project's top-level `.htaccess` into `public_html` (replace the
+   old one; download a copy of the old one first): it shows the website at the
+   domain and keeps the exam portal's code private. Or open
+   `public_html/html_site` in File Manager, select everything (turn on "Show
+   hidden files" so `.htaccess` is included), **Move** it to `public_html`, and
+   move the rest of the project out of `public_html` into your home folder.
+6. **Look at the error.** **Setup Python App** shows the app's log file
    (`stderr.log` in the application root). Errors there, such as a missing
    package or `DJANGO_SECRET_KEY`, mean the app started but failed; fix them
    and click **Restart**.

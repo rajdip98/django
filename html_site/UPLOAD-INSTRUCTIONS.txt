@@ -51,6 +51,8 @@ Keep the quotes. Save the file.
      Easiest: upload the zip file, then right-click it and choose Extract.
      Make sure index.html ends up directly inside public_html, not inside a
      sub-folder.
+     (Test: if yourdomain/html_site/ shows the site but yourdomain/ shows 403,
+     the files are one folder too deep: move them up into public_html.)
   5. Permissions: folders 755, files 644 (the file manager's "Permissions" option).
   6. Open https://studentcartonline.in – the home page should appear.
      If you still see the old page, clear your browser cache or wait a few minutes.
