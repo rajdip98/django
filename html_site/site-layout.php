@@ -146,7 +146,7 @@ function page_start($title, $active = '', $bodyClass = '') {
   <title><?= h($title) ?> – Student Cart Online</title>
   <meta name="theme-color" content="#22248f">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="assets/style.css?v=20261217">
+  <link rel="stylesheet" href="assets/style.css?v=20261218">
 </head>
 <body<?= $bodyClass ? ' class="' . h($bodyClass) . '"' : '' ?>>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -180,10 +180,11 @@ function page_end() {
         <span>&copy; <span data-year><?= date('Y') ?></span> Student Cart Online. All rights reserved.</span>
         <span><a href="exams.html">Exams</a> · <a href="shop.php">Shop</a> · <a href="faq.html">Help</a> · <a href="contact.html">Contact</a> ·
           <a href="privacy.html">Privacy</a> · <a href="terms.html">Terms</a></span>
+        <span data-developer hidden>Website developed by <strong data-developer-name></strong><span data-developer-phone-wrap> · 📞 <a data-developer-phone href="#"></a></span></span>
       </div>
     </div>
   </footer>
-  <script src="assets/site.js?v=20261217"></script>
+  <script src="assets/site.js?v=20261218"></script>
 </body>
 </html>
 <?php

@@ -212,6 +212,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             'phone' => form_one_line($_POST['phone'] ?? '', 30),
             'whatsapp' => preg_replace('/\D/', '', (string) ($_POST['whatsapp'] ?? '')),
             'notice' => form_one_line($_POST['notice'] ?? '', 200),
+            'developer' => form_one_line($_POST['developer'] ?? '', 80),
+            'developer_phone' => form_one_line($_POST['developer_phone'] ?? '', 30),
         ];
         $problem = '';
         if ($new['email'] !== '' && !filter_var($new['email'], FILTER_VALIDATE_EMAIL)) {
@@ -220,6 +222,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             $problem = 'The phone number may only contain digits, spaces, + ( ) and -.';
         } elseif ($new['whatsapp'] !== '' && (strlen($new['whatsapp']) < 8 || strlen($new['whatsapp']) > 15)) {
             $problem = 'The WhatsApp number needs the country code, e.g. 919876543210.';
+        } elseif ($new['developer_phone'] !== '' && !preg_match('/^\+?[\d\s()\-]{6,20}$/', $new['developer_phone'])) {
+            $problem = 'The developer’s phone number may only contain digits, spaces, + ( ) and -.';
         }
         $problem = $problem ?: tools_save_site_values($new);
         admin_flash($problem ?: 'Saved. The website shows the new details within a few minutes (reload the page).');
@@ -447,7 +451,7 @@ function admin_registration_rows($rows, $csrf, $back, $actions = true) {
   <title><?= $signedIn ? h(ucfirst($view === 'registrations' ? 'students' : $view)) . ' – ' : '' ?>Admin – Student Cart Online</title>
   <meta name="theme-color" content="#22248f">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="assets/style.css?v=20261217">
+  <link rel="stylesheet" href="assets/style.css?v=20261218">
 </head>
 <body class="admin">
   <a class="skip-link" href="#main">Skip to content</a>
@@ -757,6 +761,10 @@ function admin_registration_rows($rows, $csrf, $back, $actions = true) {
                 <input type="tel" id="s-wa" name="whatsapp" value="<?= h($siteValues['whatsapp']) ?>" placeholder="919876543210"></div>
               <div class="field"><label for="s-notice">Notice bar at the top of every page (optional)</label>
                 <input id="s-notice" name="notice" maxlength="200" value="<?= h($siteValues['notice']) ?>" placeholder="Board exam mock tests open on 15 January!"></div>
+              <div class="field"><label for="s-dev">Website developer’s name (bottom of every page and the About page)</label>
+                <input id="s-dev" name="developer" maxlength="80" value="<?= h($siteValues['developer']) ?>" placeholder="Your name"></div>
+              <div class="field"><label for="s-devphone">Developer’s phone number</label>
+                <input type="tel" id="s-devphone" name="developer_phone" value="<?= h($siteValues['developer_phone']) ?>" placeholder="+91 98765 43210"></div>
               <button class="btn btn-primary" name="action" value="save_site">Save website details</button>
             </form>
           </div>
@@ -915,7 +923,7 @@ function admin_registration_rows($rows, $csrf, $back, $actions = true) {
       </div>
     </div>
   </footer>
-  <script src="assets/site.js?v=20261217"></script>
+  <script src="assets/site.js?v=20261218"></script>
 <?php if ($signedIn && $view === 'exam'): ?>
   <script src="assets/admin-exams.js?v=20261209"></script>
 <?php endif; ?>

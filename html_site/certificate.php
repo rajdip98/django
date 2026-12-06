@@ -41,6 +41,14 @@ if (isset($_GET['attempt'])) {
 $typed = trim((string) ($_GET['code'] ?? ''));
 $cert = $typed !== '' ? cert_get($typed) : null;
 
+/* The certificate page asks, every few seconds, whether the AI has finished its wording (then it reloads). */
+if ($cert && isset($_GET['ready'])) {
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store');
+    echo json_encode(['ready' => $cert['ai_name'] !== '' || $cert['revoked']]);
+    exit;
+}
+
 if (!$cert) {
     if ($typed !== '') {
         http_response_code(404);
@@ -68,6 +76,9 @@ site_security_headers();
 header('Cache-Control: no-store');
 header('X-Robots-Tag: noindex');
 list($site) = form_site_host();
+// A new certificate whose wording the AI is still writing (it was made a moment ago, plain): the page updates by itself.
+$aiWriting = !$cert['revoked'] && $cert['ai_name'] === '' && $opts['ai'] && ai_keys($settings) && function_exists('curl_init')
+             && strtotime((string) $cert['created_at']) > time() - 180;
 ?><!DOCTYPE html>
 <html lang="en">
 <head>
@@ -77,7 +88,7 @@ list($site) = form_site_host();
   <title><?= h($cert['title'] . ' – ' . $cert['name']) ?> – <?= h($opts['org']) ?></title>
   <meta name="theme-color" content="#22248f">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="assets/style.css?v=20261217">
+  <link rel="stylesheet" href="assets/style.css?v=20261218">
   <style>@page { size: A4 landscape; margin: 0; }</style>
 </head>
 <body class="cert-page">
@@ -97,9 +108,13 @@ list($site) = form_site_host();
       <strong><?= h($cert['name']) ?></strong> on <?= h(cert_date_text($cert['issued_on'])) ?> (number <?= h($cert['code']) ?>).
       To save it as a PDF, click “Print / Save as PDF” and choose “Save as PDF”.</p>
     <?php endif; ?>
+    <?php if ($aiWriting): ?>
+    <p class="notice cert-check cert-wait no-print" role="status" data-cert-wait="<?= h($cert['code']) ?>">✨ Your certificate is ready. The AI is now writing
+      its wording and choosing its design: this page updates by itself in a few seconds.</p>
+    <?php endif; ?>
     <?= cert_render($cert, $opts) ?>
     <p class="small muted center no-print">Anyone can check this certificate at <?= h($site) ?>/certificate.php with its number.</p>
   </main>
-  <script src="assets/site.js?v=20261217"></script>
+  <script src="assets/site.js?v=20261218"></script>
 </body>
 </html>

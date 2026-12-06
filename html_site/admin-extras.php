@@ -109,7 +109,7 @@ function admin_extras_post($action, $settings) {
             $settings['cert_title'] = form_one_line($_POST['cert_title'] ?? '', 120);
             $settings['cert_signer'] = form_one_line($_POST['cert_signer'] ?? '', 100);
             $settings['cert_signer_role'] = form_one_line($_POST['cert_signer_role'] ?? '', 100);
-            $settings['cert_design'] = isset(CERT_DESIGNS[$_POST['cert_design'] ?? '']) ? $_POST['cert_design'] : 'classic';
+            $settings['cert_design'] = isset(CERT_DESIGN_CHOICES[$_POST['cert_design'] ?? '']) ? $_POST['cert_design'] : 'ai';
             $settings['cert_auto'] = !empty($_POST['cert_auto']) ? '1' : '0';
             $settings['cert_ai'] = !empty($_POST['cert_ai']) ? '1' : '0';
             admin_flash(tools_save_settings($settings) ? 'Saved. New certificates use this design (the ones made before keep theirs).'
@@ -418,7 +418,7 @@ function admin_certificates_render($csrf, $settings, $q, $page) {
                 <div class="field"><label for="c-date">Date</label>
                   <input id="c-date" name="issued_on" type="date" required value="<?= h($form['issued_on'] ?? date('Y-m-d')) ?>"></div>
                 <div class="field"><label for="c-design">Design</label>
-                  <select id="c-design" name="design"><?php foreach (CERT_DESIGNS as $v => $label): ?><option value="<?= $v ?>"<?= ($form['design'] ?? $opts['design']) === $v ? ' selected' : '' ?>><?= h($label) ?></option><?php endforeach; ?></select></div>
+                  <select id="c-design" name="design"><?php foreach (CERT_DESIGN_CHOICES as $v => $label): ?><option value="<?= $v ?>"<?= ($form['design'] ?? $opts['design']) === $v ? ' selected' : '' ?>><?= h($label) ?></option><?php endforeach; ?></select></div>
                 <div class="field"><label for="c-signer">Signed by</label>
                   <input id="c-signer" name="signer" maxlength="100" value="<?= h($form['signer'] ?? $opts['signer']) ?>" placeholder="<?= h($opts['org']) ?>"></div>
                 <div class="field"><label for="c-role">Their role</label>
@@ -458,13 +458,13 @@ function admin_certificates_render($csrf, $settings, $q, $page) {
                     <input id="d-signer" name="cert_signer" maxlength="100" value="<?= h($settings['cert_signer'] ?? '') ?>" placeholder="e.g. A. Sharma"></div>
                   <div class="field"><label for="d-role">Their role</label>
                     <input id="d-role" name="cert_signer_role" maxlength="100" value="<?= h($settings['cert_signer_role'] ?? '') ?>" placeholder="Director"></div>
-                  <div class="field"><label for="d-design">Colours</label>
-                    <select id="d-design" name="cert_design"><?php foreach (CERT_DESIGNS as $v => $label): ?><option value="<?= $v ?>"<?= $opts['design'] === $v ? ' selected' : '' ?>><?= h($label) ?></option><?php endforeach; ?></select></div>
+                  <div class="field"><label for="d-design">Design</label>
+                    <select id="d-design" name="cert_design"><?php foreach (CERT_DESIGN_CHOICES as $v => $label): ?><option value="<?= $v ?>"<?= $opts['design'] === $v ? ' selected' : '' ?>><?= h($label) ?></option><?php endforeach; ?></select></div>
                 </div>
                 <div class="field field-check"><label><input type="checkbox" name="cert_auto" value="1"<?= $opts['auto'] ? ' checked' : '' ?>>
                   Students who pass an exam get their certificate themselves (“Get your certificate” on the result page)</label></div>
                 <div class="field field-check"><label><input type="checkbox" name="cert_ai" value="1"<?= $opts['ai'] ? ' checked' : '' ?>>
-                  ✨ The AI (Gemini first) writes the wording of each new certificate from the student’s name, class, subject, chapter, marks and percentage</label>
+                  ✨ The AI (Gemini first) writes the wording of each new certificate from the student’s name, class, subject, chapter, marks and percentage, and (with “Let the AI choose”) picks the design that suits it. The certificate is ready at once; the AI’s wording appears on it a few seconds later.</label>
                   <?php if (!$aiReady): ?><span class="small muted">Needs a free Google Gemini key in Settings; until then a plain wording is used.</span><?php endif; ?></div>
                 <button class="btn btn-primary btn-sm" name="action" value="cert_settings">Save the design</button>
               </form>

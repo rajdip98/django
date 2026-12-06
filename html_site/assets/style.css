@@ -406,6 +406,19 @@ body.admin .nav-links a { white-space: nowrap; }
 .cert-gold { --c1: #6b4a0b; --c2: #a8770f; --c3: #d4af37; --paper: #fffaf0; }
 .cert-green { --c1: #0d5c3f; --c2: #14a06a; --c3: #c9a227; --paper: #fbfffc; }
 .cert-modern { --c1: #4c1d95; --c2: #8b5cf6; --c3: #f59e0b; --paper: #fdfbff; }
+.cert-elegant { --c1: #14234b; --c2: #2c4a8a; --c3: #c9a227; --paper: #ffffff; }
+.cert-royal { --c1: #5a1424; --c2: #8c2a3c; --c3: #c9a227; --paper: #fffdf9; }
+/* Wave designs (modelled on a Canva certificate): corner waves, a fine gold line, spaced capitals */
+.cert-art { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.cert-art-dark { fill: var(--c1); }
+.cert-art-light { fill: var(--c2); opacity: .85; }
+.cert-art-gold { fill: var(--c3); }
+.cert-waves .cert-frame { inset: 3.2cqw; border: .12cqw solid var(--c3); outline: 0; }
+.cert-waves .cert-frame::before, .cert-waves .cert-frame::after { display: none; }
+.cert-waves .cert-inner { inset: 1.6cqw 9cqw; }
+.cert-waves .cert-title { text-transform: uppercase; letter-spacing: .14em; font-size: 3.3cqw; font-weight: 600; }
+.cert-waves .cert-name { color: var(--c1); }
+.cert-waves .cert-facts { border-color: rgba(201, 162, 39, .7); }
 .cert-frame { position: absolute; inset: 2.2cqw; border: .55cqw solid var(--c1); outline: .18cqw solid var(--c3); outline-offset: -1.3cqw; }
 .cert-frame::before, .cert-frame::after { content: ""; position: absolute; width: 9cqw; height: 9cqw; border: .5cqw solid var(--c3); }
 .cert-frame::before { top: 1.6cqw; left: 1.6cqw; border-right: 0; border-bottom: 0; }

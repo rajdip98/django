@@ -23,7 +23,19 @@ if (basename($_SERVER['SCRIPT_FILENAME'] ?? '') === basename(__FILE__)) {
 require_once __DIR__ . '/contact-storage.php';
 require_once __DIR__ . '/exam-store.php';
 
-const CERT_DESIGNS = ['classic' => 'Classic blue', 'gold' => 'Gold', 'green' => 'Green', 'modern' => 'Purple'];
+const CERT_DESIGNS = ['classic' => 'Classic blue', 'gold' => 'Gold', 'green' => 'Green', 'modern' => 'Purple',
+                      'elegant' => 'Navy and gold waves', 'royal' => 'Maroon and gold waves'];
+// "ai": the AI chooses the design that suits each certificate (a quick choice at once, the AI's own a moment later).
+const CERT_DESIGN_CHOICES = ['ai' => 'Let the AI choose (smart)'] + CERT_DESIGNS;
+// What each design suits: the AI reads this, and cert_pick_design() follows the same idea.
+const CERT_DESIGN_HINTS = [
+    'classic' => 'blue, formal: any subject',
+    'gold' => 'gold: top results (90% or more), toppers, prizes',
+    'green' => 'green: science, biology, environment, geography, nature',
+    'modern' => 'purple: mathematics, computers, technology, reasoning, quizzes',
+    'elegant' => 'navy and gold waves, polished: very good results, general knowledge, competitive exams',
+    'royal' => 'maroon and gold waves: languages, literature, history, social science, arts',
+];
 const CERT_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';     // no 0/O or 1/I: easy to read out and type
 const CERT_TITLES = ['Certificate of Achievement', 'Certificate of Excellence', 'Certificate of Merit',
                      'Certificate of Participation', 'Certificate of Completion', 'Certificate of Appreciation'];
@@ -80,7 +92,7 @@ function site_run_after_response() {
 
 /* The admin's choices for certificates (Admin → Certificates → Design), with their defaults. */
 function cert_options($settings) {
-    $design = (string) ($settings['cert_design'] ?? 'classic');
+    $design = (string) ($settings['cert_design'] ?? 'ai');
     $org = trim((string) ($settings['cert_org'] ?? ''));
     return [
         'org' => $org !== '' ? $org : form_one_line($settings['site_name'] ?? 'Student Cart Online', 80),
@@ -88,7 +100,7 @@ function cert_options($settings) {
         'title_chosen' => trim((string) ($settings['cert_title'] ?? '')) !== '',   // else the title follows the score
         'signer' => trim((string) ($settings['cert_signer'] ?? '')),
         'signer_role' => trim((string) ($settings['cert_signer_role'] ?? '')) ?: 'Director',
-        'design' => isset(CERT_DESIGNS[$design]) ? $design : 'classic',
+        'design' => isset(CERT_DESIGN_CHOICES[$design]) ? $design : 'ai',
         'auto' => (string) ($settings['cert_auto'] ?? '1') !== '0',
         'ai' => (string) ($settings['cert_ai'] ?? '1') !== '0',
         // The logo uploaded in Settings → Logo, when the admin wants it on certificates ('' = the usual badge).
@@ -169,7 +181,7 @@ function cert_clean_fields($in, $opts) {
         'course' => form_one_line($in['course'] ?? '', 200),
         'score' => form_one_line($in['score'] ?? '', 80),
         'issued_on' => form_one_line($in['issued_on'] ?? '', 10) ?: date('Y-m-d'),
-        'design' => isset(CERT_DESIGNS[$in['design'] ?? '']) ? $in['design'] : $opts['design'],
+        'design' => isset(CERT_DESIGN_CHOICES[$in['design'] ?? '']) ? $in['design'] : $opts['design'],
         'signer' => form_one_line($in['signer'] ?? $opts['signer'], 100),
         'signer_role' => form_one_line($in['signer_role'] ?? $opts['signer_role'], 100),
         'class_level' => form_one_line($in['class_level'] ?? '', 40),
@@ -179,6 +191,10 @@ function cert_clean_fields($in, $opts) {
         'percent' => cert_percent_text($in['percent'] ?? ''),
         'message' => form_one_line($in['message'] ?? '', 300),
     ];
+    if ($f['design'] === 'ai') {
+        $f['design'] = cert_pick_design($f);
+        $f['ai_design'] = true;                          // the AI may choose a better one when it words the certificate
+    }
     if ($f['name'] === '') {
         return [null, 'Please write the name to put on the certificate.'];
     }
@@ -254,7 +270,30 @@ function cert_fields_from_attempt($attempt, $opts) {
         $f['title'] = $p >= 90 ? 'Certificate of Excellence' : ($p >= 75 ? 'Certificate of Merit' : 'Certificate of Achievement');
     }
     $f['message'] = cert_plain_message($f);
+    if ($f['design'] === 'ai') {
+        $f['design'] = cert_pick_design($f);
+        $f['ai_design'] = true;
+    }
     return $f;
+}
+
+/* A design that suits the certificate, chosen at once (the AI may choose again when it words it). */
+function cert_pick_design($f) {
+    $p = (float) ($f['percent'] ?? 0);
+    $about = strtolower(implode(' ', [$f['subject'] ?? '', $f['chapter'] ?? '', $f['course'] ?? '']));
+    if ($p >= 90) {
+        return 'gold';
+    }
+    if (preg_match('/scien|biolog|physic|chemi|environ|geograph|evs|nature|plant|animal/', $about)) {
+        return 'green';
+    }
+    if (preg_match('/math|algebra|geometr|computer|coding|program|technolog|reasoning|aptitude|quiz/', $about)) {
+        return 'modern';
+    }
+    if (preg_match('/english|bengali|bangla|hindi|sanskrit|language|literat|grammar|history|civics|social|polit|econom|art/', $about)) {
+        return 'royal';
+    }
+    return $p >= 75 ? 'elegant' : 'classic';
 }
 
 /* The wording used without the AI. */
@@ -312,8 +351,9 @@ function cert_ai_wording($settings, $f, $exam = null, $seconds = CERT_AI_SECONDS
                 'line' => ['type' => 'string', 'description' => 'A few words that lead into the exam name, e.g. "for outstanding performance in".'],
                 'message' => ['type' => 'string', 'description' => 'One or two sentences, at most 220 characters.'],
                 'chapter' => ['type' => 'string', 'description' => 'The chapter or topic of the exam, or "" when it is not clear.'],
+                'design' => ['type' => 'string', 'enum' => array_keys(CERT_DESIGNS)],
             ],
-            'required' => ['title', 'line', 'message', 'chapter'],
+            'required' => ['title', 'line', 'message', 'chapter', 'design'],
             'additionalProperties' => false,
         ],
         'prompt' => "Write the wording of this certificate.\n\nTHE FACTS\n" . implode("\n", $lines) . "\n\n" .
@@ -322,9 +362,12 @@ function cert_ai_wording($settings, $f, $exam = null, $seconds = CERT_AI_SECONDS
                     'message: one or two sentences (at most 220 characters) praising the student, naming the subject or chapter and the percentage, ' .
                     "and encouraging them. Do not repeat the student's name.\n" .
                     "chapter: copy the chapter given above. When none is given, write the chapter or topic only if the exam's name or questions make it " .
-                    'clear (e.g. "Light – Reflection and Refraction"); otherwise "".',
+                    'clear (e.g. "Light – Reflection and Refraction"); otherwise "".' . "\n" .
+                    "design: the certificate design that suits this student's subject and result best, one of:\n" .
+                    implode("\n", array_map(function ($k, $v) { return "- $k ($v)"; }, array_keys(CERT_DESIGN_HINTS), CERT_DESIGN_HINTS)),
         'example' => ['title' => 'Certificate of Merit', 'line' => 'for excellent performance in',
-                      'message' => 'Scoring 82% in Atoms and Molecules shows real understanding of Science. Keep up the curiosity and hard work!', 'chapter' => 'Atoms and Molecules'],
+                      'message' => 'Scoring 82% in Atoms and Molecules shows real understanding of Science. Keep up the curiosity and hard work!', 'chapter' => 'Atoms and Molecules',
+                      'design' => 'green'],
         'check' => function ($text) {
             $d = ai_json($text);
             if (!$d || trim((string) ($d['message'] ?? '')) === '') {
@@ -350,6 +393,9 @@ function cert_ai_wording($settings, $f, $exam = null, $seconds = CERT_AI_SECONDS
     }
     if (($f['chapter'] ?? '') === '') {
         $f['chapter'] = form_one_line($d['chapter'] ?? '', 150);
+    }
+    if (!empty($f['ai_design']) && isset(CERT_DESIGNS[$d['design'] ?? ''])) {
+        $f['design'] = $d['design'];                      // only when the admin let the AI choose
     }
     $f['ai_name'] = $ai;
     return [$f, $ai, ''];
@@ -396,11 +442,11 @@ function cert_word_later($settings, $items, $budget = CERT_AI_SECONDS) {
             if (!$c || $c['revoked'] || $c['ai_name'] !== '') {
                 continue;
             }
-            $f = is_array($f) ? $f : $c + ['keep_title' => true];
+            $f = is_array($f) ? $f : $c + ['keep_title' => true, 'ai_design' => cert_options($settings)['design'] === 'ai'];
             $exam = $c['exam_id'] && function_exists('exam_get') ? exam_get($c['exam_id']) : null;
             list($f, $ai) = cert_ai_wording($settings, $f, $exam, min($left, CERT_AI_SECONDS));
             if ($ai !== '') {
-                db_update('site_certificates', ['title' => $f['title'], 'line' => $f['line'], 'message' => $f['message'],
+                db_update('site_certificates', ['title' => $f['title'], 'line' => $f['line'], 'message' => $f['message'], 'design' => $f['design'],
                                                 'chapter' => $f['chapter'], 'ai_name' => $ai], ['code' => $c['code']]);
             }
         }
@@ -415,11 +461,11 @@ function cert_reword($settings, $code) {
         return [false, 'That certificate no longer exists.'];
     }
     $exam = $c['exam_id'] && function_exists('exam_get') ? exam_get($c['exam_id']) : null;
-    list($f, $ai, $why) = cert_ai_wording($settings, $c, $exam);
+    list($f, $ai, $why) = cert_ai_wording($settings, $c + ['ai_design' => cert_options($settings)['design'] === 'ai'], $exam);
     if ($ai === '') {
         return [false, 'The AI could not write the wording: ' . $why];
     }
-    db_update('site_certificates', ['title' => $f['title'], 'line' => $f['line'], 'message' => $f['message'],
+    db_update('site_certificates', ['title' => $f['title'], 'line' => $f['line'], 'message' => $f['message'], 'design' => $f['design'],
                                     'chapter' => $f['chapter'], 'ai_name' => $ai], ['code' => $c['code']]);
     return [true, $ai . ' wrote new wording for ' . $c['code'] . '.'];
 }
@@ -467,7 +513,8 @@ function cert_render($c, $opts) {
     $e = function ($v) { return htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8'); };
     $len = function ($v) { return function_exists('mb_strlen') ? mb_strlen((string) $v, 'UTF-8') : strlen((string) $v); };
     list($site) = form_site_host();
-    $design = isset(CERT_DESIGNS[$c['design']]) ? $c['design'] : 'classic';
+    $design = isset(CERT_DESIGNS[$c['design']]) ? $c['design'] : cert_pick_design($c);
+    $waves = in_array($design, ['elegant', 'royal'], true);   // the designs modelled on a Canva certificate: corner waves
     $seal = '<svg viewBox="0 0 120 120" aria-hidden="true"><g class="cert-seal-rays">' .
             implode('', array_map(function ($i) { return '<path d="M60 4 66 22 54 22Z" transform="rotate(' . ($i * 15) . ' 60 60)"/>'; }, range(0, 23))) .
             '</g><circle cx="60" cy="60" r="40" class="cert-seal-disc"/><circle cx="60" cy="60" r="33" class="cert-seal-ring"/>' .
@@ -478,7 +525,15 @@ function cert_render($c, $opts) {
         $facts['Score'] = $c['score'];                    // older certificates, and a grade typed by the admin
     }
     ob_start(); ?>
-<div class="cert cert-<?= $design ?><?= $c['revoked'] ? ' cert-revoked' : '' ?>">
+<div class="cert cert-<?= $design ?><?= $waves ? ' cert-waves' : '' ?><?= $c['revoked'] ? ' cert-revoked' : '' ?>">
+  <?php if ($waves): ?>
+  <svg class="cert-art" viewBox="0 0 297 210" preserveAspectRatio="none" aria-hidden="true">
+    <g transform="translate(297 0) scale(.6) translate(-297 0)"><path class="cert-art-dark" d="M212 0H297V64C266 54 236 32 212 0Z"/><path class="cert-art-light" d="M244 0H297V38C276 32 257 18 244 0Z"/>
+      <path class="cert-art-gold" d="M190 0H200C222 34 258 58 297 70V76C254 64 218 40 190 0Z"/></g>
+    <g transform="rotate(180 148.5 105) translate(297 0) scale(.6) translate(-297 0)"><path class="cert-art-dark" d="M212 0H297V64C266 54 236 32 212 0Z"/><path class="cert-art-light" d="M244 0H297V38C276 32 257 18 244 0Z"/>
+      <path class="cert-art-gold" d="M190 0H200C222 34 258 58 297 70V76C254 64 218 40 190 0Z"/></g>
+  </svg>
+  <?php endif; ?>
   <div class="cert-frame">
     <div class="cert-inner">
       <?php if (($opts['logo'] ?? '') !== ''): ?>

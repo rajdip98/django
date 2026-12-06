@@ -25,12 +25,17 @@ DATABASE_NAME / DATABASE_USER / DATABASE_PASSWORD (the portal's PostgreSQL) and
 SITE_DB_NAME / SITE_DB_USER / SITE_DB_PASSWORD (the website's MySQL database,
 student2_exam_portal; without them the website uses a database file until the
 admin connects one in Settings → Database).
+DEVELOPER_NAME / DEVELOPER_PHONE (optional) are written into assets/site.js in
+the zip: "Website developed by …" at the bottom of every page and on the About
+page (the admin can change them in Settings).
 
 The zip contains secrets: give it only to the site owner, never commit it.
 """
 import argparse
 import hashlib
+import json
 import os
+import re
 import secrets
 import subprocess
 import sys
@@ -274,7 +279,7 @@ def build(domain, out, admin_user, admin_password, portal_domain=None, contact_e
         def add_file(name, arcname):
             info = zipfile.ZipInfo.from_file(ROOT / name, arcname)
             info.compress_type = zipfile.ZIP_DEFLATED
-            z.writestr(info, (ROOT / name).read_bytes())
+            z.writestr(info, _site_file(name))
 
         def add_text(arcname, text, mode=0o644):
             info = zipfile.ZipInfo(arcname)
@@ -304,6 +309,20 @@ def build(domain, out, admin_user, admin_password, portal_domain=None, contact_e
         add_text(f"{APP}/CPANEL-SETUP.txt", setup)
         add_text("CPANEL-SETUP.txt", setup)
     return out
+
+
+def _site_file(name):
+    """A file's bytes for the zip; assets/site.js gets the developer's name and phone (DEVELOPER_NAME / _PHONE)."""
+    data = (ROOT / name).read_bytes()
+    if name != "html_site/assets/site.js":
+        return data
+    text = data.decode("utf-8")
+    for key, env in (("developer", "DEVELOPER_NAME"), ("developer_phone", "DEVELOPER_PHONE")):
+        value = " ".join(os.environ.get(env, "").split())[:80]
+        if value:
+            quoted = json.dumps(value, ensure_ascii=False).replace("<", "\\u003c").replace(">", "\\u003e")
+            text = re.sub(rf'^(\s*{key}:\s*)""', lambda m: m.group(1) + quoted, text, count=1, flags=re.M)
+    return text.encode("utf-8")
 
 
 def _contact_settings(bare, admin_password, contact_email, site_db=None):
@@ -341,7 +360,7 @@ def build_website(domain, out, admin_password, contact_email="", site_db=None):
             if (ROOT / name).is_file() and rel.name not in SITE_SKIP:
                 info = zipfile.ZipInfo.from_file(ROOT / name, rel.as_posix())
                 info.compress_type = zipfile.ZIP_DEFLATED
-                z.writestr(info, (ROOT / name).read_bytes())
+                z.writestr(info, _site_file(name))
         info = zipfile.ZipInfo("contact-settings.php")
         info.compress_type = zipfile.ZIP_DEFLATED
         info.external_attr = (0o100000 | 0o600) << 16

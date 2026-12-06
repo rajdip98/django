@@ -11,6 +11,8 @@
  *   notice     Short announcement shown in a bar at the top of every page ("" for none).
  *   logo       Set by the website admin (Settings → Logo) when a logo is uploaded; "" shows the drawn cap.
  *   logo_name  "0" hides the website's name beside the uploaded logo.
+ *   developer        The developer's name, shown at the bottom of every page and on the About page ("" hides it).
+ *   developer_phone  The developer's phone number, shown beside the name.
  *
  * The website admin (admin.html → Settings) changes these values for you, and puts them back
  * if this file is uploaded again.
@@ -21,7 +23,9 @@ var SITE = {
   whatsapp: "",
   notice: "",
   logo: "",
-  logo_name: ""
+  logo_name: "",
+  developer: "",
+  developer_phone: ""
 };
 
 (function () {
@@ -341,6 +345,34 @@ var SITE = {
         }
       });
     });
+    // The developer's name and phone ("Website developed by …"): hidden when there is no name.
+    var devName = (SITE.developer || "").trim(), devPhone = (SITE.developer_phone || "").trim();
+    document.querySelectorAll("[data-developer]").forEach(function (el) {
+      if (!devName) { el.hidden = true; return; }
+      var name = el.querySelector("[data-developer-name]"), phone = el.querySelector("[data-developer-phone]");
+      if (name) name.textContent = devName;
+      if (phone) {
+        if (devPhone) { phone.textContent = devPhone; phone.href = "tel:" + devPhone.replace(/[^\d+]/g, ""); }
+        var wrap = phone.closest("[data-developer-phone-wrap]") || phone;
+        wrap.hidden = !devPhone;
+      }
+      el.hidden = false;
+    });
+
+    // A new certificate: the AI is writing its wording; reload when it is ready (for up to two minutes).
+    var wait = document.querySelector("[data-cert-wait]");
+    if (wait && window.fetch) {
+      var tries = 0, code = wait.getAttribute("data-cert-wait");
+      var ask = function () {
+        tries += 1;
+        fetch("certificate.php?ready=1&code=" + encodeURIComponent(code), { cache: "no-store", credentials: "same-origin" })
+          .then(function (r) { return r.json(); })
+          .then(function (d) { if (d && d.ready) { location.reload(); } else if (tries < 60) { setTimeout(ask, 2000); } else { wait.hidden = true; } })
+          .catch(function () { if (tries < 60) setTimeout(ask, 3000); });
+      };
+      setTimeout(ask, 1500);
+    }
+
     var anyContact = SITE.email || SITE.phone || SITE.whatsapp;
     document.querySelectorAll("[data-if-no-contact]").forEach(function (el) { el.hidden = !!anyContact; });
     document.querySelectorAll("[data-if-contact]").forEach(function (el) { el.hidden = !anyContact; });

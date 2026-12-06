@@ -147,7 +147,7 @@ function tools_fix($dir, $settings) {
 
 /* ---- Settings shown on the website: the SITE block at the top of assets/site.js ---- */
 
-const SITE_KEYS = ['email', 'phone', 'whatsapp', 'notice', 'logo', 'logo_name'];   // logo: the uploaded logo's file name; logo_name: "0" hides the name beside it
+const SITE_KEYS = ['email', 'phone', 'whatsapp', 'notice', 'logo', 'logo_name', 'developer', 'developer_phone'];   // logo: the uploaded logo's file name; logo_name: "0" hides the name beside it
 const SITE_SAVED = 'site-settings.json';   // a private copy, put back when a new zip replaced assets/site.js
 
 function tools_site_values() {
@@ -176,7 +176,7 @@ function tools_save_site_values($new) {
         $js = preg_replace_callback('/^(\s*' . $key . ':\s*)"(?:[^"\\\\]|\\\\.)*"/m',
             function ($m) use ($value) { return $m[1] . $value; }, $js, 1, $count);
         if (!$count) {
-            if (!in_array($key, ['notice', 'logo', 'logo_name'], true)) {
+            if (!in_array($key, ['notice', 'logo', 'logo_name', 'developer', 'developer_phone'], true)) {
                 return "assets/site.js is an old version (no “{$key}” line). Upload the website zip again.";
             }
             $js = preg_replace('/^(var SITE = \{\s*\n)/m', '$1  ' . $key . ': ' . $value . ",\n", $js, 1);

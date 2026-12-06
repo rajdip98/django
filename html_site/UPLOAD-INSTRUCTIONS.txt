@@ -37,7 +37,8 @@ Pages
                   that you check and send, or that are sent at once), Check
                   (finds broken pages and moves away files that do not belong
                   here), Settings (contact details, notice bar, form emails,
-                  logo, AI key, AI replies, admin password)
+                  logo, developer's name and phone at the bottom of every
+                  page, AI key, AI replies, admin password)
   logo.php        Shows the logo uploaded in Admin -> Settings -> Logo (PNG,
                   JPG or WebP, up to 2 MB; kept in the private folder)
   certificate.php A certificate (print or save as PDF) and "Check a

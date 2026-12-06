@@ -755,7 +755,7 @@ echo json_encode(['rows' => $rows, 'parts' => $parts, 'sql' => $out]);
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         import json
         data = json.loads(result.stdout)
-        self.assertEqual(data["opts"], ["Certificate of Achievement", "Director", "classic", True, False, "classic"])
+        self.assertEqual(data["opts"], ["Certificate of Achievement", "Director", "ai", True, False, "ai"])   # the AI chooses the design
         # A number typed loosely is still found; 0/O and 1/I are never in a number.
         self.assertEqual(data["clean"], ["SCO-7K3M-Q9XP"] * 3 + ["", "", ""])
         self.assertTrue(data["newcode"])
@@ -795,16 +795,24 @@ echo json_encode(['rows' => $rows, 'parts' => $parts, 'sql' => $out]);
         db_prepare(db(), false);
         $out = [];
         $opts = cert_options([]);
-        $base = ['status' => 'done', 'passed' => true, 'name' => 'Rina', 'email' => 'rina@example.test', 'exam_title' => 'Maths', 'exam_id' => '',
+        $base = ['status' => 'done', 'passed' => true, 'name' => 'Rina', 'email' => 'rina@example.test', 'exam_title' => 'Mock Test', 'exam_id' => '',
                  'score' => 9, 'total' => 10, 'submitted' => strtotime('2026-11-20 10:00:00')];
         $titles = [];
         foreach ([95, 80, 60] as $i => $p) {
             list($code) = cert_issue_for_attempt(['id' => "t$i", 'percent' => $p] + $base, $opts, []);
             $titles[] = cert_get($code)['title'];
+            $designs[] = cert_get($code)['design'];
         }
         list($code) = cert_issue_for_attempt(['id' => 'chosen', 'percent' => 95] + $base, cert_options(['cert_title' => 'Certificate of Participation']), []);
         $titles[] = cert_get($code)['title'];
         $out['titles'] = $titles;
+        $out['designs'] = $designs;
+        $out['pick'] = [cert_pick_design(['subject' => 'Science', 'percent' => '70%']), cert_pick_design(['subject' => 'Bengali', 'percent' => '80%']),
+                        cert_pick_design(['course' => 'Maths quiz', 'percent' => '62%']), cert_pick_design(['subject' => 'Science', 'percent' => '95%']),
+                        array_keys(CERT_DESIGN_HINTS) === array_keys(CERT_DESIGNS), cert_clean_fields(['name' => 'A', 'design' => 'ai', 'subject' => 'History'], $opts)[0]['design'],
+                        !empty(cert_clean_fields(['name' => 'A', 'design' => 'ai'], $opts)[0]['ai_design']), empty(cert_clean_fields(['name' => 'A', 'design' => 'gold'], $opts)[0]['ai_design']),
+                        strpos(cert_render(['design' => 'royal'] + cert_get($code), $opts), 'class="cert-art"') !== false,
+                        strpos(cert_render(['design' => 'classic'] + cert_get($code), $opts), 'class="cert-art"') === false];
         $out['nokey'] = [cert_word_later([], ['SCO-AAAA-AAAA' => null]), cert_word_later(['gemini_key' => 'x'], []), $GLOBALS['site_after_jobs'] ?? []];
         $out['logo'] = [site_logo_name(['site_logo' => '../../etc/passwd']), site_logo_name(['site_logo' => 'abc.php']), site_logo_url([]),
                         strpos(site_logo_html(['site_name' => 'My <School>']), '<svg') === 0,
@@ -822,6 +830,8 @@ echo json_encode(['rows' => $rows, 'parts' => $parts, 'sql' => $out]);
         data = json.loads(body)
         self.assertEqual(data["titles"], ["Certificate of Excellence", "Certificate of Merit", "Certificate of Achievement",
                                           "Certificate of Participation"])   # by the score, unless the admin chose a title
+        self.assertEqual(data["designs"], ["gold", "elegant", "classic"])      # "the AI chooses": a quick choice at once
+        self.assertEqual(data["pick"], ["green", "royal", "modern", "gold", True, "royal", True, True, True, True])
         self.assertEqual(data["nokey"], [False, False, []])                    # no AI key: nothing waits
         self.assertEqual(data["logo"], ["", "", "", True, True, "image/webp", "", "", ""])
         logo = (HTML_SITE / "logo.php").read_text(encoding="utf-8")
@@ -838,6 +848,26 @@ echo json_encode(['rows' => $rows, 'parts' => $parts, 'sql' => $out]);
         self.assertIn("save_logo", admin)
         extras = (HTML_SITE / "admin-extras.php").read_text(encoding="utf-8")
         self.assertIn("cert_word_later($settings, $new, CERT_AI_BATCH_SECONDS)", extras)
+        self.assertIn("CERT_DESIGN_CHOICES", extras)
+        cert_page = (HTML_SITE / "certificate.php").read_text(encoding="utf-8")
+        self.assertIn("data-cert-wait", cert_page)
+        self.assertIn("$_GET['ready']", cert_page)
+        self.assertIn("[data-cert-wait]", site_js)
+
+    def test_developer_credit_on_every_page(self):
+        """"Website developed by …": filled from assets/site.js, which the zip builder or the admin fills in."""
+        for page in sorted(HTML_SITE.glob("*.html")):
+            if page.name == "admin.html":
+                continue
+            self.assertIn("data-developer hidden", page.read_text(encoding="utf-8"), page.name)
+        self.assertIn("data-developer hidden", (HTML_SITE / "site-layout.php").read_text(encoding="utf-8"))
+        about = (HTML_SITE / "about.html").read_text(encoding="utf-8")
+        self.assertIn('class="about-developer" data-developer hidden', about)
+        site_js = (HTML_SITE / "assets" / "site.js").read_text(encoding="utf-8")
+        self.assertIn('developer: ""', site_js)
+        self.assertIn('developer_phone: ""', site_js)
+        self.assertIn("'developer', 'developer_phone'", (HTML_SITE / "admin-tools.php").read_text(encoding="utf-8"))
+        self.assertIn('name="developer"', (HTML_SITE / "admin.php").read_text(encoding="utf-8"))
 
     @skipUnless(shutil.which("php"), "PHP is not installed")
     def test_shop_orders_and_utr_checks(self):
