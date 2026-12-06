@@ -36,18 +36,21 @@ function admin_extras_post($action, $settings) {
                 admin_redirect(['view' => 'certificates', '#' => 'make']);
             }
             $aiNote = '';
-            if (!empty($_POST['use_ai'])) {
-                // What the admin typed stays; the AI writes the rest of the wording.
+            $useAi = !empty($_POST['use_ai']);
+            if ($useAi) {
+                // What the admin typed stays; the AI writes the rest of the wording, just after this page is sent.
                 $f['keep_title'] = trim((string) ($_POST['title'] ?? '')) !== '';
                 $f['keep_line'] = $f['line'] !== '';
                 $f['keep_message'] = $f['message'] !== '';
-                list($f, $ai, $why) = cert_ai_wording($settings, $f);
-                $aiNote = $ai !== '' ? " $ai wrote the wording." : ' The AI could not write the wording (' . $why . '), so a plain wording was used.';
             }
-            if ($f['message'] === '' && empty($_POST['use_ai']) && ($f['percent'] !== '' || $f['subject'] !== '' || $f['chapter'] !== '')) {
-                $f['message'] = cert_plain_message($f);
+            if ($f['message'] === '' && ($useAi || $f['percent'] !== '' || $f['subject'] !== '' || $f['chapter'] !== '')) {
+                $f['message'] = cert_plain_message($f);       // ready at once; the AI's wording replaces it in a few seconds
             }
             $code = cert_create($f);
+            if ($useAi) {
+                $aiNote = cert_word_later($settings, [$code => $f]) ? ' The AI is writing its wording now: it shows in a few seconds (open the certificate again).'
+                                                                     : ' A plain wording was used (add an AI key in Settings for the AI to write it).';
+            }
             $mailed = !empty($_POST['send_email']) && $f['email'] !== '' && cert_email($settings, cert_get($code), $opts);
             admin_flash('Certificate ' . $code . ' was made for ' . $f['name'] . '.' . $aiNote .
                         ($mailed ? ' Its link was emailed to ' . $f['email'] . '.' : (!empty($_POST['send_email']) && $f['email'] !== '' ? ' The email could not be sent.' : '')));
@@ -62,7 +65,7 @@ function admin_extras_post($action, $settings) {
                 admin_flash($attempt['name'] . ' did not pass this exam. To give a certificate anyway, make it by hand in Certificates.');
                 admin_redirect(['view' => 'results', 'exam' => (int) ($_POST['filter_exam'] ?? 0) ?: '']);
             }
-            list($code, $new) = cert_issue_for_attempt($attempt, $opts, $settings);
+            list($code, $new) = cert_issue_for_attempt($attempt, $opts, $settings);   // at once: the AI words it after the page is sent
             $mailed = $new && !empty($_POST['send_email']) && cert_email($settings, cert_get($code), $opts);
             admin_flash(($new ? 'Certificate ' . $code . ' was made for ' : 'Certificate ' . $code . ' was already made for ') . $attempt['name'] . '.' .
                         ($mailed ? ' Its link was emailed to the student.' : ''));
@@ -76,8 +79,8 @@ function admin_extras_post($action, $settings) {
             }
             list($made, $had, $mailed, $worded) = admin_certs_for_exam($settings, $opts, $examId, !empty($_POST['send_email']));
             admin_flash($made || $had ? "$made new certificate(s) for “" . $exam['title'] . "”" . ($had ? " ($had student(s) already had one)" : '') . '.' .
-                                        ($made && $opts['ai'] && ai_keys($settings) ? " The AI wrote the wording of $worded" .
-                                            ($worded < $made ? ' (the others have a plain wording: “✨ Reword” writes theirs)' : '') . '.' : '') .
+                                        ($worded ? ' They are ready now; the AI is writing their wording and it shows over the next few minutes' .
+                                                   ' (any it cannot finish keep a plain wording: “✨ Reword” writes theirs).' : '') .
                                         (!empty($_POST['send_email']) ? " $mailed email(s) sent." : '')
                                       : 'Nobody has passed “' . $exam['title'] . '” yet.');
             admin_redirect(['view' => 'certificates', 'exam' => $examId]);
@@ -160,7 +163,7 @@ function admin_extras_back() {
             'page' => max(1, (int) ($_POST['page'] ?? 1))];
 }
 
-/* Certificates for everyone who passed an exam (their best passed result; once per student). Returns [made, had one, emailed]. */
+/* Certificates for everyone who passed an exam (their best passed result; once per student). Returns [made, had one, emailed, being worded by the AI]. */
 function admin_certs_for_exam($settings, $opts, $examId, $email) {
     $best = [];
     foreach (results_all() as $r) {
@@ -176,9 +179,9 @@ function admin_certs_for_exam($settings, $opts, $examId, $email) {
     foreach (db_all('SELECT email FROM site_certificates WHERE exam_id = ?', [$examId]) as $row) {
         $haveFor[strtolower($row['email'])] = true;
     }
-    $made = $had = $mailed = $worded = 0;
+    $made = $had = $mailed = 0;
+    $new = [];
     @set_time_limit(300);
-    $start = microtime(true);
     foreach ($best as $who => $r) {
         if (isset($haveFor[$who])) {
             $had++;
@@ -188,11 +191,10 @@ function admin_certs_for_exam($settings, $opts, $examId, $email) {
         if (!$attempt) {
             continue;
         }
-        $left = (int) (CERT_AI_BATCH_SECONDS - (microtime(true) - $start));   // the AI words them while there is time
-        list($code, $new) = cert_issue_for_attempt($attempt, $opts, $settings, $left >= 10 ? min($left, CERT_AI_SECONDS) : 0);
-        if ($code && $new) {
+        list($code, $isNew) = cert_issue_for_attempt($attempt, $opts, $settings, 0);   // at once, with a plain wording
+        if ($code && $isNew) {
             $made++;
-            $worded += cert_get($code)['ai_name'] !== '' ? 1 : 0;
+            $new[$code] = null;
             if ($email && cert_email($settings, cert_get($code), $opts)) {
                 $mailed++;
             }
@@ -200,6 +202,8 @@ function admin_certs_for_exam($settings, $opts, $examId, $email) {
             $had++;
         }
     }
+    // The AI rewords the new ones after the page is sent, so the admin does not wait.
+    $worded = $opts['ai'] && cert_word_later($settings, $new, CERT_AI_BATCH_SECONDS) ? count($new) : 0;
     return [$made, $had, $mailed, $worded];
 }
 
@@ -437,7 +441,7 @@ function admin_certificates_render($csrf, $settings, $q, $page) {
                     <option value="<?= (int) $e['id'] ?>"<?= $examFilter === (int) $e['id'] ? ' selected' : '' ?>><?= h($e['title']) ?> (<?= $n ?> passed)</option>
                     <?php endforeach; ?></select></div>
                 <div class="field field-check"><label><input type="checkbox" name="send_email" value="1" checked> Email each student their certificate</label></div>
-                <button class="btn btn-primary" name="action" value="cert_exam_passed" data-busy="Making the certificates (up to a minute)…">Make the certificates</button>
+                <button class="btn btn-primary" name="action" value="cert_exam_passed" data-busy="Making the certificates…">Make the certificates</button>
               </form>
               <p class="small muted" style="margin:12px 0 0">One student: Results → “🏅 Certificate” next to their result.</p>
             </div>

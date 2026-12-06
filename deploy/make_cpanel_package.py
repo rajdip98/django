@@ -70,7 +70,8 @@ A. WEBSITE AND CONTACT FORM (2 minutes)
       finds such files and moves them away.
    2. Open https://{domain}/contact.html and send a test message.
       It is saved and emailed to: {contact_to}
-      Website admin: https://{domain}/admin.html
+      Website admin: https://{domain}/admin.html (not linked from the website:
+      type this address or bookmark it)
       (password: {password_note})
       Not in your inbox? Look in the spam folder. To change the address,
       edit public_html/contact-settings.php.

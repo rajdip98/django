@@ -47,6 +47,9 @@ p { margin: 0 0 1em; }
 .site-header .logo svg path:first-of-type { fill: #fff; }
 .site-header .logo svg path:last-of-type { fill: var(--sun); }
 .logo svg { width: 32px; height: 32px; flex-shrink: 0; }
+.logo-img { display: block; height: 42px; width: auto; max-width: 210px; object-fit: contain; flex-shrink: 0; }
+.admin-logo-preview { display: flex; align-items: center; gap: 14px; padding: 14px; border: 1px dashed #cfd4e6; border-radius: 12px; background: #fff; margin-bottom: 16px; }
+.admin-logo-preview .logo { color: var(--brand-dark); }
 .nav-links { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 4px; list-style: none; margin: 0; padding: 0; }
 .nav-links a { color: #3a3f5c; text-decoration: none; padding: 8px 12px; border-radius: 8px; font-weight: 600; }
 .logo span, .nav-links a, .nav-links .btn { white-space: nowrap; }
@@ -411,6 +414,7 @@ body.admin .nav-links a { white-space: nowrap; }
 .cert-inner { position: absolute; inset: 2.6cqw 6cqw; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
 .cert p { margin: 0; }
 .cert-brand { display: block; height: 11.5cqw; width: auto; aspect-ratio: 1; flex: 0 1 auto; min-height: 6.5cqw; object-fit: contain; border-radius: 50%; margin: 0 0 .5cqw; filter: drop-shadow(0 .25cqw .5cqw rgba(15, 25, 90, .3)); }
+.cert-brand-own { aspect-ratio: auto; max-width: 40cqw; border-radius: 0; filter: none; }
 .cert-org { font-family: var(--font); font-weight: 800; font-size: 1.45cqw; letter-spacing: .14em; text-transform: uppercase; color: var(--c1); }
 .cert-title { font-size: 4cqw; font-weight: 700; color: var(--c1); letter-spacing: .02em; line-height: 1.1; margin-top: .5cqw !important; }
 .cert-small { font-family: var(--font); font-size: 1.25cqw; letter-spacing: .25em; text-transform: uppercase; color: #6a6f88; margin-top: 1.1cqw !important; }

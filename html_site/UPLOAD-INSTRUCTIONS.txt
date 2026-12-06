@@ -26,7 +26,7 @@ Pages
   contact.php     Sends the contact form: saves each message and emails it to you
                   (needs PHP, which every cPanel / hPanel plan has)
   register.php    Creates the student's account and emails you and the student
-  admin.html      Admin sign-in (linked at the bottom of every page)
+  admin.html      Admin sign-in (not linked from the website: type the address)
   admin.php       Website admin (password from contact-settings.php): Exams
                   (write exams; add questions by hand, from a pasted question
                   paper, or from a PDF – with AI if you add an AI key; open them
@@ -37,7 +37,9 @@ Pages
                   that you check and send, or that are sent at once), Check
                   (finds broken pages and moves away files that do not belong
                   here), Settings (contact details, notice bar, form emails,
-                  AI key, AI replies, admin password)
+                  logo, AI key, AI replies, admin password)
+  logo.php        Shows the logo uploaded in Admin -> Settings -> Logo (PNG,
+                  JPG or WebP, up to 2 MB; kept in the private folder)
   certificate.php A certificate (print or save as PDF) and "Check a
                   certificate" by its number, e.g. SCO-7K3M-Q9XP
   shop.php        The shop: e-books, notes and question banks
@@ -83,8 +85,8 @@ website's database. Until you connect MySQL (part 5), that is the file
 student2_exam_portal.sqlite in the private folder contact-messages next to
 public_html, with the students, exams and results: download a copy of the
 folder now and then (backup). Read, answer and download them
-in the website admin, https://studentcartonline.in/admin.html (the "Admin" link
-at the bottom of every page), with the password.
+in the website admin, https://studentcartonline.in/admin.html (it is not linked
+from the website: type this address, or bookmark it), with the password.
 (The ready-made cPanel package from deploy/make_cpanel_package.py makes this
 file for you.)
 

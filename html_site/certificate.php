@@ -30,7 +30,7 @@ if (isset($_GET['attempt'])) {
         site_redirect('certificate.php?code=' . rawurlencode($have['code']));
     }
     if (!$have && $opts['auto'] && ($attempt['status'] ?? '') === 'done' && !empty($attempt['passed'])) {
-        list($code) = cert_issue_for_attempt($attempt, $opts, $settings);   // the AI writes its wording (a few seconds)
+        list($code) = cert_issue_for_attempt($attempt, $opts, $settings);   // at once; the AI polishes its wording after the page is sent
         site_redirect('certificate.php?code=' . rawurlencode($code));
     }
     site_flash($have ? 'This certificate was cancelled. Please contact us if you think this is a mistake.'
@@ -77,12 +77,12 @@ list($site) = form_site_host();
   <title><?= h($cert['title'] . ' – ' . $cert['name']) ?> – <?= h($opts['org']) ?></title>
   <meta name="theme-color" content="#22248f">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="assets/style.css?v=20261216">
+  <link rel="stylesheet" href="assets/style.css?v=20261217">
   <style>@page { size: A4 landscape; margin: 0; }</style>
 </head>
 <body class="cert-page">
   <div class="cert-bar no-print">
-    <a class="logo" href="index.html"><?= SITE_LOGO ?><span>Student Cart Online</span></a>
+    <a class="logo" href="index.html"><?= site_logo_html($settings) ?></a>
     <span class="cert-bar-actions">
       <?php if (!$cert['revoked']): ?><button class="btn btn-primary btn-sm" type="button" data-print>🖨️ Print / Save as PDF</button><?php endif; ?>
       <a class="btn btn-light btn-sm" href="<?= student_current() ? 'student.php' : 'certificate.php' ?>"><?= student_current() ? 'My account' : 'Check another' ?></a>
@@ -100,6 +100,6 @@ list($site) = form_site_host();
     <?= cert_render($cert, $opts) ?>
     <p class="small muted center no-print">Anyone can check this certificate at <?= h($site) ?>/certificate.php with its number.</p>
   </main>
-  <script src="assets/site.js?v=20261215"></script>
+  <script src="assets/site.js?v=20261217"></script>
 </body>
 </html>

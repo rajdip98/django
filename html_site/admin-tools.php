@@ -147,7 +147,7 @@ function tools_fix($dir, $settings) {
 
 /* ---- Settings shown on the website: the SITE block at the top of assets/site.js ---- */
 
-const SITE_KEYS = ['email', 'phone', 'whatsapp', 'notice'];
+const SITE_KEYS = ['email', 'phone', 'whatsapp', 'notice', 'logo', 'logo_name'];   // logo: the uploaded logo's file name; logo_name: "0" hides the name beside it
 const SITE_SAVED = 'site-settings.json';   // a private copy, put back when a new zip replaced assets/site.js
 
 function tools_site_values() {
@@ -176,10 +176,10 @@ function tools_save_site_values($new) {
         $js = preg_replace_callback('/^(\s*' . $key . ':\s*)"(?:[^"\\\\]|\\\\.)*"/m',
             function ($m) use ($value) { return $m[1] . $value; }, $js, 1, $count);
         if (!$count) {
-            if ($key !== 'notice') {
+            if (!in_array($key, ['notice', 'logo', 'logo_name'], true)) {
                 return "assets/site.js is an old version (no “{$key}” line). Upload the website zip again.";
             }
-            $js = preg_replace('/^(var SITE = \{\s*\n)/m', '$1  notice: ' . $value . ",\n", $js, 1);
+            $js = preg_replace('/^(var SITE = \{\s*\n)/m', '$1  ' . $key . ': ' . $value . ",\n", $js, 1);
         }
     }
     if (@file_put_contents($file, $js, LOCK_EX) === false) {
@@ -211,6 +211,7 @@ function tools_save_settings($settings) {
     $keep = [];
     foreach (['to', 'from', 'site_name', 'salt', 'password_sha256', 'password', 'anthropic_key', 'gemini_key', 'gemini_model', 'ai_first', 'ai_speed',
               'cert_org', 'cert_title', 'cert_signer', 'cert_signer_role', 'cert_design', 'cert_auto', 'cert_ai',
+              'site_logo', 'site_logo_name', 'site_logo_cert',
               'reply_mode', 'reply_signature', 'reply_notes',
               'upi_id', 'upi_name', 'upi_qr', 'shop_note', 'shop_need_shot', 'shop_notify', 'shop_notify_new',
               'shop_auto', 'shop_auto_max', 'shop_auto_day', 'shop_auto_utrdate',

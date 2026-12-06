@@ -56,6 +56,97 @@ function contact_storage_dir() {
     return null;
 }
 
+/* ---- The website's logo (Admin → Settings → Logo): kept in the private folder, shown by logo.php ---- */
+
+const SITE_LOGO_MAX = 2097152;                                      // 2 MB
+const SITE_LOGO_TYPES = ['image/png' => 'png', 'image/jpeg' => 'jpg', 'image/webp' => 'webp'];
+const SITE_LOGO_SVG = '<svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#fff"/><path d="M32 14 8 25l24 11 18-8.3V40h4V25L32 14Z" fill="#3b3fd8"/><path d="M18 33v8c0 4 6.3 8 14 8s14-4 14-8v-8l-14 6.4L18 33Z" fill="#8f93f0"/></svg>';
+
+function site_logo_dir() {
+    $base = contact_storage_dir();
+    if (!$base) {
+        return null;
+    }
+    $dir = "$base/logo";
+    if (!is_dir($dir) && !@mkdir($dir, 0700, true)) {
+        return null;
+    }
+    return $dir;
+}
+
+/* The type of a picture by its content (not its name): PNG, JPG or WebP, or ''. */
+function site_picture_type($file) {
+    $head = (string) @file_get_contents($file, false, null, 0, 16);
+    if (strncmp($head, "\x89PNG\r\n\x1a\n", 8) === 0) {
+        return 'image/png';
+    }
+    if (strncmp($head, "\xFF\xD8\xFF", 3) === 0) {
+        return 'image/jpeg';
+    }
+    if (substr($head, 0, 4) === 'RIFF' && substr($head, 8, 4) === 'WEBP') {
+        return 'image/webp';
+    }
+    return '';
+}
+
+/* The uploaded logo's file name ('' for none) and its full path. */
+function site_logo_name($settings) {
+    $name = (string) ($settings['site_logo'] ?? '');
+    return preg_match('/^[a-f0-9]{16}\.(png|jpg|webp)$/', $name) ? $name : '';
+}
+
+function site_logo_path($settings) {
+    $name = site_logo_name($settings);
+    $dir = $name !== '' ? site_logo_dir() : null;
+    return $dir && is_file("$dir/$name") ? "$dir/$name" : null;
+}
+
+/* The logo's web address (it changes with each new logo, so browsers never show an old one), or ''. */
+function site_logo_url($settings) {
+    return site_logo_path($settings) ? 'logo.php?v=' . substr(site_logo_name($settings), 0, 16) : '';
+}
+
+/* The logo in the header: the uploaded picture, or the drawn cap. Then the site's name, unless the admin hid it. */
+function site_logo_html($settings = null) {
+    $settings = $settings ?? contact_settings();
+    $name = htmlspecialchars(form_one_line($settings['site_name'] ?? 'Student Cart Online', 80) ?: 'Student Cart Online', ENT_QUOTES, 'UTF-8');
+    $url = site_logo_url($settings);
+    if ($url === '') {
+        return SITE_LOGO_SVG . '<span>' . $name . '</span>';
+    }
+    $showName = (string) ($settings['site_logo_name'] ?? '1') !== '0';
+    return '<img class="logo-img" src="' . $url . '" alt="' . ($showName ? '' : $name) . '">' . ($showName ? '<span>' . $name . '</span>' : '');
+}
+
+/* Keeps an uploaded logo ($_FILES entry). Returns [file name, problem]. */
+function site_logo_keep($f) {
+    if (!$f || ($f['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
+        return ['', ''];
+    }
+    if ($f['error'] !== UPLOAD_ERR_OK || !is_uploaded_file($f['tmp_name'])) {
+        return ['', in_array($f['error'], [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true)
+            ? 'The logo is too big (up to 2 MB).' : 'The logo did not arrive. Please try again.'];
+    }
+    if ($f['size'] > SITE_LOGO_MAX) {
+        return ['', 'The logo is too big (up to 2 MB).'];
+    }
+    $type = site_picture_type($f['tmp_name']);
+    $size = $type !== '' ? @getimagesize($f['tmp_name']) : false;
+    if ($type === '' || !$size || $size[0] < 16 || $size[1] < 16) {
+        return ['', 'Please choose a PNG, JPG or WebP picture for the logo (a PNG with a clear background looks best).'];
+    }
+    $dir = site_logo_dir();
+    if (!$dir) {
+        return ['', 'The private folder for the logo could not be made on the server.'];
+    }
+    $name = bin2hex(random_bytes(8)) . '.' . SITE_LOGO_TYPES[$type];
+    if (!@move_uploaded_file($f['tmp_name'], "$dir/$name")) {
+        return ['', 'The logo could not be saved on the server.'];
+    }
+    @chmod("$dir/$name", 0600);
+    return [$name, ''];
+}
+
 function form_reply($status, $ok, $message, $extra = []) {
     http_response_code($status);
     echo json_encode(['ok' => $ok, 'message' => $message] + $extra);

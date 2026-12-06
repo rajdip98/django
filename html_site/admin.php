@@ -224,6 +224,31 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         $problem = $problem ?: tools_save_site_values($new);
         admin_flash($problem ?: 'Saved. The website shows the new details within a few minutes (reload the page).');
         admin_redirect(['view' => 'settings']);
+    } elseif ($action === 'save_logo') {
+        list($name, $problem) = site_logo_keep($_FILES['logo'] ?? null);
+        if ($problem !== '') {
+            admin_flash($problem . ' Nothing was changed.');
+            admin_redirect(['view' => 'settings', '#' => 'logo']);
+        }
+        $new = $settings;
+        $old = site_logo_path($settings);
+        if ($name !== '' || !empty($_POST['logo_remove'])) {
+            $new['site_logo'] = $name;
+        }
+        $new['site_logo_name'] = empty($_POST['logo_name']) ? '0' : '1';
+        $new['site_logo_cert'] = empty($_POST['logo_cert']) ? '0' : '1';
+        if (!tools_save_settings($new)) {
+            admin_flash('contact-settings.php could not be saved: in cPanel → File Manager, give it permission 600 or 644 and try again.');
+            admin_redirect(['view' => 'settings', '#' => 'logo']);
+        }
+        if ($old && ($name !== '' || !empty($_POST['logo_remove']))) {
+            @unlink($old);
+        }
+        $logo = site_logo_name($new);
+        $problem = tools_save_site_values(['logo' => $logo, 'logo_name' => $new['site_logo_name'] === '0' ? '0' : '']);
+        admin_flash($problem ?: ($name !== '' ? 'The new logo is on the website now (reload a page to see it).'
+                                              : (!empty($_POST['logo_remove']) ? 'The logo was removed: the website shows the drawn cap again.' : 'Saved.')));
+        admin_redirect(['view' => 'settings', '#' => 'logo']);
     } elseif ($action === 'save_email') {
         $to = tools_valid_emails((string) ($_POST['to'] ?? ''));
         $from = form_one_line($_POST['from'] ?? '', 254);
@@ -422,13 +447,13 @@ function admin_registration_rows($rows, $csrf, $back, $actions = true) {
   <title><?= $signedIn ? h(ucfirst($view === 'registrations' ? 'students' : $view)) . ' – ' : '' ?>Admin – Student Cart Online</title>
   <meta name="theme-color" content="#22248f">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="assets/style.css?v=20261216">
+  <link rel="stylesheet" href="assets/style.css?v=20261217">
 </head>
 <body class="admin">
   <a class="skip-link" href="#main">Skip to content</a>
   <header class="site-header">
     <div class="container nav">
-      <a class="logo" href="index.html"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#fff"/><path d="M32 14 8 25l24 11 18-8.3V40h4V25L32 14Z" fill="#3b3fd8"/><path d="M18 33v8c0 4 6.3 8 14 8s14-4 14-8v-8l-14 6.4L18 33Z" fill="#8f93f0"/></svg><span>Student Cart Online</span></a>
+      <a class="logo" href="index.html"><?= site_logo_html($settings ?? null) ?></a>
 <?php if ($signedIn): ?>
       <button class="menu-toggle" type="button" aria-controls="nav-links" aria-expanded="false" aria-label="Open menu">&#9776; Menu</button>
       <ul class="nav-links" id="nav-links">
@@ -695,6 +720,29 @@ function admin_registration_rows($rows, $csrf, $back, $actions = true) {
             items and payment screenshots are not in it: they stay in the private folder.)</p>
           <p><a class="btn btn-ghost" href="admin.php?download=database" download>⬇ Download the database (.sql)</a></p>
         </div>
+        <div class="card" id="logo" style="margin-top:24px">
+          <h2>Logo</h2>
+          <p class="muted small">Your logo is shown at the top of every page of the website, in this admin and (if you tick it) on
+            certificates. A PNG with a clear (transparent) background looks best; up to 2 MB. It is shown about 42 pixels high.</p>
+          <?php $logoUrl = site_logo_url($settings); ?>
+          <div class="admin-logo-preview">
+            <span class="logo"><?= site_logo_html($settings) ?></span>
+            <span class="small muted"><?= $logoUrl !== '' ? 'Your uploaded logo, as the website shows it.' : 'No logo uploaded yet: the website shows this drawn cap.' ?></span>
+          </div>
+          <form method="post" action="admin.php" enctype="multipart/form-data">
+            <input type="hidden" name="csrf" value="<?= h($csrf) ?>">
+            <div class="field"><label for="s-logo"><?= $logoUrl !== '' ? 'Upload a new logo (optional)' : 'Upload your logo' ?></label>
+              <input type="file" id="s-logo" name="logo" accept="image/png,image/jpeg,image/webp"></div>
+            <div class="field field-check"><label><input type="checkbox" name="logo_name" value="1"<?= (string) ($settings['site_logo_name'] ?? '1') !== '0' ? ' checked' : '' ?>>
+              Show the website’s name next to the logo (untick it when your logo already has the name in it)</label></div>
+            <div class="field field-check"><label><input type="checkbox" name="logo_cert" value="1"<?= (string) ($settings['site_logo_cert'] ?? '1') !== '0' ? ' checked' : '' ?>>
+              Print the logo on certificates</label></div>
+            <?php if ($logoUrl !== ''): ?>
+            <div class="field field-check"><label><input type="checkbox" name="logo_remove" value="1"> Remove the logo (go back to the drawn cap)</label></div>
+            <?php endif; ?>
+            <button class="btn btn-primary" name="action" value="save_logo" data-busy="Saving…">Save the logo</button>
+          </form>
+        </div>
         <div class="grid grid-2 admin-settings" style="margin-top:24px">
           <div class="card">
             <h2>Contact details on the website</h2>
@@ -867,7 +915,7 @@ function admin_registration_rows($rows, $csrf, $back, $actions = true) {
       </div>
     </div>
   </footer>
-  <script src="assets/site.js?v=20261215"></script>
+  <script src="assets/site.js?v=20261217"></script>
 <?php if ($signedIn && $view === 'exam'): ?>
   <script src="assets/admin-exams.js?v=20261209"></script>
 <?php endif; ?>

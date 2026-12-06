@@ -129,7 +129,7 @@ function site_flash($text = null) {
     return $flash;
 }
 
-const SITE_LOGO = '<svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#fff"/><path d="M32 14 8 25l24 11 18-8.3V40h4V25L32 14Z" fill="#3b3fd8"/><path d="M18 33v8c0 4 6.3 8 14 8s14-4 14-8v-8l-14 6.4L18 33Z" fill="#8f93f0"/></svg>';
+const SITE_LOGO = SITE_LOGO_SVG;   // the drawn cap; site_logo_html() shows the uploaded logo instead, when there is one
 
 function page_start($title, $active = '', $bodyClass = '') {
     site_security_headers();
@@ -146,13 +146,13 @@ function page_start($title, $active = '', $bodyClass = '') {
   <title><?= h($title) ?> – Student Cart Online</title>
   <meta name="theme-color" content="#22248f">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="assets/style.css?v=20261216">
+  <link rel="stylesheet" href="assets/style.css?v=20261217">
 </head>
 <body<?= $bodyClass ? ' class="' . h($bodyClass) . '"' : '' ?>>
   <a class="skip-link" href="#main">Skip to content</a>
   <header class="site-header">
     <div class="container nav">
-      <a class="logo" href="index.html"><?= SITE_LOGO ?><span>Student Cart Online</span></a>
+      <a class="logo" href="index.html"><?= site_logo_html() ?></a>
       <button class="menu-toggle" type="button" aria-controls="nav-links" aria-expanded="false" aria-label="Open menu">&#9776; Menu</button>
       <ul class="nav-links" id="nav-links">
 <?php foreach ($nav as list($href, $label, $key)): ?>
@@ -183,7 +183,7 @@ function page_end() {
       </div>
     </div>
   </footer>
-  <script src="assets/site.js?v=20261215"></script>
+  <script src="assets/site.js?v=20261217"></script>
 </body>
 </html>
 <?php

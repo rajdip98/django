@@ -28,8 +28,55 @@ const CERT_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';     // no 0/O or 1/I: 
 const CERT_TITLES = ['Certificate of Achievement', 'Certificate of Excellence', 'Certificate of Merit',
                      'Certificate of Participation', 'Certificate of Completion', 'Certificate of Appreciation'];
 const CERT_LOGO_IMAGE = 'assets/cert-logo.webp';
-const CERT_AI_SECONDS = 45;          // the longest one certificate waits for the AI's wording
-const CERT_AI_BATCH_SECONDS = 50;    // "everyone who passed": the AI writes the wording until then, plain wording after
+const CERT_AI_SECONDS = 45;          // the longest the AI may take over one certificate's wording
+const CERT_AI_BATCH_SECONDS = 240;   // "everyone who passed": the AI rewords them for this long, after the page is sent
+
+/*
+ * Work that runs after the page has been sent, so nobody waits for it: the browser gets the whole
+ * answer (and the session is unlocked), then the jobs run. Used for the AI's certificate wording.
+ */
+function site_after_response($job) {
+    if (empty($GLOBALS['site_after_jobs'])) {
+        $GLOBALS['site_after_jobs'] = [];
+        register_shutdown_function('site_run_after_response');
+    }
+    $GLOBALS['site_after_jobs'][] = $job;
+}
+
+function site_run_after_response() {
+    $jobs = $GLOBALS['site_after_jobs'] ?? [];
+    $GLOBALS['site_after_jobs'] = [];
+    if (!$jobs) {
+        return;
+    }
+    @ignore_user_abort(true);
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        session_write_close();                        // the student's next page must not wait for this one
+    }
+    if (!headers_sent()) {
+        $body = '';
+        while (ob_get_level() > 0) {
+            $body .= (string) ob_get_clean();
+        }
+        header('Content-Length: ' . strlen($body));
+        header('Connection: close');
+        echo $body;
+    }
+    flush();
+    if (function_exists('litespeed_finish_request')) {
+        litespeed_finish_request();
+    } elseif (function_exists('fastcgi_finish_request')) {
+        fastcgi_finish_request();
+    }
+    @set_time_limit(CERT_AI_BATCH_SECONDS + 60);
+    foreach ($jobs as $job) {
+        try {
+            $job();
+        } catch (Throwable $e) {
+            error_log('After-response job failed: ' . $e->getMessage());
+        }
+    }
+}
 
 /* The admin's choices for certificates (Admin → Certificates → Design), with their defaults. */
 function cert_options($settings) {
@@ -38,11 +85,14 @@ function cert_options($settings) {
     return [
         'org' => $org !== '' ? $org : form_one_line($settings['site_name'] ?? 'Student Cart Online', 80),
         'title' => trim((string) ($settings['cert_title'] ?? '')) ?: CERT_TITLES[0],
+        'title_chosen' => trim((string) ($settings['cert_title'] ?? '')) !== '',   // else the title follows the score
         'signer' => trim((string) ($settings['cert_signer'] ?? '')),
         'signer_role' => trim((string) ($settings['cert_signer_role'] ?? '')) ?: 'Director',
         'design' => isset(CERT_DESIGNS[$design]) ? $design : 'classic',
         'auto' => (string) ($settings['cert_auto'] ?? '1') !== '0',
         'ai' => (string) ($settings['cert_ai'] ?? '1') !== '0',
+        // The logo uploaded in Settings → Logo, when the admin wants it on certificates ('' = the usual badge).
+        'logo' => (string) ($settings['site_logo_cert'] ?? '1') !== '0' ? site_logo_url($settings) : '',
     ];
 }
 
@@ -198,6 +248,11 @@ function cert_fields_from_attempt($attempt, $opts) {
         'class_level' => $class, 'subject' => (string) ($exam['subject'] ?? ''), 'chapter' => (string) ($exam['chapter'] ?? ''),
         'marks' => $marks, 'percent' => cert_percent_text($attempt['percent']),
     ];
+    if (empty($opts['title_chosen'])) {
+        // No title chosen in Certificates → Design: the same rule the AI follows, so the title is right at once.
+        $p = (float) $attempt['percent'];
+        $f['title'] = $p >= 90 ? 'Certificate of Excellence' : ($p >= 75 ? 'Certificate of Merit' : 'Certificate of Achievement');
+    }
     $f['message'] = cert_plain_message($f);
     return $f;
 }
@@ -301,8 +356,10 @@ function cert_ai_wording($settings, $f, $exam = null, $seconds = CERT_AI_SECONDS
 }
 
 /*
- * The certificate of a passed attempt: the one it has, or a new one (worded by the AI when there is
- * a key and Certificates → Design allows it). Returns [code, new?] or [null, false].
+ * The certificate of a passed attempt: the one it has, or a new one. A new one is made at once with
+ * a plain wording, so nobody waits; when there is an AI key and Certificates → Design allows it, the
+ * AI rewrites its line and message just after the page is sent ($seconds = 0: no AI).
+ * Returns [code, new?] or [null, false].
  */
 function cert_issue_for_attempt($attempt, $opts, $settings = null, $seconds = CERT_AI_SECONDS) {
     if (($attempt['status'] ?? '') !== 'done' || empty($attempt['passed'])) {
@@ -312,16 +369,43 @@ function cert_issue_for_attempt($attempt, $opts, $settings = null, $seconds = CE
     if ($have) {
         return [$have['code'], false];
     }
-    $f = cert_fields_from_attempt($attempt, $opts);
+    $code = cert_create(cert_fields_from_attempt($attempt, $opts));
     if ($settings !== null && $opts['ai'] && $seconds > 0) {
-        $exam = function_exists('exam_get') ? exam_get((int) $attempt['exam_id']) : null;
-        list($f) = cert_ai_wording($settings, $f, $exam, $seconds);
-        $have = cert_for_attempt($attempt['id']);       // made meanwhile (a second click)
-        if ($have) {
-            return [$have['code'], false];
-        }
+        cert_word_later($settings, [$code => null], $seconds);
     }
-    return [cert_create($f), true];
+    return [$code, true];
+}
+
+/*
+ * The AI words certificates after the page is sent: $items is code => the fields to word (with the
+ * admin's keep_* choices), or code => null for the saved certificate (its title stays as it is, so
+ * a certificate already opened keeps its title). Returns true when the AI will try.
+ */
+function cert_word_later($settings, $items, $budget = CERT_AI_SECONDS) {
+    if (!$items || !ai_keys($settings) || !function_exists('curl_init')) {
+        return false;
+    }
+    site_after_response(function () use ($settings, $items, $budget) {
+        $start = microtime(true);
+        foreach ($items as $code => $f) {
+            $left = (int) ($budget - (microtime(true) - $start));
+            if ($left < 8) {
+                break;
+            }
+            $c = cert_get($code);
+            if (!$c || $c['revoked'] || $c['ai_name'] !== '') {
+                continue;
+            }
+            $f = is_array($f) ? $f : $c + ['keep_title' => true];
+            $exam = $c['exam_id'] && function_exists('exam_get') ? exam_get($c['exam_id']) : null;
+            list($f, $ai) = cert_ai_wording($settings, $f, $exam, min($left, CERT_AI_SECONDS));
+            if ($ai !== '') {
+                db_update('site_certificates', ['title' => $f['title'], 'line' => $f['line'], 'message' => $f['message'],
+                                                'chapter' => $f['chapter'], 'ai_name' => $ai], ['code' => $c['code']]);
+            }
+        }
+    });
+    return true;
 }
 
 /* Writes a certificate's wording again with the AI. Returns [ok, text for the admin]. */
@@ -397,7 +481,11 @@ function cert_render($c, $opts) {
 <div class="cert cert-<?= $design ?><?= $c['revoked'] ? ' cert-revoked' : '' ?>">
   <div class="cert-frame">
     <div class="cert-inner">
+      <?php if (($opts['logo'] ?? '') !== ''): ?>
+      <img class="cert-brand cert-brand-own" src="<?= $e($opts['logo']) ?>" alt="<?= $e($opts['org']) ?>">
+      <?php else: ?>
       <img class="cert-brand" src="<?= CERT_LOGO_IMAGE ?>" alt="<?= $e($opts['org']) ?>" width="560" height="560">
+      <?php endif; ?>
       <p class="cert-org"><?= $e($opts['org']) ?></p>
       <p class="cert-title"><?= $e($c['title']) ?></p>
       <p class="cert-small">This is proudly presented to</p>

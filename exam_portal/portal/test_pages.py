@@ -258,7 +258,8 @@ class HtmlSiteTests(TestCase):
                      "cert-store.php", "reply-store.php", "shop-store.php", "admin-shop.php", "db-export.php",
                      "student2_exam_portal-2026-12-05-101500.sql"):
             self.assertRegex(name, denied)
-        self.assertIn("Disallow: /admin", (HTML_SITE / "robots.txt").read_text())
+        # robots.txt does not name the admin (that would tell everyone where it is): its pages say "noindex".
+        self.assertNotIn("admin", (HTML_SITE / "robots.txt").read_text())
         self.assertNotIn("admin", (HTML_SITE / "sitemap.xml").read_text())
         old = (HTML_SITE / "contact-messages.php").read_text()
         self.assertIn("Location: admin.php", old)
@@ -272,10 +273,20 @@ class HtmlSiteTests(TestCase):
         self.assertIn("'gemini_key'", exams)
         self.assertIn("'gemini_key', 'gemini_model'", (HTML_SITE / "admin-tools.php").read_text(encoding="utf-8"))
 
-    def test_every_page_links_to_admin(self):
-        for name in self.pages:
-            if name != "admin.html":
-                self.assertIn('href="admin.html"', (HTML_SITE / name).read_text(encoding="utf-8"), name)
+    def test_admin_is_hidden_from_the_website(self):
+        """The admin opens only by typing studentcartonline.in/admin.html: no page links to it, the
+        crawlers are not told where it is, and its pages ask search engines not to list them."""
+        php_pages = [p.name for p in HTML_SITE.glob("*.php") if not p.name.startswith("admin")]
+        for name in self.pages + php_pages + ["assets/site.js", "sitemap.xml"]:
+            if name in ("admin.html", "contact-messages.php"):
+                continue
+            text = (HTML_SITE / name).read_text(encoding="utf-8")
+            self.assertNotIn('href="admin.html"', text, name)
+            self.assertNotIn('href="admin.php', text, name)
+            self.assertNotIn(">Admin</a>", text, name)
+        self.assertNotIn("admin", (HTML_SITE / "robots.txt").read_text(encoding="utf-8").lower())
+        self.assertIn('<meta name="robots" content="noindex, nofollow">', (HTML_SITE / "admin.html").read_text(encoding="utf-8"))
+        self.assertIn("header('X-Robots-Tag: noindex, nofollow');", (HTML_SITE / "admin.php").read_text(encoding="utf-8"))
 
     @skipUnless(shutil.which("php"), "PHP is not installed")
     def test_php_files_are_valid(self):
@@ -771,6 +782,62 @@ echo json_encode(['rows' => $rows, 'parts' => $parts, 'sql' => $out]);
         self.assertEqual(data["render2"], [True, True, True, True, True, True, True])   # logo, class, details; the grade only on older ones
         self.assertEqual(data["upgrade"], ["7", True, True, 1, ""])
         self.assertTrue((HTML_SITE / "assets" / "cert-logo.webp").read_bytes()[8:12] == b"WEBP")
+
+    @skipUnless(shutil.which("php"), "PHP is not installed")
+    def test_certificates_are_made_at_once_and_the_logo(self):
+        """A certificate is made at once (the AI words it after the page is sent); the title follows the score; logo helpers."""
+        check = subprocess.run(["php", "-r", "exit(class_exists('PDO') && in_array('sqlite', PDO::getAvailableDrivers()) ? 0 : 1);"])
+        if check.returncode:
+            self.skipTest("PHP has no pdo_sqlite")
+        script = r"""
+        require 'reply-store.php';
+        db(new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]));
+        db_prepare(db(), false);
+        $out = [];
+        $opts = cert_options([]);
+        $base = ['status' => 'done', 'passed' => true, 'name' => 'Rina', 'email' => 'rina@example.test', 'exam_title' => 'Maths', 'exam_id' => '',
+                 'score' => 9, 'total' => 10, 'submitted' => strtotime('2026-11-20 10:00:00')];
+        $titles = [];
+        foreach ([95, 80, 60] as $i => $p) {
+            list($code) = cert_issue_for_attempt(['id' => "t$i", 'percent' => $p] + $base, $opts, []);
+            $titles[] = cert_get($code)['title'];
+        }
+        list($code) = cert_issue_for_attempt(['id' => 'chosen', 'percent' => 95] + $base, cert_options(['cert_title' => 'Certificate of Participation']), []);
+        $titles[] = cert_get($code)['title'];
+        $out['titles'] = $titles;
+        $out['nokey'] = [cert_word_later([], ['SCO-AAAA-AAAA' => null]), cert_word_later(['gemini_key' => 'x'], []), $GLOBALS['site_after_jobs'] ?? []];
+        $out['logo'] = [site_logo_name(['site_logo' => '../../etc/passwd']), site_logo_name(['site_logo' => 'abc.php']), site_logo_url([]),
+                        strpos(site_logo_html(['site_name' => 'My <School>']), '<svg') === 0,
+                        strpos(site_logo_html(['site_name' => 'My <School>']), '<span>My &lt;School&gt;</span>') !== false,
+                        site_picture_type(__DIR__ . '/assets/cert-logo.webp'), site_picture_type(__FILE__ ?: 'index.html'),
+                        cert_options([])['logo'], cert_options(['site_logo_cert' => '0'])['logo']];
+        site_after_response(function () { echo "|job ran"; });
+        echo json_encode($out, JSON_UNESCAPED_UNICODE);
+        """
+        result = subprocess.run(["php", "-r", script], capture_output=True, text=True, cwd=HTML_SITE)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        import json
+        body, _, after = result.stdout.partition("|")
+        self.assertEqual(after, "job ran")                                     # jobs run once the page is sent
+        data = json.loads(body)
+        self.assertEqual(data["titles"], ["Certificate of Excellence", "Certificate of Merit", "Certificate of Achievement",
+                                          "Certificate of Participation"])   # by the score, unless the admin chose a title
+        self.assertEqual(data["nokey"], [False, False, []])                    # no AI key: nothing waits
+        self.assertEqual(data["logo"], ["", "", "", True, True, "image/webp", "", "", ""])
+        logo = (HTML_SITE / "logo.php").read_text(encoding="utf-8")
+        self.assertIn("nosniff", logo)
+        self.assertIn("site_logo_path(", logo)
+        tools = (HTML_SITE / "admin-tools.php").read_text(encoding="utf-8")
+        self.assertIn("'logo'", tools)
+        self.assertIn("'site_logo_cert'", tools)
+        site_js = (HTML_SITE / "assets" / "site.js").read_text(encoding="utf-8")
+        self.assertIn('logo: ""', site_js)
+        admin = (HTML_SITE / "admin.php").read_text(encoding="utf-8")
+        self.assertIn('id="logo"', admin)
+        self.assertIn('enctype="multipart/form-data"', admin)
+        self.assertIn("save_logo", admin)
+        extras = (HTML_SITE / "admin-extras.php").read_text(encoding="utf-8")
+        self.assertIn("cert_word_later($settings, $new, CERT_AI_BATCH_SECONDS)", extras)
 
     @skipUnless(shutil.which("php"), "PHP is not installed")
     def test_shop_orders_and_utr_checks(self):

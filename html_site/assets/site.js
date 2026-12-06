@@ -9,6 +9,8 @@
  *   phone      Phone number shown on the contact page, e.g. "+91 98765 43210".
  *   whatsapp   WhatsApp number with country code and no spaces or +, e.g. "919876543210".
  *   notice     Short announcement shown in a bar at the top of every page ("" for none).
+ *   logo       Set by the website admin (Settings → Logo) when a logo is uploaded; "" shows the drawn cap.
+ *   logo_name  "0" hides the website's name beside the uploaded logo.
  *
  * The website admin (admin.html → Settings) changes these values for you, and puts them back
  * if this file is uploaded again.
@@ -17,7 +19,9 @@ var SITE = {
   email: "",
   phone: "",
   whatsapp: "",
-  notice: ""
+  notice: "",
+  logo: "",
+  logo_name: ""
 };
 
 (function () {
@@ -36,6 +40,23 @@ var SITE = {
   }
 
   ready(function () {
+    // The logo uploaded in the website admin (Settings → Logo), in place of the drawn cap.
+    if (/^[a-f0-9]{16}\.(png|jpg|webp)$/.test(SITE.logo || "")) {
+      document.querySelectorAll(".site-header .logo").forEach(function (a) {
+        var svg = a.querySelector("svg"), name = a.querySelector("span");
+        if (!svg) return;
+        var img = el("img", "logo-img");
+        img.src = "logo.php?v=" + SITE.logo.slice(0, 16);
+        img.alt = "";
+        img.onerror = function () { img.replaceWith(svg); if (name) name.hidden = false; };   // the logo was removed meanwhile
+        if (SITE.logo_name === "0" && name) {
+          name.hidden = true;
+          img.alt = name.textContent;
+        }
+        svg.replaceWith(img);
+      });
+    }
+
     // Menu: a logged-in student sees "My account" in place of Log in / Register.
     var signedIn = /(?:^|;\s*)sco_in=1/.test(document.cookie);
     if (signedIn) {
