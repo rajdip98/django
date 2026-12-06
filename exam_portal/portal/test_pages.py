@@ -854,6 +854,29 @@ echo json_encode(['rows' => $rows, 'parts' => $parts, 'sql' => $out]);
         self.assertIn("$_GET['ready']", cert_page)
         self.assertIn("[data-cert-wait]", site_js)
 
+    @skipUnless(shutil.which("php"), "PHP is not installed")
+    def test_saved_settings_come_back_after_a_new_zip(self):
+        """A new zip replaces assets/site.js: each value it left empty gets the admin's saved value back."""
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            site = Path(tmp) / "public_html"
+            shutil.copytree(HTML_SITE, site, ignore=shutil.ignore_patterns("contact-messages", "contact-settings.php"))
+            script = r"""
+            require 'contact-storage.php';
+            require 'admin-tools.php';
+            tools_save_site_values(['email' => 'help@example.test', 'logo' => 'abcdef0123456789.png', 'developer' => 'Old Name']);
+            $js = file_get_contents('assets/site.js');
+            $fresh = preg_replace('/^(\s*(email|logo|developer):\s*)"[^"]*"/m', '$1""', $js);
+            file_put_contents('assets/site.js', str_replace('developer: ""', 'developer: "New Name"', $fresh));
+            tools_restore_site_values();
+            echo json_encode(array_intersect_key(tools_site_values(), array_flip(['email', 'logo', 'developer', 'phone'])));
+            """
+            result = subprocess.run(["php", "-r", script], capture_output=True, text=True, cwd=site)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            import json
+            self.assertEqual(json.loads(result.stdout), {"email": "help@example.test", "phone": "", "logo": "abcdef0123456789.png",
+                                                         "developer": "New Name"})   # the zip's own value stays
+
     def test_developer_credit_on_every_page(self):
         """"Website developed by …": filled from assets/site.js, which the zip builder or the admin fills in."""
         for page in sorted(HTML_SITE.glob("*.html")):
@@ -876,6 +899,7 @@ echo json_encode(['rows' => $rows, 'parts' => $parts, 'sql' => $out]);
         if check.returncode:
             self.skipTest("PHP has no pdo_sqlite")
         script = r"""
+        $_SERVER['REMOTE_ADDR'] = 'test-' . uniqid();   // a fresh "too many tries" count for each run
         require 'shop-store.php';
         db(new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]));
         db_prepare(db(), false);

@@ -199,9 +199,16 @@ function tools_restore_site_values() {
     if (!is_array($saved)) {
         return;
     }
+    // Each value the new file left empty gets its saved value back (the zip may fill in some, such as the developer's name).
     $now = tools_site_values();
-    if (!array_filter($now, 'strlen') && array_filter($saved, 'strlen')) {
-        tools_save_site_values(array_intersect_key($saved, array_flip(SITE_KEYS)));
+    $back = [];
+    foreach (array_intersect_key($saved, array_flip(SITE_KEYS)) as $key => $value) {
+        if (($now[$key] ?? '') === '' && (string) $value !== '') {
+            $back[$key] = (string) $value;
+        }
+    }
+    if ($back) {
+        tools_save_site_values($back);
     }
 }
 
