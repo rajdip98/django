@@ -220,9 +220,11 @@ if (isset($_GET['result'])) {
             : 'You left full screen ' . (int) $attempt['leaves'] . ' time' . ($attempt['leaves'] == 1 ? '' : 's') . ' during the exam.' ?></p><?php endif; ?>
         <?php if ($attempt['negative'] > 0): ?><p class="small muted center"><?= fmt_num($attempt['negative']) ?> mark(s) taken off for each wrong answer. Pass mark: <?= (int) $attempt['pass_percent'] ?>%.</p>
         <?php else: ?><p class="small muted center">Pass mark: <?= (int) $attempt['pass_percent'] ?>%.</p><?php endif; ?>
-        <?php $certFlash = site_flash(); $cert = $attempt['passed'] ? cert_for_attempt($attempt['id']) : null;
-              $certOpen = $cert ? !$cert['revoked'] : ($attempt['passed'] && cert_options(contact_settings())['auto']); ?>
+        <?php $certFlash = site_flash(); $cert = cert_for_attempt($attempt['id']); $certOpts = cert_options(contact_settings());
+              $certOpen = $cert ? !$cert['revoked'] : ($certOpts['auto'] && cert_attempt_earns($attempt, $certOpts));
+              $certMailed = $cert && !$cert['revoked'] && $certOpts['mail'] && $cert['email'] !== '' && time() - strtotime($cert['created_at']) < 900; ?>
         <?php if ($certFlash): ?><p class="notice notice-info" role="status"><?= h($certFlash) ?></p><?php endif; ?>
+        <?php if ($certMailed): ?><p class="notice notice-info center" role="status">🏅 Your <?= h($cert['title']) ?> is ready, and we are emailing it to <strong><?= h($cert['email']) ?></strong>.</p><?php endif; ?>
         <p class="btn-row center">
           <?php if ($certOpen): ?><a class="btn btn-primary" href="certificate.php?attempt=<?= h($attempt['id']) ?>"<?= $cert ? '' : ' data-busy="Making your certificate…"' ?>>🏅 <?= $cert ? 'Your certificate' : 'Get your certificate' ?></a><?php endif; ?>
           <a class="btn <?= $certOpen ? 'btn-ghost' : 'btn-primary' ?>" href="student.php">My account</a>

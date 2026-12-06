@@ -160,9 +160,13 @@ file for you.)
      second phone or computer.
   4. Students open https://studentcartonline.in/exams.html, register, and take
      the exam. Their results are in the admin → Results.
-  5. Certificates: a student who passes gets one from the result page. Or make
-     them in the admin → Certificates (by hand, or for everyone who passed an
-     exam). Anyone can check one at /certificate.php with its number.
+  5. Certificates are made by themselves: the moment a logged-in student's
+     exam ends, their certificate is made from their marks (90%+ Excellence,
+     75%+ Merit, a pass Achievement, below the pass mark Participation) and
+     emailed to the address they registered with. Turn each part on or off in
+     the admin → Certificates → Design. You can also make them there by hand,
+     or for every student of one exam or of all exams ("All exams") at once.
+     Anyone can check one at /certificate.php with its number.
      They show the logo and the student's class, subject, chapter, marks and
      percentage; the AI (Gemini) writes the wording.
 

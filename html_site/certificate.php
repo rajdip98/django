@@ -29,7 +29,7 @@ if (isset($_GET['attempt'])) {
     if ($have && !$have['revoked']) {
         site_redirect('certificate.php?code=' . rawurlencode($have['code']));
     }
-    if (!$have && $opts['auto'] && ($attempt['status'] ?? '') === 'done' && !empty($attempt['passed'])) {
+    if (!$have && $opts['auto'] && cert_attempt_earns($attempt, $opts)) {
         list($code) = cert_issue_for_attempt($attempt, $opts, $settings);   // at once; the AI polishes its wording after the page is sent
         site_redirect('certificate.php?code=' . rawurlencode($code));
     }

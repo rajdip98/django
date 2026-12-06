@@ -855,6 +855,112 @@ echo json_encode(['rows' => $rows, 'parts' => $parts, 'sql' => $out]);
         self.assertIn("[data-cert-wait]", site_js)
 
     @skipUnless(shutil.which("php"), "PHP is not installed")
+    def test_certificate_made_and_emailed_when_an_exam_ends(self):
+        """The moment a logged-in student's exam ends, a certificate by their marks is made and emailed to their registered address."""
+        check = subprocess.run(["php", "-r", "exit(class_exists('PDO') && in_array('sqlite', PDO::getAvailableDrivers()) ? 0 : 1);"])
+        if check.returncode:
+            self.skipTest("PHP has no pdo_sqlite")
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            site = Path(tmp) / "public_html"
+            shutil.copytree(HTML_SITE, site, ignore=shutil.ignore_patterns("contact-messages", "contact-settings.php"))
+            mailbox = Path(tmp) / "mails.txt"
+            sendmail = Path(tmp) / "sendmail.sh"
+            sendmail.write_text('#!/bin/sh\ncat >> "%s"\necho "=====END=====" >> "%s"\n' % (mailbox, mailbox), encoding="utf-8")
+            sendmail.chmod(0o755)
+            script = r"""
+            require 'cert-store.php';
+            db(new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]));
+            db_prepare(db(), false);
+            $set = function ($s) { file_put_contents(__DIR__ . '/contact-settings.php', '<?php return ' . var_export($s, true) . ';'); };
+            $set(['cert_ai' => '0']);
+            $out = [];
+            $student = function ($email, $first) {
+                student_create(['email' => $email, 'first_name' => $first, 'last_name' => 'Das', 'phone' => '', 'learner_type' => 'school',
+                                'board' => '', 'class_level' => '9', 'institution' => '', 'guardian_email' => ''], 'secret-pass-1');
+                return student_get($email);
+            };
+            $e = exam_save(['title' => 'Class 9 Maths – Test 1', 'subject' => 'Maths', 'attempts' => 0, 'pass_percent' => 50, 'lock' => false,
+                            'shuffle' => false, 'shuffle_options' => false] + exam_defaults());
+            exam_add_items($e['id'], [['type' => 'mcq', 'question' => '2 + 2 = ?', 'options' => ['3', '4'], 'answer' => 'b'],
+                                      ['type' => 'mcq', 'question' => '3 + 3 = ?', 'options' => ['6', '7'], 'answer' => 'a'],
+                                      ['type' => 'mcq', 'question' => '5 + 5 = ?', 'options' => ['9', '10'], 'answer' => 'b'],
+                                      ['type' => 'mcq', 'question' => '1 + 1 = ?', 'options' => ['2', '3'], 'answer' => 'a']]);
+            exam_change($e['id'], function ($x) { $x['published'] = true; return $x; });
+            $exam = exam_get($e['id']);
+            $take = function ($who, $right) use ($exam) {
+                list($a) = attempt_start($exam, student_get($who));
+                $answers = [];
+                foreach ($a['questions'] as $i => $q) {
+                    $answers[$q['id']] = $i < $right ? (string) $q['answer'] : (string) (1 - (int) $q['answer']);
+                }
+                $done = attempt_finish(attempt_get($a['id']), $answers);
+                $c = cert_for_attempt($a['id']);
+                return [$done['percent'], $c ? $c['title'] : null, $c ? $c['email'] : null];
+            };
+            $student('rina@example.test', 'Rina');
+            $student('ajay@example.test', 'Ajay');
+            $student('nil@example.test', 'Nil');
+            $out['rina'] = $take('rina@example.test', 4);                    // 100%: Excellence
+            $out['ajay'] = $take('ajay@example.test', 1);                    // 25%, below the pass mark: Participation
+            list($n) = attempt_start($exam, student_get('nil@example.test'));
+            $out['nil'] = cert_for_attempt(attempt_finish(attempt_get($n['id']))['id']);   // nothing answered: none
+            $out['again'] = $take('rina@example.test', 2);                   // worse than her first: no second one
+            $out['better'] = $take('ajay@example.test', 3);                  // 75%, better than before: Merit
+            $out['twice'] = [cert_auto_after_exam(attempt_get(cert_get(certs_for_email('rina@example.test')[0]['code'])['attempt_id']))];
+            $set(['cert_ai' => '0', 'cert_participation' => '0']);
+            $student('tia@example.test', 'Tia');
+            $out['noparticipation'] = $take('tia@example.test', 1);
+            $set(['cert_ai' => '0', 'cert_auto' => '0']);
+            $student('om@example.test', 'Om');
+            $out['off'] = $take('om@example.test', 4);
+            $set(['cert_ai' => '0', 'cert_mail' => '0']);
+            $student('jay@example.test', 'Jay');
+            $out['nomail'] = $take('jay@example.test', 4);
+            $out['count'] = count(certs_all());
+            $out['earns'] = [cert_attempt_earns(['status' => 'open', 'passed' => true], cert_options([])),
+                             cert_attempt_earns(['status' => 'done', 'passed' => false, 'correct' => 0, 'wrong' => 2], cert_options([])),
+                             cert_attempt_earns(['status' => 'done', 'passed' => false, 'correct' => 0, 'wrong' => 2], cert_options(['cert_participation' => '0']))];
+            echo json_encode($out, JSON_UNESCAPED_UNICODE);
+            """
+            result = subprocess.run(["php", "-d", "sendmail_path=" + str(sendmail), "-r", script], capture_output=True, text=True, cwd=site)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            data = json.loads(result.stdout)
+            self.assertEqual(data["rina"], [100, "Certificate of Excellence", "rina@example.test"])
+            self.assertEqual(data["ajay"], [25, "Certificate of Participation", "ajay@example.test"])
+            self.assertIsNone(data["nil"])
+            self.assertEqual(data["again"], [50, None, None])
+            self.assertEqual(data["better"], [75, "Certificate of Merit", "ajay@example.test"])
+            self.assertEqual(data["twice"], [None])                           # never made (or emailed) twice
+            self.assertEqual(data["noparticipation"], [25, None, None])
+            self.assertEqual(data["off"], [100, None, None])
+            self.assertEqual(data["nomail"][1], "Certificate of Excellence")
+            self.assertEqual(data["count"], 4)
+            self.assertEqual(data["earns"], [False, True, False])
+            import base64
+            import email
+            mails = [email.message_from_string(m) for m in mailbox.read_text(encoding="utf-8").split("=====END=====\n") if m.strip()]
+            self.assertEqual([m["To"] for m in mails], ["rina@example.test", "ajay@example.test", "ajay@example.test"])   # not Jay: email off
+            first = {p.get_content_type(): p.get_payload(decode=True).decode("utf-8") for p in mails[0].walk() if not p.is_multipart()}
+            self.assertEqual(sorted(first), ["text/html", "text/plain"])
+            subject = base64.b64decode(mails[0]["Subject"].split("?")[3]).decode("utf-8")
+            self.assertTrue(subject.startswith("Certificate of Excellence – "), subject)
+            for needed in ["Dear Rina,", "Class 9 Maths – Test 1", "Marks: 4 / 4", "Percentage: 100%", "/certificate.php?code=SCO-"]:
+                self.assertIn(needed, first["text/plain"])
+            for needed in ["Open your certificate", "Certificate of Excellence", "100%", "certificate.php?code=SCO-"]:
+                self.assertIn(needed, first["text/html"])
+            second = [p.get_payload(decode=True).decode("utf-8") for p in mails[1].walk() if p.get_content_type() == "text/plain"][0]
+            self.assertIn("Thank you for taking part!", second)
+            self.assertIn("Keep practising", second)
+        extras = (HTML_SITE / "admin-extras.php").read_text(encoding="utf-8")
+        for needed in ['name="cert_mail"', 'name="cert_participation"', '<option value="all">']:
+            self.assertIn(needed, extras)
+        tools = (HTML_SITE / "admin-tools.php").read_text(encoding="utf-8")
+        self.assertIn("'cert_mail', 'cert_participation'", tools)
+        store = (HTML_SITE / "exam-store.php").read_text(encoding="utf-8")
+        self.assertIn("attempt_after_finish($finished)", store)
+
+    @skipUnless(shutil.which("php"), "PHP is not installed")
     def test_saved_settings_come_back_after_a_new_zip(self):
         """A new zip replaces assets/site.js: each value it left empty gets the admin's saved value back."""
         import tempfile

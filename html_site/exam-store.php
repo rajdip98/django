@@ -644,11 +644,13 @@ function exam_text_answer_ok($given, $accepted) {
 
 /* Marks the attempt and records the result. $posted: answers sent with the last click (or null). */
 function attempt_finish($attempt, $posted = null, $note = '') {
-    $finished = db_tx(function ($pdo) use ($attempt, $posted, $note) {
+    $justDone = false;
+    $finished = db_tx(function ($pdo) use ($attempt, $posted, $note, &$justDone) {
         $a = attempt_get($attempt['id'], $pdo, true);
         if (!$a || $a['status'] !== 'open') {
             return $a;
         }
+        $justDone = true;
         $now = time();
         $answers = (array) $a['answers'];
         if ($posted !== null && $now <= $a['deadline'] + EXAM_GRACE_SECONDS) {
@@ -694,7 +696,27 @@ function attempt_finish($attempt, $posted = null, $note = '') {
         db_update('site_attempts', $row, ['id' => $a['id']], $pdo);
         return $a;
     });
+    if ($justDone && $finished) {
+        attempt_after_finish($finished);
+    }
     return $finished ?: $attempt;
+}
+
+/*
+ * Once, when an exam has just ended: the student's certificate is made (and emailed after the page
+ * is sent) when Certificates → Design says so. A problem there never stops the result being saved.
+ */
+function attempt_after_finish($attempt) {
+    try {
+        if (!function_exists('cert_auto_after_exam') && is_file(__DIR__ . '/cert-store.php')) {
+            require_once __DIR__ . '/cert-store.php';
+        }
+        if (function_exists('cert_auto_after_exam')) {
+            cert_auto_after_exam($attempt);
+        }
+    } catch (Throwable $e) {
+        error_log('Certificate after the exam failed: ' . $e->getMessage());
+    }
 }
 
 function attempt_finish_if_expired($attempt) {

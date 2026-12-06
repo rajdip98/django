@@ -179,7 +179,8 @@ foreach ($certs as $c) {
         $certByAttempt[$c['attempt_id']] = $c['code'];
     }
 }
-$certAuto = cert_options(contact_settings())['auto'];
+$certOpts = cert_options(contact_settings());
+$certAuto = $certOpts['auto'];
 $purchases = [];
 try {
     $purchases = shop_orders_of($student['email']);
@@ -230,7 +231,7 @@ page_start('My account', 'account'); ?>
               <td><span class="tag <?= $r['Result'] === 'Passed' ? 'tag-green' : 'tag-red' ?>"><?= h($r['Result']) ?></span></td>
               <td class="admin-actions"><a class="btn btn-ghost btn-sm" href="exam.php?result=<?= h($r['Attempt']) ?>">See answers</a>
                 <?php if (isset($certByAttempt[$r['Attempt']])): ?><a class="btn btn-ghost btn-sm" href="certificate.php?code=<?= h($certByAttempt[$r['Attempt']]) ?>">🏅 Certificate</a>
-                <?php elseif ($certAuto && $r['Result'] === 'Passed'): ?><a class="btn btn-ghost btn-sm" href="certificate.php?attempt=<?= h($r['Attempt']) ?>" data-busy="Making it…">🏅 Get certificate</a><?php endif; ?></td></tr>
+                <?php elseif ($certAuto && ($r['Result'] === 'Passed' || ($certOpts['participation'] && (int) $r['Correct'] + (int) $r['Wrong'] > 0))): ?><a class="btn btn-ghost btn-sm" href="certificate.php?attempt=<?= h($r['Attempt']) ?>" data-busy="Making it…">🏅 Get certificate</a><?php endif; ?></td></tr>
           <?php endforeach; ?>
           </tbody>
         </table></div>

@@ -102,7 +102,9 @@ function reply_facts($settings) {
     $v = reply_site_values();
     $facts = "Website: $siteName (https://$site). Students register free, log in, and take timed online exams in the browser (phone or computer, no app). " .
              "Results with the marked answers are shown as soon as an exam is submitted, and are under \"My account\". " .
-             (cert_options($settings)['auto'] ? "Students who pass an exam can open the result and get a certificate (Print / Save as PDF). "
+             (cert_options($settings)['auto'] ? "When a logged-in student finishes an exam, their certificate is made at once from their marks" .
+                                                (cert_options($settings)['mail'] ? " and emailed to the address they registered with" : "") .
+                                                "; it is also on the result page and under \"My account\" (Print / Save as PDF). "
                                               : "Certificates are given by the team. ") .
              "A certificate's code can be checked at https://$site/certificate.php. " .
              "Forgot password: the \"Forgot your password?\" link on the log in page sends a reset link by email. " .

@@ -61,8 +61,9 @@ function admin_extras_post($action, $settings) {
                 admin_flash('That result no longer exists.');
                 admin_redirect(['view' => 'results']);
             }
-            if (empty($attempt['passed'])) {
-                admin_flash($attempt['name'] . ' did not pass this exam. To give a certificate anyway, make it by hand in Certificates.');
+            if (!cert_attempt_earns($attempt, $opts)) {
+                admin_flash($attempt['name'] . ' did not pass this exam. To give a certificate anyway, make it by hand in Certificates' .
+                            ' (or turn on certificates of participation in Certificates → Design).');
                 admin_redirect(['view' => 'results', 'exam' => (int) ($_POST['filter_exam'] ?? 0) ?: '']);
             }
             list($code, $new) = cert_issue_for_attempt($attempt, $opts, $settings);   // at once: the AI words it after the page is sent
@@ -71,6 +72,15 @@ function admin_extras_post($action, $settings) {
                         ($mailed ? ' Its link was emailed to the student.' : ''));
             admin_redirect(['view' => 'certificates', 'q' => $code]);
         case 'cert_exam_passed':
+            if (($_POST['exam'] ?? '') === 'all') {
+                // Every exam at once: each student who took one gets their certificate (by their marks), emailed to them.
+                list($made, $had, $mailed, $worded) = admin_certs_for_exam($settings, $opts, null, !empty($_POST['send_email']));
+                admin_flash($made || $had ? "$made new certificate(s) for all exams" . ($had ? " ($had already made)" : '') . '.' .
+                                            ($worded ? ' They are ready now; the AI is writing their wording and it shows over the next few minutes.' : '') .
+                                            (!empty($_POST['send_email']) ? " $mailed email(s) sent to the students’ registered addresses." : '')
+                                          : 'No student has a result that earns a certificate yet.');
+                admin_redirect(['view' => 'certificates']);
+            }
             $examId = (int) ($_POST['exam'] ?? 0);
             $exam = $examId ? exam_get($examId) : null;
             if (!$exam) {
@@ -111,6 +121,8 @@ function admin_extras_post($action, $settings) {
             $settings['cert_signer_role'] = form_one_line($_POST['cert_signer_role'] ?? '', 100);
             $settings['cert_design'] = isset(CERT_DESIGN_CHOICES[$_POST['cert_design'] ?? '']) ? $_POST['cert_design'] : 'ai';
             $settings['cert_auto'] = !empty($_POST['cert_auto']) ? '1' : '0';
+            $settings['cert_mail'] = !empty($_POST['cert_mail']) ? '1' : '0';
+            $settings['cert_participation'] = !empty($_POST['cert_participation']) ? '1' : '0';
             $settings['cert_ai'] = !empty($_POST['cert_ai']) ? '1' : '0';
             admin_flash(tools_save_settings($settings) ? 'Saved. New certificates use this design (the ones made before keep theirs).'
                         : 'contact-settings.php could not be saved: check its permissions in cPanel → File Manager.');
@@ -163,21 +175,27 @@ function admin_extras_back() {
             'page' => max(1, (int) ($_POST['page'] ?? 1))];
 }
 
-/* Certificates for everyone who passed an exam (their best passed result; once per student). Returns [made, had one, emailed, being worded by the AI]. */
+/*
+ * Certificates for everyone who passed an exam ($examId null: every exam), from their best result, once per
+ * student and exam; with certificates of participation on, students who finished but did not pass get one
+ * too. Returns [made, had one, emailed, being worded by the AI].
+ */
 function admin_certs_for_exam($settings, $opts, $examId, $email) {
     $best = [];
     foreach (results_all() as $r) {
-        if ((int) $r['Exam ID'] !== $examId || $r['Result'] !== 'Passed') {
+        $earns = $r['Result'] === 'Passed' || ($opts['participation'] && (int) $r['Correct'] + (int) $r['Wrong'] > 0);
+        if (($examId !== null && (int) $r['Exam ID'] !== $examId) || !$earns) {
             continue;
         }
-        $who = strtolower($r['Email']);
+        $who = (int) $r['Exam ID'] . ' ' . strtolower($r['Email']);
         if (!isset($best[$who]) || (float) $r['Percent'] > (float) $best[$who]['Percent']) {
             $best[$who] = $r;
         }
     }
     $haveFor = [];
-    foreach (db_all('SELECT email FROM site_certificates WHERE exam_id = ?', [$examId]) as $row) {
-        $haveFor[strtolower($row['email'])] = true;
+    foreach ($examId !== null ? db_all('SELECT email, exam_id FROM site_certificates WHERE exam_id = ?', [$examId])
+                              : db_all('SELECT email, exam_id FROM site_certificates WHERE exam_id IS NOT NULL') as $row) {
+        $haveFor[(int) $row['exam_id'] . ' ' . strtolower($row['email'])] = true;
     }
     $made = $had = $mailed = 0;
     $new = [];
@@ -359,9 +377,11 @@ function admin_certificates_render($csrf, $settings, $q, $page) {
     $shown = array_slice($rows, (min($page, max(1, (int) ceil(count($rows) / ADMIN_PER_PAGE))) - 1) * ADMIN_PER_PAGE, ADMIN_PER_PAGE);
     $exams = exams_all();
     $passedBy = [];
+    $tookAny = [];
     foreach (results_all() as $r) {
-        if ($r['Result'] === 'Passed') {
+        if ($r['Result'] === 'Passed' || ($opts['participation'] && (int) $r['Correct'] + (int) $r['Wrong'] > 0)) {
             $passedBy[(int) $r['Exam ID']][strtolower($r['Email'])] = true;
+            $tookAny[(int) $r['Exam ID'] . ' ' . strtolower($r['Email'])] = true;
         }
     }
     $form = $_SESSION['cert_form'] ?? [];
@@ -430,15 +450,18 @@ function admin_certificates_render($csrf, $settings, $q, $page) {
           </div>
           <div>
             <div class="card">
-              <h2>For everyone who passed an exam</h2>
-              <p class="muted small">One certificate per student (their best passed result); students who already have one are skipped.
-                <?= $opts['auto'] ? 'Students who pass also get theirs themselves, on their result page.' : '' ?></p>
+              <h2><?= $opts['participation'] ? 'For every student who took an exam' : 'For everyone who passed an exam' ?></h2>
+              <p class="muted small">One certificate per student and exam, from their best result; its title follows the marks
+                (90%+ Excellence, 75%+ Merit, a pass Achievement<?= $opts['participation'] ? ', below the pass mark Participation' : '' ?>).
+                Students who already have one are skipped. The email goes to the address each student registered with.
+                <?= $opts['auto'] ? 'New results get theirs by themselves, the moment the exam ends.' : '' ?></p>
               <form method="post" action="admin.php">
                 <input type="hidden" name="csrf" value="<?= h($csrf) ?>">
                 <div class="field"><label for="c-exam">Exam</label>
                   <select id="c-exam" name="exam" required><option value="">Choose an exam…</option>
+                    <option value="all">⭐ All exams (<?= count($tookAny) ?> result<?= count($tookAny) == 1 ? '' : 's' ?>)</option>
                     <?php foreach ($exams as $e): $n = count($passedBy[(int) $e['id']] ?? []); ?>
-                    <option value="<?= (int) $e['id'] ?>"<?= $examFilter === (int) $e['id'] ? ' selected' : '' ?>><?= h($e['title']) ?> (<?= $n ?> passed)</option>
+                    <option value="<?= (int) $e['id'] ?>"<?= $examFilter === (int) $e['id'] ? ' selected' : '' ?>><?= h($e['title']) ?> (<?= $n ?> <?= $opts['participation'] ? 'student' . ($n == 1 ? '' : 's') : 'passed' ?>)</option>
                     <?php endforeach; ?></select></div>
                 <div class="field field-check"><label><input type="checkbox" name="send_email" value="1" checked> Email each student their certificate</label></div>
                 <button class="btn btn-primary" name="action" value="cert_exam_passed" data-busy="Making the certificates…">Make the certificates</button>
@@ -462,7 +485,12 @@ function admin_certificates_render($csrf, $settings, $q, $page) {
                     <select id="d-design" name="cert_design"><?php foreach (CERT_DESIGN_CHOICES as $v => $label): ?><option value="<?= $v ?>"<?= $opts['design'] === $v ? ' selected' : '' ?>><?= h($label) ?></option><?php endforeach; ?></select></div>
                 </div>
                 <div class="field field-check"><label><input type="checkbox" name="cert_auto" value="1"<?= $opts['auto'] ? ' checked' : '' ?>>
-                  Students who pass an exam get their certificate themselves (“Get your certificate” on the result page)</label></div>
+                  🤖 Make certificates by themselves: the moment a logged-in student’s exam ends, their certificate is made from their marks
+                  (90%+ Excellence, 75%+ Merit, a pass Achievement)</label></div>
+                <div class="field field-check"><label><input type="checkbox" name="cert_mail" value="1"<?= $opts['mail'] ? ' checked' : '' ?>>
+                  📧 Email each one to the student, at the address they registered with</label></div>
+                <div class="field field-check"><label><input type="checkbox" name="cert_participation" value="1"<?= $opts['participation'] ? ' checked' : '' ?>>
+                  🎗️ Students who finish an exam but do not pass get a Certificate of Participation</label></div>
                 <div class="field field-check"><label><input type="checkbox" name="cert_ai" value="1"<?= $opts['ai'] ? ' checked' : '' ?>>
                   ✨ The AI (Gemini first) writes the wording of each new certificate from the student’s name, class, subject, chapter, marks and percentage, and (with “Let the AI choose”) picks the design that suits it. The certificate is ready at once; the AI’s wording appears on it a few seconds later.</label>
                   <?php if (!$aiReady): ?><span class="small muted">Needs a free Google Gemini key in Settings; until then a plain wording is used.</span><?php endif; ?></div>

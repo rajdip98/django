@@ -217,4 +217,21 @@ function form_mail($settings, $to, $subject, $body, $replyTo = '') {
     return @mail($to, '=?UTF-8?B?' . base64_encode($subject) . '?=', $body, $headers, '-f' . $from);
 }
 
+/* The same, with an HTML version for mail apps that show it (the plain text stays for the rest). */
+function form_mail_html($settings, $to, $subject, $text, $html) {
+    if (trim((string) $to) === '' || !function_exists('mail')) {
+        return false;
+    }
+    list(, $domain) = form_site_host();
+    $from = trim((string) ($settings['from'] ?? '')) ?: 'noreply@' . $domain;
+    $siteName = form_one_line($settings['site_name'] ?? 'Student Cart Online', 80);
+    $boundary = 'b' . bin2hex(random_bytes(12));
+    $headers = "From: $siteName <$from>\r\nMIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary=\"$boundary\"";
+    $body = "--$boundary\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" .
+            chunk_split(base64_encode($text)) .
+            "--$boundary\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" .
+            chunk_split(base64_encode($html)) . "--$boundary--\r\n";
+    return @mail($to, '=?UTF-8?B?' . base64_encode($subject) . '?=', $body, $headers, '-f' . $from);
+}
+
 require_once __DIR__ . '/site-db.php';
