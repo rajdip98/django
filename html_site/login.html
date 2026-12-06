@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Log in – Student Cart Online</title>
+  <title>Log in – students and parents – Student Cart Online</title>
   <meta name="description" content="Log in to Student Cart Online to take exams and see your results.">
   <link rel="canonical" href="https://studentcartonline.in/login.html">
   <meta property="og:type" content="website">
@@ -12,7 +12,7 @@
   <meta property="og:url" content="https://studentcartonline.in/login.html">
   <meta name="theme-color" content="#22248f">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="assets/style.css?v=20261219">
+  <link rel="stylesheet" href="assets/style.css?v=20261221">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -35,36 +35,49 @@
   </header>
 
   <main id="main">
-    <section class="page-head">
+    <section class="page-head page-head-login">
       <div class="container">
-        <h1>Student log in</h1>
-        <p>Log in to take exams and see your results.</p>
+        <h1>Log in</h1>
+        <p>Students take exams and see their results. Parents follow their children’s marks, marksheets and certificates.</p>
       </div>
     </section>
-
     <section class="section">
       <div class="container">
-        <div class="grid grid-2">
-          <div class="card">
-            <h2>Log in</h2>
-            <form method="post" action="student.php" id="login-form">
-              <input type="hidden" name="action" value="login">
-              <input type="hidden" name="next" value="" data-next>
-              <div class="field"><label for="email">Email</label><input id="email" name="email" type="email" required maxlength="254" autocomplete="email"></div>
-              <div class="field"><label for="password">Password</label><input id="password" name="password" type="password" required autocomplete="current-password"></div>
-              <button class="btn btn-primary" type="submit">Log in</button>
-            </form>
-            <p class="small" style="margin-top:16px"><a href="student.php?action=forgot">Forgot your password?</a></p>
-          </div>
-          <div>
-            <div class="card">
-              <h3>New here?</h3>
-              <p class="muted">Create a free account in a minute, then take any open exam straight away.</p>
-              <p><a class="btn btn-ghost" href="register.html">Register free</a></p>
+        <div class="grid grid-2 portal-login">
+          <div class="card login-card" data-tabs>
+            <div class="login-tabs" role="tablist" aria-label="Who is logging in">
+              <button type="button" role="tab" id="tab-student" aria-controls="panel-student" aria-selected="true" data-tab="student">🎓 Student</button>
+              <button type="button" role="tab" id="tab-parent" aria-controls="panel-parent" aria-selected="false" data-tab="parent">👪 Parent</button>
             </div>
-            <div class="card" style="margin-top:20px">
-              <h3>Need help?</h3>
-              <p class="muted"><a href="faq.html">FAQ</a> · <a href="contact.html">Contact us</a></p>
+            <div class="login-panel" id="panel-student" role="tabpanel" aria-labelledby="tab-student" data-panel="student">
+              <h2>Student log in</h2>
+              <form method="post" action="student.php" id="login-form">
+                <input type="hidden" name="action" value="login">
+                <input type="hidden" name="next" value="" data-next>
+                <div class="field"><label for="email">Email</label><input id="email" name="email" type="email" required maxlength="254" autocomplete="email"></div>
+                <div class="field"><label for="password">Password</label><input id="password" name="password" type="password" required autocomplete="current-password"></div>
+                <button class="btn btn-primary" type="submit">Log in</button>
+              </form>
+              <p class="small" style="margin-top:16px"><a href="student.php?action=forgot">Forgot your password?</a> · No account yet? <a href="register.html">Register free</a></p>
+            </div>
+            <div class="login-panel" id="panel-parent" role="tabpanel" aria-labelledby="tab-parent" data-panel="parent">
+              <h2>Parent sign in</h2>
+              <form method="post" action="parent.php">
+                <input type="hidden" name="action" value="login">
+                <div class="field"><label for="p-email">Your email</label><input id="p-email" name="email" type="email" required maxlength="254" autocomplete="username"></div>
+                <div class="field"><label for="p-password">Password</label><input id="p-password" name="password" type="password" required autocomplete="current-password"></div>
+                <button class="btn btn-primary" type="submit">Sign in</button>
+              </form>
+              <p class="small" style="margin-top:16px"><a href="parent.php?action=forgot">First time here or forgot your password?</a></p>
+            </div>
+          </div>
+          <div class="login-art">
+            <img src="assets/login-study.svg" alt="A study desk with a laptop showing an online exam, books and notes" width="720" height="540">
+            <div class="card login-help">
+              <h3>New here?</h3>
+              <p class="muted">Students: create a free account in a minute, then take any open exam straight away.
+                Parents: use the email you gave the school – “First time here?” emails you a link to choose your password.</p>
+              <p><a class="btn btn-ghost btn-sm" href="register.html">Register free</a> <a class="btn btn-ghost btn-sm" href="faq.html">Help</a></p>
             </div>
           </div>
         </div>
@@ -115,6 +128,6 @@
     </div>
   </footer>
 
-  <script src="assets/site.js?v=20261219"></script>
+  <script src="assets/site.js?v=20261221"></script>
 </body>
 </html>

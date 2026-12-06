@@ -211,7 +211,7 @@ $settings = contact_settings();
 $inbox = $notices = [];
 try {
     $inbox = inbox_for($student);
-    $notices = array_slice(notices_all(true), 0, 6);
+    $notices = site_addon('notices', $settings) ? array_slice(notices_all(true), 0, 6) : [];
 } catch (DbUnavailable | PDOException $e) {
 }
 $unread = count(array_filter($inbox, function ($m) { return !$m['read']; }));
@@ -220,6 +220,15 @@ foreach ($certs as $c) {
     if ($c['attempt_id']) {
         $certByAttempt[$c['attempt_id']] = $c['code'];
     }
+}
+$library = [];
+try {
+    if (site_addon('library', $settings)) {
+        $library = array_slice(array_values(array_filter(library_all(true), function ($it) use ($student) {
+            return $it['class_level'] === '' || $student['class_level'] === '' || $it['class_level'] === $student['class_level'];
+        })), 0, 3);
+    }
+} catch (DbUnavailable | PDOException $e) {
 }
 $certOpts = cert_options($settings);
 $certAuto = $certOpts['auto'];
@@ -236,7 +245,13 @@ page_start('My account', 'account'); ?>
     <section class="page-head"><div class="container">
       <h1>Hello, <?= h($student['first_name']) ?></h1>
       <p><?= h($student['email']) ?><?= $student['class_level'] !== '' ? ' · Class ' . h($student['class_level']) . (($student['section'] ?? '') !== '' ? ' – ' . h($student['section']) : '') : '' ?></p>
-      <?php if ($unread): ?><p><a class="btn btn-accent btn-sm" href="#inbox">✉️ <?= $unread ?> new message<?= $unread > 1 ? 's' : '' ?> from your teachers</a></p><?php endif; ?>
+      <p class="btn-row account-quick">
+        <span class="tag tag-id">ID <?= h(student_id_code($student['email'])) ?></span>
+        <a class="btn btn-ghost btn-sm" href="marksheet.php">📄 My marksheet</a>
+        <?php if (site_addon('library', $settings)): ?><a class="btn btn-ghost btn-sm" href="library.php">📚 Study library</a><?php endif; ?>
+        <a class="btn btn-ghost btn-sm" href="#password">🔑 Change password</a>
+        <?php if ($unread): ?><a class="btn btn-accent btn-sm" href="#inbox">✉️ <?= $unread ?> new message<?= $unread > 1 ? 's' : '' ?> from your teachers</a><?php endif; ?>
+      </p>
     </div></section>
     <section class="section"><div class="container">
       <?php if ($flash): ?><p class="notice notice-info" role="status"><?= h($flash) ?></p><?php endif; ?>
@@ -316,6 +331,22 @@ page_start('My account', 'account'); ?>
         <?php endif; ?>
       </div>
 
+      <?php if ($library): ?>
+      <div class="admin-section" id="library">
+        <div class="admin-head"><h2>New in the study library</h2><a href="library.php">All books &amp; notes →</a></div>
+        <div class="grid grid-3">
+          <?php foreach ($library as $it): ?>
+          <div class="card exam library-mini">
+            <div><span class="tag tag-<?= h($it['kind']) ?>"><?= h(LIBRARY_KINDS[$it['kind']]) ?></span><?php if ($it['subject'] !== ''): ?><span class="tag"><?= h($it['subject']) ?></span><?php endif; ?></div>
+            <h3><?= h($it['title']) ?></h3>
+            <div class="meta"><span>📄 PDF · <?= h(shop_size_text($it['file_size'])) ?></span></div>
+            <a class="btn btn-primary btn-sm" href="library.php?read=<?= h(rawurlencode($it['id'])) ?>" target="_blank" rel="noopener">📖 Read</a>
+          </div>
+          <?php endforeach; ?>
+        </div>
+      </div>
+      <?php endif; ?>
+
       <?php if ($certs): ?>
       <div class="admin-section">
         <div class="admin-head"><h2>My certificates</h2></div>
@@ -332,6 +363,7 @@ page_start('My account', 'account'); ?>
       </div>
       <?php endif; ?>
 
+      <?php if (site_addon('shop', $settings) || $purchases): ?>
       <div class="admin-section" id="purchases">
         <div class="admin-head"><h2>My purchases</h2><a href="shop.php">Shop →</a></div>
         <?php if (!$purchases): ?><p class="muted">You have not bought anything yet. See our <a href="shop.php">e-books, notes and question banks</a>.</p><?php else: ?>
@@ -350,9 +382,10 @@ page_start('My account', 'account'); ?>
         </table></div>
         <?php endif; ?>
       </div>
+      <?php endif; ?>
 
       <div class="grid grid-2 admin-section">
-        <div class="card">
+        <div class="card" id="password">
           <h2>Change password</h2>
           <form method="post" action="student.php">
             <?= site_csrf_field() ?><input type="hidden" name="action" value="password">

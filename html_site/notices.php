@@ -7,6 +7,14 @@
 require __DIR__ . '/site-layout.php';
 
 $student = student_current();
+if (!site_addon('notices')) {
+    page_start('Notices & events', 'notices'); ?>
+    <section class="page-head"><div class="container"><h1>Notices &amp; events</h1><p>The notice board is closed just now.</p></div></section>
+    <section class="section"><div class="container narrow"><p><a class="btn btn-primary" href="index.html">Home</a></p></div></section>
+<?php
+    page_end();
+    exit;
+}
 $notices = $upcoming = [];
 $broken = false;
 try {

@@ -9,6 +9,14 @@ require __DIR__ . '/site-layout.php';
 require_once __DIR__ . '/shop-store.php';
 
 $settings = contact_settings();
+if (!site_addon('shop', $settings)) {
+    page_start('Shop', 'shop'); ?>
+    <section class="page-head"><div class="container"><h1>Shop</h1><p>The shop is closed just now. Bought items stay in <a href="student.php#purchases">My account → My purchases</a>.</p></div></section>
+    <section class="section"><div class="container narrow"><p><a class="btn btn-primary" href="index.html">Home</a></p></div></section>
+<?php
+    page_end();
+    exit;
+}
 
 try {
     if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') === 'buy') {

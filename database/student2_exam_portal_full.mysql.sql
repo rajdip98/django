@@ -1,6 +1,6 @@
 -- =====================================================================================
 -- Student Cart Online (studentcartonline.in) – the website's database "student2_exam_portal"
--- MySQL / MariaDB, schema version 8, no data yet.
+-- MySQL / MariaDB, schema version 9, no data yet.
 -- =====================================================================================
 -- Made by html_site/db-export.php from html_site/site-db.php; write it again after changing the tables.
 --
@@ -32,7 +32,9 @@
 --   site_school_items    The lists in Admin → School: classes, sections and subjects.
 --   site_groups          Student groups (Admin → School → Groups); an exam can be given to some groups only.
 --   site_group_members   Who is in each group.
---   site_staff           Teachers and office staff who sign in to the admin with their email, and the parts each may use.
+--   site_staff           System admins, teachers and office staff who sign in to the admin with their email, and the parts each may use.
+--   site_parents         Parents who sign in to the parent portal (parent.php); their children give this email as the parent's.
+--   site_library         The study library (library.php): PDFs of books, notes and question banks the teachers upload.
 --   site_notices         The notice board (notices.php): notices, events, holidays and exam dates.
 --   site_inbox           Messages from the teachers to students (My account → Messages, and by email).
 --   site_inbox_read      Which student has opened which message.
@@ -53,7 +55,7 @@ CREATE TABLE IF NOT EXISTS `site_meta` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='The database''s own notes: its version (schema), when it was made, the next exam number.';
 
 INSERT IGNORE INTO `site_meta` (`name`, `value`) VALUES
-('schema', '8');
+('schema', '9');
 
 -- -------------------------------------------------------------------------------------
 -- site_students: Student accounts (register.php). Students log in with their email and password.
@@ -344,21 +346,59 @@ CREATE TABLE IF NOT EXISTS `site_group_members` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Who is in each group.';
 
 -- -------------------------------------------------------------------------------------
--- site_staff: Teachers and office staff who sign in to the admin with their email, and the parts each may use.
+-- site_staff: System admins, teachers and office staff who sign in to the admin with their email, and the parts each may use.
 -- -------------------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS `site_staff` (
   `email` VARCHAR(191) NOT NULL,
   `name` VARCHAR(150) NOT NULL,
   `phone` VARCHAR(40) NOT NULL,
   `subject` VARCHAR(100) NOT NULL,
-  `role` VARCHAR(20) NOT NULL COMMENT 'teacher, class_teacher, office or manager',
+  `role` VARCHAR(20) NOT NULL COMMENT 'admin, teacher, class_teacher, office or manager',
   `permissions` VARCHAR(500) NOT NULL COMMENT 'The parts of the admin they may use, comma separated',
   `password_hash` VARCHAR(255) NOT NULL COMMENT 'Their password, hashed (never stored as text)',
   `active` SMALLINT NOT NULL COMMENT '1 = may sign in, 0 = turned off',
   `created_at` DATETIME NOT NULL,
   `last_login` DATETIME NULL,
+  `reset_hash` CHAR(64) NULL COMMENT 'SHA-256 of the emailed link to choose a password',
+  `reset_until` BIGINT NULL COMMENT 'When that link stops working (Unix time)',
   PRIMARY KEY (`email`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Teachers and office staff who sign in to the admin with their email, and the parts each may use.';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='System admins, teachers and office staff who sign in to the admin with their email, and the parts each may use.';
+
+-- -------------------------------------------------------------------------------------
+-- site_parents: Parents who sign in to the parent portal (parent.php); their children give this email as the parent's.
+-- -------------------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `site_parents` (
+  `email` VARCHAR(191) NOT NULL,
+  `name` VARCHAR(150) NOT NULL,
+  `phone` VARCHAR(40) NOT NULL,
+  `password_hash` VARCHAR(255) NOT NULL COMMENT 'Their password, hashed (empty until they choose it with the emailed link)',
+  `active` SMALLINT NOT NULL COMMENT '1 = may sign in, 0 = turned off',
+  `created_at` DATETIME NOT NULL,
+  `last_login` DATETIME NULL,
+  `reset_hash` CHAR(64) NULL COMMENT 'SHA-256 of the emailed link to choose a password',
+  `reset_until` BIGINT NULL COMMENT 'When that link stops working (Unix time)',
+  PRIMARY KEY (`email`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Parents who sign in to the parent portal (parent.php); their children give this email as the parent''s.';
+
+-- -------------------------------------------------------------------------------------
+-- site_library: The study library (library.php): PDFs of books, notes and question banks the teachers upload.
+-- -------------------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `site_library` (
+  `id` CHAR(20) NOT NULL,
+  `kind` VARCHAR(10) NOT NULL COMMENT 'book, notes or qbank',
+  `title` VARCHAR(200) NOT NULL,
+  `subject` VARCHAR(100) NOT NULL,
+  `class_level` VARCHAR(20) NOT NULL,
+  `description` TEXT NOT NULL,
+  `file_name` VARCHAR(200) NOT NULL,
+  `file_path` VARCHAR(100) NOT NULL COMMENT 'The PDF''s name in the private shop folder',
+  `file_size` BIGINT NOT NULL COMMENT 'Size in bytes',
+  `uploaded_by` VARCHAR(191) NOT NULL COMMENT 'The teacher or admin who uploaded it',
+  `downloads` INTEGER NOT NULL COMMENT 'Times opened or downloaded',
+  `published` SMALLINT NOT NULL COMMENT '1 = students see it',
+  `created_at` DATETIME NOT NULL,
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='The study library (library.php): PDFs of books, notes and question banks the teachers upload.';
 
 -- -------------------------------------------------------------------------------------
 -- site_notices: The notice board (notices.php): notices, events, holidays and exam dates.

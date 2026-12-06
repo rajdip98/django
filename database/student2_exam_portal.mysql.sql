@@ -267,7 +267,39 @@ CREATE TABLE IF NOT EXISTS site_staff (
   active SMALLINT NOT NULL,
   created_at DATETIME NOT NULL,
   last_login DATETIME NULL,
+  reset_hash CHAR(64) NULL,
+  reset_until BIGINT NULL,
   PRIMARY KEY (email)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS site_parents (
+  email VARCHAR(191) NOT NULL,
+  name VARCHAR(150) NOT NULL,
+  phone VARCHAR(40) NOT NULL,
+  password_hash VARCHAR(255) NOT NULL,
+  active SMALLINT NOT NULL,
+  created_at DATETIME NOT NULL,
+  last_login DATETIME NULL,
+  reset_hash CHAR(64) NULL,
+  reset_until BIGINT NULL,
+  PRIMARY KEY (email)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS site_library (
+  id CHAR(20) NOT NULL,
+  kind VARCHAR(10) NOT NULL,
+  title VARCHAR(200) NOT NULL,
+  subject VARCHAR(100) NOT NULL,
+  class_level VARCHAR(20) NOT NULL,
+  description TEXT NOT NULL,
+  file_name VARCHAR(200) NOT NULL,
+  file_path VARCHAR(100) NOT NULL,
+  file_size BIGINT NOT NULL,
+  uploaded_by VARCHAR(191) NOT NULL,
+  downloads INTEGER NOT NULL,
+  published SMALLINT NOT NULL,
+  created_at DATETIME NOT NULL,
+  PRIMARY KEY (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS site_notices (

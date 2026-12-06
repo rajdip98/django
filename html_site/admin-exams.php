@@ -579,7 +579,7 @@ function admin_question_form($csrf, $examId, $q = null) {
                 <select id="<?= $f ?>-level" name="level"><option value="">–</option><?php foreach (QUESTION_LEVELS as $k => $label): ?>
                   <option value="<?= $k ?>"<?= ($q['level'] ?? '') === $k ? ' selected' : '' ?>><?= h($label) ?></option><?php endforeach; ?></select></div>
               <div class="field"><label for="<?= $f ?>-topic">Topic / question group</label>
-                <input id="<?= $f ?>-topic" name="topic" maxlength="100" value="<?= h($q['topic'] ?? '') ?>" placeholder="Atoms"></div>
+                <input id="<?= $f ?>-topic" name="topic" maxlength="100" value="<?= h($q['topic'] ?? '') ?>" placeholder="Atoms" list="q-groups"></div>
             </div>
             <div class="field"><label for="<?= $f ?>-q">Question</label>
               <textarea id="<?= $f ?>-q" name="question" rows="2" required maxlength="2000"><?= h($q['text'] ?? '') ?></textarea></div>
@@ -593,6 +593,9 @@ function admin_question_form($csrf, $examId, $q = null) {
               <input id="<?= $f ?>-x" name="explanation" maxlength="1000" value="<?= h($q['explanation'] ?? '') ?>"></div>
             <button class="btn btn-primary btn-sm" name="action" value="<?= $qid ? 'q_save' : 'q_add' ?>"><?= $qid ? 'Save question' : 'Add question' ?></button>
           </form>
+          <?php static $groupsShown = false; if (!$groupsShown): $groupsShown = true; ?>
+          <datalist id="q-groups"><?php foreach (array_keys(question_groups()) as $g): ?><option value="<?= h($g) ?>"><?php endforeach; ?></datalist>
+          <?php endif; ?>
 <?php
 }
 
@@ -618,7 +621,12 @@ function admin_exam_settings_form($csrf, $exam) {
             <div class="field"><label for="x-chapter">Chapter or topic (optional, shown on certificates)</label>
               <input id="x-chapter" name="chapter" maxlength="150" value="<?= h($exam['chapter']) ?>" placeholder="Chapter 3 – Atoms and Molecules"></div>
             <div class="field"><label for="x-desc">Instructions for students (optional)</label>
-              <textarea id="x-desc" name="description" rows="3" maxlength="1500"><?= h($exam['description']) ?></textarea></div>
+              <?php $saved = instructions_all(); if ($saved): ?>
+              <select class="admin-instruction-pick" data-fill="x-desc" aria-label="Use saved instructions">
+                <option value="">Use saved instructions…</option><?php foreach ($saved as $ins): ?><option value="<?= h($ins['text']) ?>"><?= h($ins['title']) ?></option><?php endforeach; ?></select>
+              <?php endif; ?>
+              <textarea id="x-desc" name="description" rows="3" maxlength="1500"><?= h($exam['description']) ?></textarea>
+              <span class="small muted">Write instructions once in <a href="admin.php?view=instructions">Online Exam → Instruction</a>.</span></div>
             <div class="admin-form-row">
               <div class="field"><label for="x-pass">Pass mark (%)</label><input id="x-pass" name="pass_percent" type="number" min="0" max="100" value="<?= (int) $exam['pass_percent'] ?>"></div>
               <div class="field"><label for="x-att">Attempts per student</label><input id="x-att" name="attempts" type="number" min="0" max="100" value="<?= (int) $exam['attempts'] ?>">
@@ -691,7 +699,7 @@ function admin_exams_render($view, $csrf, $settings, $q, $page) {
           <h2>Marking: grades and levels</h2>
           <p class="muted small">Every result gets a grade from its percentage, shown to the student and in Results and Reports.
             Each question has its own marks (1 to 10), a level (Easy, Medium, Hard) and a topic; <strong>Marks by level</strong> in an
-            exam gives Easy 1, Medium 2 and Hard 3 marks. Wrong answers can take marks off (exam settings).</p>
+            exam gives each level its marks (set them in <a href="admin.php?view=qlevels">Question Level</a>). Wrong answers can take marks off (exam settings).</p>
           <form method="post" action="admin.php" class="admin-add-row">
             <input type="hidden" name="csrf" value="<?= h($csrf) ?>">
             <div class="field" style="flex:1"><label for="grade-scale">Grades (grade and the lowest percentage, highest first)</label>
@@ -824,7 +832,8 @@ Answer: 100"></textarea></div>
             <?php if ($exam['questions']): ?>
             <?php $levels = array_count_values(array_filter(array_map(function ($x) { return $x['level'] ?? ''; }, $exam['questions']), 'strlen')); ?>
             <?php if ($levels): ?>
-            <form method="post" action="admin.php" data-confirm="Give each question with a level its marks by level: Easy 1, Medium 2, Hard 3?">
+            <?php $lm = level_marks($settings); ?>
+            <form method="post" action="admin.php" data-confirm="Give each question with a level its marks by level: Easy <?= (int) $lm['easy'] ?>, Medium <?= (int) $lm['medium'] ?>, Hard <?= (int) $lm['hard'] ?>?">
               <input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="exam" value="<?= $id ?>">
               <button class="btn btn-ghost btn-sm" name="action" value="q_marks_by_level" title="<?= h(implode(', ', array_map(function ($k, $n) { return QUESTION_LEVELS[$k] . ': ' . $n; }, array_keys($levels), $levels))) ?>">⚖️ Marks by level</button></form>
             <?php endif; ?>

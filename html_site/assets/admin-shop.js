@@ -1,5 +1,5 @@
 /*
- * Website admin → Shop → "Add an item": uploads the item's file (any type, 0 bytes to 3 GB) in parts of
+ * Website admin → Shop → "Add an item" (and Study library → "Upload a PDF"): uploads the item's file (any type, 0 bytes to 3 GB) in parts of
  * a few MB each, so the hosting's own upload limit does not matter; a lost part is sent again, and after
  * a lost connection the upload goes on from where the server is. When the file is up, the form is sent.
  */
@@ -56,7 +56,7 @@
     function data(fields) {
       var d = new FormData();
       d.append("csrf", form.elements.csrf.value);
-      d.append("action", "shop_chunk");
+      d.append("action", box.getAttribute("data-chunk-action") || "shop_chunk");
       Object.keys(fields).forEach(function (k) { d.append(k, fields[k]); });
       return d;
     }
@@ -97,7 +97,8 @@
       form.elements.upload.value = "";
       var file = input.files[0];
       if (!file) { say(""); bar.hidden = true; return; }
-      if (file.size > maxBytes) { say("This file is " + size(file.size) + ". Files up to 3 GB can be uploaded.", true); return; }
+      if (file.size > maxBytes) { say("This file is " + size(file.size) + ". Files up to " + size(maxBytes) + " can be uploaded.", true); return; }
+      if (input.accept.indexOf("pdf") !== -1 && !/\.pdf$/i.test(file.name)) { say("Please choose a PDF file.", true); return; }
       say(file.name + " (" + size(file.size) + ") – it is uploaded when you press the button.");
     });
 
@@ -105,7 +106,8 @@
       var file = input.files[0];
       if (!file || uploaded) return;               // no new file, or already up: the form goes as it is
       e.preventDefault();
-      if (file.size > maxBytes) { say("Files up to 3 GB can be uploaded.", true); return; }
+      if (file.size > maxBytes) { say("Files up to " + size(maxBytes) + " can be uploaded.", true); return; }
+      if (input.accept.indexOf("pdf") !== -1 && !/\.pdf$/i.test(file.name)) { say("Please choose a PDF file.", true); return; }
       submit.disabled = true;
       input.disabled = true;
       running++;
@@ -114,7 +116,7 @@
         form.elements.upload.value = id;
         form.elements.upload_name.value = file.name;
         uploaded = true;
-        say("Uploaded (" + size(file.size) + "). Saving the item…");
+        say("Uploaded (" + size(file.size) + "). Saving…");
         running--;
         input.disabled = false;
         input.value = "";                          // the file is on the server: the form only names it

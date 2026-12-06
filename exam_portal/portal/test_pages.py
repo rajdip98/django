@@ -135,8 +135,9 @@ class HtmlSiteTests(TestCase):
             self.assertIn(needed, home)
         for name in ("index.html", "about.html", "faq.html"):
             text = (HTML_SITE / name).read_text(encoding="utf-8").lower()
-            for gone in ("wallet", "marksheet", "leaderboard", "two-factor", "google sign-in", "google account"):
+            for gone in ("wallet", "leaderboard", "two-factor", "google sign-in", "google account"):
                 self.assertNotIn(gone, text, f"{name} still offers {gone}")
+        self.assertTrue((HTML_SITE / "marksheet.php").is_file())        # the marksheet the FAQ speaks of is there now
         css = (HTML_SITE / "assets" / "style.css").read_text(encoding="utf-8")
         for needed in (".btn-accent", ".fair", ".flow", ".motto", "prefers-reduced-motion"):
             self.assertIn(needed, css)
@@ -256,7 +257,8 @@ class HtmlSiteTests(TestCase):
                      "site-layout.php", "admin-exams.php", "site-settings.json", "site-db.php",
                      "student2_exam_portal.sqlite", "student2_exam_portal.mysql.sql", "admin-extras.php",
                      "cert-store.php", "reply-store.php", "shop-store.php", "admin-shop.php", "db-export.php",
-                     "school-store.php", "admin-school.php", "student2_exam_portal-2026-12-05-101500.sql"):
+                     "school-store.php", "admin-school.php", "portal-store.php", "admin-portal.php",
+                     "student2_exam_portal-2026-12-05-101500.sql"):
             self.assertRegex(name, denied)
         # robots.txt does not name the admin (that would tell everyone where it is): its pages say "noindex".
         self.assertNotIn("admin", (HTML_SITE / "robots.txt").read_text())
@@ -780,7 +782,7 @@ echo json_encode(['rows' => $rows, 'parts' => $parts, 'sql' => $out]);
         self.assertEqual(data["plain"], "For an outstanding performance in Light, Science, scoring 96%. Keep learning and keep shining!")
         self.assertEqual(data["noai"], "no AI key")
         self.assertEqual(data["render2"], [True, True, True, True, True, True, True])   # logo, class, details; the grade only on older ones
-        self.assertEqual(data["upgrade"], ["8", True, True, 1, ""])
+        self.assertEqual(data["upgrade"], ["9", True, True, 1, ""])
         self.assertTrue((HTML_SITE / "assets" / "cert-logo.webp").read_bytes()[8:12] == b"WEBP")
 
     @skipUnless(shutil.which("php"), "PHP is not installed")
@@ -1052,6 +1054,88 @@ echo json_encode($out);
         self.assertEqual(data["owner"], [True, True])
         self.assertEqual(data["notices"], [True, 1, 0, 1, None])                  # students-only notices stay off the public board
 
+    def test_saved_settings_keep_addons_and_level_marks(self):
+        """Settings → save keeps only listed keys: every add-on switch and the marks per level must be on that list."""
+        tools = (HTML_SITE / "admin-tools.php").read_text(encoding="utf-8")
+        keep = tools[tools.index("function tools_save_settings"):tools.index("$php =", tools.index("function tools_save_settings"))]
+        store = (HTML_SITE / "portal-store.php").read_text(encoding="utf-8")
+        addons = re.findall(r"^\s+'([a-z]+)' => \[", store[store.index("const ADDONS"):store.index("];", store.index("const ADDONS"))], re.M)
+        self.assertGreaterEqual(len(addons), 5)
+        for key in ["level_marks", "grade_scale"] + ["addon_" + a for a in addons]:
+            self.assertIn("'" + key + "'", keep, key)
+
+    @skipUnless(shutil.which("php"), "PHP is not installed")
+    def test_portals_menu_parents_passwords_and_marksheet(self):
+        """The admin and teacher menus, parent accounts, links to choose a password, role permissions and the marksheet."""
+        check = subprocess.run(["php", "-r", "exit(class_exists('PDO') && in_array('sqlite', PDO::getAvailableDrivers()) ? 0 : 1);"])
+        if check.returncode:
+            self.skipTest("PHP has no pdo_sqlite")
+        script = r"""$_SERVER['REMOTE_ADDR'] = 'test-' . uniqid();
+require 'admin-school.php';
+db(new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]));
+db_prepare(db(), false);
+$labels = function () {
+    $out = [];
+    foreach (admin_menu_visible() as $item) {
+        $out[] = $item[0];
+        foreach ($item[4] as $kid) { $out[] = $kid[0]; }
+    }
+    return $out;
+};
+$out = [];
+$GLOBALS['admin_staff'] = null;
+$owner = $labels();
+$out['owner'] = array_values(array_diff(['Question Level', 'Import Question', 'Instruction', 'Question Bank', 'Question Group', 'Class', 'Section', 'Subject',
+    'Notice', 'Event', 'ID Card Report', 'Payment History Report', 'Certificate Template', 'System Admin', 'Reset Password', 'Backup', 'Permission', 'Addons', 'Update',
+    'General Settings', 'Payment Settings', 'Email Settings', 'Study Library', 'My Password'], $owner));
+staff_save(['email' => 't@x.test', 'name' => 'T', 'role' => 'teacher', 'permissions' => STAFF_ROLES['teacher'][1], 'active' => true], 'Teacher-pass-1', true);
+$GLOBALS['admin_staff'] = staff_get('t@x.test');
+$teacher = $labels();
+$out['teacher'] = [array_values(array_diff(['Question Level', 'Instruction', 'Question Bank', 'Question Group', 'ID Card Report', 'Study Library', 'Notice', 'Event', 'My Password'], $teacher)),
+                   array_values(array_intersect(['Administrator', 'Settings', 'Import Question', 'Payment History Report', 'Reset Password', 'Shop'], $teacher)),
+                   admin_view_section('passwords'), admin_action_section('reset_any', []), admin_action_section('library_save', []), admin_action_section('me_password', [])];
+$GLOBALS['admin_staff'] = null;
+student_create(['email' => 'kid@x.test', 'first_name' => 'Kid', 'last_name' => 'T', 'class_level' => '10', 'guardian_email' => 'Mum@X.test'], 'pass-word-1');
+student_create(['email' => 'other@x.test', 'first_name' => 'O', 'last_name' => 'T', 'class_level' => '9'], 'pass-word-1');
+$p = parent_account_for('mum@x.test');
+$token = account_reset_token('site_parents', 'mum@x.test');
+$out['parent'] = [$p ? $p['email'] : null, parent_account_for('stranger@x.test'), array_column(parent_children('MUM@x.test'), 'email'),
+                  parent_check_password('mum@x.test', ''), account_token_ok('site_parents', 'mum@x.test', $token), account_token_ok('site_parents', 'mum@x.test', 'nope'),
+                  parent_set_password('mum@x.test', 'short'), parent_set_password('mum@x.test', 'parent-pass-1'), (bool) parent_check_password('mum@x.test', 'parent-pass-1'),
+                  account_token_ok('site_parents', 'mum@x.test', $token), parent_save(['email' => 'mum@x.test'], '', true)];
+$perms = role_perms();
+$perms['teacher'] = array_values(array_diff($perms['teacher'], ['library']));
+$out['perms'] = [role_perms_save($perms, true), in_array('library', staff_get('t@x.test')['permissions'], true), in_array('library', role_perms()['teacher'], true)];
+$out['levels'] = [level_marks([]), level_marks(['level_marks' => '2,3,5']), level_marks(['level_marks' => '0,99,4'])];
+$long = [];
+foreach ([str_repeat('é', 600), '', str_repeat('x', 255), str_repeat('y', 510), 'short'] as $v) {
+    db_meta_set('t', $v);
+    $long[] = db_meta('t') === $v ? (int) db_value("SELECT COUNT(*) FROM site_meta WHERE name LIKE 't%'") : -1;
+}
+instructions_save([['id' => 'a', 'title' => 'Rules', 'text' => str_repeat('Read every question twice. ', 40)]]);
+$to = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
+db_prepare($to, false);
+db_copy(db(), $to);
+$out['meta'] = [$long, strlen(instructions_all()[0]['text']), db_meta('instructions', $to) === db_meta('instructions'), db_meta('role_perms', $to) === db_meta('role_perms')];
+$ms = marksheet_for(student_get('kid@x.test'), []);
+$out['marksheet'] = [count($ms['rows']), $ms['grade'], preg_match('/^SCO-[A-Z0-9]{6}$/', student_id_code('kid@x.test')), student_id_code('KID@x.test') === student_id_code('kid@x.test')];
+echo json_encode($out);
+"""
+        result = subprocess.run(["php", "-r", script], capture_output=True, text=True, cwd=HTML_SITE)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr, "")
+        data = json.loads(result.stdout)
+        self.assertEqual(data["owner"], [])                                       # every menu item of the pictures is there
+        self.assertEqual(data["teacher"][0], [])                                  # the teacher panel's items
+        self.assertEqual(data["teacher"][1], [])                                  # and none of the admin's own
+        self.assertEqual(data["teacher"][2:], ["owner", "owner", "library", ""])
+        self.assertEqual(data["parent"], ["mum@x.test", None, ["kid@x.test"], None, True, False, False, True, True, False,
+                                          "A parent with this email is already in the list."])
+        self.assertEqual(data["perms"][1:], [False, False])                       # applied to the teacher, and saved for the role
+        self.assertEqual(data["levels"], [{"easy": 1, "medium": 2, "hard": 3}, {"easy": 2, "medium": 3, "hard": 5}, {"easy": 1, "medium": 2, "hard": 4}])
+        self.assertEqual(data["marksheet"], [0, "", 1, True])
+        self.assertEqual(data["meta"], [[3, 1, 1, 2, 1], 1080, True, True])     # long lists are kept in parts, and moved with the data
+
     @skipUnless(shutil.which("php"), "PHP is not installed")
     def test_shop_orders_and_utr_checks(self):
         """The shop: prices, UTR rules, orders, approving, removing items, and the upgrade to schema 4, in SQLite in memory."""
@@ -1146,7 +1230,7 @@ echo json_encode($out);
         self.assertEqual(data["others"], [None, 1, 1])
         self.assertEqual(data["remove"], [True, False, 0])           # sold: hidden, not deleted
         self.assertEqual(data["remove2"], ["“Unsold” was removed.", None, "This item is not on sale.", 0])
-        self.assertEqual(data["upgrade"], ["8", 0, 0])
+        self.assertEqual(data["upgrade"], ["9", 0, 0])
 
     @skipUnless(shutil.which("php"), "PHP is not installed")
     def test_payments_approved_by_the_ai_only_when_every_check_passes(self):
@@ -1282,7 +1366,7 @@ class ProjectHtaccessTests(TestCase):
                                                     "admin-exams.php", "exam-store.php", "site-layout.php", "site-db.php",
                                                     "admin-extras.php", "cert-store.php", "reply-store.php",
                                                     "admin-shop.php", "shop-store.php", "db-export.php",
-                                                    "school-store.php", "admin-school.php"}]
+                                                    "school-store.php", "admin-school.php", "portal-store.php", "admin-portal.php"}]
         self.assertIn("index.html", public)
         for path in public:
             self.assertRegex(path, rf"^({pattern})$")

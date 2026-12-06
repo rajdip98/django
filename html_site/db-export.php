@@ -80,9 +80,16 @@ function db_export_notes() {
         'site_groups' => ['Student groups (Admin → School → Groups); an exam can be given to some groups only.', [
             'name' => 'The group\'s name', 'note' => 'A note for the teachers']],
         'site_group_members' => ['Who is in each group.', ['group_id' => 'site_groups.id', 'email' => 'site_students.email']],
-        'site_staff' => ['Teachers and office staff who sign in to the admin with their email, and the parts each may use.', [
-            'role' => 'teacher, class_teacher, office or manager', 'permissions' => 'The parts of the admin they may use, comma separated',
-            'password_hash' => 'Their password, hashed (never stored as text)', 'active' => '1 = may sign in, 0 = turned off']],
+        'site_staff' => ['System admins, teachers and office staff who sign in to the admin with their email, and the parts each may use.', [
+            'role' => 'admin, teacher, class_teacher, office or manager', 'permissions' => 'The parts of the admin they may use, comma separated',
+            'password_hash' => 'Their password, hashed (never stored as text)', 'active' => '1 = may sign in, 0 = turned off',
+            'reset_hash' => 'SHA-256 of the emailed link to choose a password', 'reset_until' => 'When that link stops working (Unix time)']],
+        'site_parents' => ['Parents who sign in to the parent portal (parent.php); their children give this email as the parent\'s.', [
+            'password_hash' => 'Their password, hashed (empty until they choose it with the emailed link)', 'active' => '1 = may sign in, 0 = turned off',
+            'reset_hash' => 'SHA-256 of the emailed link to choose a password', 'reset_until' => 'When that link stops working (Unix time)']],
+        'site_library' => ['The study library (library.php): PDFs of books, notes and question banks the teachers upload.', [
+            'kind' => 'book, notes or qbank', 'file_path' => 'The PDF\'s name in the private shop folder', 'file_size' => 'Size in bytes',
+            'uploaded_by' => 'The teacher or admin who uploaded it', 'downloads' => 'Times opened or downloaded', 'published' => '1 = students see it']],
         'site_notices' => ['The notice board (notices.php): notices, events, holidays and exam dates.', [
             'kind' => 'notice, event, holiday or exam', 'event_date' => 'The day of the event (YYYY-MM-DD), or empty',
             'audience' => 'all (everyone) or students (signed-in students only)', 'pinned' => '1 = shown first']],

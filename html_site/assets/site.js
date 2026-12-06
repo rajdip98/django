@@ -77,7 +77,7 @@ var SITE = {
     // Log in page: after logging in, go back to the exam the student came from.
     var next = new URLSearchParams(location.search).get("next") || "";
     document.querySelectorAll("input[data-next]").forEach(function (input) {
-      if (/^(exam\.php\?id=\d+|student\.php|exams\.html|shop\.php(\?id=[a-f0-9]{16})?|order\.php\?id=[a-f0-9]{24})$/.test(next)) input.value = next;
+      if (/^(exam\.php\?id=\d+|student\.php|exams\.html|library\.php|marksheet\.php|shop\.php(\?id=[a-f0-9]{16})?|order\.php\?id=[a-f0-9]{24})$/.test(next)) input.value = next;
     });
 
     // Exams page: the open exams (written in the website admin).
@@ -409,6 +409,53 @@ var SITE = {
         form.querySelectorAll("[data-perm]").forEach(function (box) {
           box.checked = perms.indexOf(box.getAttribute("data-perm")) !== -1;
         });
+      });
+    });
+
+    // Log in page: Student / Parent tabs (without JavaScript both forms show). #parent opens the parent's.
+    document.querySelectorAll("[data-tabs]").forEach(function (box) {
+      var tabs = box.querySelectorAll("[data-tab]"), panels = box.querySelectorAll("[data-panel]");
+      function show(name, focus) {
+        tabs.forEach(function (t) {
+          var on = t.getAttribute("data-tab") === name;
+          t.setAttribute("aria-selected", on ? "true" : "false");
+          t.tabIndex = on ? 0 : -1;
+          if (on && focus) t.focus();
+        });
+        panels.forEach(function (p) { p.hidden = p.getAttribute("data-panel") !== name; });
+      }
+      tabs.forEach(function (t, i) {
+        t.addEventListener("click", function () { show(t.getAttribute("data-tab")); history.replaceState(null, "", "#" + t.getAttribute("data-tab")); });
+        t.addEventListener("keydown", function (e) {
+          if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+          var n = tabs[(i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length];
+          show(n.getAttribute("data-tab"), true);
+        });
+      });
+      var want = location.hash.replace("#", "");
+      show(box.querySelector('[data-tab="' + want + '"]') ? want : tabs[0].getAttribute("data-tab"));
+    });
+
+    // Admin → an exam's settings: "Use saved instructions" fills in the instructions box.
+    document.querySelectorAll("select[data-fill]").forEach(function (sel) {
+      sel.addEventListener("change", function () {
+        var box = document.getElementById(sel.getAttribute("data-fill"));
+        if (box && sel.value) { box.value = sel.value; box.focus(); }
+        sel.selectedIndex = 0;
+      });
+    });
+
+    // Admin → Reset password: typing a password picks "I type the password".
+    document.querySelectorAll("form[data-reset-form]").forEach(function (form) {
+      var typed = form.querySelector("input[name=password]"), radio = form.querySelector("input[name=how][value=type]");
+      if (typed && radio) typed.addEventListener("input", function () { if (typed.value) radio.checked = true; });
+    });
+
+    // Admin side menu: on a phone it opens as a panel; a link closes it.
+    document.querySelectorAll(".admin-side a").forEach(function (a) {
+      a.addEventListener("click", function () {
+        var side = document.getElementById("nav-links"), t = document.querySelector(".menu-toggle");
+        if (side && side.classList.contains("open")) { side.classList.remove("open"); if (t) t.setAttribute("aria-expanded", "false"); }
       });
     });
 

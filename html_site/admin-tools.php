@@ -16,8 +16,8 @@ const WEBSITE_PAGES = [
 ];
 /* The other files the website needs. */
 const WEBSITE_FILES = ['contact.php', 'register.php', 'contact-storage.php', 'admin.php', 'admin-tools.php',
-                       'admin-exams.php', 'admin-extras.php', 'admin-shop.php', 'cert-store.php', 'reply-store.php', 'shop-store.php', 'school-store.php', 'admin-school.php', 'db-export.php', 'certificate.php', 'shop.php', 'order.php', 'notices.php', 'exam.php', 'student.php', 'exam-store.php', 'site-layout.php', 'site-db.php',
-                       'contact-messages.php', 'assets/site.js', 'assets/style.css', 'assets/favicon.svg',
+                       'admin-exams.php', 'admin-extras.php', 'admin-shop.php', 'cert-store.php', 'reply-store.php', 'shop-store.php', 'school-store.php', 'admin-school.php', 'portal-store.php', 'admin-portal.php', 'db-export.php', 'certificate.php', 'shop.php', 'order.php', 'notices.php', 'parent.php', 'marksheet.php', 'library.php', 'exam.php', 'student.php', 'exam-store.php', 'site-layout.php', 'site-db.php',
+                       'contact-messages.php', 'assets/site.js', 'assets/style.css', 'assets/favicon.svg', 'assets/login-study.svg',
                        'assets/admin-exams.js', 'assets/admin-shop.js', 'assets/pdfjs/pdf.min.js', 'assets/pdfjs/pdf.worker.min.js',
                        '.htaccess', 'robots.txt', 'sitemap.xml'];
 /* Files and folders of the exam portal or of the setup that must never be on the public website. */
@@ -218,7 +218,8 @@ function tools_save_settings($settings) {
     $keep = [];
     foreach (['to', 'from', 'site_name', 'salt', 'password_sha256', 'password', 'anthropic_key', 'gemini_key', 'gemini_model', 'ai_first', 'ai_speed',
               'cert_org', 'cert_title', 'cert_signer', 'cert_signer_role', 'cert_design', 'cert_auto', 'cert_mail', 'cert_participation', 'cert_ai',
-              'site_logo', 'site_logo_name', 'site_logo_cert', 'grade_scale',
+              'site_logo', 'site_logo_name', 'site_logo_cert', 'grade_scale', 'level_marks',
+              'addon_shop', 'addon_library', 'addon_notices', 'addon_parents', 'addon_register',
               'reply_mode', 'reply_signature', 'reply_notes',
               'upi_id', 'upi_name', 'upi_qr', 'shop_note', 'shop_need_shot', 'shop_notify', 'shop_notify_new',
               'shop_auto', 'shop_auto_max', 'shop_auto_day', 'shop_auto_utrdate',

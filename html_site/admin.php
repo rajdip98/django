@@ -18,6 +18,7 @@ require __DIR__ . '/admin-exams.php';
 require __DIR__ . '/admin-extras.php';
 require __DIR__ . '/admin-shop.php';
 require __DIR__ . '/admin-school.php';
+require_once __DIR__ . '/admin-portal.php';
 require __DIR__ . '/db-export.php';
 
 const ADMIN_IDLE_SECONDS = 7200;      // signed out after 2 hours without a click
@@ -138,7 +139,8 @@ function admin_staff_sign_in($email, $password) {
     }
 }
 
-$view = in_array($_REQUEST['view'] ?? '', ADMIN_VIEWS, true) ? $_REQUEST['view'] : 'overview';
+$view = in_array($_REQUEST['view'] ?? '', array_merge(ADMIN_VIEWS, ADMIN_PORTAL_VIEWS), true) ? $_REQUEST['view'] : 'overview';
+$resetError = '';
 $q = form_one_line($_REQUEST['q'] ?? '', 100);
 $status = in_array($_REQUEST['status'] ?? '', ['waiting', 'answered'], true) ? $_REQUEST['status'] : '';
 $page = max(1, (int) ($_REQUEST['page'] ?? 1));
@@ -176,6 +178,13 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             $error = $staffEmail === '' ? 'Wrong password. Please try again.' : 'Wrong email or password, or this sign-in is turned off. Please try again.';
         }
         http_response_code($error ? 400 : 200);
+    } elseif ($action === 'staff_reset') {          // a teacher or system admin chooses a password with the emailed link
+        try {
+            $resetError = admin_reset_post();
+        } catch (DbUnavailable | PDOException $e) {
+            $resetError = 'The database cannot be used just now. Please try again later.';
+        }
+        http_response_code(400);
     } elseif (!$signedIn) {
         admin_flash('Please sign in again.');
         admin_redirect();
@@ -332,6 +341,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         }
         admin_redirect(['view' => 'settings']);
     } else {
+        admin_portal_post($action, $settings);  // the side menu's pages: question bank, people, library, administrator
         admin_school_post($action, $settings);  // classes, groups, teachers, parents, notices, messages to students, grades
         admin_shop_post($action, $settings);    // the shop: items, uploads, payments, orders
         admin_extras_post($action, $settings);  // certificates, replies to messages
@@ -342,6 +352,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
 
 if ($signedIn && $view === 'shop') {
     admin_shop_get($settings);                // payment screenshots, the QR code, an item's file
+}
+if ($signedIn) {
+    admin_portal_get($view);                  // a library PDF
 }
 
 if ($signedIn && ($_GET['download'] ?? '') === 'results' && admin_can('results')) {
@@ -480,57 +493,56 @@ function admin_registration_rows($rows, $csrf, $back, $actions = true) {
         echo '</tr>';
     }
 }
-/* The menu: the parts the person signed in may use. [[href, label (HTML), current?], …] */
-function admin_nav($view, $shopWaiting, $waiting, $problems) {
-    $items = [
-        ['admin.php', 'Overview', $view === 'overview', ''],
-        ['admin.php?view=exams', 'Exams', in_array($view, ['exams', 'exam'], true), 'exams'],
-        ['admin.php?view=results', 'Results', in_array($view, ['results', 'result'], true), 'results'],
-        ['admin.php?view=reports', 'Reports', $view === 'reports', 'reports'],
-        ['admin.php?view=certificates', 'Certificates', $view === 'certificates', 'certificates'],
-        ['admin.php?view=school', 'School', in_array($view, ['school', 'teachers'], true), 'students'],
-        ['admin.php?view=notices', 'Notices', $view === 'notices', 'notices'],
-        ['admin.php?view=inbox', 'Message students', $view === 'inbox', 'inbox'],
-        ['admin.php?view=messages', 'Messages' . ($waiting ? ' <span class="admin-badge">' . $waiting . '</span>' : ''), $view === 'messages', 'messages'],
-        ['admin.php?view=registrations', 'Students', $view === 'registrations', 'students'],
-        ['admin.php?view=shop', 'Shop' . ($shopWaiting ? ' <span class="admin-badge admin-badge-red">' . $shopWaiting . '</span>' : ''), $view === 'shop', 'shop'],
-        ['admin.php?view=check', 'Check' . ($problems ? ' <span class="admin-badge admin-badge-red">' . $problems . '</span>' : ''), $view === 'check', 'owner'],
-        ['admin.php?view=settings', 'Settings', $view === 'settings', 'owner'],
-    ];
-    return array_values(array_filter($items, function ($i) { return admin_can($i[3]); }));
-}
+$titles = admin_exam_titles() + admin_extra_titles() + admin_shop_titles() + admin_school_titles() + admin_portal_titles() + [
+    'overview' => [$staff ? 'Teacher’s panel' : 'Dashboard', $staff ? 'Everything you may use, in the menu on the left.' : 'Exams, results, students and everything sent through the website’s forms.'],
+    'messages' => ['Contact messages', 'Sent with the form on the contact page. The AI can tell you what each person needs and write the reply; you check it and send it.'],
+    'registrations' => ['Registrations', 'Everyone who registered on the website. “Account: Yes” means they can log in and take exams.'],
+    'check' => ['Website check', 'Finds pages that are missing or broken, and files that should not be on the website.'],
+    'settings' => ['General settings', 'Contact details on the website, the notice bar, the logo, form emails, the AI key, the database and your admin password.']];
 ?><!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
-  <title><?= $signedIn ? h(ucfirst($view === 'registrations' ? 'students' : $view)) . ' – ' : '' ?>Admin – Student Cart Online</title>
+  <title><?= $signedIn ? h($titles[$view][0]) . ' – ' : '' ?><?= $staff ? 'Teacher’s panel' : 'Admin' ?> – Student Cart Online</title>
   <meta name="theme-color" content="#22248f">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="assets/style.css?v=20261219">
+  <link rel="stylesheet" href="assets/style.css?v=20261221">
 </head>
-<body class="admin">
+<body class="admin<?= $signedIn ? ' admin-signed-in' : '' ?>">
   <a class="skip-link" href="#main">Skip to content</a>
   <header class="site-header">
-    <div class="container nav">
-      <a class="logo" href="index.html"><?= site_logo_html($settings ?? null) ?></a>
+    <div class="container nav<?= $signedIn ? ' admin-bar' : '' ?>">
+      <a class="logo" href="<?= $signedIn ? 'admin.php' : 'index.html' ?>"><?= site_logo_html($settings ?? null) ?></a>
 <?php if ($signedIn): ?>
+      <span class="admin-panel-name"><?= $staff ? ($staff['role'] === 'admin' ? 'System admin' : 'Teacher’s panel') : 'Admin panel' ?></span>
       <button class="menu-toggle" type="button" aria-controls="nav-links" aria-expanded="false" aria-label="Open menu">&#9776; Menu</button>
-      <ul class="nav-links" id="nav-links">
-<?php foreach (admin_nav($view, $shopWaiting, $waiting, $check['problems']) as $item): ?>
-        <li><a href="<?= h($item[0]) ?>"<?= $item[2] ? ' aria-current="page"' : '' ?>><?= $item[1] ?></a></li>
-<?php endforeach; ?>
-        <li><form method="post" action="admin.php"><input type="hidden" name="csrf" value="<?= h($csrf) ?>"><button class="btn btn-light btn-sm" name="action" value="logout"<?= $staff ? ' title="Signed in as ' . h($staff['name']) . '"' : '' ?>>Sign out<?= $staff ? ' (' . h(preg_split('/\s+/', $staff['name'])[0]) . ')' : '' ?></button></form></li>
-      </ul>
+      <div class="admin-who">
+        <a class="btn btn-ghost btn-sm" href="index.html" target="_blank" rel="noopener">View website</a>
+        <a class="admin-me" href="admin.php?view=me" title="My password"><span class="admin-avatar" aria-hidden="true"><?= h(strtoupper(substr($staff['name'] ?? 'A', 0, 1))) ?></span><?= h($staff ? (function_exists('mb_strimwidth') ? mb_strimwidth($staff['name'], 0, 22, '…') : substr($staff['name'], 0, 22)) : 'Admin') ?></a>
+        <form method="post" action="admin.php"><input type="hidden" name="csrf" value="<?= h($csrf) ?>"><button class="btn btn-light btn-sm" name="action" value="logout">Sign out</button></form>
+      </div>
 <?php else: ?>
       <ul class="nav-links" id="nav-links"><li><a href="index.html">← Back to the website</a></li></ul>
 <?php endif; ?>
     </div>
   </header>
 
+<?php if ($signedIn): ?>
+  <div class="admin-shell">
+    <aside class="admin-side" id="nav-links" aria-label="Admin menu">
+      <?= admin_sidebar($view, ['messages' => $waiting, 'shop' => $shopWaiting, 'check' => $check['problems']]) ?>
+    </aside>
+<?php endif; ?>
   <main id="main">
-<?php if (!$signedIn): ?>
+<?php if (!$signedIn && ((($_GET['action'] ?? '') === 'reset') || $resetError)): ?>
+    <section class="section">
+      <div class="container narrow">
+<?php admin_reset_page($csrf, $resetError); ?>
+      </div>
+    </section>
+<?php elseif (!$signedIn): ?>
     <section class="section">
       <div class="container narrow">
         <div class="card admin-login">
@@ -545,7 +557,7 @@ function admin_nav($view, $shopWaiting, $waiting, $problems) {
           <?php else: ?>
             <form method="post" action="admin.php">
               <input type="hidden" name="action" value="login">
-              <div class="field"><label for="email">Teacher’s email <span class="muted small">(teachers only; the owner leaves it empty)</span></label>
+              <div class="field"><label for="email">Email <span class="muted small">(system admins and teachers; the main admin leaves it empty)</span></label>
                 <input type="email" id="email" name="email" autocomplete="username"></div>
               <div class="field"><label for="password">Password</label>
                 <input type="password" id="password" name="password" required autofocus autocomplete="current-password"></div>
@@ -558,12 +570,6 @@ function admin_nav($view, $shopWaiting, $waiting, $problems) {
 <?php else: ?>
     <section class="page-head">
       <div class="container">
-<?php $titles = admin_exam_titles() + admin_extra_titles() + admin_shop_titles() + admin_school_titles() + [
-            'overview' => ['Website admin', 'Exams, results, students and everything sent through the website’s forms.'],
-            'messages' => ['Contact messages', 'Sent with the form on the contact page. The AI can tell you what each person needs and write the reply; you check it and send it.'],
-            'registrations' => ['Students', 'Everyone who registered on the website. “Account: Yes” means they can log in and take exams.'],
-            'check' => ['Website check', 'Finds pages that are missing or broken, and files that should not be on the website.'],
-            'settings' => ['Settings', 'Contact details on the website, the notice bar, form emails, the AI key, the database and your admin password.']]; ?>
         <h1><?= h($titles[$view][0]) ?></h1>
         <p><?= h($titles[$view][1]) ?></p>
       </div>
@@ -578,8 +584,9 @@ function admin_nav($view, $shopWaiting, $waiting, $problems) {
           <?= h($dbError) ?><br><a href="admin.php?view=settings#database">Settings → Database</a></div><?php endif; ?>
 
 <?php if ($dbError && !in_array($view, ['settings', 'check'], true)): ?>
-<?php elseif ($view === 'overview' && $staff): ?>
-<?php admin_staff_home($staff); ?>
+<?php elseif ($view === 'overview' && $staff && $staff['role'] !== 'admin'): ?>
+<?php admin_staff_tiles($staff); ?>
+<?php if (admin_can('results')) { admin_dashboard_panel($settings); } ?>
 
 <?php elseif ($view === 'overview'): ?>
         <?php if ($shopWaiting): ?>
@@ -681,6 +688,9 @@ function admin_nav($view, $shopWaiting, $waiting, $problems) {
 
 <?php elseif ($view === 'certificates'): ?>
 <?php admin_certificates_render($csrf, $settings, $q, $page); ?>
+
+<?php elseif (in_array($view, ADMIN_PORTAL_VIEWS, true)): ?>
+<?php admin_portal_render($view, $csrf, $settings); ?>
 
 <?php elseif (in_array($view, ADMIN_SCHOOL_VIEWS, true)): ?>
 <?php admin_school_render($view, $csrf, $settings); ?>
@@ -836,7 +846,7 @@ function admin_nav($view, $shopWaiting, $waiting, $problems) {
             </form>
           </div>
           <div>
-            <div class="card">
+            <div class="card" id="email-settings">
               <h2>Form emails</h2>
               <p class="muted small">Every contact message and registration is emailed here (and always saved in this admin).</p>
               <form method="post" action="admin.php">
@@ -916,7 +926,7 @@ function admin_nav($view, $shopWaiting, $waiting, $problems) {
               </form>
             </div>
 <?php admin_reply_settings($csrf, $settings); ?>
-            <div class="card" style="margin-top:24px">
+            <div class="card" style="margin-top:24px" id="password">
               <h2>Change admin password</h2>
               <form method="post" action="admin.php">
                 <input type="hidden" name="csrf" value="<?= h($csrf) ?>">
@@ -981,6 +991,9 @@ function admin_nav($view, $shopWaiting, $waiting, $problems) {
     </section>
 <?php endif; ?>
   </main>
+<?php if ($signedIn): ?>
+  </div>
+<?php endif; ?>
 
   <footer class="site-footer">
     <div class="container">
@@ -990,12 +1003,12 @@ function admin_nav($view, $shopWaiting, $waiting, $problems) {
       </div>
     </div>
   </footer>
-  <script src="assets/site.js?v=20261219"></script>
+  <script src="assets/site.js?v=20261221"></script>
 <?php if ($signedIn && $view === 'exam'): ?>
   <script src="assets/admin-exams.js?v=20261209"></script>
 <?php endif; ?>
-<?php if ($signedIn && $view === 'shop'): ?>
-  <script src="assets/admin-shop.js?v=20261213"></script>
+<?php if ($signedIn && in_array($view, ['shop', 'library'], true)): ?>
+  <script src="assets/admin-shop.js?v=20261221"></script>
 <?php endif; ?>
 </body>
 </html>

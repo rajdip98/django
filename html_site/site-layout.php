@@ -13,7 +13,7 @@ if (basename($_SERVER['SCRIPT_FILENAME'] ?? '') === basename(__FILE__)) {
 require_once __DIR__ . '/exam-store.php';
 require_once __DIR__ . '/cert-store.php';
 require_once __DIR__ . '/shop-store.php';
-require_once __DIR__ . '/school-store.php';   // notices, messages to students, groups, grades
+require_once __DIR__ . '/portal-store.php';   // notices, messages, groups, grades, parents, the study library
 
 const STUDENT_IDLE_SECONDS = 4 * 3600;
 
@@ -111,7 +111,7 @@ function site_csrf_field() {
 /* Only this website's own exam, shop and account pages may be the "next" page after signing in. */
 function site_safe_next($next) {
     $next = (string) $next;
-    return preg_match('/^(exam\.php\?id=\d+|student\.php|exams\.html|shop\.php(\?id=[a-f0-9]{16})?|order\.php\?id=[a-f0-9]{24})$/', $next) ? $next : '';
+    return preg_match('/^(exam\.php\?id=\d+|student\.php|exams\.html|library\.php|marksheet\.php|shop\.php(\?id=[a-f0-9]{16})?|order\.php\?id=[a-f0-9]{24})$/', $next) ? $next : '';
 }
 
 function site_redirect($url) {
@@ -147,7 +147,7 @@ function page_start($title, $active = '', $bodyClass = '') {
   <title><?= h($title) ?> – Student Cart Online</title>
   <meta name="theme-color" content="#22248f">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="assets/style.css?v=20261219">
+  <link rel="stylesheet" href="assets/style.css?v=20261221">
 </head>
 <body<?= $bodyClass ? ' class="' . h($bodyClass) . '"' : '' ?>>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -159,7 +159,9 @@ function page_start($title, $active = '', $bodyClass = '') {
 <?php foreach ($nav as list($href, $label, $key)): ?>
         <li><a href="<?= $href ?>"<?= $active === $key && $key !== '' ? ' aria-current="page"' : '' ?>><?= $label ?></a></li>
 <?php endforeach; ?>
-<?php if ($student): ?>
+<?php if (!$student && session_name() === 'sco_parent' && !empty($_SESSION['parent'])): ?>
+        <li><a class="btn btn-light btn-sm" href="parent.php"<?= $active === 'parent' ? ' aria-current="page"' : '' ?>>Parent portal</a></li>
+<?php elseif ($student): ?>
         <li><a class="btn btn-light btn-sm" href="student.php"<?= $active === 'account' ? ' aria-current="page"' : '' ?>>My account</a></li>
 <?php else: ?>
         <li><a href="login.html"<?= $active === 'login' ? ' aria-current="page"' : '' ?>>Log in</a></li>
@@ -185,7 +187,7 @@ function page_end() {
       </div>
     </div>
   </footer>
-  <script src="assets/site.js?v=20261219"></script>
+  <script src="assets/site.js?v=20261221"></script>
 </body>
 </html>
 <?php

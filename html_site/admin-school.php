@@ -9,7 +9,8 @@
  * and the role-wise permissions every admin page goes through.
  */
 
-require_once __DIR__ . '/school-store.php';
+require_once __DIR__ . '/portal-store.php';    // school-store.php and the portals' data
+require_once __DIR__ . '/admin-portal.php';    // the side menu and its pages
 
 const ADMIN_SCHOOL_VIEWS = ['school', 'teachers', 'notices', 'inbox', 'reports'];
 
@@ -21,7 +22,8 @@ function admin_view_section($view) {
         'overview' => '', 'exams' => 'exams', 'exam' => 'exams', 'results' => 'results', 'result' => 'results',
         'reports' => 'reports', 'certificates' => 'certificates', 'shop' => 'shop', 'messages' => 'messages',
         'registrations' => 'students', 'school' => 'students', 'notices' => 'notices', 'inbox' => 'inbox',
-    ][$view] ?? 'owner';
+        'teachers' => 'directory',
+    ][$view] ?? admin_portal_view_section($view);
 }
 
 /* The part of the admin an action belongs to. An action not listed here is for the owner only. */
@@ -59,13 +61,19 @@ function admin_action_section($action, $post) {
     if ($action === 'delete') {
         return ($post['kind'] ?? '') === 'messages' ? 'messages' : 'students';
     }
-    return $map[$action] ?? 'owner';
+    return $map[$action] ?? admin_portal_action_section($action) ?? 'owner';
 }
 
 /* Whether the person signed in may use that part: the owner may use everything. */
 function admin_can($section) {
     $staff = $GLOBALS['admin_staff'] ?? null;
     if (!$staff) {
+        return true;
+    }
+    if ($staff['role'] === 'admin') {
+        return true;                        // a System admin may do everything, like the owner
+    }
+    if ($section === 'directory' && array_intersect(['students', 'directory'], $staff['permissions'])) {
         return true;
     }
     return $section === '' || ($section !== 'owner' && in_array($section, $staff['permissions'], true));
@@ -85,7 +93,7 @@ function admin_school_titles() {
         'teachers' => ['Teachers', 'Teachers and other staff sign in at admin.html with their email and password, and see only the parts you allow.'],
         'notices' => ['Notice board & events', 'Notices, events, holidays and exam dates. Everyone sees them on the Notices page; students also see them in My account.'],
         'inbox' => ['Message students', 'Send a message to all students, a class, a group or one student. They read it in My account, and get it by email.'],
-        'reports' => ['Reports', 'Six reports on exams, students, classes, questions, groups and days. Print them or download them as a spreadsheet.'],
+        'reports' => ['Reports', 'Reports on exams, students, classes, questions, answers, groups, days, certificates and payments. Print them or download them as a spreadsheet.'],
     ];
 }
 
@@ -153,20 +161,29 @@ function admin_school_post($action, $settings) {
         case 'staff_add':
         case 'staff_save':
             $new = $action === 'staff_add';
+            $backView = ($_POST['back_view'] ?? '') === 'admins' ? 'admins' : 'teachers';
             $password = trim((string) ($_POST['password'] ?? ''));
-            $made = $new && $password === '';
-            if ($made) {
-                $password = staff_new_password();
+            $byLink = $new && $password === '' && !empty($_POST['send_email']);    // they choose their own password with an emailed link
+            $made = $new && $password === '' && !$byLink;
+            if ($made || $byLink) {
+                $password = $byLink ? bin2hex(random_bytes(16)) : staff_new_password();
             }
             $f = ['email' => $_POST['email'] ?? '', 'name' => $_POST['name'] ?? '', 'phone' => $_POST['phone'] ?? '', 'subject' => $_POST['subject'] ?? '',
                   'role' => $_POST['role'] ?? 'teacher', 'permissions' => (array) ($_POST['perm'] ?? []), 'active' => empty($_POST['off'])];
             $problem = staff_save($f, $new ? $password : null, $new);
             if ($problem) {
                 admin_flash($problem);
-                admin_redirect(['view' => 'teachers']);
+                admin_redirect(['view' => $backView]);
             }
             $email = school_clean_email($f['email']);
             $mailed = false;
+            if ($byLink) {
+                $token = account_reset_token('site_staff', $email);
+                $sent = $token && account_link_mail($settings, 'admin.php', $email, $token, form_one_line($f['name'], 150), true);
+                admin_flash(form_one_line($f['name'], 150) . ' was added. ' . ($sent ? 'We emailed ' . $email . ' a link to choose their own password (valid for one hour; “New password link” sends another).'
+                                                                                   : 'The email could not be sent: use “New password” to make one for them.'));
+                admin_redirect(['view' => $backView]);
+            }
             if ($new && !empty($_POST['send_email'])) {
                 $mailed = admin_staff_welcome($settings, $email, form_one_line($f['name'], 150), $password);
             }
@@ -174,7 +191,13 @@ function admin_school_post($action, $settings) {
                                ($made ? ' and the password ' . $password . ' (write it down: it is not shown again).' : ' and the password you typed.') .
                                ($mailed ? ' The sign-in details were emailed to them.' : '')
                              : 'Saved.');
-            admin_redirect(['view' => 'teachers']);
+            admin_redirect(['view' => $backView]);
+        case 'staff_link':
+            $s = staff_get((string) ($_POST['email'] ?? ''));
+            $token = $s ? account_reset_token('site_staff', $s['email']) : null;
+            admin_flash($token && account_link_mail($settings, 'admin.php', $s['email'], $token, $s['name'], false)
+                        ? 'We emailed ' . $s['email'] . ' a link to choose a new password (valid for one hour).' : 'The email could not be sent.');
+            admin_redirect(['view' => ($_POST['back_view'] ?? '') === 'admins' ? 'admins' : 'teachers']);
         case 'staff_password':
             $email = (string) ($_POST['email'] ?? '');
             $password = staff_new_password();
@@ -182,10 +205,14 @@ function admin_school_post($action, $settings) {
             $mailed = $ok && !empty($_POST['send_email']) && ($s = staff_get($email)) && admin_staff_welcome($settings, $s['email'], $s['name'], $password);
             admin_flash($ok ? 'New password for ' . $email . ': ' . $password . ($mailed ? ' (emailed to them).' : ' (write it down: it is not shown again).')
                             : 'That teacher is no longer in the list.');
-            admin_redirect(['view' => 'teachers']);
+            admin_redirect(['view' => ($_POST['back_view'] ?? '') === 'admins' ? 'admins' : 'teachers']);
         case 'staff_delete':
-            admin_flash(staff_delete((string) ($_POST['email'] ?? '')) ? 'The teacher was removed: they can no longer sign in.' : 'That teacher was already gone.');
-            admin_redirect(['view' => 'teachers']);
+            if (($GLOBALS['admin_staff']['email'] ?? '') === strtolower((string) ($_POST['email'] ?? ''))) {
+                admin_flash('You cannot remove your own sign-in.');
+                admin_redirect(['view' => 'admins']);
+            }
+            admin_flash(staff_delete((string) ($_POST['email'] ?? '')) ? 'Removed: they can no longer sign in.' : 'That person was already gone.');
+            admin_redirect(['view' => ($_POST['back_view'] ?? '') === 'admins' ? 'admins' : 'teachers']);
 
         case 'notice_save':
             list($id, $why) = notice_save($_POST, admin_sender_name($settings));
@@ -213,17 +240,18 @@ function admin_school_post($action, $settings) {
         case 'q_marks_by_level':
             $id = (int) ($_POST['exam'] ?? 0);
             $changed = 0;
-            exam_change($id, function ($exam) use (&$changed) {
+            $lm = level_marks($settings);
+            exam_change($id, function ($exam) use (&$changed, $lm) {
                 foreach ($exam['questions'] as &$q) {
-                    if (isset(LEVEL_MARKS[$q['level'] ?? ''])) {
-                        $changed += (int) $q['marks'] !== LEVEL_MARKS[$q['level']];
-                        $q['marks'] = LEVEL_MARKS[$q['level']];
+                    if (isset($lm[$q['level'] ?? ''])) {
+                        $changed += (int) $q['marks'] !== $lm[$q['level']];
+                        $q['marks'] = $lm[$q['level']];
                     }
                 }
                 unset($q);
                 return $exam;
             });
-            admin_flash("Marks set by level (Easy 1, Medium 2, Hard 3): $changed question(s) changed. Questions without a level keep their marks.");
+            admin_flash("Marks set by level (Easy {$lm['easy']}, Medium {$lm['medium']}, Hard {$lm['hard']}): $changed question(s) changed. Questions without a level keep their marks.");
             admin_redirect(['view' => 'exam', 'id' => $id, '#' => 'questions']);
         case 'save_grades':
             $text = form_one_line($_POST['grade_scale'] ?? '', 300);
@@ -248,7 +276,8 @@ function admin_staff_welcome($settings, $email, $name, $password) {
 
 /* The spreadsheet of a report (admin.php?download=report&report=…). */
 function admin_report_download($settings) {
-    $kind = isset(REPORTS[$_GET['report'] ?? '']) ? $_GET['report'] : 'exams';
+    $kinds = admin_report_kinds();
+    $kind = isset($kinds[$_GET['report'] ?? '']) ? $_GET['report'] : 'exams';
     list($from, $to) = admin_report_dates();
     $r = report_build($kind, $settings, $from, $to, (int) ($_GET['exam'] ?? 0));
     header('Content-Type: text/csv; charset=utf-8');
@@ -468,15 +497,20 @@ function admin_staff_perm_boxes($prefix, $selected) {
 }
 
 function admin_teachers_page($csrf, $form) {
-    $staff = staff_all();
-    $roles = function ($selected) {
+    $staff = array_values(array_filter(staff_all(), function ($s) { return $s['role'] !== 'admin'; }));   // System admins: their own page
+    $perms = role_perms();
+    $owner = admin_can('owner');
+    $roles = function ($selected) use ($perms) {
         $out = '';
         foreach (STAFF_ROLES as $k => $r) {
-            $out .= '<option value="' . $k . '" data-perms="' . h(implode(',', $r[1])) . '"' . ($k === $selected ? ' selected' : '') . '>' . h($r[0]) . '</option>';
+            if ($k !== 'admin') {
+                $out .= '<option value="' . $k . '" data-perms="' . h(implode(',', $perms[$k])) . '"' . ($k === $selected ? ' selected' : '') . '>' . h($r[0]) . '</option>';
+            }
         }
         return $out;
     };
     ?>
+        <?php if ($owner): ?>
         <div class="grid grid-2 admin-section">
           <div class="card">
             <h2>Add a teacher</h2>
@@ -491,11 +525,11 @@ function admin_teachers_page($csrf, $form) {
                 <div class="field"><label for="t-subject">Subject (optional)</label><input id="t-subject" name="subject" maxlength="100" list="subjects"></div>
                 <div class="field"><label for="t-role">Role</label><select id="t-role" name="role" data-role-select><?= $roles('teacher') ?></select></div>
               </div>
-              <?= admin_staff_perm_boxes('new', STAFF_ROLES['teacher'][1]) ?>
+              <?= admin_staff_perm_boxes('new', $perms['teacher']) ?>
               <div class="field"><label for="t-pass">Password (optional)</label>
-                <input id="t-pass" name="password" type="text" minlength="8" maxlength="100" autocomplete="off" placeholder="Leave empty: one is made for them">
+                <input id="t-pass" name="password" type="text" minlength="8" maxlength="100" autocomplete="off" placeholder="Leave empty: they choose it (emailed link)">
               </div>
-              <div class="field field-check"><label><input type="checkbox" name="send_email" value="1" checked> Email them how to sign in (with the password)</label></div>
+              <div class="field field-check"><label><input type="checkbox" name="send_email" value="1" checked> Email them how to sign in (no password typed: a link to choose their own)</label></div>
               <button class="btn btn-primary" name="action" value="staff_add">Add the teacher</button>
             </form>
           </div>
@@ -506,14 +540,17 @@ function admin_teachers_page($csrf, $form) {
               <li>They see only the parts you tick. A <strong>Teacher</strong> can write exams, see results and reports, put notices up and message students.</li>
               <li>Messages and notices they write show their name.</li>
               <li>Turn a teacher off, or give a new password, at any time. Your own sign-in (the admin password) is not changed.</li>
+              <li>Leave the password empty and tick the email box: they get a link to <strong>choose their own password</strong>.</li>
+              <li>What each role may use by default: <a href="admin.php?view=permissions">Administrator → Permission</a>.</li>
             </ul>
           </div>
         </div>
+        <?php endif; ?>
         <div class="admin-section">
           <div class="admin-head"><h2>Teachers and staff (<?= count($staff) ?>)</h2></div>
           <?php if (!$staff): ?><p class="muted">No teachers yet.</p><?php else: ?>
           <div class="admin-table"><table>
-            <thead><tr><th>Name</th><th>Role</th><th>May use</th><th>Last sign-in</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
+            <thead><tr><th>Name</th><th>Role</th><th>May use</th><th>Last sign-in</th><?php if ($owner): ?><th><span class="visually-hidden">Actions</span></th><?php endif; ?></tr></thead>
             <tbody><?php foreach ($staff as $s): ?>
               <tr><td><strong><?= h($s['name']) ?></strong> <?= $s['active'] ? '' : '<span class="tag tag-orange">Off</span>' ?><br>
                   <span class="small"><a href="mailto:<?= h(rawurlencode($s['email'])) ?>"><?= h($s['email']) ?></a><?= $s['phone'] !== '' ? ' · ' . h($s['phone']) : '' ?></span>
@@ -522,7 +559,7 @@ function admin_teachers_page($csrf, $form) {
                 <td><?php foreach ($s['permissions'] as $p): ?><span class="tag"><?= h(STAFF_SECTIONS[$p]) ?></span><?php endforeach; ?>
                   <?php if (!$s['permissions']): ?><span class="muted small">Nothing yet</span><?php endif; ?></td>
                 <td class="small nowrap"><?= $s['last_login'] !== '' ? h($s['last_login']) : '<span class="muted">never</span>' ?></td>
-                <td class="admin-actions">
+                <?php if ($owner): ?><td class="admin-actions">
                   <details><summary class="btn btn-ghost btn-sm">Edit</summary>
                     <form method="post" action="admin.php" data-staff-form style="margin-top:10px;min-width:280px">
                       <input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="email" value="<?= h($s['email']) ?>">
@@ -536,8 +573,9 @@ function admin_teachers_page($csrf, $form) {
                     </form>
                   </details>
                   <?= $form('staff_password', ['email' => $s['email'], 'send_email' => '1'], 'New password', 'btn btn-ghost btn-sm', 'Make a new password for ' . $s['name'] . ' and email it to them? The old one stops working.') ?>
+                  <?= $form('staff_link', ['email' => $s['email']], 'Password link', 'btn btn-ghost btn-sm', 'Email ' . $s['name'] . ' a link to choose a new password themselves?') ?>
                   <?= $form('staff_delete', ['email' => $s['email']], 'Remove', 'btn btn-ghost btn-sm admin-danger', 'Remove ' . $s['name'] . '? They can no longer sign in.') ?>
-                </td></tr>
+                </td><?php endif; ?></tr>
             <?php endforeach; ?></tbody></table></div>
           <?php endif; ?>
         </div>
@@ -572,9 +610,13 @@ function admin_notice_form($csrf, $n = null) {
 
 function admin_notices_page($csrf, $form) {
     $all = notices_all(true);
+    $kind = isset(NOTICE_KINDS[$_GET['kind'] ?? '']) ? $_GET['kind'] : '';
+    if ($kind !== '') {
+        $all = array_values(array_filter($all, function ($n) use ($kind) { return $n['kind'] === $kind; }));
+    }
     ?>
         <div class="grid grid-2 admin-section">
-          <div class="card"><h2>New notice or event</h2><?php admin_notice_form($csrf); ?></div>
+          <div class="card"><h2><?= $kind === 'event' ? 'New event' : ($kind === 'notice' ? 'New notice' : 'New notice or event') ?></h2><?php admin_notice_form($csrf, $kind !== '' ? ['kind' => $kind] : null); ?></div>
           <div class="card">
             <h2>Coming up</h2>
             <?php $up = notices_upcoming(true, 8); if (!$up): ?><p class="muted">Nothing with a date from today on.</p><?php else: ?>
@@ -585,7 +627,8 @@ function admin_notices_page($csrf, $form) {
           </div>
         </div>
         <div class="admin-section">
-          <div class="admin-head"><h2>On the board (<?= count($all) ?>)</h2></div>
+          <div class="admin-head"><h2><?= $kind !== '' ? h(NOTICE_KINDS[$kind]) . 's' : 'On the board' ?> (<?= count($all) ?>)</h2>
+            <nav class="admin-tabs" style="margin:0" aria-label="Show"><a href="admin.php?view=notices"<?= $kind === '' ? ' aria-current="page"' : '' ?>>All</a><?php foreach (NOTICE_KINDS as $k => $label): ?><a href="admin.php?view=notices&amp;kind=<?= $k ?>"<?= $kind === $k ? ' aria-current="page"' : '' ?>><?= h($label) ?></a><?php endforeach; ?></nav></div>
           <?php if (!$all): ?><p class="muted">No notices yet.</p><?php endif; ?>
           <?php foreach ($all as $n): ?>
           <div class="card admin-notice">
@@ -663,21 +706,28 @@ function admin_inbox_page($csrf, $items, $form) {
 <?php
 }
 
+/* The reports this person may see (the payment history needs the shop). */
+function admin_report_kinds() {
+    return array_filter(REPORTS, function ($k) { return $k !== 'payments' || admin_can('shop'); }, ARRAY_FILTER_USE_KEY);
+}
+
 function admin_reports_page($settings) {
-    $kind = isset(REPORTS[$_GET['report'] ?? '']) ? $_GET['report'] : 'exams';
+    $kinds = admin_report_kinds();
+    $kind = isset($kinds[$_GET['report'] ?? '']) ? $_GET['report'] : 'exams';
+    $needExam = in_array($kind, ['questions', 'answers'], true);
     list($from, $to) = admin_report_dates();
     $examId = (int) ($_GET['exam'] ?? 0);
     $exams = exams_all();
-    if ($kind === 'questions' && !$examId && $exams) {
+    if ($needExam && !$examId && $exams) {
         $examId = (int) array_key_first($exams);
     }
     $r = report_build($kind, $settings, $from, $to, $examId);
     $find = form_one_line($_GET['q'] ?? '', 100);
     $rows = $find === '' ? $r['rows'] : array_values(array_filter($r['rows'], function ($row) use ($find) { return stripos(implode(' ', $row), $find) !== false; }));
-    $params = array_filter(['view' => 'reports', 'report' => $kind, 'from' => $from, 'to' => $to, 'exam' => $kind === 'questions' ? $examId : '', 'q' => $find]);
+    $params = array_filter(['view' => 'reports', 'report' => $kind, 'from' => $from, 'to' => $to, 'exam' => $needExam ? $examId : '', 'q' => $find]);
     ?>
         <nav class="admin-tabs no-print" aria-label="Reports">
-          <?php $i = 0; foreach (REPORTS as $k => $info): $i++; ?><a href="<?= h(admin_url(array_filter(['view' => 'reports', 'report' => $k, 'from' => $from, 'to' => $to]))) ?>"<?= $k === $kind ? ' aria-current="page"' : '' ?>><?= $i ?>. <?= h($info[0]) ?></a><?php endforeach; ?>
+          <?php $i = 0; foreach ($kinds as $k => $info): $i++; ?><a href="<?= h(admin_url(array_filter(['view' => 'reports', 'report' => $k, 'from' => $from, 'to' => $to]))) ?>"<?= $k === $kind ? ' aria-current="page"' : '' ?>><?= $i ?>. <?= h($info[0]) ?></a><?php endforeach; ?>
         </nav>
         <div class="card admin-section">
           <div class="admin-head"><h2 style="margin:0"><?= h(REPORTS[$kind][0]) ?></h2>
@@ -686,7 +736,7 @@ function admin_reports_page($settings) {
           <p class="muted small"><?= h(REPORTS[$kind][1]) ?><?= $from !== '' || $to !== '' ? ' From ' . h($from ?: 'the start') . ' to ' . h($to ?: 'today') . '.' : '' ?></p>
           <form method="get" action="admin.php" class="admin-filter no-print">
             <input type="hidden" name="view" value="reports"><input type="hidden" name="report" value="<?= h($kind) ?>">
-            <?php if ($kind === 'questions'): ?>
+            <?php if ($needExam): ?>
             <div class="field"><label for="r-exam">Exam</label><select id="r-exam" name="exam"><?php foreach ($exams as $e): ?>
               <option value="<?= (int) $e['id'] ?>"<?= (int) $e['id'] === $examId ? ' selected' : '' ?>><?= h($e['title']) ?></option><?php endforeach; ?></select></div>
             <?php endif; ?>
@@ -696,8 +746,8 @@ function admin_reports_page($settings) {
             <button class="btn btn-primary btn-sm">Show</button>
           </form>
           <?php if (!empty($r['chart'])): ?>
-          <h3 class="small muted" style="margin:18px 0 8px"><?= $kind === 'questions' ? 'Answered right' : 'Average score' ?></h3>
-          <?= admin_bars(array_slice($r['chart'], 0, 40), '%', 100) ?>
+          <h3 class="small muted" style="margin:18px 0 8px"><?= ['questions' => 'Answered right', 'answers' => 'Right answers (each attempt)', 'payments' => 'Money received each month (₹)'][$kind] ?? 'Average score' ?></h3>
+          <?= !empty($r['money']) ? admin_bars(array_slice($r['chart'], -24), '', null) : admin_bars(array_slice($r['chart'], 0, 40), '%', 100) ?>
           <?php endif; ?>
           <?php if (!empty($r['need_exam'])): ?><p class="muted">No exams yet.</p>
           <?php elseif (!$rows): ?><p class="muted">Nothing to show yet<?= $find !== '' ? ' for “' . h($find) . '”' : '' ?>.</p>
@@ -739,30 +789,6 @@ function admin_dashboard_panel($settings) {
             <?php if (!$up): ?><p class="muted">Nothing on the calendar. <a href="admin.php?view=notices">Add an event</a></p><?php else: ?>
             <ul class="admin-list"><?php foreach ($up as $n): ?><li><strong><?= h(notice_when($n)) ?></strong> · <?= h($n['title']) ?></li><?php endforeach; ?></ul><?php endif; ?>
           </div>
-        </div>
-<?php
-}
-
-/* A teacher's start page: what they may use. */
-function admin_staff_home($staff) {
-    $links = [
-        'exams' => ['admin.php?view=exams', '📝', 'Exams & questions', 'Write exams, add or import questions, open them.'],
-        'results' => ['admin.php?view=results', '📊', 'Results', 'Every exam taken, with the answers.'],
-        'reports' => ['admin.php?view=reports', '📈', 'Reports', 'Six reports, to print or download.'],
-        'certificates' => ['admin.php?view=certificates', '🏅', 'Certificates', 'Make, email and check certificates.'],
-        'students' => ['admin.php?view=school', '🏫', 'School', 'Classes, sections, groups and parents.'],
-        'notices' => ['admin.php?view=notices', '📌', 'Notice board', 'Notices, events, holidays and exam dates.'],
-        'inbox' => ['admin.php?view=inbox', '✉️', 'Message students', 'To a class, a group or one student.'],
-        'messages' => ['admin.php?view=messages', '💬', 'Contact messages', 'Questions sent from the website.'],
-        'shop' => ['admin.php?view=shop', '🛒', 'Shop', 'Study material and payments.'],
-    ];
-    ?>
-        <p class="lead">Welcome, <?= h($staff['name']) ?>.</p>
-        <div class="grid grid-3 admin-section">
-          <?php foreach ($links as $key => $l): if (!in_array($key, $staff['permissions'], true)) { continue; } ?>
-          <a class="card stat admin-tile" href="<?= h($l[0]) ?>"><span class="admin-tile-icon" aria-hidden="true"><?= $l[1] ?></span><strong><?= h($l[2]) ?></strong><span><?= h($l[3]) ?></span></a>
-          <?php endforeach; ?>
-          <?php if (!$staff['permissions']): ?><p class="muted">The owner has not given you any part of the admin yet.</p><?php endif; ?>
         </div>
 <?php
 }

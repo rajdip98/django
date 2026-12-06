@@ -1055,7 +1055,7 @@ function shop_mail_buyer($settings, $order, $what) {
  * Sends the file of an approved order, in parts when the browser asks for a range (a download that
  * stopped goes on where it was). Works for files of any size.
  */
-function shop_stream_file($path, $downloadName) {
+function shop_stream_file($path, $downloadName, $inline = false) {
     @set_time_limit(0);
     while (ob_get_level() > 0) {
         ob_end_clean();
@@ -1080,8 +1080,8 @@ function shop_stream_file($path, $downloadName) {
         header("Content-Range: bytes $start-$end/$size");
     }
     $ascii = preg_replace('/[^\x20-\x7e]|["\\\\]/', '_', $downloadName);
-    header('Content-Type: application/octet-stream');
-    header('Content-Disposition: attachment; filename="' . $ascii . '"; filename*=UTF-8\'\'' . rawurlencode($downloadName));
+    header('Content-Type: ' . ($inline ? 'application/pdf' : 'application/octet-stream'));
+    header('Content-Disposition: ' . ($inline ? 'inline' : 'attachment') . '; filename="' . $ascii . '"; filename*=UTF-8\'\'' . rawurlencode($downloadName));
     header('Content-Length: ' . ($end - $start + 1));
     header('X-Content-Type-Options: nosniff');
     header('Cache-Control: private, no-store');

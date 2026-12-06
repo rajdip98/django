@@ -25,6 +25,9 @@ if (!site_same_origin()) {
 }
 
 $settings = contact_settings();
+if (!site_addon('register', $settings)) {
+    form_reply(403, false, 'New accounts are made by the school just now. Please ask your teacher for your sign-in.');
+}
 $first = form_one_line($_POST['first_name'] ?? '', 150);
 $last = form_one_line($_POST['last_name'] ?? '', 150);
 $email = strtolower(form_one_line($_POST['email'] ?? '', 254));

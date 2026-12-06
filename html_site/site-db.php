@@ -27,7 +27,7 @@ if (basename($_SERVER['SCRIPT_FILENAME'] ?? '') === basename(__FILE__)) {
 require_once __DIR__ . '/contact-storage.php';
 
 const DB_NAME = 'student2_exam_portal';
-const DB_SCHEMA_VERSION = '8';   // 2: site_certificates and site_replies; 3: chapters, and certificate details from the AI; 4: the shop; 5: admin emails of orders; 6: payments approved by the AI; 7: full-screen exams; 8: classes, groups, teachers, notices, messages to students, question levels
+const DB_SCHEMA_VERSION = '9';   // 2: site_certificates and site_replies; 3: chapters, and certificate details from the AI; 4: the shop; 5: admin emails of orders; 6: payments approved by the AI; 7: full-screen exams; 8: classes, groups, teachers, notices, messages to students, question levels; 9: parent accounts, password links for teachers, the study library
 const DB_DRIVERS = ['mysql' => 'MySQL / MariaDB', 'pgsql' => 'PostgreSQL', 'sqlite' => 'Database file (SQLite)'];
 
 /* Where the database cannot be used: the pages show a short "try again later" instead of an error. */
@@ -318,8 +318,44 @@ function db_tables() {
                 'active' => 'SMALLINT NOT NULL',
                 'created_at' => '{DATETIME} NOT NULL',
                 'last_login' => '{DATETIME} NULL',
+                'reset_hash' => 'CHAR(64) NULL',
+                'reset_until' => 'BIGINT NULL',
             ],
             'primary' => 'email',
+        ],
+        // Parents' sign-ins (the parent portal): the email a student gave as the guardian's.
+        'site_parents' => [
+            'columns' => [
+                'email' => 'VARCHAR(191) NOT NULL',
+                'name' => 'VARCHAR(150) NOT NULL',
+                'phone' => 'VARCHAR(40) NOT NULL',
+                'password_hash' => 'VARCHAR(255) NOT NULL',
+                'active' => 'SMALLINT NOT NULL',
+                'created_at' => '{DATETIME} NOT NULL',
+                'last_login' => '{DATETIME} NULL',
+                'reset_hash' => 'CHAR(64) NULL',
+                'reset_until' => 'BIGINT NULL',
+            ],
+            'primary' => 'email',
+        ],
+        // The study library: books, notes and question banks (PDF) the teachers upload for the students.
+        'site_library' => [
+            'columns' => [
+                'id' => 'CHAR(20) NOT NULL',
+                'kind' => 'VARCHAR(10) NOT NULL',
+                'title' => 'VARCHAR(200) NOT NULL',
+                'subject' => 'VARCHAR(100) NOT NULL',
+                'class_level' => 'VARCHAR(20) NOT NULL',
+                'description' => 'TEXT NOT NULL',
+                'file_name' => 'VARCHAR(200) NOT NULL',
+                'file_path' => 'VARCHAR(100) NOT NULL',
+                'file_size' => 'BIGINT NOT NULL',
+                'uploaded_by' => 'VARCHAR(191) NOT NULL',
+                'downloads' => 'INTEGER NOT NULL',
+                'published' => 'SMALLINT NOT NULL',
+                'created_at' => '{DATETIME} NOT NULL',
+            ],
+            'primary' => 'id',
         ],
         // The notice board: notices and events (for everyone, or for students only).
         'site_notices' => [
@@ -366,7 +402,8 @@ function db_tables() {
 /* The tables that hold the website's data (site_meta only keeps the database's own notes). */
 const DB_DATA_TABLES = ['site_students', 'site_exams', 'site_questions', 'site_attempts', 'site_messages', 'site_registrations',
                         'site_certificates', 'site_replies', 'site_products', 'site_orders', 'site_payment_claims',
-                        'site_school_items', 'site_groups', 'site_group_members', 'site_staff', 'site_notices', 'site_inbox', 'site_inbox_read'];
+                        'site_school_items', 'site_groups', 'site_group_members', 'site_staff', 'site_notices', 'site_inbox', 'site_inbox_read',
+                        'site_parents', 'site_library'];
 
 /* The SQL that makes the tables, one statement per item. */
 function db_schema($driver) {
@@ -712,15 +749,46 @@ function db_date_from($text) {
     return db_now($t ?: time());
 }
 
+/*
+ * A note in site_meta. A value longer than the column (255 characters: lists the admin saves, such as the
+ * instructions, question groups and role permissions) is kept in parts: NAME, then NAME~1, NAME~2…
+ */
+const DB_META_PART = 255;
+
 function db_meta($name, $pdo = null) {
     $v = db_value('SELECT value FROM site_meta WHERE name = ?', [$name], $pdo);
-    return $v === false ? null : (string) $v;
+    if ($v === false) {
+        return null;
+    }
+    $v = (string) $v;
+    for ($i = 1; db_meta_len($v) >= DB_META_PART * $i; $i++) {
+        $more = db_value('SELECT value FROM site_meta WHERE name = ?', [$name . '~' . $i], $pdo);
+        if ($more === false) {
+            break;
+        }
+        $v .= (string) $more;
+    }
+    return $v;
 }
 
 function db_meta_set($name, $value, $pdo = null) {
-    if (db_update('site_meta', ['value' => (string) $value], ['name' => $name], $pdo) === 0) {
-        db_insert('site_meta', ['name' => $name, 'value' => (string) $value], $pdo);
+    $value = (string) $value;
+    $parts = [];
+    for ($at = 0, $len = db_meta_len($value); $at < $len || !$parts; $at += DB_META_PART) {
+        $parts[] = function_exists('mb_substr') ? mb_substr($value, $at, DB_META_PART) : substr($value, $at, DB_META_PART);
     }
+    foreach ($parts as $i => $part) {
+        $key = $i ? $name . '~' . $i : $name;
+        if (db_update('site_meta', ['value' => $part], ['name' => $key], $pdo) === 0 && db_value('SELECT COUNT(*) FROM site_meta WHERE name = ?', [$key], $pdo) == 0) {
+            db_insert('site_meta', ['name' => $key, 'value' => $part], $pdo);
+        }
+    }
+    for ($i = count($parts); db_run('DELETE FROM site_meta WHERE name = ?', [$name . '~' . $i], $pdo)->rowCount() > 0; $i++) {
+    }
+}
+
+function db_meta_len($text) {
+    return function_exists('mb_strlen') ? mb_strlen($text) : strlen($text);
 }
 
 /* How many rows each table has. */
@@ -1009,9 +1077,11 @@ function db_copy($from, $to) {
                 $count += db_insert($table, $row, $to);
             }
         }
-        $next = db_meta('next_exam_id', $from);
-        if ($next !== null) {
-            db_meta_set('next_exam_id', $next, $to);
+        foreach (['next_exam_id', 'school_lists', 'question_groups', 'instructions', 'role_perms'] as $name) {   // the admin's own lists
+            $value = db_meta($name, $from);
+            if ($value !== null) {
+                db_meta_set($name, $value, $to);
+            }
         }
         db_meta_set('copied', db_now() . ' (' . $count . ' rows)', $to);
         return $count;

@@ -19,21 +19,25 @@ const SCHOOL_DEFAULTS = [
 
 /* The parts of the admin a teacher may be allowed to use (the owner can always use everything). */
 const STAFF_SECTIONS = [
-    'exams' => 'Exams and questions',
+    'exams' => 'Online exams and questions',
     'results' => 'Results',
     'reports' => 'Reports',
     'certificates' => 'Certificates',
-    'students' => 'Students, parents, classes and groups',
-    'notices' => 'Notice board and events',
+    'library' => 'Study library (upload PDFs)',
+    'directory' => 'See the lists of students, parents and teachers',
+    'students' => 'Change students, parents, classes and groups',
+    'notices' => 'Notices and events',
     'inbox' => 'Messages to students',
     'messages' => 'Contact messages',
     'shop' => 'Shop and payments',
 ];
+/* Roles: [name, the parts they may use]. A System admin may use everything, like the owner. */
 const STAFF_ROLES = [
-    'teacher' => ['Teacher', ['exams', 'results', 'reports', 'notices', 'inbox']],
-    'class_teacher' => ['Class teacher', ['exams', 'results', 'reports', 'certificates', 'students', 'notices', 'inbox']],
-    'office' => ['Office staff', ['students', 'notices', 'inbox', 'messages', 'shop', 'certificates']],
-    'manager' => ['Manager', ['exams', 'results', 'reports', 'certificates', 'students', 'notices', 'inbox', 'messages', 'shop']],
+    'teacher' => ['Teacher', ['exams', 'results', 'reports', 'certificates', 'library', 'directory', 'notices', 'inbox']],
+    'class_teacher' => ['Class teacher', ['exams', 'results', 'reports', 'certificates', 'library', 'directory', 'students', 'notices', 'inbox']],
+    'office' => ['Office staff', ['directory', 'students', 'notices', 'inbox', 'messages', 'shop', 'certificates']],
+    'manager' => ['Manager', ['exams', 'results', 'reports', 'certificates', 'library', 'directory', 'students', 'notices', 'inbox', 'messages', 'shop']],
+    'admin' => ['System admin', ['exams', 'results', 'reports', 'certificates', 'library', 'directory', 'students', 'notices', 'inbox', 'messages', 'shop']],
 ];
 
 const GRADE_DEFAULT = 'A+ 90, A 80, B+ 70, B 60, C 50, D 33, E 0';
@@ -557,7 +561,25 @@ const REPORTS = [
     'questions' => ['Question report', 'One exam, question by question: how many answered it right, wrong or not at all, and the wrong answer chosen most.'],
     'groups' => ['Group report', 'Each student group: members, exams taken, average and pass rate.'],
     'dates' => ['Day-by-day report', 'Exams taken on each day: how many, the average and how many passed.'],
+    'answers' => ['Question answer report', 'One exam, student by student: each question, the answer given, the right answer and the marks.'],
+    'certificates' => ['Certificate report', 'Every certificate: the student, the exam or course, the marks, the date and whether it is valid.'],
+    'payments' => ['Payment history report', 'Every shop order: the buyer, the item, the amount, the UPI reference and what was decided.'],
 ];
+
+/* An answer as the student sees it: the option's letter and text, True / False, or the words typed. */
+function report_answer_text($q, $answer) {
+    if ($answer === null || $answer === '') {
+        return '';
+    }
+    if ($q['type'] === 'fill_blank') {
+        return (string) $answer;
+    }
+    if ($q['type'] === 'true_false') {
+        return (int) $answer === 0 ? 'True' : 'False';
+    }
+    $i = (int) $answer;
+    return chr(65 + $i) . (isset($q['options'][$i]) ? ') ' . text_cut($q['options'][$i], 60) : '');
+}
 
 /* Results between two dates (Y-m-d, '' = no limit). */
 function report_results($from = '', $to = '') {
@@ -694,6 +716,65 @@ function report_build($kind, $settings, $from = '', $to = '', $examId = 0) {
             }
             return ['columns' => ['No.', 'Question', 'Level', 'Topic', 'Asked', 'Right', 'Wrong', 'Not answered', 'Wrong answer chosen most'],
                     'rows' => $rows, 'chart' => $chart, 'exam' => $exam];
+        case 'answers':
+            $exam = exam_get($examId);
+            if (!$exam) {
+                return ['columns' => [], 'rows' => [], 'need_exam' => true];
+            }
+            $rows = [];
+            $chart = [];
+            $sql = "SELECT name, email, questions, answers, submitted FROM site_attempts WHERE exam_id = ? AND status = 'done' ORDER BY submitted DESC";
+            foreach (db_all($sql, [(int) $exam['id']]) as $a) {
+                $day = date('Y-m-d', (int) $a['submitted']);
+                if (($from !== '' && $day < $from) || ($to !== '' && $day > $to)) {
+                    continue;
+                }
+                $answers = json_decode($a['answers'], true) ?: [];
+                $right = 0;
+                $qs = json_decode($a['questions'], true) ?: [];
+                foreach ($qs as $n => $q) {
+                    $has = array_key_exists($q['id'], $answers);
+                    $given = $has ? $answers[$q['id']] : null;
+                    $ok = $has && ($q['type'] === 'fill_blank' ? exam_text_answer_ok($given, $q['answer']) : (int) $given === (int) $q['answer']);
+                    $right += $ok ? 1 : 0;
+                    $rows[] = [$day, $a['name'], $a['email'], $n + 1, text_cut($q['text'], 100), $has ? report_answer_text($q, $given) : '–',
+                               report_answer_text($q, $q['answer']), $has ? ($ok ? 'Right' : 'Wrong') : 'Not answered',
+                               $ok ? fmt_num($q['marks'] ?? 1) : '0'];
+                }
+                if ($qs) {
+                    $chart[] = [text_cut($a['name'], 30) . ' ' . substr($day, 5), round($right / count($qs) * 100)];
+                }
+            }
+            return ['columns' => ['Date', 'Student', 'Email', 'No.', 'Question', 'Answer given', 'Right answer', 'Result', 'Marks'],
+                    'rows' => $rows, 'chart' => $chart, 'exam' => $exam];
+        case 'certificates':
+            $rows = [];
+            foreach (certs_all() as $c) {
+                $day = substr((string) $c['issued_on'], 0, 10);
+                if (($from !== '' && $day < $from) || ($to !== '' && $day > $to)) {
+                    continue;
+                }
+                $rows[] = [$c['code'], $c['name'], $c['email'], $c['title'], $c['course'], $c['score'] !== '' ? $c['score'] : $c['percent'],
+                           $day, $c['revoked'] ? 'Cancelled' : 'Valid'];
+            }
+            return ['columns' => ['Code', 'Name', 'Email', 'Certificate', 'Exam / course', 'Score', 'Issued on', 'Status'], 'rows' => $rows, 'chart' => []];
+        case 'payments':
+            $rows = [];
+            $chart = [];
+            foreach (shop_orders_all() as $o) {
+                $day = substr($o['created_at'], 0, 10);
+                if (($from !== '' && $day < $from) || ($to !== '' && $day > $to)) {
+                    continue;
+                }
+                $rows[] = [$day, shop_order_code($o['id']), $o['name'], $o['email'], $o['product_title'], shop_rupees($o['amount_paise']),
+                           $o['utr'], SHOP_STATUSES[$o['status']] ?? $o['status'], substr($o['decided_at'], 0, 16)];
+                if ($o['status'] === 'approved') {
+                    $chart[substr($day, 0, 7)] = ($chart[substr($day, 0, 7)] ?? 0) + $o['amount_paise'] / 100;
+                }
+            }
+            ksort($chart);
+            return ['columns' => ['Date', 'Order', 'Buyer', 'Email', 'Item', 'Amount', 'UPI reference (UTR)', 'Status', 'Decided'],
+                    'rows' => $rows, 'chart' => array_map(null, array_keys($chart), array_values($chart)), 'money' => true];
         case 'groups':
             $rows = [];
             $chart = [];
