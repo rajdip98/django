@@ -426,3 +426,10 @@ body.admin .nav-links a { white-space: nowrap; }
 .shop-orders td.admin-actions .btn { display: block; width: 100%; margin: 0 0 6px; text-align: center; }
 .shop-sub { font-size: 1.05rem; margin: 18px 0 10px; }
 .shop-mailed { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
+.shop-checks { margin: 8px 0; }
+.shop-checks summary { cursor: pointer; font-weight: 600; font-size: .92rem; }
+.shop-checks ul { list-style: none; padding-left: 0; margin: 6px 0 0; }
+.shop-checks li { padding: 2px 0; }
+.shop-check-ok { color: #15803d; }
+.shop-check-bad { color: #b91c1c; font-weight: 600; }
+.shop-check-info { color: #6b7280; }

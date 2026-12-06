@@ -213,6 +213,7 @@ function tools_save_settings($settings) {
               'cert_org', 'cert_title', 'cert_signer', 'cert_signer_role', 'cert_design', 'cert_auto', 'cert_ai',
               'reply_mode', 'reply_signature', 'reply_notes',
               'upi_id', 'upi_name', 'upi_qr', 'shop_note', 'shop_need_shot', 'shop_notify', 'shop_notify_new',
+              'shop_auto', 'shop_auto_max', 'shop_auto_day', 'shop_auto_utrdate',
               'db_driver', 'db_host', 'db_port', 'db_name', 'db_user', 'db_password'] as $key) {
         if (isset($settings[$key]) && (string) $settings[$key] !== '') {
             $keep[$key] = (string) $settings[$key];

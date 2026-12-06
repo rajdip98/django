@@ -374,6 +374,30 @@ test email to the admins” checks that the emails arrive; each payment in
 again”. The AI cannot see your bank account, so check your UPI app, then
 **Approve** (the buyer gets an email and the download opens in “My purchases”)
 or **Reject** with a reason. Nothing can be downloaded without your approval.
+
+**Approval by the AI** (off until you turn it on: **Payment → “Let the AI
+approve a payment by itself when every check passes”**). Then a payment whose
+every check passes unlocks the download at once; any failed check leaves it
+for you, as above. The checks: the UTR is 12 digits, not made up and never sent
+for another order (rejected ones too); the very same screenshot (SHA-256) was
+never sent before; the price is at most your limit (default ₹500); at most 25
+approvals by the AI a day (you choose) and 3 for one buyer, none for a buyer
+with a rejected order in the last 30 days; the screenshot came at least 45
+seconds after Buy and is a whole screen. Then two AI looks: the first compares
+the screenshot with the order, the second (by Claude when you have both keys,
+else Gemini again) is not told the amount, UTR or payee and only copies what it
+reads. The website compares both with the order itself: the exact amount, the
+same UTR, “successful”, paid to your UPI ID or account name, a date (India time)
+after the order and not in the future, no signs of editing, both at least 90%
+sure, the same date in both, and (can be turned off) the UTR's first digits
+fitting the payment's date (year's last digit + day of the year). Text written
+in a screenshot is never followed. Each UTR and screenshot is claimed by one
+order only (a primary key in `site_payment_claims`, so two orders sent at the
+same moment cannot both pass). Every check is shown with the order (✓ / ✗) and
+emailed to the admins; an approval by the AI is emailed as “✅ AI approved”, and
+**Approved by the AI → “Lock again”** locks the download again and tells the
+buyer. A screenshot is not proof that money arrived: a very good fake can pass,
+so look for each approved UTR in your UPI app, and keep the price limit low.
 Files, QR code and screenshots are kept in the private `contact-messages/shop/`
 folder next to `public_html`, never on the website itself.
 

@@ -171,6 +171,16 @@ Shop: e-books, notes and question banks (paid by UPI)
      Approve. The buyer gets an email and can download (My account → My
      purchases). Otherwise Reject with a reason. Nobody can download without
      your approval. The files are kept in the private contact-messages folder.
+  6. APPROVAL BY THE AI (optional, off at first): Admin → Shop → Payment →
+     tick "Let the AI approve a payment by itself when every check passes",
+     choose the highest price (e.g. ₹500) and approvals per day. Then the
+     download opens at once when ALL checks pass: the UTR and screenshot were
+     never used before, two AI looks at the screenshot (the second is not told
+     what to expect) both read the exact amount, the same UTR, "successful",
+     your UPI ID or name, today's date, no editing; and more (see the list in
+     Admin). Anything else waits for you. You get a "✅ AI approved" email:
+     check the UTR in your UPI app; if it is not there, Admin → Shop →
+     Approved by the AI → "Lock again". A screenshot is not proof of payment.
 
 
 AI replies to contact messages

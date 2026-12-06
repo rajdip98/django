@@ -216,6 +216,9 @@ CREATE TABLE IF NOT EXISTS site_orders (
   downloads INTEGER NOT NULL,
   created_at TIMESTAMP(0) NOT NULL,
   admin_mail VARCHAR(10) NOT NULL DEFAULT '',
+  shot_hash VARCHAR(64) NOT NULL DEFAULT '',
+  decided_by VARCHAR(10) NOT NULL DEFAULT '',
+  ai_checks VARCHAR(2000) NOT NULL DEFAULT '',
   PRIMARY KEY (id)
 );
 
@@ -224,3 +227,10 @@ CREATE INDEX IF NOT EXISTS site_orders_email ON site_orders (email);
 CREATE INDEX IF NOT EXISTS site_orders_utr ON site_orders (utr);
 
 CREATE INDEX IF NOT EXISTS site_orders_status ON site_orders (status);
+
+CREATE TABLE IF NOT EXISTS site_payment_claims (
+  claim VARCHAR(100) NOT NULL,
+  order_id VARCHAR(24) NOT NULL,
+  created_at TIMESTAMP(0) NOT NULL,
+  PRIMARY KEY (claim)
+);

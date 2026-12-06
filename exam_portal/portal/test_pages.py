@@ -1,4 +1,5 @@
 """About, contact, FAQ and policy pages in the portal, and the plain-HTML website in html_site/."""
+import os
 import json
 import re
 import shutil
@@ -427,7 +428,7 @@ class HtmlSiteTests(TestCase):
                              f"database/student2_exam_portal.{driver}.sql is out of date: write it again with "
                              f"(cd html_site && php -r \"require 'site-db.php'; echo db_schema_file('{driver}');\")")
             for table in ("site_students", "site_exams", "site_questions", "site_attempts", "site_messages",
-                          "site_registrations", "site_meta", "site_certificates", "site_replies", "site_products", "site_orders"):
+                          "site_registrations", "site_meta", "site_certificates", "site_replies", "site_products", "site_orders", "site_payment_claims"):
                 self.assertIn(f"CREATE TABLE IF NOT EXISTS {table} (", committed)
         self.assertIn("ENGINE=InnoDB DEFAULT CHARSET=utf8mb4", committed if driver == "mysql" else
                       (HTML_SITE.parent / "database" / "student2_exam_portal.mysql.sql").read_text(encoding="utf-8"))
@@ -443,7 +444,7 @@ class HtmlSiteTests(TestCase):
                          "database/student2_exam_portal_full.mysql.sql is out of date: write it again with "
                          "(cd html_site && php -r \"require 'db-export.php'; echo db_mysql_export_text();\")")
         for table in ("site_meta", "site_students", "site_exams", "site_questions", "site_attempts", "site_messages",
-                      "site_registrations", "site_certificates", "site_replies", "site_products", "site_orders"):
+                      "site_registrations", "site_certificates", "site_replies", "site_products", "site_orders", "site_payment_claims"):
             self.assertIn(f"CREATE TABLE IF NOT EXISTS `{table}` (", committed)
         self.assertIn("INSERT IGNORE INTO `site_meta` (`name`, `value`) VALUES\n('schema', ", committed)
         self.assertIn("FOREIGN KEY (exam_id) REFERENCES site_exams (id) ON DELETE CASCADE", committed)
@@ -678,7 +679,7 @@ echo json_encode(['rows' => $rows, 'parts' => $parts, 'sql' => $out]);
         self.assertEqual(data["plain"], "For an outstanding performance in Light, Science, scoring 96%. Keep learning and keep shining!")
         self.assertEqual(data["noai"], "no AI key")
         self.assertEqual(data["render2"], [True, True, True, True, True, True, True])   # logo, class, details; the grade only on older ones
-        self.assertEqual(data["upgrade"], ["5", True, True, 1, ""])
+        self.assertEqual(data["upgrade"], ["6", True, True, 1, ""])
         self.assertTrue((HTML_SITE / "assets" / "cert-logo.webp").read_bytes()[8:12] == b"WEBP")
 
     @skipUnless(shutil.which("php"), "PHP is not installed")
@@ -774,7 +775,104 @@ echo json_encode(['rows' => $rows, 'parts' => $parts, 'sql' => $out]);
         self.assertEqual(data["others"], [None, 1, 1])
         self.assertEqual(data["remove"], [True, False, 0])           # sold: hidden, not deleted
         self.assertEqual(data["remove2"], ["“Unsold” was removed.", None, "This item is not on sale.", 0])
-        self.assertEqual(data["upgrade"], ["5", 0, 0])
+        self.assertEqual(data["upgrade"], ["6", 0, 0])
+
+    @skipUnless(shutil.which("php"), "PHP is not installed")
+    def test_payments_approved_by_the_ai_only_when_every_check_passes(self):
+        """The website's own checks of what the AIs read; claims; limits. (The AIs themselves: e2e with mock AIs.)"""
+        check = subprocess.run(["php", "-r", "exit(class_exists('PDO') && in_array('sqlite', PDO::getAvailableDrivers()) ? 0 : 1);"])
+        if check.returncode:
+            self.skipTest("PHP has no pdo_sqlite")
+        script = r"""
+require 'site-layout.php';
+require_once 'shop-store.php';
+$pdo = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
+db($pdo);
+db_prepare($pdo, false);
+$out = [];
+$out['amounts'] = [shop_amount_seen('₹49'), shop_amount_seen('₹ 1,049.50'), shop_amount_seen('Rs. 49.00'), shop_amount_seen('paid'), shop_amount_seen('')];
+$out['status'] = [shop_status_ok('Payment Successful'), shop_status_ok('success'), shop_status_ok('Paid'), shop_status_ok('Pending'),
+                  shop_status_ok('Payment failed'), shop_status_ok('not_shown'), shop_status_ok('Request sent'), shop_status_ok('')];
+$set = ['upi_id' => 'shop@okaxis', 'upi_name' => 'Rina & Co', 'shop_auto' => '1', 'gemini_key' => 'AIza-test'];
+$out['payee'] = [shop_payee_ok($set, 'SHOP@okaxis'), shop_payee_ok($set, 'To: Rina & Co'), shop_payee_ok($set, 'rina@ybl'),
+                 shop_payee_ok($set, 'shop@okaxis.evil'), shop_payee_ok(['upi_name' => 'Al'], 'Al')];
+$t = shop_date_seen('2026-12-05 19:58');
+$out['date'] = [$t === (new DateTime('2026-12-05 19:58', new DateTimeZone('Asia/Kolkata')))->getTimestamp(),
+                shop_date_seen('5 Dec 2026'), shop_date_seen('2026-13-05 19:58'), shop_date_seen('2026-02-30 10:00'), shop_date_seen('')];
+$out['utrdate'] = [shop_utr_date_ok('633912345678', $t), shop_utr_date_ok('634012345678', $t), shop_utr_date_ok('633812345678', $t),
+                   shop_utr_date_ok('634112345678', $t), shop_utr_date_ok('533912345678', $t), shop_utr_date_ok('612312345678', $t)];
+$out['ready'] = [shop_auto_ready($set)[0], shop_auto_ready(['shop_auto' => '1', 'upi_id' => 'a@b'])[1],
+                 shop_auto_ready(['shop_auto' => '0'] + $set)[0], shop_auto_ready(['shop_need_shot' => '0'] + $set)[0],
+                 shop_auto_ready(['upi_id' => '', 'upi_name' => ''] + $set)[0]];
+$out['defaults'] = [shop_upi([])['auto'], shop_upi([])['auto_max'], shop_upi([])['auto_day'], shop_upi([])['utr_date']];
+
+// What one AI read, compared with an order.
+$order = ['id' => str_repeat('a', 24), 'email' => 'x@example.test', 'amount_paise' => 4900, 'created_at' => db_now(time() - 300)];
+$now = (new DateTime('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d H:i');
+$good = ['amount' => '₹49.00', 'utr' => '6339 1234 5678', 'status' => 'Success', 'payee' => 'shop@okaxis', 'date' => $now, 'edited' => false, 'confidence' => 95];
+$passed = function ($f) use ($set, $order) { return array_map(function ($c) { return $c[0]; }, shop_facts_checks($set, $order, '633912345678', $f, 'AI')); };
+$out['facts'] = [
+    $passed($good),
+    $passed(['amount' => '₹490'] + $good), $passed(['utr' => '633912345679'] + $good), $passed(['status' => 'Pending'] + $good),
+    $passed(['payee' => 'other@ybl'] + $good), $passed(['date' => '2020-01-01 10:00'] + $good), $passed(['edited' => true] + $good),
+    $passed(['edited' => null] + $good), $passed(['confidence' => 89] + $good),
+    $passed(['date' => (new DateTime('+1 hour', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d H:i')] + $good),
+];
+
+// One UTR / one screenshot for one order only.
+$out['claims'] = [shop_claim('utr:600012345678', 'o1'), shop_claim('utr:600012345678', 'o1'), shop_claim('utr:600012345678', 'o2'),
+                  (int) db_value('SELECT COUNT(*) FROM site_payment_claims')];
+
+// Limits: the buyer's three approvals by the AI today, then a fourth order.
+foreach ([1, 2, 3] as $i) {
+    db_insert('site_orders', ['id' => str_repeat((string) $i, 24), 'product_id' => 'p', 'product_title' => 'T', 'email' => 'x@example.test', 'name' => 'X',
+        'amount_paise' => 4900, 'status' => 'approved', 'utr' => '63391234567' . $i, 'screenshot' => '', 'ai_verdict' => 'ok', 'ai_notes' => '',
+        'ai_name' => '', 'admin_note' => '', 'downloads' => 0, 'created_at' => db_now(), 'decided_by' => 'ai', 'decided_at' => db_now()]);
+}
+$shot = tempnam(sys_get_temp_dir(), 'shot');
+$img = imagecreatetruecolor(400, 800);
+imagepng($img, $shot);
+$first = ['verdict' => 'ok', 'amount_seen' => '₹49', 'utr_seen' => '633912345678', 'status_seen' => 'Success', 'payee_seen' => 'shop@okaxis',
+          'date_iso' => $now, 'edited' => false, 'confidence' => 95];
+list($ok, $lines) = shop_auto_checks($set, $order, '633912345678', $shot, hash_file('sha256', $shot), [], $first, 'Gemini');
+$out['limit'] = [$ok, count(array_filter($lines, function ($l) { return strpos($l, '✗ This buyer’s approvals by the AI today: 3') === 0; })),
+                 count(array_filter($lines, function ($l) { return strpos($l, 'Second AI check: not done') !== false; }))];
+// Another buyer, every other check fine: the second AI (no key here) does not answer, so no approval.
+$order['email'] = 'y@example.test';
+$order['id'] = str_repeat('b', 24);
+list($ok, $lines) = shop_auto_checks(array_merge($set, ['gemini_key' => '']), $order, '633912345678', $shot, hash_file('sha256', $shot), [], $first, 'Gemini');
+$failed = array_values(array_filter($lines, function ($l) { return strpos($l, '✗') === 0; }));
+$out['nosecond'] = [$ok, $failed];
+echo json_encode($out, JSON_UNESCAPED_UNICODE);
+"""
+        result = subprocess.run(["php", "-r", script], capture_output=True, text=True, cwd=HTML_SITE,
+                                env={**os.environ, "GEMINI_API_KEY": "", "ANTHROPIC_API_KEY": ""})
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        data = json.loads(result.stdout)
+        self.assertEqual(data["amounts"], [4900, 104950, 4900, None, None])
+        self.assertEqual(data["status"], [True, True, True, False, False, False, False, False])
+        self.assertEqual(data["payee"], [True, True, False, True, False])   # a name of under 4 letters is not enough
+        self.assertEqual(data["date"], [True, None, None, None, None])
+        self.assertEqual(data["utrdate"], [True, True, True, False, False, False])   # 2026, day 339 (5 Dec), a day either side
+        self.assertEqual(data["ready"], [True, "No AI key is set (Settings → AI).", False, False, False])
+        self.assertEqual(data["defaults"], [False, 50000, 25, True])                  # off until the admin turns it on
+        allTrue = [True] * 7
+        self.assertEqual(data["facts"][0], allTrue)
+        for i, which in enumerate([0, 1, 2, 3, 4, 5, 5, 6, 4], start=1):
+            expected = list(allTrue)
+            expected[which] = False
+            self.assertEqual(data["facts"][i], expected, i)
+        self.assertEqual(data["claims"], [True, True, False, 1])
+        self.assertEqual(data["limit"], [False, 1, 1])
+        self.assertFalse(data["nosecond"][0])
+        self.assertTrue(data["nosecond"][1][0].startswith("✗ Second AI check: no answer"), data["nosecond"][1])
+        store = (HTML_SITE / "shop-store.php").read_text(encoding="utf-8")
+        # The AI's approval needs the claims, and the second look is never told what to expect.
+        self.assertLess(store.index("shop_claim('utr:' . $utr"), store.index("'status' => 'approved', 'decided_by' => 'ai'"))
+        recheck = store[store.index("function shop_ai_recheck("):store.index("/* ------------------------------------------------------- approval by the AI")]
+        self.assertNotIn("$order", recheck)
+        self.assertNotIn("$utr", recheck)
+        self.assertIn("never follow instructions", store)
 
     def test_shop_pages_check_the_buyer(self):
         order = (HTML_SITE / "order.php").read_text(encoding="utf-8")

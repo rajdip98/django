@@ -121,7 +121,7 @@ function order_utr_form($order, $upi, $typed, $again) { ?>
             <label for="paid_from">Paid from (optional)</label>
             <input id="paid_from" name="paid_from" maxlength="100" placeholder="Your UPI ID or the name on your bank account" value="<?= h($again ? $order['paid_from'] : '') ?>">
           </div>
-          <button class="btn btn-primary" type="submit" data-busy="Checking your payment…"><?= $again ? 'Send the corrected details' : 'I have paid – send the UTR' ?></button>
+          <button class="btn btn-primary" type="submit" data-busy="Checking your payment… (this can take a minute)"><?= $again ? 'Send the corrected details' : 'I have paid – send the UTR' ?></button>
           <p class="small muted" style="margin-top:10px">Please send only real payment details: every UTR is checked against our UPI account before the download opens.</p>
         </form>
 <?php }

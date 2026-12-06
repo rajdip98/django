@@ -111,6 +111,9 @@ A. WEBSITE AND CONTACT FORM (2 minutes)
       Buyers pay by UPI and send the UTR with a screenshot; the AI checks it
       and you get an email for every payment (marked ⚠ when it looks fake).
       Check your UPI app, then Approve: only then can the buyer download.
+      Optional: Payment → "Let the AI approve a payment by itself when every
+      check passes" (two AI looks and many rules; a price limit; you can
+      "Lock again"). Keep the limit low: a screenshot is not proof of payment.
 
 B. SEPARATE EXAM PORTAL – OPTIONAL (about 10 minutes)
    1. Create the address {portal}:

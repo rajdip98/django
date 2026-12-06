@@ -208,8 +208,18 @@ CREATE TABLE IF NOT EXISTS site_orders (
   downloads INTEGER NOT NULL,
   created_at DATETIME NOT NULL,
   admin_mail VARCHAR(10) NOT NULL DEFAULT '',
+  shot_hash VARCHAR(64) NOT NULL DEFAULT '',
+  decided_by VARCHAR(10) NOT NULL DEFAULT '',
+  ai_checks VARCHAR(2000) NOT NULL DEFAULT '',
   PRIMARY KEY (id),
   KEY site_orders_email (email),
   KEY site_orders_utr (utr),
   KEY site_orders_status (status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS site_payment_claims (
+  claim VARCHAR(100) NOT NULL,
+  order_id VARCHAR(24) NOT NULL,
+  created_at DATETIME NOT NULL,
+  PRIMARY KEY (claim)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

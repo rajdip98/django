@@ -249,10 +249,17 @@ function admin_shop_post($action, $settings) {
             $new['shop_need_shot'] = empty($_POST['shop_need_shot']) ? '0' : '1';
             $new['shop_notify'] = $notify;
             $new['shop_notify_new'] = empty($_POST['shop_notify_new']) ? '0' : '1';
+            $new['shop_auto'] = empty($_POST['shop_auto']) ? '0' : '1';
+            $new['shop_auto_max'] = (string) min(100000, max(1, (int) ($_POST['shop_auto_max'] ?? SHOP_AUTO_MAX_RUPEES)));
+            $new['shop_auto_day'] = (string) min(500, max(1, (int) ($_POST['shop_auto_day'] ?? SHOP_AUTO_PER_DAY)));
+            $new['shop_auto_utrdate'] = empty($_POST['shop_auto_utrdate']) ? '0' : '1';
             if (!tools_save_settings($new)) {
                 admin_flash('contact-settings.php could not be saved: check its permissions in cPanel → File Manager.');
             } else {
-                admin_flash('Saved.' . (shop_can_pay($new) ? ' Buyers now see this on the payment page.' : ' Add the QR code or the UPI ID so buyers can pay.'));
+                list($ready, $why) = shop_auto_ready($new);
+                admin_flash('Saved.' . (shop_can_pay($new) ? ' Buyers now see this on the payment page.' : ' Add the QR code or the UPI ID so buyers can pay.') .
+                            ($new['shop_auto'] === '1' ? ($ready ? ' The AI now approves payments by itself when every check passes.'
+                                                                 : ' Approval by the AI cannot work yet: ' . $why) : ''));
             }
             admin_redirect(['view' => 'shop', '#' => 'payment']);
             return;
@@ -288,9 +295,26 @@ function admin_shop_verdict_tag($v) {
            'AI: ' . h(SHOP_VERDICTS[$v] ?? 'not checked') . '</span>';
 }
 
-function admin_shop_status_tag($s) {
+/* The checks for approval by the AI, as a list (✓ passed, ✗ failed). */
+function admin_shop_checks($o, $open = false) {
+    $lines = array_values(array_filter(explode("\n", $o['ai_checks']), 'strlen'));
+    if (!$lines) {
+        return '';
+    }
+    $failed = count(array_filter($lines, function ($l) { return strpos($l, '✗') === 0; }));
+    $out = '<details class="shop-checks"' . ($open ? ' open' : '') . '><summary>' .
+           ($o['decided_by'] === 'ai' ? '✓ All checks passed (approved by the AI)' : ($failed ? "$failed check(s) failed: not approved by the AI" : 'Approval by the AI')) .
+           '</summary><ul class="small">';
+    foreach ($lines as $l) {
+        $class = strpos($l, '✓') === 0 ? 'ok' : (strpos($l, '✗') === 0 ? 'bad' : 'info');
+        $out .= '<li class="shop-check-' . $class . '">' . h($l) . '</li>';
+    }
+    return $out . '</ul></details>';
+}
+
+function admin_shop_status_tag($s, $by = '') {
     $class = ['awaiting_payment' => 'tag-orange', 'submitted' => '', 'approved' => 'tag-green', 'rejected' => 'tag-red'][$s] ?? '';
-    return '<span class="tag ' . $class . '">' . h(SHOP_STATUSES[$s] ?? $s) . '</span>';
+    return '<span class="tag ' . $class . '">' . h(SHOP_STATUSES[$s] ?? $s) . ($s === 'approved' && $by === 'ai' ? ' · by the AI' : '') . '</span>';
 }
 
 function admin_shop_decide_forms($o, $csrf, $show) {
@@ -383,6 +407,7 @@ function admin_shop_render($csrf, $settings, $q, $page) {
             <?php if ($o['ai_notes'] !== ''): ?>
             <ul class="shop-ai-notes small"><?php foreach (explode("\n", $o['ai_notes']) as $line): ?><li><?= h($line) ?></li><?php endforeach; ?></ul>
             <?php endif; ?>
+            <?= admin_shop_checks($o) ?>
             <div class="small shop-mailed">
               <?php if ($o['admin_mail'] === 'sent'): ?>📧 The admins were emailed to check this UTR (<?= h($mailTo) ?>).
               <?php elseif ($o['admin_mail'] === 'failed'): ?><span class="shop-bad">⚠ The email to the admins could not be sent.</span>
@@ -391,6 +416,37 @@ function admin_shop_render($csrf, $settings, $q, $page) {
             </div>
             <p class="small muted">The AI<?= $o['ai_name'] !== '' ? ' (' . h($o['ai_name']) . ')' : '' ?> cannot see your bank account: open your UPI app and check that <?= h(shop_rupees($o['amount_paise'])) ?> with UTR <?= h($o['utr']) ?> arrived before you approve.</p>
             <?php admin_shop_decide_forms($o, $csrf, $show); ?>
+          </div>
+          <?php endforeach; ?>
+        </div>
+
+        <?php $byAi = array_slice(array_values(array_filter($orders, function ($o) { return $o['decided_by'] === 'ai'; })), 0, 10); ?>
+        <div class="admin-section" id="ai-approved">
+          <div class="admin-head"><h2>Approved by the AI</h2></div>
+          <?php if (!$upi['auto']): ?><p class="muted">Off. Turn it on under <a href="#payment">Payment → Approval by the AI</a>: then a payment whose every check passes unlocks the download by itself.</p><?php endif; ?>
+          <?php if ($upi['auto'] && !$byAi): ?><p class="muted">None yet. Payments the AI approves by itself appear here (the last 10), and you get an email for each.</p><?php endif; ?>
+          <?php foreach ($byAi as $o): ?>
+          <div class="card shop-order<?= $focus === $o['id'] ? ' shop-order-focus' : '' ?>" id="a-<?= h($o['id']) ?>">
+            <div class="shop-order-head">
+              <strong><?= h(shop_rupees($o['amount_paise'])) ?> · <?= h($o['product_title']) ?></strong>
+              <?= admin_shop_status_tag($o['status'], $o['decided_by']) ?>
+            </div>
+            <dl class="shop-dl">
+              <dt>Order</dt><dd><?= h(shop_order_code($o['id'])) ?> · approved <?= h($o['decided_at']) ?></dd>
+              <dt>Buyer</dt><dd><?= h($o['name']) ?> · <a href="mailto:<?= h($o['email']) ?>"><?= h($o['email']) ?></a></dd>
+              <dt>UTR</dt><dd><strong class="shop-utr-no"><?= h($o['utr']) ?></strong></dd>
+            </dl>
+            <?= admin_shop_checks($o) ?>
+            <p class="small muted">Look for UTR <?= h($o['utr']) ?> (<?= h(shop_rupees($o['amount_paise'])) ?>) in your UPI app. If it is not there, lock the download again.</p>
+            <div class="admin-actions">
+              <?php if ($o['screenshot'] !== ''): ?><a class="btn btn-ghost btn-sm" href="admin.php?view=shop&amp;shot=<?= h($o['id']) ?>" target="_blank" rel="noopener">Screenshot</a><?php endif; ?>
+              <?php if ($o['status'] === 'approved'): ?>
+              <form method="post" action="admin.php" class="inline-form" data-confirm="Lock the download again for <?= h($o['email']) ?>? They get an email saying the payment was not found.">
+                <input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="id" value="<?= h($o['id']) ?>">
+                <input type="hidden" name="note" value="We could not find this payment in our UPI account.">
+                <button class="btn btn-ghost btn-sm" name="action" value="shop_reject">Lock again – payment not found</button></form>
+              <?php endif; ?>
+            </div>
           </div>
           <?php endforeach; ?>
         </div>
@@ -410,7 +466,7 @@ function admin_shop_render($csrf, $settings, $q, $page) {
                 <td><?= h($o['name']) ?><br><span class="small muted"><?= h($o['email']) ?></span></td><td><?= h($o['product_title']) ?></td>
                 <td class="nowrap"><?= h(shop_rupees($o['amount_paise'])) ?></td>
                 <td class="nowrap"><?= h($o['utr'] !== '' ? $o['utr'] : '–') ?><?= $o['ai_verdict'] !== '' ? '<br>' . admin_shop_verdict_tag($o['ai_verdict']) : '' ?></td>
-                <td><?= admin_shop_status_tag($o['status']) ?><?= $o['status'] === 'approved' ? '<br><span class="small muted">' . (int) $o['downloads'] . ' download(s)</span>' : '' ?>
+                <td><?= admin_shop_status_tag($o['status'], $o['decided_by']) ?><?= $o['status'] === 'approved' ? '<br><span class="small muted">' . (int) $o['downloads'] . ' download(s)</span>' : '' ?>
                   <?= $o['admin_note'] !== '' ? '<br><span class="small muted">' . h($o['admin_note']) . '</span>' : '' ?></td>
                 <td class="admin-actions">
                   <?php if ($o['screenshot'] !== ''): ?><a class="btn btn-ghost btn-sm" href="admin.php?view=shop&amp;shot=<?= h($o['id']) ?>" target="_blank" rel="noopener">Screenshot</a><?php endif; ?>
@@ -517,13 +573,36 @@ function admin_shop_render($csrf, $settings, $q, $page) {
                 <span class="small muted">Several: separate them with commas. Empty: the address for form emails (Settings)<?= trim((string) ($settings['to'] ?? '')) !== '' ? ', ' . h($settings['to']) : '' ?>.
                   Each email says what the AI saw on the screenshot and asks you to find the UTR in your UPI app.</span></div>
               <div class="field field-check"><label><input type="checkbox" name="shop_notify_new" value="1"<?= $upi['notify_new'] ? ' checked' : '' ?>> Also email when someone presses Buy (before they pay)</label></div>
+              <h3 class="shop-sub" id="auto">Approval by the AI</h3>
+              <?php list($autoReady, $autoWhy) = shop_auto_ready($settings); ?>
+              <?php if ($upi['auto'] && !$autoReady): ?><p class="notice admin-error small"><?= h($autoWhy) ?></p><?php endif; ?>
+              <div class="field field-check"><label><input type="checkbox" name="shop_auto" value="1"<?= $upi['auto'] ? ' checked' : '' ?>> Let the AI approve a payment by itself when every check passes</label></div>
+              <div class="grid grid-2">
+                <div class="field"><label for="u-amax">Highest price the AI may approve (₹)</label>
+                  <input id="u-amax" name="shop_auto_max" type="number" min="1" max="100000" value="<?= (int) ($upi['auto_max'] / 100) ?>"></div>
+                <div class="field"><label for="u-aday">Approvals by the AI in one day, at most</label>
+                  <input id="u-aday" name="shop_auto_day" type="number" min="1" max="500" value="<?= (int) $upi['auto_day'] ?>"></div>
+              </div>
+              <div class="field field-check"><label><input type="checkbox" name="shop_auto_utrdate" value="1"<?= $upi['utr_date'] ? ' checked' : '' ?>> The UTR must fit the payment’s date (UPI reference numbers start with the year’s last digit and the day of the year; untick if your bank’s UTRs do not)</label></div>
+              <p class="small muted">The AI approves only when <strong>all</strong> of these pass; otherwise the payment waits for you as before:
+                the UTR is 12 digits, not made up and never sent for another order (rejected ones count); the very same screenshot was never sent
+                before; the price is within your limit; at most <?= SHOP_AUTO_PER_BUYER ?> approvals for one buyer a day and none for a buyer with a
+                rejected order in the last 30 days; the screenshot came at least <?= SHOP_AUTO_MIN_SECONDS ?> seconds after Buy and is a whole screen.
+                Then two AI checks: the first compares the screenshot with the order, the second (Claude when you have both keys) is not told what to
+                expect and copies what it reads. The website itself compares both with the order: exact amount, the same UTR, “successful”, paid to your
+                UPI ID or name, a date after the order, no signs of editing, both at least <?= SHOP_AUTO_CONFIDENCE ?>% sure, and the same date in both.
+                Each UTR and screenshot can unlock one order only.</p>
+              <p class="small muted"><strong>Good to know:</strong> a screenshot is not proof that money arrived – a very good fake can pass every check.
+                You get an email for every payment the AI approves: look for its UTR in your UPI app, and press “Lock again” if it is not there.
+                Keep the price limit low.</p>
               <button class="btn btn-primary" type="submit">Save payment settings</button>
             </form>
             <form method="post" action="admin.php" style="margin-top:10px"><input type="hidden" name="csrf" value="<?= h($csrf) ?>">
               <button class="btn btn-ghost btn-sm" name="action" value="shop_test_mail">Send a test email to the admins</button></form>
             <p class="small muted" style="margin-top:14px">How payments are checked: the UTR must be 12 digits and not used before; the AI (Gemini, else Claude)
               reads the screenshot – amount, payee, UTR, date, “successful” – and you get an email for every payment, marked
-              “⚠ LOOKS FAKE” or “Suspicious” when something is wrong. The AI cannot see your bank account, so always check your UPI app before approving.</p>
+              “⚠ LOOKS FAKE” or “Suspicious” when something is wrong. The AI cannot see your bank account, so always check your UPI app before approving
+              (or let the AI approve payments that pass every check: see Approval by the AI above).</p>
           </div>
         </div>
 <?php

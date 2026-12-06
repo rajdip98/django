@@ -60,13 +60,18 @@ function db_export_notes() {
             'kind' => 'ebook, notes or questionbank', 'price_paise' => 'Price in paise (4900 = ₹49)', 'file_name' => 'Name the buyer\'s download gets',
             'file_path' => 'Stored file in contact-messages/shop/files (outside public_html)', 'file_size' => 'Bytes',
             'published' => '1 = on sale', 'sort_order' => 'Smaller first in the shop']],
-        'site_orders' => ['Shop orders. The download opens only when the admin has approved the payment.', [
+        'site_orders' => ['Shop orders. The download opens only when the payment is approved (by the admin, or by the AI when every check passed).', [
             'id' => 'Order id (order.php?id=…; shown as SC-XXXXXXXX)', 'product_id' => 'site_products.id', 'amount_paise' => 'Amount in paise',
             'status' => 'awaiting_payment, submitted, approved or rejected', 'utr' => 'The 12-digit UPI reference number the buyer sent',
             'paid_from' => 'Buyer\'s UPI ID or bank name (optional)', 'screenshot' => 'Payment screenshot in contact-messages/shop/shots',
             'ai_verdict' => 'ok, suspicious, fake or unchecked (the AI\'s look at the screenshot)', 'ai_notes' => 'What the AI and the UTR rules found',
             'admin_note' => 'Note or reason sent to the buyer', 'downloads' => 'Times downloaded',
-            'admin_mail' => 'The email asking the admins to check the UTR: sent, failed or none']],
+            'admin_mail' => 'The email asking the admins to check the UTR: sent, failed or none',
+            'shot_hash' => 'SHA-256 of the screenshot (the same picture cannot pay for two orders)',
+            'decided_by' => 'admin or ai (approved by the AI when every check passed)',
+            'ai_checks' => 'The checks for approval by the AI, one per line (✓ passed, ✗ failed)']],
+        'site_payment_claims' => ['UTRs and screenshots that paid for an order: each can pay for one order only.', [
+            'claim' => 'utr:<12 digits> or shot:<SHA-256 of the screenshot>', 'order_id' => 'site_orders.id']],
     ];
 }
 

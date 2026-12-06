@@ -1,6 +1,6 @@
 -- =====================================================================================
 -- Student Cart Online (studentcartonline.in) – the website's database "student2_exam_portal"
--- MySQL / MariaDB, schema version 5, no data yet.
+-- MySQL / MariaDB, schema version 6, no data yet.
 -- =====================================================================================
 -- Made by html_site/db-export.php from html_site/site-db.php; write it again after changing the tables.
 --
@@ -27,7 +27,8 @@
 --   site_certificates    Certificates (Admin → Certificates). Anyone can check one at certificate.php with its code.
 --   site_replies         Replies to contact messages: the AI's drafts and the emails sent.
 --   site_products        Shop items: e-books, notes and question banks (Admin → Shop).
---   site_orders          Shop orders. The download opens only when the admin has approved the payment.
+--   site_orders          Shop orders. The download opens only when the payment is approved (by the admin, or by the AI when every check passed).
+--   site_payment_claims  UTRs and screenshots that paid for an order: each can pay for one order only.
 -- =====================================================================================
 
 SET NAMES utf8mb4;
@@ -45,7 +46,7 @@ CREATE TABLE IF NOT EXISTS `site_meta` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='The database''s own notes: its version (schema), when it was made, the next exam number.';
 
 INSERT IGNORE INTO `site_meta` (`name`, `value`) VALUES
-('schema', '5');
+('schema', '6');
 
 -- -------------------------------------------------------------------------------------
 -- site_students: Student accounts (register.php). Students log in with their email and password.
@@ -253,7 +254,7 @@ CREATE TABLE IF NOT EXISTS `site_products` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Shop items: e-books, notes and question banks (Admin → Shop).';
 
 -- -------------------------------------------------------------------------------------
--- site_orders: Shop orders. The download opens only when the admin has approved the payment.
+-- site_orders: Shop orders. The download opens only when the payment is approved (by the admin, or by the AI when every check passed).
 -- -------------------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS `site_orders` (
   `id` VARCHAR(24) NOT NULL COMMENT 'Order id (order.php?id=…; shown as SC-XXXXXXXX)',
@@ -275,11 +276,24 @@ CREATE TABLE IF NOT EXISTS `site_orders` (
   `downloads` INTEGER NOT NULL COMMENT 'Times downloaded',
   `created_at` DATETIME NOT NULL,
   `admin_mail` VARCHAR(10) NOT NULL DEFAULT '' COMMENT 'The email asking the admins to check the UTR: sent, failed or none',
+  `shot_hash` VARCHAR(64) NOT NULL DEFAULT '' COMMENT 'SHA-256 of the screenshot (the same picture cannot pay for two orders)',
+  `decided_by` VARCHAR(10) NOT NULL DEFAULT '' COMMENT 'admin or ai (approved by the AI when every check passed)',
+  `ai_checks` VARCHAR(2000) NOT NULL DEFAULT '' COMMENT 'The checks for approval by the AI, one per line (✓ passed, ✗ failed)',
   PRIMARY KEY (`id`),
   KEY `site_orders_email` (`email`),
   KEY `site_orders_utr` (`utr`),
   KEY `site_orders_status` (`status`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Shop orders. The download opens only when the admin has approved the payment.';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Shop orders. The download opens only when the payment is approved (by the admin, or by the AI when every check passed).';
+
+-- -------------------------------------------------------------------------------------
+-- site_payment_claims: UTRs and screenshots that paid for an order: each can pay for one order only.
+-- -------------------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `site_payment_claims` (
+  `claim` VARCHAR(100) NOT NULL COMMENT 'utr:<12 digits> or shot:<SHA-256 of the screenshot>',
+  `order_id` VARCHAR(24) NOT NULL COMMENT 'site_orders.id',
+  `created_at` DATETIME NOT NULL,
+  PRIMARY KEY (`claim`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='UTRs and screenshots that paid for an order: each can pay for one order only.';
 
 SET FOREIGN_KEY_CHECKS = 1;
 -- End of file (tables only).
