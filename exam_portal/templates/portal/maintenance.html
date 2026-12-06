@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Under maintenance{% endblock %}
+{% block navbar %}{% endblock %}
+{% block content %}
+<div class="text-center py-5">
+  <i class="bi bi-cone-striped display-3 text-warning"></i>
+  <h1 class="h3 fw-bold mt-3">We'll be back soon</h1>
+  <p class="text-muted lead">{{ site_settings.maintenance_message|default:"The exam portal is being updated." }}</p>
+  <p class="small text-muted">Staff: <a href="{% url 'login' %}">sign in</a> to keep working.</p>
+</div>
+{% endblock %}

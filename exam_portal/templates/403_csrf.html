@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Please try again</title>
+<style>body{font-family:system-ui,sans-serif;background:#f5f6fb;margin:0;display:flex;min-height:100vh;align-items:center;justify-content:center;color:#222}
+.box{background:#fff;max-width:34rem;margin:1rem;padding:2rem;border-radius:1rem;box-shadow:0 .5rem 2rem rgba(0,0,0,.08)}
+h1{font-size:1.4rem;margin-top:0}a.btn{display:inline-block;background:#3b3fd8;color:#fff;padding:.6rem 1.1rem;border-radius:.5rem;text-decoration:none}
+.small{color:#666;font-size:.85rem}</style></head>
+<body><div class="box">
+  <h1>The form expired. Please try again.</h1>
+  <p>For your security, a form is only accepted from a page opened recently on this website. This happens when a page was left open for a long time, cookies are blocked, or the page was opened through a different address.</p>
+  <ol>
+    <li>Go back, reload the page (pull down or press F5) and send the form again.</li>
+    <li>Make sure cookies are allowed for this website.</li>
+    <li>Use the site's normal <strong>https://</strong> address.</li>
+  </ol>
+  <p><a class="btn" href="/">Go to the home page</a></p>
+  {% if reason %}<p class="small">Technical reason (for the site's administrator): {{ reason }}</p>{% endif %}
+</div></body></html>

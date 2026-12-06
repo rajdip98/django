@@ -1,0 +1,27 @@
+{% autoescape off %}Dear {{ student.first_name|default:student.username }},
+
+Your marksheet from {{ site_name }} is ready.
+
+{{ sheet.title }}
+Serial no.: {{ sheet.serial }}
+Student: {{ student.get_full_name|default:student.username }}{% if sheet.class_level %} · Class {{ sheet.class_level }}{% endif %}{% if sheet.board %} · {{ sheet.board.name }}{% endif %}
+
+{% for row in sheet.rows %}{{ row.subject }}: {{ row.score }} / {{ row.out_of }} ({{ row.percent }}%) – grade {{ row.grade }}
+{% endfor %}
+Total: {{ sheet.total_score }} / {{ sheet.total_out_of }} ({{ sheet.percentage }}%)
+Grade: {{ sheet.grade }} · CGPA: {{ sheet.cgpa }} · Result: {{ sheet.get_result_display }}
+
+Teacher's remark:
+{{ sheet.remark }}
+
+See and print the full marksheet (log in first):
+{{ view_url }}
+
+Anyone can check this marksheet is genuine at:
+{{ verify_url }}
+
+{% if support_email or support_phone %}Questions? Reply to this email{% if support_phone %} or call {{ support_phone }}{% endif %}.
+{% endif %}
+{{ site_name }}
+{{ home_url }}
+{% endautoescape %}

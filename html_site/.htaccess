@@ -1,0 +1,41 @@
+# Student Cart Online – settings for Apache / LiteSpeed shared hosting (cPanel, hPanel).
+# Upload this file to public_html together with the HTML pages.
+
+# Open index.html when someone visits the domain. A missing index page is what
+# causes the "403 Forbidden – Proudly powered by LiteSpeed Web Server" page.
+DirectoryIndex index.html
+
+# Never list the files in a folder.
+Options -Indexes
+
+# Friendly error pages.
+ErrorDocument 404 /404.html
+ErrorDocument 403 /403.html
+
+# Keep the upload instructions private, and never hand out settings, databases or
+# program code, even if files from the exam portal were uploaded here by mistake.
+<FilesMatch "(^\.env.*|\.sqlite3.*|\.py|\.pyc|\.sh|\.bat|\.log|\.md|\.yml|\.yaml|\.toml|\.cfg|\.ini|\.example|requirements\.txt|INSTRUCTIONS\.txt|CPANEL-SETUP\.txt|\.zip|\.csv|\.json|contact-settings\.php|contact-storage\.php|admin-tools\.php|admin-exams\.php|admin-extras\.php|admin-shop\.php|cert-store\.php|reply-store\.php|shop-store\.php|school-store\.php|admin-school\.php|portal-store\.php|admin-portal\.php|db-export\.php|exam-store\.php|site-layout\.php|site-db\.php|\.sqlite|\.sqlite-journal|\.sql)$">
+  Require all denied
+</FilesMatch>
+
+# Send everyone to the secure https:// address. Turn this on (remove the # at the start
+# of the four lines below) only after the SSL certificate for your domain is active,
+# otherwise the site will not open.
+# RewriteEngine On
+# RewriteCond %{HTTPS} off
+# RewriteCond %{HTTP:X-Forwarded-Proto} !https
+# RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+
+# The certificate logo is a .webp picture (older servers may not know the type).
+<IfModule mod_mime.c>
+  AddType image/webp .webp
+</IfModule>
+
+# Let browsers keep the style sheet, script, icon and logo for a week.
+<IfModule mod_expires.c>
+  ExpiresActive On
+  ExpiresByType text/css "access plus 7 days"
+  ExpiresByType application/javascript "access plus 10 minutes"
+  ExpiresByType image/svg+xml "access plus 7 days"
+  ExpiresByType image/webp "access plus 7 days"
+</IfModule>

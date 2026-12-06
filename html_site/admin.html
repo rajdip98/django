@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Admin – Student Cart Online</title>
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#22248f">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/style.css?v=20261221">
+</head>
+<body class="admin">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="container nav">
+      <a class="logo" href="index.html"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#fff"/><path d="M32 14 8 25l24 11 18-8.3V40h4V25L32 14Z" fill="#3b3fd8"/><path d="M18 33v8c0 4 6.3 8 14 8s14-4 14-8v-8l-14 6.4L18 33Z" fill="#8f93f0"/></svg><span>Student Cart Online</span></a>
+      <ul class="nav-links" id="nav-links"><li><a href="index.html">← Back to the website</a></li></ul>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="page-head">
+      <div class="container">
+        <h1>Admin</h1>
+        <p>For the owners of Student Cart Online. Students: please use <a class="btn btn-light btn-sm" href="login.html">Log in</a></p>
+      </div>
+    </section>
+    <section class="section">
+      <div class="container">
+        <div class="grid grid-2">
+          <div class="card">
+            <h2>Website admin</h2>
+            <p class="muted">Exams, questions, results, students and contact messages.</p>
+            <form method="post" action="admin.php">
+              <input type="hidden" name="action" value="login">
+              <div class="field"><label for="email">Teacher’s email <span class="muted small">(teachers only; the owner leaves it empty)</span></label>
+                <input type="email" id="email" name="email" autocomplete="username"></div>
+              <div class="field"><label for="password">Password</label>
+                <input type="password" id="password" name="password" required autocomplete="current-password"></div>
+              <button class="btn btn-primary" type="submit">Sign in</button>
+            </form>
+            <p class="small muted" style="margin:16px 0 0">The password is in <code>contact-settings.php</code> (cPanel → File Manager → public_html).</p>
+          </div>
+          <div class="card">
+            <h2>What you can do there</h2>
+            <ul class="muted">
+              <li>Write exams, and add questions by hand, by pasting a question paper, or from a PDF (with AI)</li>
+              <li>Open and close exams for students</li>
+              <li>See every student’s result, and download them all</li>
+              <li>Read contact messages and see who registered</li>
+              <li>Set a new password for a student who forgot theirs</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-bottom">
+        <span>&copy; <span data-year>2026</span> Student Cart Online. All rights reserved.</span>
+        <span><span data-developer hidden>Website developed by <strong data-developer-name></strong><span data-developer-phone-wrap> · 📞 <a data-developer-phone href="#"></a></span> · </span>studentcartonline.in</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="assets/site.js?v=20261221"></script>
+</body>
+</html>

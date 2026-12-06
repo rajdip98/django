@@ -1,0 +1,183 @@
+<?php
+/*
+ * The shop: e-books, notes and question banks (shop-store.php). Anyone can look; buying needs an
+ * account. "Buy" makes an order and opens its payment page (order.php): nothing is downloaded
+ * before the admin has approved the payment.
+ */
+
+require __DIR__ . '/site-layout.php';
+require_once __DIR__ . '/shop-store.php';
+
+$settings = contact_settings();
+if (!site_addon('shop', $settings)) {
+    page_start('Shop', 'shop'); ?>
+    <section class="page-head"><div class="container"><h1>Shop</h1><p>The shop is closed just now. Bought items stay in <a href="student.php#purchases">My account → My purchases</a>.</p></div></section>
+    <section class="section"><div class="container narrow"><p><a class="btn btn-primary" href="index.html">Home</a></p></div></section>
+<?php
+    page_end();
+    exit;
+}
+
+try {
+    if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') === 'buy') {
+        $id = (string) ($_POST['id'] ?? '');
+        $student = student_current();
+        if (!$student) {
+            site_redirect('student.php?action=login&next=' . rawurlencode('shop.php?id=' . $id));
+        }
+        if (!student_csrf_ok()) {
+            site_flash('That page had expired. Please press Buy again.');
+            site_redirect('shop.php?id=' . rawurlencode($id));
+        }
+        if (!shop_can_pay($settings)) {
+            site_flash('Payments are not open yet. Please try again later.');
+            site_redirect('shop.php?id=' . rawurlencode($id));
+        }
+        list($order, $problem) = shop_order_start(shop_product($id), $student, $settings);
+        if (!$order) {
+            site_flash($problem);
+            site_redirect('shop.php');
+        }
+        site_redirect('order.php?id=' . $order['id']);
+    }
+
+    $student = student_current();
+    $id = (string) ($_GET['id'] ?? '');
+    $product = $id !== '' ? shop_product($id) : null;
+    if ($product && !$product['published']) {
+        $product = null;
+    }
+    $products = $product ? [] : shop_products(true);
+    $mine = [];
+    if ($student) {
+        foreach (shop_orders_of($student['email']) as $o) {
+            if (!isset($mine[$o['product_id']]) || $o['status'] === 'approved') {
+                $mine[$o['product_id']] = $o;
+            }
+        }
+    }
+} catch (DbUnavailable | PDOException $e) {
+    page_start('Shop', 'shop'); ?>
+    <section class="section"><div class="container narrow"><div class="card">
+      <h1>Shop</h1><p>The shop is not available right now. Please try again in a few minutes.</p>
+    </div></div></section>
+<?php
+    page_end();
+    exit;
+}
+
+$kind = isset(SHOP_KINDS[$_GET['kind'] ?? '']) ? $_GET['kind'] : '';
+$q = form_one_line($_GET['q'] ?? '', 80);
+if (!$product) {
+    $products = array_values(array_filter($products, function ($p) use ($kind, $q) {
+        if ($kind !== '' && $p['kind'] !== $kind) {
+            return false;
+        }
+        return $q === '' || stripos($p['title'] . ' ' . $p['subject'] . ' ' . $p['class_level'] . ' ' . $p['description'], $q) !== false;
+    }));
+}
+$flash = site_flash();
+
+/* The button of an item: Buy, or what the buyer's order is at. */
+function shop_button($p, $mine, $big = false) {
+    $o = $mine[$p['id']] ?? null;
+    $size = $big ? '' : ' btn-sm';
+    if ($o && $o['status'] === 'approved') {
+        return '<a class="btn btn-primary' . $size . '" href="order.php?id=' . h($o['id']) . '">⬇ Download</a>';
+    }
+    if ($o && $o['status'] === 'submitted') {
+        return '<a class="btn btn-ghost' . $size . '" href="order.php?id=' . h($o['id']) . '">Payment being checked</a>';
+    }
+    if ($o && $o['status'] === 'awaiting_payment') {
+        return '<a class="btn btn-primary' . $size . '" href="order.php?id=' . h($o['id']) . '">Pay ' . h(shop_rupees($p['price_paise'])) . '</a>';
+    }
+    return '<form method="post" action="shop.php" class="inline-form">' . site_csrf_field() .
+           '<input type="hidden" name="action" value="buy"><input type="hidden" name="id" value="' . h($p['id']) . '">' .
+           '<button class="btn btn-primary' . $size . '" type="submit">Buy for ' . h(shop_rupees($p['price_paise'])) . '</button></form>';
+}
+
+function shop_tags($p) {
+    $out = '<span class="tag">' . h(SHOP_KINDS[$p['kind']]) . '</span>';
+    if ($p['class_level'] !== '') {
+        $out .= '<span class="tag tag-orange">Class ' . h($p['class_level']) . '</span>';
+    }
+    if ($p['subject'] !== '') {
+        $out .= '<span class="tag tag-green">' . h($p['subject']) . '</span>';
+    }
+    return $out;
+}
+
+if ($product) {
+    page_start($product['title'], 'shop'); ?>
+    <section class="page-head"><div class="container">
+      <p><a class="page-head-back" href="shop.php">← Shop</a></p>
+      <h1><?= h($product['title']) ?></h1>
+      <p><?= h(SHOP_KINDS[$product['kind']]) ?><?= $product['subject'] !== '' ? ' · ' . h($product['subject']) : '' ?><?= $product['class_level'] !== '' ? ' · Class ' . h($product['class_level']) : '' ?></p>
+    </div></section>
+    <section class="section"><div class="container narrow">
+      <?php if ($flash): ?><p class="notice notice-info" role="status"><?= h($flash) ?></p><?php endif; ?>
+      <div class="card shop-detail">
+        <div><?= shop_tags($product) ?></div>
+        <p class="shop-price"><?= h(shop_rupees($product['price_paise'])) ?></p>
+        <?php if ($product['description'] !== ''): ?><p><?= nl2br(h($product['description'])) ?></p><?php endif; ?>
+        <ul class="shop-facts">
+          <li>📄 File: <?= h(strtoupper(pathinfo($product['file_name'], PATHINFO_EXTENSION)) ?: 'file') ?>, <?= h(shop_size_text($product['file_size'])) ?></li>
+          <?php if ($product['pages'] !== ''): ?><li>📑 <?= h($product['pages']) ?> pages</li><?php endif; ?>
+          <li>💳 Pay with any UPI app (Google Pay, PhonePe, Paytm, BHIM…) by scanning our QR code</li>
+          <li>✅ The download opens after we check your payment</li>
+        </ul>
+        <?= shop_button($product, $mine, true) ?>
+        <?php if (!$student): ?><p class="small muted" style="margin-top:12px">You need a free account to buy: <a href="student.php?action=login&amp;next=<?= h(rawurlencode('shop.php?id=' . $product['id'])) ?>">log in</a> or <a href="register.html">register</a>.</p><?php endif; ?>
+      </div>
+      <div class="card shop-how">
+        <h2>How buying works</h2>
+        <ol>
+          <li>Press <strong>Buy</strong> (log in first).</li>
+          <li>Scan the QR code with your UPI app and pay the exact amount.</li>
+          <li>Type the 12-digit <strong>UTR</strong> (UPI reference number) from your UPI app and add a screenshot of the payment.</li>
+          <li>We check the payment. When it is approved you get an email, and the download opens in <strong>My account</strong>.</li>
+        </ol>
+        <p class="small muted">Questions about a payment? <a href="contact.html">Contact us</a>. See also our <a href="refund.html">refund policy</a>.</p>
+      </div>
+    </div></section>
+<?php
+    page_end();
+    exit;
+}
+
+page_start('Shop', 'shop'); ?>
+    <section class="page-head"><div class="container">
+      <h1>E-books, notes &amp; question banks</h1>
+      <p>Study material for your exams. Pay securely with UPI; your download opens as soon as we confirm the payment.</p>
+    </div></section>
+    <section class="section"><div class="container">
+      <?php if ($flash): ?><p class="notice notice-info" role="status"><?= h($flash) ?></p><?php endif; ?>
+      <form class="shop-filter" method="get" action="shop.php">
+        <a class="btn btn-sm <?= $kind === '' ? 'btn-primary' : 'btn-ghost' ?>" href="shop.php">All</a>
+        <?php foreach (SHOP_KINDS as $k => $label): ?>
+        <a class="btn btn-sm <?= $kind === $k ? 'btn-primary' : 'btn-ghost' ?>" href="shop.php?kind=<?= $k ?>"><?= h($label) ?></a>
+        <?php endforeach; ?>
+        <?php if ($kind !== ''): ?><input type="hidden" name="kind" value="<?= h($kind) ?>"><?php endif; ?>
+        <label class="visually-hidden" for="shop-q">Search</label>
+        <input id="shop-q" type="search" name="q" value="<?= h($q) ?>" placeholder="Search by subject, class…">
+        <button class="btn btn-ghost btn-sm" type="submit">Search</button>
+      </form>
+      <?php if (!$products): ?>
+        <div class="card"><p class="muted" style="margin:0"><?= $q !== '' || $kind !== '' ? 'Nothing matches. Try another search.' : 'New e-books, notes and question banks are coming soon. Please check again later.' ?></p></div>
+      <?php else: ?>
+      <div class="grid grid-3">
+        <?php foreach ($products as $p): ?>
+        <div class="card exam shop-item">
+          <div><?= shop_tags($p) ?></div>
+          <h3><a href="shop.php?id=<?= h($p['id']) ?>"><?= h($p['title']) ?></a></h3>
+          <?php if ($p['description'] !== ''): ?><p class="muted small"><?= h(text_cut($p['description'], 140)) ?></p><?php endif; ?>
+          <div class="meta"><span class="shop-price-sm"><?= h(shop_rupees($p['price_paise'])) ?></span><span>📄 <?= h(shop_size_text($p['file_size'])) ?></span><?php if ($p['pages'] !== ''): ?><span><?= h($p['pages']) ?> pages</span><?php endif; ?></div>
+          <div class="shop-buttons"><a class="btn btn-ghost btn-sm" href="shop.php?id=<?= h($p['id']) ?>">Details</a><?= shop_button($p, $mine) ?></div>
+        </div>
+        <?php endforeach; ?>
+      </div>
+      <?php endif; ?>
+      <p class="small muted" style="margin-top:24px">Payments by UPI only. Every payment is checked by us before the download opens. <a href="refund.html">Refund policy</a>.</p>
+    </div></section>
+<?php
+page_end();

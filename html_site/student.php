@@ -1,0 +1,407 @@
+<?php
+/*
+ * Student accounts on the website: log in, log out, "My account" (results and exams),
+ * change password, and "forgot password" (a link by email, valid for one hour).
+ * Accounts are created by register.php.
+ */
+
+require __DIR__ . '/site-layout.php';
+
+const STUDENT_MAX_WRONG = 20;   // wrong passwords per hour, per visitor
+
+$action = (string) ($_REQUEST['action'] ?? '');
+$method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+
+// For the menu on the .html pages: who is signed in.
+if (isset($_GET['me'])) {
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store');
+    $student = student_current();
+    echo json_encode($student ? ['name' => $student['first_name']] : new stdClass());
+    exit;
+}
+
+$error = '';
+$email = strtolower(form_one_line($_POST['email'] ?? $_GET['email'] ?? '', 254));
+$next = site_safe_next($_POST['next'] ?? $_GET['next'] ?? '');
+
+if ($method === 'POST' && $action === 'login') {
+    $dir = contact_storage_dir();
+    $password = (string) ($_POST['password'] ?? '');
+    if (!site_same_origin()) {
+        $error = 'Please log in from this website’s own log in page.';
+    } elseif ($dir && form_rate_limited($dir, 'student-login', STUDENT_MAX_WRONG, false)) {
+        $error = 'Too many wrong passwords. Please wait an hour, or use “Forgot your password?”.';
+    } elseif (student_check_password($email, $password)) {
+        student_sign_in($email);
+        site_redirect($next ?: 'student.php');
+    } else {
+        if ($dir) {
+            form_rate_limited($dir, 'student-login', STUDENT_MAX_WRONG);
+        }
+        sleep(1);
+        $error = student_get($email) ? 'Wrong password. Please try again.'
+                                     : 'There is no account with this email address. Please register first.';
+    }
+    $action = 'login';
+} elseif ($method === 'POST' && $action === 'logout') {
+    if (student_csrf_ok()) {
+        student_sign_out();
+    }
+    site_redirect('index.html');
+} elseif ($method === 'POST' && $action === 'forgot') {
+    $dir = contact_storage_dir();
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        $error = 'Please type the email address you registered with.';
+    } elseif ($dir && form_rate_limited($dir, 'student-forgot', 5)) {
+        $error = 'Several requests were sent from here in the last hour. Please try again later.';
+    } else {
+        if (student_get($email) && ($token = student_reset_token($email))) {
+            $settings = contact_settings();
+            list($site) = form_site_host();
+            $link = (site_https() ? 'https' : 'http') . "://$site/student.php?action=reset&email=" . rawurlencode($email) .
+                    '&token=' . $token;
+            form_mail($settings, $email, 'Set a new password – Student Cart Online',
+                "Hello,\n\nTo set a new password for your Student Cart Online account, open this link within one hour:\n\n" .
+                "$link\n\nIf you did not ask for this, ignore this email: your password stays the same.\n");
+        }
+        site_flash('If an account exists for ' . $email . ', we have emailed it a link to set a new password. ' .
+                   'Look in your spam folder too. No email? Ask us on the contact page.');
+        site_redirect('student.php?action=forgot');
+    }
+    $action = 'forgot';
+} elseif ($action === 'reset') {
+    $token = (string) ($_POST['token'] ?? $_GET['token'] ?? '');
+    if (!student_token_ok($email, $token)) {
+        $error = 'This link has expired or was already used. Ask for a new one below.';
+        $action = 'forgot';
+    } elseif ($method === 'POST') {
+        $new = (string) ($_POST['password'] ?? '');
+        if (strlen($new) < 8) {
+            $error = 'The password needs at least 8 characters.';
+        } elseif ($new !== (string) ($_POST['password2'] ?? '')) {
+            $error = 'The two passwords are not the same.';
+        } elseif (student_set_password($email, $new)) {
+            student_sign_in($email);
+            site_flash('Your new password is set. You are logged in.');
+            site_redirect('student.php');
+        } else {
+            $error = 'The password could not be saved. Please try again.';
+        }
+    }
+} elseif ($method === 'POST' && ($action === 'inbox_read' || $action === 'inbox_reply')) {
+    // A message from the teachers: opened (marked read), or answered (the answer goes to the admin's Messages).
+    $student = student_current();
+    if (!$student || !student_csrf_ok()) {
+        site_redirect('login.html');
+    }
+    $id = (string) ($_POST['id'] ?? '');
+    $msg = null;
+    foreach (inbox_for($student) as $m) {
+        if ($m['id'] === $id) {
+            $msg = $m;
+        }
+    }
+    if ($msg) {
+        inbox_mark_read($id, $student['email']);
+    }
+    if ($action === 'inbox_read') {
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode(['ok' => (bool) $msg]);
+        exit;
+    }
+    $text = text_cut(str_replace("\r", '', trim((string) ($_POST['reply'] ?? ''))), 3000);
+    $dir = contact_storage_dir();
+    if (!$msg || $text === '') {
+        site_flash('Please write your answer first.');
+    } elseif ($dir && form_rate_limited($dir, 'inbox-reply', 10)) {
+        site_flash('You have sent several answers in the last hour. Please wait a little.');
+    } elseif (form_save('messages', [date('Y-m-d H:i:s'), trim($student['first_name'] . ' ' . $student['last_name']), $student['email'],
+                                     $student['phone'], text_cut('Re: ' . $msg['subject'], 120), $text])) {
+        site_flash('Your answer was sent to your teachers.');
+    } else {
+        site_flash('Your answer could not be sent. Please try again.');
+    }
+    site_redirect('student.php#inbox');
+} elseif ($method === 'POST' && $action === 'password') {
+    $student = student_current();
+    if (!$student || !student_csrf_ok()) {
+        site_redirect('login.html');
+    }
+    $new = (string) ($_POST['password'] ?? '');
+    if (!password_verify((string) ($_POST['current'] ?? ''), $student['password'])) {
+        site_flash('Your current password is not right. Nothing was changed.');
+    } elseif (strlen($new) < 8) {
+        site_flash('The new password needs at least 8 characters.');
+    } elseif ($new !== (string) ($_POST['password2'] ?? '')) {
+        site_flash('The two new passwords are not the same.');
+    } else {
+        student_set_password($student['email'], $new);
+        site_flash('Your password was changed.');
+    }
+    site_redirect('student.php');
+}
+
+$student = student_current();
+if ($action === '' && !$student) {
+    site_redirect('login.html');
+}
+
+if ($action === 'login') {
+    page_start('Log in', 'login'); ?>
+    <section class="page-head"><div class="container"><h1>Student log in</h1>
+      <p>Log in to take exams and see your results.</p></div></section>
+    <section class="section"><div class="container narrow">
+      <div class="card">
+        <?php if ($error): ?><p class="notice admin-error" role="alert"><?= h($error) ?></p><?php endif; ?>
+        <form method="post" action="student.php">
+          <input type="hidden" name="action" value="login">
+          <input type="hidden" name="next" value="<?= h($next) ?>">
+          <div class="field"><label for="email">Email</label><input id="email" name="email" type="email" required value="<?= h($email) ?>" autocomplete="email"></div>
+          <div class="field"><label for="password">Password</label><input id="password" name="password" type="password" required autocomplete="current-password" autofocus></div>
+          <button class="btn btn-primary" type="submit">Log in</button>
+        </form>
+        <p class="small" style="margin-top:16px"><a href="student.php?action=forgot">Forgot your password?</a> ·
+          No account yet? <a href="register.html">Register free</a></p>
+      </div>
+    </div></section>
+<?php
+    page_end();
+    exit;
+}
+
+if ($action === 'forgot' || $action === 'reset') {
+    $flash = site_flash();
+    page_start($action === 'reset' ? 'Set a new password' : 'Forgot your password?', 'login'); ?>
+    <section class="page-head"><div class="container"><h1><?= $action === 'reset' ? 'Set a new password' : 'Forgot your password?' ?></h1></div></section>
+    <section class="section"><div class="container narrow"><div class="card">
+      <?php if ($flash): ?><p class="notice notice-info" role="status"><?= h($flash) ?></p><?php endif; ?>
+      <?php if ($error): ?><p class="notice admin-error" role="alert"><?= h($error) ?></p><?php endif; ?>
+      <?php if ($action === 'reset'): ?>
+      <form method="post" action="student.php">
+        <input type="hidden" name="action" value="reset">
+        <input type="hidden" name="email" value="<?= h($email) ?>">
+        <input type="hidden" name="token" value="<?= h($_REQUEST['token'] ?? '') ?>">
+        <p class="muted">For <strong><?= h($email) ?></strong></p>
+        <div class="field"><label for="password">New password (at least 8 characters)</label><input id="password" name="password" type="password" required minlength="8" autocomplete="new-password"></div>
+        <div class="field"><label for="password2">New password again</label><input id="password2" name="password2" type="password" required minlength="8" autocomplete="new-password"></div>
+        <button class="btn btn-primary" type="submit">Save my new password</button>
+      </form>
+      <?php else: ?>
+      <p class="muted">Type the email address you registered with. We email you a link to set a new password.</p>
+      <form method="post" action="student.php">
+        <input type="hidden" name="action" value="forgot">
+        <div class="field"><label for="email">Email</label><input id="email" name="email" type="email" required value="<?= h($email) ?>" autocomplete="email"></div>
+        <button class="btn btn-primary" type="submit">Email me a link</button>
+      </form>
+      <p class="small muted" style="margin-top:16px">No email? Your teacher can also set a new password for you in the website admin.</p>
+      <?php endif; ?>
+    </div></div></section>
+<?php
+    page_end();
+    exit;
+}
+
+// My account
+$flash = site_flash();
+$results = results_for($student['email']);
+$exams = exams_public($student);
+$certs = certs_for_email($student['email']);
+$settings = contact_settings();
+$inbox = $notices = [];
+try {
+    $inbox = inbox_for($student);
+    $notices = site_addon('notices', $settings) ? array_slice(notices_all(true), 0, 6) : [];
+} catch (DbUnavailable | PDOException $e) {
+}
+$unread = count(array_filter($inbox, function ($m) { return !$m['read']; }));
+$certByAttempt = [];
+foreach ($certs as $c) {
+    if ($c['attempt_id']) {
+        $certByAttempt[$c['attempt_id']] = $c['code'];
+    }
+}
+$library = [];
+try {
+    if (site_addon('library', $settings)) {
+        $library = array_slice(array_values(array_filter(library_all(true), function ($it) use ($student) {
+            return $it['class_level'] === '' || $student['class_level'] === '' || $it['class_level'] === $student['class_level'];
+        })), 0, 3);
+    }
+} catch (DbUnavailable | PDOException $e) {
+}
+$certOpts = cert_options($settings);
+$certAuto = $certOpts['auto'];
+$purchases = [];
+try {
+    $purchases = shop_orders_of($student['email']);
+} catch (DbUnavailable | PDOException $e) {
+}
+$taken = [];
+foreach ($results as $r) {
+    $taken[(int) $r['Exam ID']] = true;
+}
+page_start('My account', 'account'); ?>
+    <section class="page-head"><div class="container">
+      <h1>Hello, <?= h($student['first_name']) ?></h1>
+      <p><?= h($student['email']) ?><?= $student['class_level'] !== '' ? ' · Class ' . h($student['class_level']) . (($student['section'] ?? '') !== '' ? ' – ' . h($student['section']) : '') : '' ?></p>
+      <p class="btn-row account-quick">
+        <span class="tag tag-id">ID <?= h(student_id_code($student['email'])) ?></span>
+        <a class="btn btn-ghost btn-sm" href="marksheet.php">📄 My marksheet</a>
+        <?php if (site_addon('library', $settings)): ?><a class="btn btn-ghost btn-sm" href="library.php">📚 Study library</a><?php endif; ?>
+        <a class="btn btn-ghost btn-sm" href="#password">🔑 Change password</a>
+        <?php if ($unread): ?><a class="btn btn-accent btn-sm" href="#inbox">✉️ <?= $unread ?> new message<?= $unread > 1 ? 's' : '' ?> from your teachers</a><?php endif; ?>
+      </p>
+    </div></section>
+    <section class="section"><div class="container">
+      <?php if ($flash): ?><p class="notice notice-info" role="status"><?= h($flash) ?></p><?php endif; ?>
+      <div class="grid grid-3 admin-stats">
+        <div class="card stat"><span class="admin-num"><?= count($exams) ?></span>Exams open</div>
+        <div class="card stat"><span class="admin-num"><?= count($results) ?></span>Exams taken</div>
+        <div class="card stat"><span class="admin-num"><?= count(array_filter($results, function ($r) { return $r['Result'] === 'Passed'; })) ?></span>Passed</div>
+      </div>
+
+      <div class="grid grid-2 admin-section">
+        <div id="inbox">
+          <div class="admin-head"><h2>Messages from teachers<?= $unread ? ' <span class="admin-badge">' . $unread . '</span>' : '' ?></h2></div>
+          <?php if (!$inbox): ?><p class="muted">No messages yet. When your teachers write to you, it shows here (and comes by email).</p><?php endif; ?>
+          <?php foreach (array_slice($inbox, 0, 20) as $m): ?>
+          <details class="inbox-item<?= $m['read'] ? '' : ' is-unread' ?>" data-inbox-id="<?= h($m['id']) ?>">
+            <summary><strong><?= h($m['subject']) ?></strong><span class="small muted"><?= h($m['sender']) ?> · <?= h(substr((string) $m['created_at'], 0, 16)) ?></span></summary>
+            <p class="inbox-body"><?= h($m['body']) ?></p>
+            <form method="post" action="student.php">
+              <?= site_csrf_field() ?><input type="hidden" name="action" value="inbox_reply"><input type="hidden" name="id" value="<?= h($m['id']) ?>">
+              <div class="field"><label for="r-<?= h($m['id']) ?>">Answer your teachers</label>
+                <textarea id="r-<?= h($m['id']) ?>" name="reply" rows="2" maxlength="3000" required></textarea></div>
+              <button class="btn btn-ghost btn-sm" type="submit">Send answer</button>
+            </form>
+          </details>
+          <?php endforeach; ?>
+        </div>
+        <div>
+          <div class="admin-head"><h2>Notices &amp; events</h2><a href="notices.php">Notice board →</a></div>
+          <?php if (!$notices): ?><p class="muted">No notices right now.</p><?php else: ?>
+          <div class="notice-list">
+            <?php foreach ($notices as $n): ?>
+            <div class="notice-card is-<?= h($n['kind']) ?>">
+              <span class="tag"><?= h(NOTICE_KINDS[$n['kind']]) ?></span><?= $n['pinned'] ? '<span class="tag tag-orange">📌 Pinned</span>' : '' ?>
+              <h3><?= h($n['title']) ?></h3>
+              <?php if ($n['date'] !== ''): ?><p class="notice-when">📅 <?= h(notice_when($n)) ?><?= $n['place'] !== '' ? ' · 📍 ' . h($n['place']) : '' ?></p><?php endif; ?>
+              <?php if ($n['body'] !== ''): ?><p class="notice-body"><?= h(text_cut($n['body'], 300)) ?></p><?php endif; ?>
+            </div>
+            <?php endforeach; ?>
+          </div>
+          <?php endif; ?>
+        </div>
+      </div>
+
+      <div class="admin-section">
+        <div class="admin-head"><h2>Exams you can take</h2><a href="exams.html">All exams →</a></div>
+        <?php if (!$exams): ?><p class="muted">No exams are open right now. Please check again soon.</p><?php else: ?>
+        <div class="grid grid-3">
+          <?php foreach ($exams as $e): ?>
+          <div class="card exam">
+            <div><?php if ($e['subject'] !== ''): ?><span class="tag"><?= h($e['subject']) ?></span><?php endif; ?><?php if ($e['class_level'] !== ''): ?><span class="tag tag-orange">Class <?= h($e['class_level']) ?></span><?php endif; ?><?php if (isset($taken[$e['id']])): ?><span class="tag tag-green">Taken</span><?php endif; ?></div>
+            <h3><?= h($e['title']) ?></h3>
+            <div class="meta"><span>⏱️ <?= (int) $e['duration'] ?> min</span><span>❓ <?= (int) $e['questions'] ?> questions</span></div>
+            <a class="btn btn-primary btn-sm" href="<?= h($e['url']) ?>">Open exam</a>
+          </div>
+          <?php endforeach; ?>
+        </div>
+        <?php endif; ?>
+      </div>
+
+      <div class="admin-section">
+        <div class="admin-head"><h2>My results</h2></div>
+        <?php if (!$results): ?><p class="muted">You have not taken an exam yet.</p><?php else: ?>
+        <div class="admin-table"><table>
+          <thead><tr><th>Date</th><th>Exam</th><th>Score</th><th>Grade</th><th>Result</th><th><span class="visually-hidden">Open</span></th></tr></thead>
+          <tbody>
+          <?php foreach ($results as $r): ?>
+            <tr><td class="nowrap"><?= h($r['Date']) ?></td><td><?= h($r['Exam']) ?></td>
+              <td class="nowrap"><?= h($r['Score']) ?> / <?= h($r['Out of']) ?> (<?= h($r['Percent']) ?>%)</td>
+              <td><strong class="admin-grade"><?= h(grade_for((float) $r['Percent'], $settings)) ?></strong></td>
+              <td><span class="tag <?= $r['Result'] === 'Passed' ? 'tag-green' : 'tag-red' ?>"><?= h($r['Result']) ?></span></td>
+              <td class="admin-actions"><a class="btn btn-ghost btn-sm" href="exam.php?result=<?= h($r['Attempt']) ?>">See answers</a>
+                <?php if (isset($certByAttempt[$r['Attempt']])): ?><a class="btn btn-ghost btn-sm" href="certificate.php?code=<?= h($certByAttempt[$r['Attempt']]) ?>">🏅 Certificate</a>
+                <?php elseif ($certAuto && ($r['Result'] === 'Passed' || ($certOpts['participation'] && (int) $r['Correct'] + (int) $r['Wrong'] > 0))): ?><a class="btn btn-ghost btn-sm" href="certificate.php?attempt=<?= h($r['Attempt']) ?>" data-busy="Making it…">🏅 Get certificate</a><?php endif; ?></td></tr>
+          <?php endforeach; ?>
+          </tbody>
+        </table></div>
+        <?php endif; ?>
+      </div>
+
+      <?php if ($library): ?>
+      <div class="admin-section" id="library">
+        <div class="admin-head"><h2>New in the study library</h2><a href="library.php">All books &amp; notes →</a></div>
+        <div class="grid grid-3">
+          <?php foreach ($library as $it): ?>
+          <div class="card exam library-mini">
+            <div><span class="tag tag-<?= h($it['kind']) ?>"><?= h(LIBRARY_KINDS[$it['kind']]) ?></span><?php if ($it['subject'] !== ''): ?><span class="tag"><?= h($it['subject']) ?></span><?php endif; ?></div>
+            <h3><?= h($it['title']) ?></h3>
+            <div class="meta"><span>📄 PDF · <?= h(shop_size_text($it['file_size'])) ?></span></div>
+            <a class="btn btn-primary btn-sm" href="library.php?read=<?= h(rawurlencode($it['id'])) ?>" target="_blank" rel="noopener">📖 Read</a>
+          </div>
+          <?php endforeach; ?>
+        </div>
+      </div>
+      <?php endif; ?>
+
+      <?php if ($certs): ?>
+      <div class="admin-section">
+        <div class="admin-head"><h2>My certificates</h2></div>
+        <div class="grid grid-3">
+          <?php foreach ($certs as $c): ?>
+          <div class="card exam">
+            <div><span class="tag tag-green">🏅 <?= h($c['title']) ?></span></div>
+            <h3><?= h($c['course'] !== '' ? $c['course'] : $c['title']) ?></h3>
+            <div class="meta"><span><?= h(cert_date_text($c['issued_on'])) ?></span><span><?= h($c['code']) ?></span></div>
+            <a class="btn btn-primary btn-sm" href="certificate.php?code=<?= h($c['code']) ?>">Open certificate</a>
+          </div>
+          <?php endforeach; ?>
+        </div>
+      </div>
+      <?php endif; ?>
+
+      <?php if (site_addon('shop', $settings) || $purchases): ?>
+      <div class="admin-section" id="purchases">
+        <div class="admin-head"><h2>My purchases</h2><a href="shop.php">Shop →</a></div>
+        <?php if (!$purchases): ?><p class="muted">You have not bought anything yet. See our <a href="shop.php">e-books, notes and question banks</a>.</p><?php else: ?>
+        <div class="admin-table"><table>
+          <thead><tr><th>Date</th><th>Item</th><th>Price</th><th>Status</th><th><span class="visually-hidden">Open</span></th></tr></thead>
+          <tbody>
+          <?php foreach ($purchases as $o): ?>
+            <tr><td class="nowrap"><?= h(substr($o['created_at'], 0, 10)) ?></td><td><?= h($o['product_title']) ?></td>
+              <td class="nowrap"><?= h(shop_rupees($o['amount_paise'])) ?></td>
+              <td><span class="tag <?= ['awaiting_payment' => 'tag-orange', 'submitted' => '', 'approved' => 'tag-green', 'rejected' => 'tag-red'][$o['status']] ?>"><?= h(SHOP_STATUSES[$o['status']]) ?></span></td>
+              <td class="admin-actions"><?php if ($o['status'] === 'approved'): ?><a class="btn btn-primary btn-sm" href="order.php?id=<?= h($o['id']) ?>&amp;download=1">⬇ Download</a>
+                <?php elseif ($o['status'] === 'awaiting_payment'): ?><a class="btn btn-primary btn-sm" href="order.php?id=<?= h($o['id']) ?>">Pay now</a>
+                <?php else: ?><a class="btn btn-ghost btn-sm" href="order.php?id=<?= h($o['id']) ?>">Open</a><?php endif; ?></td></tr>
+          <?php endforeach; ?>
+          </tbody>
+        </table></div>
+        <?php endif; ?>
+      </div>
+      <?php endif; ?>
+
+      <div class="grid grid-2 admin-section">
+        <div class="card" id="password">
+          <h2>Change password</h2>
+          <form method="post" action="student.php">
+            <?= site_csrf_field() ?><input type="hidden" name="action" value="password">
+            <div class="field"><label for="current">Current password</label><input id="current" name="current" type="password" required autocomplete="current-password"></div>
+            <div class="field"><label for="np">New password (at least 8 characters)</label><input id="np" name="password" type="password" required minlength="8" autocomplete="new-password"></div>
+            <div class="field"><label for="np2">New password again</label><input id="np2" name="password2" type="password" required minlength="8" autocomplete="new-password"></div>
+            <button class="btn btn-primary" type="submit">Change password</button>
+          </form>
+        </div>
+        <div class="card">
+          <h2>Log out</h2>
+          <p class="muted">On a shared phone or computer, log out when you finish.</p>
+          <form method="post" action="student.php"><?= site_csrf_field() ?><input type="hidden" name="action" value="logout">
+            <button class="btn btn-ghost" type="submit">Log out</button></form>
+        </div>
+      </div>
+    </div></section>
+<?php
+page_end();

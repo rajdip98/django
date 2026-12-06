@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% load result_extras %}
+{% block title %}Leaderboard · {{ exam.title }}{% endblock %}
+{% block content %}
+<a href="{% url 'leaderboard_index' %}" class="small">← All leaderboards</a>
+<h1 class="h3 fw-bold mt-2 mb-1"><i class="bi bi-trophy text-warning"></i> {{ exam.title }}</h1>
+<p class="text-muted">Best attempt per student. Ties are broken by time taken.</p>
+<div class="card border-0 shadow-sm">
+  <div class="table-responsive">
+    <table class="table align-middle mb-0">
+      <thead class="table-light"><tr><th style="width:4rem">Rank</th><th>Student</th><th>Score</th><th>%</th><th>Time taken</th></tr></thead>
+      <tbody>
+        {% for a in rows %}
+          <tr class="{% if a.student == user %}table-primary{% endif %}">
+            <td class="fw-bold">{% if forloop.counter == 1 %}🥇{% elif forloop.counter == 2 %}🥈{% elif forloop.counter == 3 %}🥉{% else %}{{ forloop.counter }}{% endif %}</td>
+            <td>{{ a.student.get_full_name|default:a.student.username }}{% if a.student == user %} <span class="badge text-bg-primary">You</span>{% endif %}</td>
+            <td>{{ a.score|floatformat:"-2" }} / {{ a.total_marks }}</td>
+            <td>{{ a.percentage|floatformat:0 }}%</td>
+            <td>{{ a.time_taken|duration_mmss }}</td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="5" class="text-center text-muted py-4">Nobody has taken this exam yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

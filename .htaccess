@@ -1,0 +1,39 @@
+# Exam portal project – rules for Apache / LiteSpeed shared hosting (cPanel, Hostinger…).
+#
+# The exam portal (Django) belongs OUTSIDE public_html; see DEPLOY.md. If this whole
+# folder was uploaded into public_html anyway, this file:
+#   * shows the website in html_site/ at the domain itself (studentcartonline.in/,
+#     /about.html …) instead of the "403 Forbidden – LiteSpeed" page, and
+#   * keeps the exam portal's code, settings (.env) and database private.
+
+DirectoryIndex index.html
+Options -Indexes
+ErrorDocument 404 /404.html
+ErrorDocument 403 /403.html
+
+# Never hand out the settings file, the database, code or notes.
+<FilesMatch "(^\.env.*|\.sqlite3.*|\.py|\.pyc|\.sh|\.bat|\.log|\.md|\.yml|\.yaml|\.toml|\.cfg|\.ini|\.example|requirements\.txt|INSTRUCTIONS\.txt|CPANEL-SETUP\.txt|\.zip|\.csv|\.json|contact-settings\.php|contact-storage\.php|admin-tools\.php|admin-exams\.php|admin-extras\.php|admin-shop\.php|cert-store\.php|reply-store\.php|shop-store\.php|school-store\.php|admin-school\.php|db-export\.php|exam-store\.php|site-layout\.php|site-db\.php|\.sqlite|\.sqlite-journal|\.sql)$">
+  Require all denied
+</FilesMatch>
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+
+  # Old links to /html_site/… go to the same page at the top of the site.
+  RewriteCond %{THE_REQUEST} ^\S+\s/html_site/
+  RewriteCond %{ENV:REDIRECT_STATUS} ^$
+  RewriteRule ^html_site/(.*)$ /$1 [R=301,L]
+  RewriteRule ^html_site/ - [L]
+
+  # Free SSL certificates (AutoSSL, Let's Encrypt) check files in .well-known.
+  RewriteRule ^\.well-known/ - [L]
+
+  # The exam portal's code and server files are private.
+  RewriteRule ^(exam_portal|deploy|app|api)(/|$) - [F,L]
+  RewriteRule ^(Dockerfile|Procfile|compose\.yaml|vercel\.json)$ - [F,L]
+
+  # The website: the home page and every page, picture and file of html_site/.
+  RewriteRule ^$ html_site/ [L]
+  RewriteCond %{REQUEST_FILENAME} !-f
+  RewriteRule ^([\w-]+\.html|contact\.php|contact-messages\.php|register\.php|admin\.php|exam\.php|student\.php|certificate\.php|shop\.php|order\.php|notices\.php|parent\.php|marksheet\.php|library\.php|logo\.php|assets/(pdfjs/)?[\w.-]+|robots\.txt|sitemap\.xml)$ html_site/$1 [L]
+</IfModule>

@@ -1,0 +1,349 @@
+-- Student Cart Online: the website's database "student2_exam_portal" (html_site/site-db.php).
+-- Made by db_schema('pgsql'): change the tables there, then write this file again.
+-- PostgreSQL: psql -d student2_exam_portal -f student2_exam_portal.pgsql.sql
+-- (The website makes these tables by itself the first time it connects: importing is optional.)
+
+CREATE TABLE IF NOT EXISTS site_meta (
+  name VARCHAR(50) NOT NULL,
+  value VARCHAR(255) NOT NULL,
+  PRIMARY KEY (name)
+);
+
+CREATE TABLE IF NOT EXISTS site_students (
+  email VARCHAR(191) NOT NULL,
+  first_name VARCHAR(150) NOT NULL,
+  last_name VARCHAR(150) NOT NULL,
+  phone VARCHAR(40) NOT NULL,
+  learner_type VARCHAR(20) NOT NULL,
+  board VARCHAR(60) NOT NULL,
+  class_level VARCHAR(20) NOT NULL,
+  institution VARCHAR(200) NOT NULL,
+  guardian_email VARCHAR(254) NOT NULL,
+  password_hash VARCHAR(255) NOT NULL,
+  reset_hash CHAR(64) NULL,
+  reset_until BIGINT NULL,
+  created_at TIMESTAMP(0) NOT NULL,
+  section VARCHAR(40) NOT NULL DEFAULT '',
+  PRIMARY KEY (email)
+);
+
+CREATE TABLE IF NOT EXISTS site_exams (
+  id INTEGER NOT NULL,
+  title VARCHAR(200) NOT NULL,
+  subject VARCHAR(100) NOT NULL,
+  class_level VARCHAR(40) NOT NULL,
+  chapter VARCHAR(150) NOT NULL DEFAULT '',
+  description TEXT NOT NULL,
+  duration_minutes INTEGER NOT NULL,
+  pass_percent INTEGER NOT NULL,
+  attempts_allowed INTEGER NOT NULL,
+  questions_per_attempt INTEGER NOT NULL,
+  shuffle_questions SMALLINT NOT NULL,
+  shuffle_options SMALLINT NOT NULL,
+  negative_marks DECIMAL(6,2) NOT NULL,
+  show_answers SMALLINT NOT NULL,
+  published SMALLINT NOT NULL,
+  created_at TIMESTAMP(0) NOT NULL,
+  lock_screen SMALLINT NOT NULL DEFAULT 1,
+  lock_limit INTEGER NOT NULL DEFAULT 3,
+  group_ids VARCHAR(500) NOT NULL DEFAULT '',
+  PRIMARY KEY (id)
+);
+
+CREATE TABLE IF NOT EXISTS site_questions (
+  exam_id INTEGER NOT NULL,
+  id VARCHAR(20) NOT NULL,
+  sort_order INTEGER NOT NULL,
+  question_type VARCHAR(20) NOT NULL,
+  question TEXT NOT NULL,
+  options TEXT NOT NULL,
+  answer VARCHAR(300) NOT NULL,
+  explanation TEXT NOT NULL,
+  marks INTEGER NOT NULL,
+  page VARCHAR(40) NOT NULL,
+  level VARCHAR(10) NOT NULL DEFAULT '',
+  topic VARCHAR(100) NOT NULL DEFAULT '',
+  PRIMARY KEY (exam_id, id),
+  FOREIGN KEY (exam_id) REFERENCES site_exams (id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS site_questions_order ON site_questions (exam_id, sort_order);
+
+CREATE TABLE IF NOT EXISTS site_attempts (
+  id CHAR(20) NOT NULL,
+  exam_id INTEGER NOT NULL,
+  exam_title VARCHAR(200) NOT NULL,
+  email VARCHAR(191) NOT NULL,
+  name VARCHAR(301) NOT NULL,
+  status VARCHAR(10) NOT NULL,
+  started BIGINT NOT NULL,
+  deadline BIGINT NOT NULL,
+  submitted BIGINT NULL,
+  negative_marks DECIMAL(6,2) NOT NULL,
+  pass_percent INTEGER NOT NULL,
+  show_answers SMALLINT NOT NULL,
+  questions TEXT NOT NULL,
+  answers TEXT NOT NULL,
+  score DECIMAL(10,2) NULL,
+  total_marks INTEGER NULL,
+  correct INTEGER NULL,
+  wrong INTEGER NULL,
+  unanswered INTEGER NULL,
+  percentage DECIMAL(5,1) NULL,
+  passed SMALLINT NULL,
+  note VARCHAR(255) NULL,
+  lock_screen SMALLINT NOT NULL DEFAULT 0,
+  lock_limit INTEGER NOT NULL DEFAULT 0,
+  leaves INTEGER NOT NULL DEFAULT 0,
+  lock_state VARCHAR(2000) NOT NULL DEFAULT '',
+  PRIMARY KEY (id)
+);
+
+CREATE INDEX IF NOT EXISTS site_attempts_student ON site_attempts (email, exam_id);
+
+CREATE INDEX IF NOT EXISTS site_attempts_done ON site_attempts (status, submitted);
+
+CREATE TABLE IF NOT EXISTS site_messages (
+  id VARCHAR(24) NOT NULL,
+  seq BIGINT NOT NULL,
+  created_at TIMESTAMP(0) NOT NULL,
+  name VARCHAR(100) NOT NULL,
+  email VARCHAR(254) NOT NULL,
+  phone VARCHAR(40) NOT NULL,
+  topic VARCHAR(100) NOT NULL,
+  message TEXT NOT NULL,
+  answered_at TIMESTAMP(0) NULL,
+  PRIMARY KEY (id)
+);
+
+CREATE INDEX IF NOT EXISTS site_messages_seq ON site_messages (seq);
+
+CREATE TABLE IF NOT EXISTS site_registrations (
+  id VARCHAR(24) NOT NULL,
+  seq BIGINT NOT NULL,
+  created_at TIMESTAMP(0) NOT NULL,
+  first_name VARCHAR(150) NOT NULL,
+  last_name VARCHAR(150) NOT NULL,
+  email VARCHAR(191) NOT NULL,
+  phone VARCHAR(40) NOT NULL,
+  learner_type VARCHAR(20) NOT NULL,
+  board VARCHAR(60) NOT NULL,
+  class_level VARCHAR(20) NOT NULL,
+  institution VARCHAR(200) NOT NULL,
+  guardian_email VARCHAR(254) NOT NULL,
+  PRIMARY KEY (id)
+);
+
+CREATE INDEX IF NOT EXISTS site_registrations_email ON site_registrations (email);
+
+CREATE INDEX IF NOT EXISTS site_registrations_seq ON site_registrations (seq);
+
+CREATE TABLE IF NOT EXISTS site_certificates (
+  code VARCHAR(20) NOT NULL,
+  email VARCHAR(191) NOT NULL,
+  name VARCHAR(200) NOT NULL,
+  title VARCHAR(120) NOT NULL,
+  line VARCHAR(400) NOT NULL,
+  course VARCHAR(200) NOT NULL,
+  score VARCHAR(80) NOT NULL,
+  issued_on VARCHAR(10) NOT NULL,
+  design VARCHAR(20) NOT NULL,
+  signer VARCHAR(100) NOT NULL,
+  signer_role VARCHAR(100) NOT NULL,
+  attempt_id VARCHAR(20) NULL,
+  exam_id INTEGER NULL,
+  revoked_at TIMESTAMP(0) NULL,
+  created_at TIMESTAMP(0) NOT NULL,
+  class_level VARCHAR(40) NOT NULL DEFAULT '',
+  subject VARCHAR(100) NOT NULL DEFAULT '',
+  chapter VARCHAR(150) NOT NULL DEFAULT '',
+  marks VARCHAR(40) NOT NULL DEFAULT '',
+  percent VARCHAR(12) NOT NULL DEFAULT '',
+  message VARCHAR(600) NOT NULL DEFAULT '',
+  ai_name VARCHAR(20) NOT NULL DEFAULT '',
+  PRIMARY KEY (code)
+);
+
+CREATE INDEX IF NOT EXISTS site_certificates_email ON site_certificates (email);
+
+CREATE INDEX IF NOT EXISTS site_certificates_attempt ON site_certificates (attempt_id);
+
+CREATE TABLE IF NOT EXISTS site_replies (
+  id VARCHAR(24) NOT NULL,
+  message_id VARCHAR(24) NOT NULL,
+  created_at TIMESTAMP(0) NOT NULL,
+  status VARCHAR(10) NOT NULL,
+  source VARCHAR(10) NOT NULL,
+  ai_name VARCHAR(20) NOT NULL,
+  category VARCHAR(30) NOT NULL,
+  need VARCHAR(300) NOT NULL,
+  needs_human SMALLINT NOT NULL,
+  subject VARCHAR(200) NOT NULL,
+  body TEXT NOT NULL,
+  error VARCHAR(300) NOT NULL,
+  sent_at TIMESTAMP(0) NULL,
+  PRIMARY KEY (id)
+);
+
+CREATE INDEX IF NOT EXISTS site_replies_message ON site_replies (message_id);
+
+CREATE TABLE IF NOT EXISTS site_products (
+  id VARCHAR(20) NOT NULL,
+  kind VARCHAR(20) NOT NULL,
+  title VARCHAR(200) NOT NULL,
+  description TEXT NOT NULL,
+  class_level VARCHAR(40) NOT NULL DEFAULT '',
+  subject VARCHAR(100) NOT NULL DEFAULT '',
+  price_paise INTEGER NOT NULL,
+  file_name VARCHAR(200) NOT NULL,
+  file_path VARCHAR(255) NOT NULL,
+  file_size BIGINT NOT NULL,
+  pages VARCHAR(20) NOT NULL DEFAULT '',
+  published SMALLINT NOT NULL,
+  sort_order INTEGER NOT NULL,
+  created_at TIMESTAMP(0) NOT NULL,
+  updated_at TIMESTAMP(0) NOT NULL,
+  PRIMARY KEY (id)
+);
+
+CREATE TABLE IF NOT EXISTS site_orders (
+  id VARCHAR(24) NOT NULL,
+  product_id VARCHAR(20) NOT NULL,
+  product_title VARCHAR(200) NOT NULL,
+  email VARCHAR(191) NOT NULL,
+  name VARCHAR(200) NOT NULL,
+  amount_paise INTEGER NOT NULL,
+  status VARCHAR(20) NOT NULL,
+  utr VARCHAR(40) NOT NULL,
+  paid_from VARCHAR(100) NOT NULL DEFAULT '',
+  screenshot VARCHAR(80) NOT NULL,
+  submitted_at TIMESTAMP(0) NULL,
+  ai_verdict VARCHAR(20) NOT NULL,
+  ai_notes VARCHAR(1000) NOT NULL,
+  ai_name VARCHAR(20) NOT NULL,
+  admin_note VARCHAR(500) NOT NULL,
+  decided_at TIMESTAMP(0) NULL,
+  downloads INTEGER NOT NULL,
+  created_at TIMESTAMP(0) NOT NULL,
+  admin_mail VARCHAR(10) NOT NULL DEFAULT '',
+  shot_hash VARCHAR(64) NOT NULL DEFAULT '',
+  decided_by VARCHAR(10) NOT NULL DEFAULT '',
+  ai_checks VARCHAR(2000) NOT NULL DEFAULT '',
+  PRIMARY KEY (id)
+);
+
+CREATE INDEX IF NOT EXISTS site_orders_email ON site_orders (email);
+
+CREATE INDEX IF NOT EXISTS site_orders_utr ON site_orders (utr);
+
+CREATE INDEX IF NOT EXISTS site_orders_status ON site_orders (status);
+
+CREATE TABLE IF NOT EXISTS site_payment_claims (
+  claim VARCHAR(100) NOT NULL,
+  order_id VARCHAR(24) NOT NULL,
+  created_at TIMESTAMP(0) NOT NULL,
+  PRIMARY KEY (claim)
+);
+
+CREATE TABLE IF NOT EXISTS site_school_items (
+  kind VARCHAR(10) NOT NULL,
+  name VARCHAR(100) NOT NULL,
+  sort_order INTEGER NOT NULL,
+  PRIMARY KEY (kind, name)
+);
+
+CREATE TABLE IF NOT EXISTS site_groups (
+  id INTEGER NOT NULL,
+  name VARCHAR(100) NOT NULL,
+  note VARCHAR(255) NOT NULL,
+  created_at TIMESTAMP(0) NOT NULL,
+  PRIMARY KEY (id)
+);
+
+CREATE TABLE IF NOT EXISTS site_group_members (
+  group_id INTEGER NOT NULL,
+  email VARCHAR(191) NOT NULL,
+  PRIMARY KEY (group_id, email)
+);
+
+CREATE INDEX IF NOT EXISTS site_group_members_email ON site_group_members (email);
+
+CREATE TABLE IF NOT EXISTS site_staff (
+  email VARCHAR(191) NOT NULL,
+  name VARCHAR(150) NOT NULL,
+  phone VARCHAR(40) NOT NULL,
+  subject VARCHAR(100) NOT NULL,
+  role VARCHAR(20) NOT NULL,
+  permissions VARCHAR(500) NOT NULL,
+  password_hash VARCHAR(255) NOT NULL,
+  active SMALLINT NOT NULL,
+  created_at TIMESTAMP(0) NOT NULL,
+  last_login TIMESTAMP(0) NULL,
+  reset_hash CHAR(64) NULL,
+  reset_until BIGINT NULL,
+  PRIMARY KEY (email)
+);
+
+CREATE TABLE IF NOT EXISTS site_parents (
+  email VARCHAR(191) NOT NULL,
+  name VARCHAR(150) NOT NULL,
+  phone VARCHAR(40) NOT NULL,
+  password_hash VARCHAR(255) NOT NULL,
+  active SMALLINT NOT NULL,
+  created_at TIMESTAMP(0) NOT NULL,
+  last_login TIMESTAMP(0) NULL,
+  reset_hash CHAR(64) NULL,
+  reset_until BIGINT NULL,
+  PRIMARY KEY (email)
+);
+
+CREATE TABLE IF NOT EXISTS site_library (
+  id CHAR(20) NOT NULL,
+  kind VARCHAR(10) NOT NULL,
+  title VARCHAR(200) NOT NULL,
+  subject VARCHAR(100) NOT NULL,
+  class_level VARCHAR(20) NOT NULL,
+  description TEXT NOT NULL,
+  file_name VARCHAR(200) NOT NULL,
+  file_path VARCHAR(100) NOT NULL,
+  file_size BIGINT NOT NULL,
+  uploaded_by VARCHAR(191) NOT NULL,
+  downloads INTEGER NOT NULL,
+  published SMALLINT NOT NULL,
+  created_at TIMESTAMP(0) NOT NULL,
+  PRIMARY KEY (id)
+);
+
+CREATE TABLE IF NOT EXISTS site_notices (
+  id CHAR(20) NOT NULL,
+  kind VARCHAR(10) NOT NULL,
+  title VARCHAR(200) NOT NULL,
+  body TEXT NOT NULL,
+  event_date VARCHAR(10) NOT NULL,
+  event_time VARCHAR(10) NOT NULL,
+  place VARCHAR(200) NOT NULL,
+  audience VARCHAR(10) NOT NULL,
+  pinned SMALLINT NOT NULL,
+  author VARCHAR(150) NOT NULL,
+  created_at TIMESTAMP(0) NOT NULL,
+  PRIMARY KEY (id)
+);
+
+CREATE TABLE IF NOT EXISTS site_inbox (
+  id CHAR(20) NOT NULL,
+  created_at TIMESTAMP(0) NOT NULL,
+  sender VARCHAR(150) NOT NULL,
+  to_kind VARCHAR(10) NOT NULL,
+  to_value VARCHAR(191) NOT NULL,
+  subject VARCHAR(200) NOT NULL,
+  body TEXT NOT NULL,
+  emailed INTEGER NOT NULL,
+  PRIMARY KEY (id)
+);
+
+CREATE TABLE IF NOT EXISTS site_inbox_read (
+  message_id CHAR(20) NOT NULL,
+  email VARCHAR(191) NOT NULL,
+  read_at TIMESTAMP(0) NOT NULL,
+  PRIMARY KEY (message_id, email)
+);

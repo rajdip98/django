@@ -1,3 +1,9 @@
+> **Online exam portal:** the exam portal is in [`exam_portal/`](exam_portal/README.md).
+> To run it on your computer use `run_local.bat` (Windows) or `run_local.sh` (Mac/Linux);
+> to put it on a live server follow **[DEPLOY.md](DEPLOY.md)**.
+> Plain HTML pages for any hosting plan (home, about, contact, policies) are in [`html_site/`](html_site/UPLOAD-INSTRUCTIONS.txt). The rest of this page is about
+> the original Defang sample app in `app/` (its `compose.yaml` runs that sample, not the portal).
+
 # Django
 
 [![1-click-deploy](https://raw.githubusercontent.com/DefangLabs/defang-assets/main/Logos/Buttons/SVG/deploy-with-defang.svg)](https://portal.defang.dev/redirect?url=https%3A%2F%2Fgithub.com%2Fnew%3Ftemplate_name%3Dsample-django-template%26template_owner%3DDefangSamples)

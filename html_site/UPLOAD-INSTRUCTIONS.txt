@@ -1,0 +1,306 @@
+STUDENT CART ONLINE – HTML WEBSITE
+==================================
+
+The website, with online exams built in. It works on any hosting plan that runs
+PHP (Hostinger, GoDaddy, Bluehost, cPanel, hPanel...): no Python, no separate
+exam portal. Its data is kept in an SQL database, "student2_exam_portal": a
+database file that works straight away, or MySQL (part 5).
+Uploading them replaces the "403 Forbidden – Proudly powered by LiteSpeed Web
+Server" page on studentcartonline.in.
+
+Pages
+-----
+  index.html      Home page
+  exams.html      Exams
+  about.html      About us
+  faq.html        Frequently asked questions
+  contact.html    Contact us
+  login.html      Student log in (sends the form to student.php)
+  register.html   Student registration with a password (register.php): the
+                  student is logged in straight away
+  exam.php        An exam: start, the timed exam (answers saved as the student
+                  goes, sent by itself when the time is up), the result with the
+                  marked answers
+  student.php     "My account": results, open exams, change password, log out,
+                  "Forgot your password?" (a link by email)
+  contact.php     Sends the contact form: saves each message and emails it to you
+                  (needs PHP, which every cPanel / hPanel plan has)
+  register.php    Creates the student's account and emails you and the student
+  admin.html      Admin sign-in (not linked from the website: type the address)
+  admin.php       Website admin (password from contact-settings.php): Exams
+                  (write exams; add questions by hand, from a pasted question
+                  paper, or from a PDF – with AI if you add an AI key; open them
+                  for students), Results (scores, marked answers, download),
+                  Certificates (make, email, cancel; design), Shop (items,
+                  UPI QR code, payments to approve), Students
+                  (accounts, new password), contact messages (with AI replies
+                  that you check and send, or that are sent at once), Check
+                  (finds broken pages and moves away files that do not belong
+                  here), Settings (contact details, notice bar, form emails,
+                  logo, developer's name and phone at the bottom of every
+                  page, AI key, AI replies, admin password)
+  logo.php        Shows the logo uploaded in Admin -> Settings -> Logo (PNG,
+                  JPG or WebP, up to 2 MB; kept in the private folder)
+  certificate.php A certificate (print or save as PDF) and "Check a
+                  certificate" by its number, e.g. SCO-7K3M-Q9XP
+  shop.php        The shop: e-books, notes and question banks
+  notices.php     The notice board: notices, events, holidays and exam dates
+  parent.php      The parent portal: children's results, marksheets,
+                  certificates and notices (parents sign in with their email)
+  marksheet.php   A student's marksheet (print or save as PDF)
+  library.php     The study library: PDFs of books, notes and question banks
+                  the teachers upload, for signed-in students
+  order.php       An order: pay by UPI QR code, send the UTR, download once
+                  the admin has approved the payment
+  admin-tools.php, admin-exams.php, admin-extras.php, exam-store.php,
+  site-layout.php, site-db.php, cert-store.php, reply-store.php,
+  admin-shop.php, shop-store.php, db-export.php, school-store.php,
+  admin-school.php, portal-store.php, admin-portal.php
+                  Used by the pages above (visitors cannot open them).
+                  site-db.php is the database: its tables are in the project's
+                  database/ folder as SQL files
+  contact-messages.php   Old address of the admin page (opens admin.php)
+  contact-storage.php    Shared by the PHP files above
+  privacy.html    Privacy policy
+  terms.html      Terms and conditions
+  refund.html     Refund and cancellation policy
+  404.html        "Page not found" page
+  403.html        "Access denied" page
+  assets/         Style sheet, script and icon used by every page; assets/pdfjs
+                  reads PDFs in the admin's browser (pdf.js, Apache License 2.0)
+  .htaccess       Server settings (opens index.html, error pages, optional https)
+  robots.txt, sitemap.xml   For Google and other search engines
+
+
+1. Add your details (2 minutes)
+-------------------------------
+Open assets/site.js in any text editor (Notepad is fine) and fill in:
+
+  email:     ""   your help email, e.g. "help@studentcartonline.in"
+  phone:     ""   your phone number, e.g. "+91 98765 43210"
+  whatsapp:  ""   WhatsApp number with country code, digits only, e.g. "919876543210"
+
+Keep the quotes. Save the file. (Or leave them empty and fill them in later in
+the website admin → Settings.)
+
+Contact form: create a file named contact-settings.php next to contact.php
+with (your own email address and a password of your choice):
+
+  <?php return ["to" => "you@example.com", "password" => "choose-a-password"];
+
+Messages are emailed to "to" (look in the spam folder too) and saved in the
+website's database. Until you connect MySQL (part 5), that is the file
+student2_exam_portal.sqlite in the private folder contact-messages next to
+public_html, with the students, exams and results: download a copy of the
+folder now and then (backup). Read, answer and download them
+in the website admin, https://studentcartonline.in/admin.html (it is not linked
+from the website: type this address, or bookmark it), with the password.
+(The ready-made cPanel package from deploy/make_cpanel_package.py makes this
+file for you.)
+
+
+2. Upload
+---------
+  1. Log in to your hosting control panel and open File Manager.
+  2. Open the public_html folder (for an addon domain, that domain's folder).
+  3. Delete or rename any old default page there: index.php, default.php,
+     index.html. If an old .htaccess is there, download a copy first, then
+     replace it with the one from this folder.
+     (The file manager may hide files that start with a dot: turn on
+     "Show hidden files" in its settings.)
+  4. Upload everything in this folder, keeping the assets folder as a folder.
+     Easiest: upload the zip file, then right-click it and choose Extract.
+     Make sure index.html ends up directly inside public_html, not inside a
+     sub-folder.
+     (Test: if yourdomain/html_site/ shows the site but yourdomain/ shows 403,
+     the files are one folder too deep: move them up into public_html.)
+  5. Permissions: folders 755, files 644 (the file manager's "Permissions" option).
+  6. Open https://studentcartonline.in – the home page should appear.
+     If you still see the old page, clear your browser cache or wait a few minutes.
+
+
+3. After it works
+-----------------
+  * Turn on https: in your control panel, install the free SSL certificate
+    (often called "SSL", "Let's Encrypt" or "AutoSSL"). When https://
+    works, open .htaccess and remove the # in front of the four Rewrite lines
+    so every visitor is sent to the secure address.
+  * Read privacy.html, terms.html and refund.html and change anything that does
+    not match how you run the website. They are a starting point, not legal
+    advice.
+  * Change the site name: it is written as "Student Cart Online" in every page.
+    Use your editor's Find and Replace on all the .html files if you want a
+    different name.
+  * Submit https://studentcartonline.in/sitemap.xml in Google Search Console.
+
+
+4. Your first exam
+------------------
+  1. Website admin → Exams → "+ New exam": a title, a subject and the time.
+  2. Add questions: type them, paste a question paper ("1. Question (a) … (b) …
+     Answer: b"), or upload PDFs:
+       Box 1, question paper PDF. "Read the questions" reads typed PDFs in your
+       browser. "Read with AI" reads any paper, also scanned ones, and works out
+       answers the paper does not give. When the answers are in a separate PDF,
+       tick "The answers are in a separate answer key PDF" (faster).
+       Box 2, answer key PDF: adds the answers to the questions already in the
+       exam, matched by the paper's question numbers ("Read the answers" for
+       typed keys like "1. b  2. c  3. True"; "Add answers with AI" for any key).
+       PDFs up to 2 GB: a big PDF is uploaded in parts (keep the page open), so
+       the hosting's own upload limit does not matter; it needs that much free
+       disk space on the hosting. Claude reads PDFs up to 20 MB, Gemini up to
+       2 GB (about 1000 pages); a PDF split by chapter is read faster.
+     For the AI, add a free Google Gemini key in Settings first
+     (https://aistudio.google.com/apikey → "Create API key"). You can add a
+     Claude key too: when one AI fails, is out of credit or busy, the other one
+     reads the PDF at once. Settings → Speed: "Fast" is the default.
+  3. Check the questions, then click "Open for students".
+     FULL SCREEN (on for every exam; the exam's settings → "Full-screen exam"):
+     the questions show only while the student's screen is in full screen.
+     Leaving it – Esc, another tab, window or app, or opening the exam page
+     again – hides the questions and is counted; after 3 times (you choose;
+     0 = only count) the exam is sent by itself with the answers given.
+     Copying, right-click and printing are blocked; on a computer with Chrome
+     or Edge keys like Esc and Alt+Tab are held back too. Results show how
+     often each student left, and when. iPhones cannot lock the screen: there
+     leaving the page or the browser is counted. No website can stop a
+     second phone or computer.
+  4. Students open https://studentcartonline.in/exams.html, register, and take
+     the exam. Their results are in the admin → Results.
+  5. Certificates are made by themselves: the moment a logged-in student's
+     exam ends, their certificate is made from their marks (90%+ Excellence,
+     75%+ Merit, a pass Achievement, below the pass mark Participation) and
+     emailed to the address they registered with. Turn each part on or off in
+     the admin → Certificates → Design. You can also make them there by hand,
+     or for every student of one exam or of all exams ("All exams") at once.
+     Anyone can check one at /certificate.php with its number.
+     They show the logo and the student's class, subject, chapter, marks and
+     percentage; the AI (Gemini) writes the wording.
+
+
+Shop: e-books, notes and question banks (paid by UPI)
+-----------------------------------------------------
+  1. Admin → Shop → Payment: upload your UPI QR code picture (from Google Pay,
+     PhonePe, Paytm…: "My QR code"), type your UPI ID and name, and under
+     "Email these admins to check each UTR" the admins' email addresses
+     (separate them with commas). Save, then "Send a test email to the admins".
+  2. Admin → Shop → Add an item: type, title, price, the file (0 KB to 3 GB;
+     keep the page open while a big file uploads), "On sale".
+  3. Buyers log in, press Buy, scan the QR code and pay, then type the
+     12-digit UTR and add a screenshot of the payment.
+  4. The UTR is checked (12 digits, not used before) and the AI reads the
+     screenshot. You get an email for EVERY payment with the AI's verdict;
+     "⚠ LOOKS FAKE" or "⚠ Suspicious" in the subject when something is wrong.
+  5. Open your UPI app: if the money with that UTR arrived, Admin → Shop →
+     Approve. The buyer gets an email and can download (My account → My
+     purchases). Otherwise Reject with a reason. Nobody can download without
+     your approval. The files are kept in the private contact-messages folder.
+  6. APPROVAL BY THE AI (optional, off at first): Admin → Shop → Payment →
+     tick "Let the AI approve a payment by itself when every check passes",
+     choose the highest price (e.g. ₹500) and approvals per day. Then the
+     download opens at once when ALL checks pass: the UTR and screenshot were
+     never used before, two AI looks at the screenshot (the second is not told
+     what to expect) both read the exact amount, the same UTR, "successful",
+     your UPI ID or name, today's date, no editing; and more (see the list in
+     Admin). Anything else waits for you. You get a "✅ AI approved" email:
+     check the UTR in your UPI app; if it is not there, Admin → Shop →
+     Approved by the AI → "Lock again". A screenshot is not proof of payment.
+
+
+AI replies to contact messages
+------------------------------
+Website admin → Settings → AI replies (it uses the same Gemini / Claude key).
+  "Write a draft" (default): each new message gets a reply written by the AI,
+    with a line saying what the person needs. Admin → Messages: read it, change
+    it if needed, "Send reply".
+  "Send at once": the AI emails the reply itself, except payments, refunds,
+    complaints and anything it says a person should check (those stay drafts).
+  Add your own notes there (fees, dates, rules): the AI uses them first. It
+  also reads the FAQ page, so keep that page up to date.
+  Replies are sent with PHP mail: use Settings → "Send a test email" first.
+
+
+School: classes, groups, teachers, parents, notices, messages, reports
+---------------------------------------------------------------------
+Website admin → Academic: the lists of classes, sections and subjects; each
+  student's class and section; student groups (an exam can be for some groups
+  only: the exam's settings → "Who can take it"); parents (the guardian email
+  students give) and "Email results" to them.
+Website admin → Teacher (admins only): add a teacher with a role (teacher,
+  class teacher, office, manager) and tick the parts they may use. They sign
+  in at admin.html with their email and password; Settings and Administrator
+  stay for the admin (the main admin leaves the email empty).
+Website admin → Announcement: notices, events, holidays and exam dates for the
+  public notice board (notices.php) or for signed-in students only.
+Website admin → Message: to everyone, a class (and section), a group
+  or one student. They read it in My account (and by email) and can answer;
+  answers arrive in Messages.
+Marking: each question has marks (1-10), a level (Easy/Medium/Hard) and a
+  topic; "Marks by level" gives 1/2/3 marks. Exams → "Grades" sets the grades.
+Website admin → Report: nine reports (exams, students, classes, questions,
+  groups, days, question answers, certificates, payments) with charts; print them or download them as CSV.
+The overview shows a 14-day chart, the top students and what is coming up.
+
+Four portals: admin, teachers, students, parents
+------------------------------------------------
+ADMIN (admin.html, the main admin leaves the email empty): the menu on the
+  left has everything – Dashboard; Online Exam (Question Level, Import
+  Question, Instruction, Online Exam, Question Bank, Question Group, Results);
+  Student; Parents; Teacher; Academic (Class, Section, Subject); Message;
+  Announcement (Notice, Event); Report (student, ID card, payment history,
+  online exam, question, question answer, certificate…); Study Library;
+  Certificates; Shop; Administrator (Student Group, Certificate Template,
+  Import, System Admin, Reset Password, Backup, Permission, Addons, Update);
+  Settings (General, Payment, Email); My Password.
+  System Admin: more people with the full admin menu (their own email and
+  password). Reset Password: make up, type or email a link for ANY teacher,
+  system admin, student or parent. Student / Parents / Teacher: add, change,
+  give a new password, email a "choose your password" link, or remove.
+  Import: students, parents or teachers from a CSV file (Excel → Save as CSV).
+  Permission: what each teacher role may use. Addons: turn the shop, study
+  library, notice board, parent portal or self-registration off and on.
+TEACHERS (admin.html with their email): the teacher's panel – Online Exam,
+  Student, Parents, Teacher, Subject, Message, Announcement, Report, Study
+  Library (upload PDFs of books, notes and question banks), Certificates and
+  My Password. Never Settings, Administrator or other people's passwords.
+  A new teacher gets an email link to choose their own password.
+STUDENTS (login.html → Student): exams, results, certificates, My marksheet,
+  the study library (library.php: read or download the PDFs), messages,
+  notices and Change password. Added by the admin: a typed password, or an
+  emailed link to choose their own.
+PARENTS (login.html → Parent, or parent.php): each child's results, grades,
+  marksheet and certificates, and the notices. The first time: "First time
+  here?" with the parent's email the child gave → an email link to choose a
+  password. They change it later in the portal.
+The marksheet (marksheet.php) opens for the student, their parent, the admin
+  and teachers who may see results; it prints or saves as a PDF.
+
+5. MySQL database "student2_exam_portal" (recommended)
+-----------------------------------------------------
+The website works without this step (a database file). With MySQL you can see
+and export the data in phpMyAdmin, and cPanel backs it up with your other
+databases.
+  1. cPanel → MySQL® Databases → Create New Database: student2_exam_portal.
+     cPanel puts your user name in front: youruser_student2_exam_portal.
+  2. On the same page, under MySQL Users, add a user with a strong password.
+  3. Under "Add User To Database", add that user to the database and tick
+     ALL PRIVILEGES.
+  4. Website admin → Settings → Database: the database name and the user as
+     cPanel shows them, the password, server localhost → "Connect and move
+     the data". The tables are made, and everything the website had (students,
+     exams, results, messages, registrations) is copied in.
+The settings are kept in contact-settings.php (and a private copy in
+contact-messages, so a new upload of the website keeps using the database).
+Only want the tables? database/student2_exam_portal.mysql.sql in the project
+is the same tables: phpMyAdmin → choose the database → Import (optional).
+database/student2_exam_portal_full.mysql.sql is the whole database in one
+file, with a note on every table and column and the steps at the top: Import
+it into the new empty database, then "Connect and move the data".
+BACKUP / MOVE: admin → Settings → Database → "Download the database (.sql)"
+gives one MySQL file with all the data (students, exams, results,
+certificates, messages, shop items, orders). Import it in phpMyAdmin into
+another database and connect to that database: its data is used as it is.
+Keep the file private (it has students' emails and scrambled passwords).
+Shop files and payment screenshots are not in it: back up contact-messages.
+Messages and registrations saved in .csv files by an older version of the
+website are copied into the database the first time it is used.
