@@ -100,6 +100,9 @@ A. WEBSITE AND CONTACT FORM (2 minutes)
       then click "Open for students". Students see it on
       https://{domain}/exams.html, register, and take it. Every result is in
       the admin → Results (with each student's marked answers, and a download).
+      Exams run in FULL SCREEN: the questions show only in full screen, and
+      leaving it (Esc, another tab, window or app) is counted; after 3 times
+      (each exam's settings → "Full-screen exam") the exam is sent by itself.
    5. CERTIFICATES and AI REPLIES: admin → Certificates makes certificates (by
       hand, or for everyone who passed an exam; students who pass also get
       theirs on the result page). Admin → Settings → AI replies: the AI writes

@@ -43,6 +43,8 @@ CREATE TABLE IF NOT EXISTS site_exams (
   show_answers SMALLINT NOT NULL,
   published SMALLINT NOT NULL,
   created_at TIMESTAMP(0) NOT NULL,
+  lock_screen SMALLINT NOT NULL DEFAULT 1,
+  lock_limit INTEGER NOT NULL DEFAULT 3,
   PRIMARY KEY (id)
 );
 
@@ -86,6 +88,10 @@ CREATE TABLE IF NOT EXISTS site_attempts (
   percentage DECIMAL(5,1) NULL,
   passed SMALLINT NULL,
   note VARCHAR(255) NULL,
+  lock_screen SMALLINT NOT NULL DEFAULT 0,
+  lock_limit INTEGER NOT NULL DEFAULT 0,
+  leaves INTEGER NOT NULL DEFAULT 0,
+  lock_state VARCHAR(2000) NOT NULL DEFAULT '',
   PRIMARY KEY (id)
 );
 

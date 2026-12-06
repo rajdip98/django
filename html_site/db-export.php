@@ -33,7 +33,8 @@ function db_export_notes() {
             'pass_percent' => 'Percentage needed to pass', 'attempts_allowed' => '0 = any number', 'questions_per_attempt' => '0 = all questions',
             'shuffle_questions' => '1 = mixed order for each student', 'shuffle_options' => '1 = options in mixed order',
             'negative_marks' => 'Marks taken away for a wrong answer', 'show_answers' => '1 = students see the right answers after the exam',
-            'published' => '1 = open for students']],
+            'published' => '1 = open for students', 'lock_screen' => '1 = the exam runs in full screen; leaving it is counted',
+            'lock_limit' => 'The exam is sent by itself after leaving this many times (0 = only counted)']],
         'site_questions' => ['The questions of each exam.', [
             'exam_id' => 'site_exams.id', 'id' => 'Question id inside the exam', 'sort_order' => 'Position in the exam',
             'question_type' => 'mcq, true_false or fill_blank', 'options' => 'The choices (JSON list)',
@@ -41,7 +42,9 @@ function db_export_notes() {
         'site_attempts' => ['Every exam a student started or finished, with the questions they got and their answers.', [
             'id' => 'Attempt id (exam.php?result=…)', 'status' => 'running or done', 'started' => 'Unix time', 'deadline' => 'Unix time',
             'submitted' => 'Unix time', 'questions' => 'The questions as given to the student (JSON)', 'answers' => 'The student\'s answers (JSON)',
-            'percentage' => 'Score in %', 'passed' => '1 = passed', 'note' => 'e.g. "time ran out"']],
+            'percentage' => 'Score in %', 'passed' => '1 = passed', 'note' => 'e.g. "time ran out"',
+            'lock_screen' => '1 = taken in full screen', 'lock_limit' => 'Leaves allowed before it is sent by itself (0 = no limit)',
+            'leaves' => 'Times the student left full screen, the tab or the window', 'lock_state' => 'When they left and came back (JSON)']],
         'site_messages' => ['Messages sent with the contact page form.', [
             'seq' => 'Running number', 'answered_at' => 'When the admin marked it answered (empty: waiting)']],
         'site_registrations' => ['Every registration form sent (a copy, kept even if the account is removed).', [

@@ -21,6 +21,10 @@ require_once __DIR__ . '/contact-storage.php';
 
 const EXAM_GRACE_SECONDS = 120;      // answers sent up to 2 minutes after the time limit still count
 const EXAM_MAX_QUESTIONS = 500;
+const EXAM_LOCK_LIMIT = 3;           // full-screen exams: sent by itself after leaving this many times (each exam can change it)
+const EXAM_LOCK_LOG = 40;            // the last 40 times out / back are kept with the attempt
+const EXAM_LOCK_WHY = ['fs' => 'left full screen', 'tab' => 'went to another tab or app', 'win' => 'clicked outside the exam window',
+                       'reopen' => 'opened the exam page again', 'start' => 'started in full screen', 'back' => 'came back to the exam'];
 const EXAM_TYPES = ['mcq' => 'Multiple choice', 'true_false' => 'True / False', 'fill_blank' => 'Fill in the blank'];
 const RESULT_HEADER = ['Date', 'Attempt', 'Name', 'Email', 'Exam ID', 'Exam', 'Score', 'Out of', 'Percent',
                        'Result', 'Correct', 'Wrong', 'Unanswered', 'Time taken', 'Note'];
@@ -130,7 +134,7 @@ function exam_defaults() {
         'id' => 0, 'title' => '', 'subject' => '', 'class_level' => '', 'chapter' => '', 'description' => '',
         'duration' => 10, 'pass_percent' => 33, 'attempts' => 1, 'per_attempt' => 0,
         'shuffle' => true, 'shuffle_options' => true, 'negative' => 0, 'show_answers' => true,
-        'published' => false, 'questions' => [], 'created' => '',
+        'published' => false, 'questions' => [], 'created' => '', 'lock' => true, 'lock_limit' => EXAM_LOCK_LIMIT,
     ];
 }
 
@@ -582,6 +586,7 @@ function attempt_start($exam, $student) {
         'negative' => (float) $exam['negative'], 'pass_percent' => (int) $exam['pass_percent'],
         'show_answers' => (bool) $exam['show_answers'],
         'questions' => $questions, 'answers' => new stdClass(), 'status' => 'open',
+        'lock' => !empty($exam['lock']), 'lock_limit' => max(0, (int) ($exam['lock_limit'] ?? EXAM_LOCK_LIMIT)), 'leaves' => 0, 'lock_state' => [],
     ];
     if (!attempt_put($attempt)) {
         return [null, 'The exam could not be started on the server. Please try again.'];
@@ -680,7 +685,10 @@ function attempt_finish($attempt, $posted = null, $note = '') {
         $a['unanswered'] = count($a['questions']) - $correct - $wrong;
         $a['percent'] = $total ? round(max(0, $score) / $total * 100, 1) : 0;
         $a['passed'] = $a['percent'] >= $a['pass_percent'];
-        $a['note'] = $note;
+        if (!empty($a['lock']) && $a['leaves'] > 0) {
+            $note = trim($note . ($note !== '' ? '; ' : '') . 'left the exam ' . $a['leaves'] . ' time' . ($a['leaves'] == 1 ? '' : 's'));
+        }
+        $a['note'] = text_cut($note, 250);
         $row = db_attempt_row($a);
         unset($row['id']);
         db_update('site_attempts', $row, ['id' => $a['id']], $pdo);
@@ -694,6 +702,71 @@ function attempt_finish_if_expired($attempt) {
         return attempt_finish($attempt, null, 'time ran out');
     }
     return $attempt;
+}
+
+/*
+ * Full-screen exams. The exam page reports when the student leaves full screen, the tab or the
+ * window ("left"), and when they are back in full screen ("in"); opening the exam page again
+ * while the exam runs counts as leaving too (the server sees that itself). Each time out counts
+ * once, however many of these happen together. When the exam's limit is reached the exam is
+ * sent with the answers given so far. Returns [attempt, finished].
+ * A web page cannot stop a student from using another device; this keeps the exam on one
+ * screen and records every time out, for the admin to see.
+ */
+function attempt_lock_event($attempt, $event, $why = '', $posted = null) {
+    if (empty($attempt['lock']) || $attempt['status'] !== 'open') {
+        return [$attempt, $attempt['status'] !== 'open'];
+    }
+    $limitHit = false;
+    $changed = db_tx(function ($pdo) use ($attempt, $event, $why, &$limitHit) {
+        $a = attempt_get($attempt['id'], $pdo, true);
+        if (!$a || $a['status'] !== 'open') {
+            return $a;
+        }
+        $state = (array) $a['lock_state'] + ['in' => false, 'away' => false, 'log' => []];
+        $log = function ($code) use (&$state) {
+            $state['log'][] = [time(), $code];
+            $state['log'] = array_slice($state['log'], -EXAM_LOCK_LOG);
+        };
+        if ($event === 'in') {
+            if (!$state['in']) {
+                $state['in'] = true;
+                $log('start');
+            } elseif ($state['away']) {
+                $log('back');
+            }
+            $state['away'] = false;
+        } elseif (($event === 'left' && isset(EXAM_LOCK_WHY[$why]) && in_array($why, ['fs', 'tab', 'win'], true)) || $event === 'reopen') {
+            if (!$state['in'] || $state['away']) {
+                return $a;   // not started yet, or already out: the same time out
+            }
+            $state['away'] = true;
+            $a['leaves']++;
+            $log($event === 'reopen' ? 'reopen' : $why);
+            $limitHit = $a['lock_limit'] > 0 && $a['leaves'] >= $a['lock_limit'];
+        } else {
+            return $a;
+        }
+        $a['lock_state'] = $state;
+        db_update('site_attempts', ['leaves' => $a['leaves'], 'lock_state' => db_attempt_row($a)['lock_state']], ['id' => $a['id']], $pdo);
+        return $a;
+    });
+    $attempt = $changed ?: $attempt;
+    if ($limitHit) {
+        $attempt = attempt_finish($attempt, $posted, 'sent by itself: too many times out of the exam');
+    }
+    return [$attempt, $attempt['status'] !== 'open'];
+}
+
+/* The times out and back of a full-screen exam, for the admin: [[time, text], …]. */
+function attempt_lock_log($attempt) {
+    $out = [];
+    foreach ((array) ($attempt['lock_state']['log'] ?? []) as $entry) {
+        if (is_array($entry) && count($entry) === 2 && isset(EXAM_LOCK_WHY[$entry[1]])) {
+            $out[] = [(int) $entry[0], EXAM_LOCK_WHY[$entry[1]]];
+        }
+    }
+    return $out;
 }
 
 /* -------------------------------------------------- reading a question paper ---- */

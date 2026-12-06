@@ -144,15 +144,142 @@ var SITE = {
       document.addEventListener("visibilitychange", function () { if (document.hidden) save(); });
       countAnswered();
 
+      // "Submit exam" / "Finish exam": asked on the page itself (a browser dialog would leave full screen).
+      var ask = document.querySelector("[data-exam-ask]");
+      var sendNow = function () {
+        submitting = true;
+        if (ask) ask.hidden = true;
+        examForm.submit();
+      };
       examForm.addEventListener("submit", function (e) {
         if (submitting) return;
         var left = total - countAnswered();
         var question = (left > 0 ? left + (left === 1 ? " question is" : " questions are") + " not answered. " : "") +
           "Submit your answers now? You cannot change them afterwards.";
-        if (!window.confirm(question)) { e.preventDefault(); return; }
-        submitting = true;
+        e.preventDefault();
+        if (!ask) { if (window.confirm(question)) sendNow(); return; }
+        ask.querySelector("[data-ask-text]").textContent = question;
+        ask.hidden = false;
+        ask.querySelector("[data-ask-no]").focus();
       });
+      if (ask) {
+        ask.querySelector("[data-ask-yes]").addEventListener("click", sendNow);
+        ask.querySelector("[data-ask-no]").addEventListener("click", function () { ask.hidden = true; });
+      }
       window.addEventListener("beforeunload", function () { save(); });
+
+      // Full-screen exam: the questions show only in full screen. Leaving full screen, the tab
+      // or the window is reported (the server counts it and sends the exam at the limit).
+      if (examForm.getAttribute("data-lock") === "1") {
+        var root = document.documentElement, body = document.body;
+        var lockScreen = document.querySelector("[data-lock-screen]");
+        var goBtn = lockScreen.querySelector("[data-lock-go]");
+        var warnEl = lockScreen.querySelector("[data-lock-warn]");
+        var titleEl = lockScreen.querySelector("[data-lock-title]");
+        var noteEl = lockScreen.querySelector("[data-lock-note]");
+        var started = examForm.getAttribute("data-lock-in") === "1";
+        var leaves = parseInt(examForm.getAttribute("data-leaves"), 10) || 0;
+        var limit = parseInt(examForm.getAttribute("data-lock-limit"), 10) || 0;
+        var away = true, unloading = false;
+        var fullOn = document.fullscreenEnabled;
+        if (fullOn === undefined) fullOn = document.webkitFullscreenEnabled;
+        // iPhones only show videos in full screen: there the exam counts leaving the page or the browser.
+        var canFull = !!(root.requestFullscreen || root.webkitRequestFullscreen) && fullOn !== false &&
+                      !/iPhone|iPod/.test(navigator.userAgent || "");
+        var fullEl = function () { return document.fullscreenElement || document.webkitFullscreenElement || null; };
+        var active = function () { return !away && !submitting && !unloading; };
+        if (!canFull) {
+          noteEl.textContent = "This device cannot lock the screen. Leaving this page or the browser still counts.";
+          goBtn.textContent = started ? "Back to the exam" : "Start the exam";
+        }
+        var report = function (event, why) {
+          if (!window.fetch) return;
+          var data = new FormData(examForm);
+          data.set("action", "lock");
+          data.set("event", event);
+          if (why) data.set("why", why);
+          fetch("exam.php", { method: "POST", body: data, credentials: "same-origin", keepalive: true })
+            .then(function (r) { return r.json(); })
+            .then(function (d) {
+              if (!d || !d.ok) return;
+              leaves = d.leaves;
+              if (d.finished) {
+                submitting = true;
+                window.location.href = d.result;
+              } else if (away) {
+                showWarning();
+              }
+            })
+            .catch(function () {});
+        };
+        var showWarning = function () {
+          if (!leaves) { warnEl.hidden = true; return; }
+          warnEl.hidden = false;
+          warnEl.textContent = "You have left the exam " + leaves + (leaves === 1 ? " time" : " times") +
+            (limit ? " of " + limit + "." + (limit - leaves === 1 ? " If you leave once more, your exam is sent by itself." :
+                                              " At " + limit + ", your exam is sent by itself.") : ".");
+        };
+        var begin = function () {
+          if (submitting) return;
+          away = false;
+          body.classList.remove("exam-away");
+          if (navigator.keyboard && navigator.keyboard.lock) navigator.keyboard.lock().catch(function () {});
+          report("in");
+          started = true;
+          if (window.history && history.pushState) history.pushState({ exam: 1 }, "", window.location.href);
+        };
+        var leave = function (why) {
+          if (!active()) return;
+          away = true;
+          body.classList.add("exam-away");
+          titleEl.textContent = "You left the exam";
+          goBtn.textContent = canFull ? "Back to the exam in full screen" : "Back to the exam";
+          leaves++;
+          showWarning();
+          report("left", why);
+          save();
+        };
+        goBtn.addEventListener("click", function () {
+          if (!canFull) { begin(); return; }
+          var asked = root.requestFullscreen ? root.requestFullscreen({ navigationUI: "hide" }) : root.webkitRequestFullscreen();
+          if (asked && asked.then) {
+            asked.then(function () { if (fullEl()) begin(); }).catch(function () {
+              noteEl.textContent = "Full screen did not open. Please try again, or use another browser (Chrome, Edge, Firefox).";
+            });
+          } else {
+            setTimeout(function () {
+              if (fullEl()) begin();
+              else noteEl.textContent = "Full screen did not open. Please try again, or use another browser (Chrome, Edge, Firefox).";
+            }, 400);
+          }
+        });
+        var onFull = function () { if (canFull && !fullEl()) leave("fs"); };
+        document.addEventListener("fullscreenchange", onFull);
+        document.addEventListener("webkitfullscreenchange", onFull);
+        document.addEventListener("visibilitychange", function () { if (document.hidden) leave("tab"); });
+        window.addEventListener("blur", function () {
+          setTimeout(function () { if (!document.hasFocus() && !document.hidden) leave("win"); }, 400);
+        });
+        window.addEventListener("pagehide", function () { unloading = true; });
+        window.addEventListener("pageshow", function (e) { if (e.persisted) window.location.reload(); });
+        window.addEventListener("beforeunload", function (e) {
+          if (active()) { e.preventDefault(); e.returnValue = ""; }
+        });
+        window.addEventListener("popstate", function () {
+          if (!submitting && history.pushState) history.pushState({ exam: 1 }, "", window.location.href);
+        });
+        // No copying, pasting, right-click, printing or developer tools while the exam runs.
+        ["copy", "cut", "paste", "contextmenu", "dragstart"].forEach(function (type) {
+          document.addEventListener(type, function (e) { if (!submitting) e.preventDefault(); });
+        });
+        document.addEventListener("keydown", function (e) {
+          if (submitting) return;
+          var k = (e.key || "").toLowerCase();
+          if (k === "f12" || ((e.ctrlKey || e.metaKey) && ["c", "x", "v", "p", "s", "u"].indexOf(k) !== -1) ||
+              ((e.ctrlKey || e.metaKey) && e.shiftKey && ["i", "j", "c"].indexOf(k) !== -1)) e.preventDefault();
+        });
+        showWarning();
+      }
 
       if (timer) {
         var end = Date.now() + parseInt(timer.getAttribute("data-seconds-left"), 10) * 1000;

@@ -1,6 +1,6 @@
 -- =====================================================================================
 -- Student Cart Online (studentcartonline.in) – the website's database "student2_exam_portal"
--- MySQL / MariaDB, schema version 6, no data yet.
+-- MySQL / MariaDB, schema version 7, no data yet.
 -- =====================================================================================
 -- Made by html_site/db-export.php from html_site/site-db.php; write it again after changing the tables.
 --
@@ -46,7 +46,7 @@ CREATE TABLE IF NOT EXISTS `site_meta` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='The database''s own notes: its version (schema), when it was made, the next exam number.';
 
 INSERT IGNORE INTO `site_meta` (`name`, `value`) VALUES
-('schema', '6');
+('schema', '7');
 
 -- -------------------------------------------------------------------------------------
 -- site_students: Student accounts (register.php). Students log in with their email and password.
@@ -88,6 +88,8 @@ CREATE TABLE IF NOT EXISTS `site_exams` (
   `show_answers` SMALLINT NOT NULL COMMENT '1 = students see the right answers after the exam',
   `published` SMALLINT NOT NULL COMMENT '1 = open for students',
   `created_at` DATETIME NOT NULL,
+  `lock_screen` SMALLINT NOT NULL DEFAULT 1 COMMENT '1 = the exam runs in full screen; leaving it is counted',
+  `lock_limit` INTEGER NOT NULL DEFAULT 3 COMMENT 'The exam is sent by itself after leaving this many times (0 = only counted)',
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Exams written in Admin → Exams.';
 
@@ -136,6 +138,10 @@ CREATE TABLE IF NOT EXISTS `site_attempts` (
   `percentage` DECIMAL(5,1) NULL COMMENT 'Score in %',
   `passed` SMALLINT NULL COMMENT '1 = passed',
   `note` VARCHAR(255) NULL COMMENT 'e.g. "time ran out"',
+  `lock_screen` SMALLINT NOT NULL DEFAULT 0 COMMENT '1 = taken in full screen',
+  `lock_limit` INTEGER NOT NULL DEFAULT 0 COMMENT 'Leaves allowed before it is sent by itself (0 = no limit)',
+  `leaves` INTEGER NOT NULL DEFAULT 0 COMMENT 'Times the student left full screen, the tab or the window',
+  `lock_state` VARCHAR(2000) NOT NULL DEFAULT '' COMMENT 'When they left and came back (JSON)',
   PRIMARY KEY (`id`),
   KEY `site_attempts_student` (`email`, `exam_id`),
   KEY `site_attempts_done` (`status`, `submitted`)

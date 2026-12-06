@@ -433,3 +433,20 @@ body.admin .nav-links a { white-space: nowrap; }
 .shop-check-ok { color: #15803d; }
 .shop-check-bad { color: #b91c1c; font-weight: 600; }
 .shop-check-info { color: #6b7280; }
+
+/* Full-screen exams: the questions show only while the student is in full screen. */
+.notice-warn { background: #fdecea; border-color: #f5b8b2; color: #8a1c12; }
+.exam-bar-end { display: flex; align-items: center; gap: 12px; }
+body.exam-locked .site-header, body.exam-locked .site-footer, body.exam-locked .site-notice { display: none; }
+body.exam-locked .q-text, body.exam-locked .q-option span { -webkit-user-select: none; user-select: none; }
+body.exam-away #exam-form, body.exam-away .exam-bar-end button { visibility: hidden; }
+.exam-lock, .exam-ask { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; padding: 16px;
+  background: rgba(16, 18, 60, .92); overflow-y: auto; }
+.exam-ask[hidden], body:not(.exam-away) .exam-lock { display: none; }
+.exam-lock-box { max-width: 560px; width: 100%; margin: auto; }
+.exam-lock-box h2 { margin-top: 0; }
+.exam-lock-rules { padding-left: 20px; }
+.exam-lock-rules li { margin-bottom: 6px; }
+.admin-fieldset { border: 1px solid var(--line); border-radius: 12px; padding: 12px 18px; margin: 12px 0 18px; }
+.admin-fieldset legend { font-weight: 700; padding: 0 6px; }
+@media print { body.exam-locked main { display: none; } }

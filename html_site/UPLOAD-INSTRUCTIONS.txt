@@ -145,6 +145,16 @@ file for you.)
      Claude key too: when one AI fails, is out of credit or busy, the other one
      reads the PDF at once. Settings → Speed: "Fast" is the default.
   3. Check the questions, then click "Open for students".
+     FULL SCREEN (on for every exam; the exam's settings → "Full-screen exam"):
+     the questions show only while the student's screen is in full screen.
+     Leaving it – Esc, another tab, window or app, or opening the exam page
+     again – hides the questions and is counted; after 3 times (you choose;
+     0 = only count) the exam is sent by itself with the answers given.
+     Copying, right-click and printing are blocked; on a computer with Chrome
+     or Edge keys like Esc and Alt+Tab are held back too. Results show how
+     often each student left, and when. iPhones cannot lock the screen: there
+     leaving the page or the browser is counted. No website can stop a
+     second phone or computer.
   4. Students open https://studentcartonline.in/exams.html, register, and take
      the exam. Their results are in the admin → Results.
   5. Certificates: a student who passes gets one from the result page. Or make

@@ -44,6 +44,8 @@ CREATE TABLE IF NOT EXISTS site_exams (
   show_answers SMALLINT NOT NULL,
   published SMALLINT NOT NULL,
   created_at DATETIME NOT NULL,
+  lock_screen SMALLINT NOT NULL DEFAULT 1,
+  lock_limit INTEGER NOT NULL DEFAULT 3,
   PRIMARY KEY (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -86,6 +88,10 @@ CREATE TABLE IF NOT EXISTS site_attempts (
   percentage DECIMAL(5,1) NULL,
   passed SMALLINT NULL,
   note VARCHAR(255) NULL,
+  lock_screen SMALLINT NOT NULL DEFAULT 0,
+  lock_limit INTEGER NOT NULL DEFAULT 0,
+  leaves INTEGER NOT NULL DEFAULT 0,
+  lock_state VARCHAR(2000) NOT NULL DEFAULT '',
   PRIMARY KEY (id),
   KEY site_attempts_student (email, exam_id),
   KEY site_attempts_done (status, submitted)

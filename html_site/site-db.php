@@ -27,7 +27,7 @@ if (basename($_SERVER['SCRIPT_FILENAME'] ?? '') === basename(__FILE__)) {
 require_once __DIR__ . '/contact-storage.php';
 
 const DB_NAME = 'student2_exam_portal';
-const DB_SCHEMA_VERSION = '6';   // 2: site_certificates and site_replies; 3: chapters, and certificate details from the AI; 4: the shop; 5: admin emails of orders; 6: payments approved by the AI
+const DB_SCHEMA_VERSION = '7';   // 2: site_certificates and site_replies; 3: chapters, and certificate details from the AI; 4: the shop; 5: admin emails of orders; 6: payments approved by the AI; 7: full-screen exams
 const DB_DRIVERS = ['mysql' => 'MySQL / MariaDB', 'pgsql' => 'PostgreSQL', 'sqlite' => 'Database file (SQLite)'];
 
 /* Where the database cannot be used: the pages show a short "try again later" instead of an error. */
@@ -83,6 +83,8 @@ function db_tables() {
                 'show_answers' => 'SMALLINT NOT NULL',
                 'published' => 'SMALLINT NOT NULL',
                 'created_at' => '{DATETIME} NOT NULL',
+                'lock_screen' => 'SMALLINT NOT NULL DEFAULT 1',
+                'lock_limit' => 'INTEGER NOT NULL DEFAULT 3',
             ],
             'primary' => 'id',
         ],
@@ -127,6 +129,10 @@ function db_tables() {
                 'percentage' => 'DECIMAL(5,1) NULL',
                 'passed' => 'SMALLINT NULL',
                 'note' => 'VARCHAR(255) NULL',
+                'lock_screen' => 'SMALLINT NOT NULL DEFAULT 0',
+                'lock_limit' => 'INTEGER NOT NULL DEFAULT 0',
+                'leaves' => 'INTEGER NOT NULL DEFAULT 0',
+                'lock_state' => "VARCHAR(2000) NOT NULL DEFAULT ''",
             ],
             'primary' => 'id',
             'keys' => ['site_attempts_student' => 'email, exam_id', 'site_attempts_done' => 'status, submitted'],
@@ -670,6 +676,7 @@ function db_exam_row($e) {
         'shuffle_questions' => $e['shuffle'] ? 1 : 0, 'shuffle_options' => $e['shuffle_options'] ? 1 : 0,
         'negative_marks' => round((float) $e['negative'], 2), 'show_answers' => $e['show_answers'] ? 1 : 0,
         'published' => $e['published'] ? 1 : 0, 'created_at' => db_date_from($e['created'] ?? ''),
+        'lock_screen' => ($e['lock'] ?? true) ? 1 : 0, 'lock_limit' => max(0, (int) ($e['lock_limit'] ?? 3)),
     ];
 }
 
@@ -681,6 +688,7 @@ function db_exam_from_row($r, $questions) {
         'shuffle' => (bool) $r['shuffle_questions'], 'shuffle_options' => (bool) $r['shuffle_options'],
         'negative' => (float) $r['negative_marks'], 'show_answers' => (bool) $r['show_answers'],
         'published' => (bool) $r['published'], 'questions' => $questions, 'created' => (string) $r['created_at'],
+        'lock' => (bool) ($r['lock_screen'] ?? 1), 'lock_limit' => (int) ($r['lock_limit'] ?? 3),
     ];
 }
 
@@ -717,6 +725,9 @@ function db_attempt_row($a) {
         'correct' => $done ? (int) $a['correct'] : null, 'wrong' => $done ? (int) $a['wrong'] : null,
         'unanswered' => $done ? (int) $a['unanswered'] : null, 'percentage' => $done ? round((float) $a['percent'], 1) : null,
         'passed' => $done ? (!empty($a['passed']) ? 1 : 0) : null, 'note' => $done ? (string) ($a['note'] ?? '') : null,
+        'lock_screen' => !empty($a['lock']) ? 1 : 0, 'lock_limit' => max(0, (int) ($a['lock_limit'] ?? 0)),
+        'leaves' => max(0, (int) ($a['leaves'] ?? 0)),
+        'lock_state' => empty($a['lock_state']) ? '' : json_encode($a['lock_state'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
     ];
 }
 
@@ -727,6 +738,8 @@ function db_attempt_from_row($r) {
         'negative' => (float) $r['negative_marks'], 'pass_percent' => (int) $r['pass_percent'],
         'show_answers' => (bool) $r['show_answers'], 'questions' => json_decode($r['questions'], true) ?: [],
         'answers' => json_decode($r['answers'], true) ?: [], 'status' => $r['status'],
+        'lock' => !empty($r['lock_screen']), 'lock_limit' => (int) ($r['lock_limit'] ?? 0), 'leaves' => (int) ($r['leaves'] ?? 0),
+        'lock_state' => json_decode((string) ($r['lock_state'] ?? ''), true) ?: [],
     ];
     if ($r['status'] === 'done') {
         $a += [

@@ -45,9 +45,10 @@ function admin_exam_fields($exam) {
     $exam['per_attempt'] = admin_int('per_attempt', 0, EXAM_MAX_QUESTIONS, 0);
     $negative = $_POST['negative'] ?? '0';
     $exam['negative'] = is_numeric($negative) ? max(0, min(10, round((float) $negative, 2))) : 0;
-    foreach (['shuffle', 'shuffle_options', 'show_answers'] as $key) {
+    foreach (['shuffle', 'shuffle_options', 'show_answers', 'lock'] as $key) {
         $exam[$key] = !empty($_POST[$key]);
     }
+    $exam['lock_limit'] = admin_int('lock_limit', 0, 20, EXAM_LOCK_LIMIT);
     return [$exam, $exam['title'] === '' ? 'Please give the exam a title.' : ''];
 }
 
@@ -617,6 +618,16 @@ function admin_exam_settings_form($csrf, $exam) {
             </div>
             <?php $check('shuffle', 'Shuffle the questions for each student'); $check('shuffle_options', 'Shuffle the options of each question');
                   $check('show_answers', 'Show the correct answers and explanations with the result'); ?>
+            <fieldset class="admin-fieldset" id="lock">
+              <legend>Full-screen exam</legend>
+              <?php $check('lock', 'Run the exam in full screen: the questions only show in full screen, and leaving it (Esc, another tab, window or app) is counted'); ?>
+              <div class="field"><label for="x-lock">Send the exam by itself when the student has left it this many times</label>
+                <input id="x-lock" name="lock_limit" type="number" min="0" max="20" value="<?= (int) $exam['lock_limit'] ?>" style="max-width:8em">
+                <span class="small muted">0 = never send it, only count. With 3, the student is warned the 1st and 2nd time.</span></div>
+              <p class="small muted">The page also blocks copying, right-click and printing. On a computer with Chrome or Edge, keys like Esc
+                and Alt+Tab are held back too (holding Esc leaves). No website can stop a second phone or computer:
+                every time out is listed with the result.</p>
+            </fieldset>
             <button class="btn btn-primary" name="action" value="exam_save"><?= $id ? 'Save settings' : 'Create exam' ?></button>
           </form>
 <?php
@@ -827,6 +838,16 @@ Answer: 100"></textarea></div>
             <span class="tag <?= $attempt['passed'] ? 'tag-green' : 'tag-red' ?>"><?= $attempt['passed'] ? 'Passed' : 'Not passed' ?></span>
             · <?= (int) $attempt['correct'] ?> correct, <?= (int) $attempt['wrong'] ?> wrong, <?= (int) $attempt['unanswered'] ?> not answered</p>
         </div>
+        <?php if (!empty($attempt['lock'])): $times = attempt_lock_log($attempt); ?>
+        <div class="card admin-section">
+          <h3 style="margin-top:0">Full screen</h3>
+          <p><?= $attempt['leaves'] ? 'Left the exam <strong>' . (int) $attempt['leaves'] . ' time' . ($attempt['leaves'] == 1 ? '' : 's') . '</strong>'
+                                       . ($attempt['lock_limit'] ? ' (sent by itself at ' . (int) $attempt['lock_limit'] . ')' : '') . '.'
+                                    : 'Stayed in full screen for the whole exam.' ?></p>
+          <?php if ($times): ?><ul class="small muted"><?php foreach ($times as list($t, $what)): ?>
+            <li><?= h(date('H:i:s', $t)) ?> – <?= h($what) ?></li><?php endforeach; ?></ul><?php endif; ?>
+        </div>
+        <?php endif; ?>
         <div class="admin-section"><?php render_review($attempt, true); ?></div>
         <?php
         return;

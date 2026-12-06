@@ -574,6 +574,81 @@ echo json_encode(['rows' => $rows, 'parts' => $parts, 'sql' => $out]);
         self.assertEqual(data["deleted"], [True, 0])
 
     @skipUnless(shutil.which("php"), "PHP is not installed")
+    def test_full_screen_exam_counts_each_time_out(self):
+        """Full-screen exams: each time out counts once; at the exam's limit it is sent with the answers given."""
+        check = subprocess.run(["php", "-r", "exit(class_exists('PDO') && in_array('sqlite', PDO::getAvailableDrivers()) ? 0 : 1);"])
+        if check.returncode:
+            self.skipTest("PHP has no pdo_sqlite")
+        script = r"""
+        require 'exam-store.php';
+        db(new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]));
+        db_prepare(db(), false);
+        $out = [];
+        $student = function ($email) {
+            student_create(['email' => $email, 'first_name' => 'S', 'last_name' => 'T', 'phone' => '', 'learner_type' => 'school',
+                            'board' => '', 'class_level' => '9', 'institution' => '', 'guardian_email' => ''], 'secret-pass-1');
+            return student_get($email);
+        };
+        $make = function ($fields) {
+            $e = exam_save($fields + ['title' => 'T', 'shuffle' => false, 'shuffle_options' => false] + exam_defaults());
+            exam_add_items($e['id'], [['type' => 'mcq', 'question' => '2 + 2 = ?', 'options' => ['3', '4'], 'answer' => 'b'],
+                                      ['type' => 'true_false', 'question' => 'The Sun is a star.', 'answer' => 'True']]);
+            exam_change($e['id'], function ($x) { $x['published'] = true; return $x; });
+            return exam_get($e['id']);
+        };
+        $exam = $make([]);
+        $out['defaults'] = [$exam['lock'], $exam['lock_limit']];
+        list($a) = attempt_start($exam, $student('a@example.test'));
+        $q = $a['questions'];
+        $steps = [['left', 'fs'], ['in', ''], ['left', 'fs'], ['left', 'tab'], ['left', 'win'], ['reopen', ''], ['in', ''], ['left', 'nope'],
+                  ['in', ''], ['reopen', ''], ['in', '']];
+        $out['steps'] = [];
+        foreach ($steps as list($event, $why)) {
+            list($a, $done) = attempt_lock_event(attempt_get($a['id']), $event, $why);
+            $out['steps'][] = $a['leaves'] . ($done ? 'D' : '');
+        }
+        attempt_save_answers($a, [$q[0]['id'] => '1']);
+        list($a, $done) = attempt_lock_event(attempt_get($a['id']), 'left', 'win', [$q[1]['id'] => '0']);
+        $out['sent'] = [$done, $a['status'], $a['leaves'], $a['correct'], $a['note']];
+        $out['log'] = array_map(function ($l) { return $l[1]; }, attempt_lock_log($a));
+        list($a2, $done2) = attempt_lock_event($a, 'left', 'fs');
+        $out['after'] = [$done2, $a2['leaves']];
+        // Limit 0: only counted, never sent. Full screen off: nothing counted.
+        list($b) = attempt_start($make(['lock_limit' => 0]), $student('b@example.test'));
+        attempt_lock_event($b, 'in');
+        foreach ([1, 2, 3, 4, 5] as $i) {
+            attempt_lock_event(attempt_get($b['id']), 'left', 'tab');
+            attempt_lock_event(attempt_get($b['id']), 'in');
+        }
+        $b = attempt_finish(attempt_get($b['id']));
+        $out['nolimit'] = [$b['status'], $b['leaves'], $b['note']];
+        list($c) = attempt_start($make(['lock' => false]), $student('c@example.test'));
+        attempt_lock_event($c, 'in');
+        list($c, $doneC) = attempt_lock_event(attempt_get($c['id']), 'left', 'fs');
+        $out['off'] = [$c['lock'], $c['leaves'], $doneC];
+        echo json_encode($out, JSON_UNESCAPED_UNICODE);
+        """
+        result = subprocess.run(["php", "-r", script], capture_output=True, text=True, cwd=HTML_SITE)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        data = json.loads(result.stdout)
+        self.assertEqual(data["defaults"], [True, 3])
+        # not started yet; in; out (1); the same time out (tab, window, page again); back; unknown reason; back; page again (2); back
+        self.assertEqual(data["steps"], ["0", "0", "1", "1", "1", "1", "1", "1", "1", "2", "2"])
+        self.assertEqual(data["sent"], [True, "done", 3, 2, "sent by itself: too many times out of the exam; left the exam 3 times"])
+        self.assertEqual(data["log"], ["started in full screen", "left full screen", "came back to the exam", "opened the exam page again",
+                                       "came back to the exam", "clicked outside the exam window"])
+        self.assertEqual(data["after"], [True, 3])
+        self.assertEqual(data["nolimit"], ["done", 5, "left the exam 5 times"])
+        self.assertEqual(data["off"], [False, 0, False])
+        page = (HTML_SITE / "exam.php").read_text(encoding="utf-8")
+        # Opening the exam page again counts on the server, before the questions are drawn.
+        self.assertLess(page.index("attempt_lock_event($attempt, 'reopen')"), page.index("data-exam-form"))
+        self.assertIn("exam-locked exam-away", page)   # the questions are hidden until the page is in full screen
+        script_js = (HTML_SITE / "assets" / "site.js").read_text(encoding="utf-8")
+        for needed in ["requestFullscreen", "fullscreenchange", "visibilitychange", "navigator.keyboard.lock", '"contextmenu"']:
+            self.assertIn(needed, script_js)
+
+    @skipUnless(shutil.which("php"), "PHP is not installed")
     def test_certificates_and_ai_replies(self):
         """Certificates (made by hand and for a passed exam) and the AI's replies to messages, in SQLite in memory."""
         check = subprocess.run(["php", "-r", "exit(class_exists('PDO') && in_array('sqlite', PDO::getAvailableDrivers()) ? 0 : 1);"])
@@ -679,7 +754,7 @@ echo json_encode(['rows' => $rows, 'parts' => $parts, 'sql' => $out]);
         self.assertEqual(data["plain"], "For an outstanding performance in Light, Science, scoring 96%. Keep learning and keep shining!")
         self.assertEqual(data["noai"], "no AI key")
         self.assertEqual(data["render2"], [True, True, True, True, True, True, True])   # logo, class, details; the grade only on older ones
-        self.assertEqual(data["upgrade"], ["6", True, True, 1, ""])
+        self.assertEqual(data["upgrade"], ["7", True, True, 1, ""])
         self.assertTrue((HTML_SITE / "assets" / "cert-logo.webp").read_bytes()[8:12] == b"WEBP")
 
     @skipUnless(shutil.which("php"), "PHP is not installed")
@@ -775,7 +850,7 @@ echo json_encode(['rows' => $rows, 'parts' => $parts, 'sql' => $out]);
         self.assertEqual(data["others"], [None, 1, 1])
         self.assertEqual(data["remove"], [True, False, 0])           # sold: hidden, not deleted
         self.assertEqual(data["remove2"], ["“Unsold” was removed.", None, "This item is not on sale.", 0])
-        self.assertEqual(data["upgrade"], ["6", 0, 0])
+        self.assertEqual(data["upgrade"], ["7", 0, 0])
 
     @skipUnless(shutil.which("php"), "PHP is not installed")
     def test_payments_approved_by_the_ai_only_when_every_check_passes(self):
