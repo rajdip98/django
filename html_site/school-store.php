@@ -127,7 +127,8 @@ function group_save($id, $name, $note) {
             return db_update('site_groups', ['name' => $name, 'note' => $note], ['id' => (int) $id], $pdo) ? (int) $id
                  : ((int) db_value('SELECT COUNT(*) FROM site_groups WHERE id = ?', [(int) $id], $pdo) ? (int) $id : 0);
         }
-        $new = (int) db_value('SELECT MAX(id) FROM site_groups' . db_for_update($pdo), [], $pdo) + 1;
+        // The highest id, locked (PostgreSQL refuses FOR UPDATE together with MAX()).
+        $new = (int) db_value('SELECT id FROM site_groups ORDER BY id DESC LIMIT 1' . db_for_update($pdo), [], $pdo) + 1;
         db_insert('site_groups', ['id' => $new, 'name' => $name, 'note' => $note, 'created_at' => db_now()], $pdo);
         return $new;
     });

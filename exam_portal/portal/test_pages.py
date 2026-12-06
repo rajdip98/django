@@ -462,6 +462,26 @@ class HtmlSiteTests(TestCase):
                       (HTML_SITE.parent / "database" / "student2_exam_portal.mysql.sql").read_text(encoding="utf-8"))
 
     @skipUnless(shutil.which("php"), "PHP is not installed")
+    def test_long_text_fits_mysql_columns(self):
+        """A strict MySQL refuses text longer than its column: db_fit cuts it (TEXT 65535 bytes, on a whole letter)."""
+        code = r"""require 'site-db.php';
+        $r = db_fit('site_notices', ['title' => str_repeat('t', 300), 'body' => str_repeat('আ', 30000)]);
+        $a = db_fit('site_attempts', ['answers' => str_repeat('a', 70000), 'name' => str_repeat('ন', 400)]);
+        $s = db_fit('site_messages', ['message' => 'short']);
+        echo json_encode([mb_strlen($r['title']), strlen($r['body']), mb_check_encoding($r['body'], 'UTF-8'),
+                          strlen($a['answers']), mb_strlen($a['name']), $s['message']]);"""
+        result = subprocess.run(["php", "-r", code], capture_output=True, text=True, cwd=HTML_SITE)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout), [200, 65535, True, 70000, 301, "short"])
+
+    def test_no_locked_aggregates(self):
+        """PostgreSQL refuses SELECT MAX(…) … FOR UPDATE (making a group failed there): lock a row, not an aggregate."""
+        for path in HTML_SITE.glob("*.php"):
+            for line in path.read_text(encoding="utf-8").splitlines():
+                if "db_for_update" in line:
+                    self.assertNotRegex(line, r"(?i)\b(MAX|MIN|COUNT|SUM|AVG)\s*\(|\bDISTINCT\b|\bGROUP BY\b", f"{path.name}: {line.strip()}")
+
+    @skipUnless(shutil.which("php"), "PHP is not installed")
     def test_full_mysql_database_file(self):
         """database/student2_exam_portal_full.mysql.sql: every table with notes; and the admin's "Download the database"."""
         result = subprocess.run(["php", "-r", "require 'db-export.php'; echo db_mysql_export_text();"],

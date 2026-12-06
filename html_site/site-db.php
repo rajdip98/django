@@ -681,7 +681,9 @@ function db_for_update($pdo = null) {
 
 function db_run($sql, $params = [], $pdo = null) {
     $st = ($pdo ?: db())->prepare($sql);
-    $st->execute(array_values($params));
+    $st->execute(array_map(function ($v) {
+        return is_bool($v) ? (int) $v : $v;   // false would be sent as '', which MySQL (strict) and PostgreSQL refuse for a number
+    }, array_values($params)));
     return $st;
 }
 
@@ -698,20 +700,36 @@ function db_value($sql, $params = [], $pdo = null) {
     return db_run($sql, $params, $pdo)->fetchColumn();
 }
 
-/* Text cut to fit its column (a strict MySQL refuses text that is too long). */
+const DB_TEXT_BYTES = 65535;           // the most a MySQL TEXT column holds
+const DB_LONGTEXT_BYTES = 16777215;    // the most a MySQL MEDIUMTEXT column holds
+
+/* Text cut to fit its column (a strict MySQL refuses text that is too long, and SQLite would keep text MySQL cannot take). */
 function db_fit($table, $row) {
     static $sizes = [];
     if (!isset($sizes[$table])) {
         $sizes[$table] = [];
         foreach (db_tables()[$table]['columns'] as $name => $type) {
             if (preg_match('/CHAR\((\d+)\)/', $type, $m)) {
-                $sizes[$table][$name] = (int) $m[1];
+                $sizes[$table][$name] = (int) $m[1];                 // characters
+            } elseif (strpos($type, '{LONGTEXT}') === 0) {
+                $sizes[$table][$name] = -DB_LONGTEXT_BYTES;          // bytes (MySQL MEDIUMTEXT)
+            } elseif (strpos($type, 'TEXT') === 0) {
+                $sizes[$table][$name] = -DB_TEXT_BYTES;              // bytes (MySQL TEXT)
             }
         }
     }
     foreach ($row as $name => $value) {
-        if (isset($sizes[$table][$name]) && is_string($value)) {
-            $row[$name] = function_exists('mb_substr') ? mb_substr($value, 0, $sizes[$table][$name]) : substr($value, 0, $sizes[$table][$name]);
+        if (!isset($sizes[$table][$name]) || !is_string($value)) {
+            continue;
+        }
+        $size = $sizes[$table][$name];
+        if ($size < 0) {
+            if (strlen($value) > -$size) {                           // cut on a whole letter, never inside one
+                $row[$name] = function_exists('mb_strcut') ? mb_strcut($value, 0, -$size, 'UTF-8')
+                                                           : preg_replace('/[\xC0-\xFF][\x80-\xBF]*$/', '', substr($value, 0, -$size));
+            }
+        } else {
+            $row[$name] = function_exists('mb_substr') ? mb_substr($value, 0, $size) : substr($value, 0, $size);
         }
     }
     return $row;
