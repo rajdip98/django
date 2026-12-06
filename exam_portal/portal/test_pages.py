@@ -126,6 +126,21 @@ class HtmlSiteTests(TestCase):
                 self.assertIn("assets/site.js", html)
                 self.assertTrue(html.rstrip().endswith("</html>"))
 
+    def test_home_about_faq_describe_the_site_as_it_is(self):
+        """The study-help redesign: the home page leads with the study problems the site solves, and
+        Home, About and FAQ no longer offer features the website does not have."""
+        home = (HTML_SITE / "index.html").read_text(encoding="utf-8")
+        for needed in ["Practise today.", "Study problems we solve", "How it works", "keep every result honest",
+                       "Every mistake you see today is a mark you earn tomorrow.", 'href="shop.php"', 'href="certificate.php"']:
+            self.assertIn(needed, home)
+        for name in ("index.html", "about.html", "faq.html"):
+            text = (HTML_SITE / name).read_text(encoding="utf-8").lower()
+            for gone in ("wallet", "marksheet", "leaderboard", "two-factor", "google sign-in", "google account"):
+                self.assertNotIn(gone, text, f"{name} still offers {gone}")
+        css = (HTML_SITE / "assets" / "style.css").read_text(encoding="utf-8")
+        for needed in (".btn-accent", ".fair", ".flow", ".motto", "prefers-reduced-motion"):
+            self.assertIn(needed, css)
+
     def test_htaccess_serves_index_and_error_pages(self):
         text = (HTML_SITE / ".htaccess").read_text()
         self.assertIn("DirectoryIndex index.html", text)

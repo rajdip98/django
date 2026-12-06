@@ -146,7 +146,7 @@ function page_start($title, $active = '', $bodyClass = '') {
   <title><?= h($title) ?> – Student Cart Online</title>
   <meta name="theme-color" content="#22248f">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="assets/style.css?v=20261215">
+  <link rel="stylesheet" href="assets/style.css?v=20261216">
 </head>
 <body<?= $bodyClass ? ' class="' . h($bodyClass) . '"' : '' ?>>
   <a class="skip-link" href="#main">Skip to content</a>
