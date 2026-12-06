@@ -49,6 +49,8 @@ function admin_exam_fields($exam) {
         $exam[$key] = !empty($_POST[$key]);
     }
     $exam['lock_limit'] = admin_int('lock_limit', 0, 20, EXAM_LOCK_LIMIT);
+    $known = array_column(groups_all(), 'id');
+    $exam['groups'] = array_values(array_intersect(array_map('intval', (array) ($_POST['groups'] ?? [])), $known));   // empty: every student
     return [$exam, $exam['title'] === '' ? 'Please give the exam a title.' : ''];
 }
 
@@ -60,7 +62,8 @@ function admin_question_item() {
     }, $options), 'strlen'));
     return ['type' => (string) ($_POST['type'] ?? 'mcq'), 'question' => str_replace("\r", '', (string) ($_POST['question'] ?? '')),
             'options' => $options, 'answer' => (string) ($_POST['answer'] ?? ''),
-            'explanation' => (string) ($_POST['explanation'] ?? ''), 'marks' => (int) ($_POST['marks'] ?? 1)];
+            'explanation' => (string) ($_POST['explanation'] ?? ''), 'marks' => (int) ($_POST['marks'] ?? 1),
+            'level' => (string) ($_POST['level'] ?? ''), 'topic' => (string) ($_POST['topic'] ?? '')];
 }
 
 function admin_problem_text($problems, $max = 12) {
@@ -572,6 +575,11 @@ function admin_question_form($csrf, $examId, $q = null) {
                   <option value="<?= $k ?>"<?= $type === $k ? ' selected' : '' ?>><?= h($label) ?></option><?php endforeach; ?></select></div>
               <div class="field"><label for="<?= $f ?>-marks">Marks</label>
                 <input id="<?= $f ?>-marks" name="marks" type="number" min="1" max="10" value="<?= (int) ($q['marks'] ?? 1) ?>"></div>
+              <div class="field"><label for="<?= $f ?>-level">Level</label>
+                <select id="<?= $f ?>-level" name="level"><option value="">–</option><?php foreach (QUESTION_LEVELS as $k => $label): ?>
+                  <option value="<?= $k ?>"<?= ($q['level'] ?? '') === $k ? ' selected' : '' ?>><?= h($label) ?></option><?php endforeach; ?></select></div>
+              <div class="field"><label for="<?= $f ?>-topic">Topic / question group</label>
+                <input id="<?= $f ?>-topic" name="topic" maxlength="100" value="<?= h($q['topic'] ?? '') ?>" placeholder="Atoms"></div>
             </div>
             <div class="field"><label for="<?= $f ?>-q">Question</label>
               <textarea id="<?= $f ?>-q" name="question" rows="2" required maxlength="2000"><?= h($q['text'] ?? '') ?></textarea></div>
@@ -595,13 +603,16 @@ function admin_exam_settings_form($csrf, $exam) {
              $exam[$key] ? ' checked' : '', '> ', h($label), '</label></div>';
     };
     ?>
+          <?php $lists = school_items(); ?>
+          <datalist id="x-subjects"><?php foreach ($lists['subject'] as $v): ?><option value="<?= h($v) ?>"><?php endforeach; ?></datalist>
+          <datalist id="x-classes"><?php foreach ($lists['class'] as $v): ?><option value="<?= h($v) ?>"><?php endforeach; ?></datalist>
           <form method="post" action="admin.php">
             <input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="exam" value="<?= $id ?>">
             <div class="field"><label for="x-title">Title</label>
               <input id="x-title" name="title" required maxlength="150" value="<?= h($exam['title']) ?>" placeholder="Class 9 Science – Unit Test 1"></div>
             <div class="admin-form-row">
-              <div class="field"><label for="x-subject">Subject</label><input id="x-subject" name="subject" maxlength="80" value="<?= h($exam['subject']) ?>" placeholder="Science"></div>
-              <div class="field"><label for="x-class">Class (optional)</label><input id="x-class" name="class_level" maxlength="20" value="<?= h($exam['class_level']) ?>" placeholder="9"></div>
+              <div class="field"><label for="x-subject">Subject</label><input id="x-subject" name="subject" maxlength="80" value="<?= h($exam['subject']) ?>" placeholder="Science" list="x-subjects"></div>
+              <div class="field"><label for="x-class">Class (optional)</label><input id="x-class" name="class_level" maxlength="20" value="<?= h($exam['class_level']) ?>" placeholder="9" list="x-classes"></div>
               <div class="field"><label for="x-duration">Time (minutes)</label><input id="x-duration" name="duration" type="number" min="1" max="600" required value="<?= (int) $exam['duration'] ?>"></div>
             </div>
             <div class="field"><label for="x-chapter">Chapter or topic (optional, shown on certificates)</label>
@@ -618,6 +629,20 @@ function admin_exam_settings_form($csrf, $exam) {
             </div>
             <?php $check('shuffle', 'Shuffle the questions for each student'); $check('shuffle_options', 'Shuffle the options of each question');
                   $check('show_answers', 'Show the correct answers and explanations with the result'); ?>
+            <?php $groups = groups_all(); ?>
+            <fieldset class="admin-fieldset" id="exam-groups">
+              <legend>Who can take it</legend>
+              <?php if (!$groups): ?>
+                <p class="small muted" style="margin:0">Every signed-in student. To give an exam to some students only, make a
+                  <a href="admin.php?view=school#groups">student group</a> first.</p>
+              <?php else: ?>
+                <p class="small muted" style="margin:0 0 8px">No tick: every signed-in student. With ticks: only the students in those groups.</p>
+                <?php foreach ($groups as $g): ?>
+                <div class="field field-check"><label><input type="checkbox" name="groups[]" value="<?= (int) $g['id'] ?>"<?= in_array((int) $g['id'], $exam['groups'] ?? [], true) ? ' checked' : '' ?>>
+                  <?= h($g['name']) ?> <span class="small muted">(<?= count($g['members']) ?>)</span></label></div>
+                <?php endforeach; ?>
+              <?php endif; ?>
+            </fieldset>
             <fieldset class="admin-fieldset" id="lock">
               <legend>Full-screen exam</legend>
               <?php $check('lock', 'Run the exam in full screen: the questions only show in full screen, and leaving it (Esc, another tab, window or app) is counted'); ?>
@@ -661,7 +686,21 @@ function admin_exams_render($view, $csrf, $settings, $q, $page) {
               <td class="admin-actions"><a class="btn btn-primary btn-sm" href="admin.php?view=exam&amp;id=<?= (int) $e['id'] ?>">Open</a></td></tr>
           <?php endforeach; ?></tbody>
         </table></div>
-        <?php endif;
+        <?php endif; ?>
+        <div class="card admin-section" id="grades">
+          <h2>Marking: grades and levels</h2>
+          <p class="muted small">Every result gets a grade from its percentage, shown to the student and in Results and Reports.
+            Each question has its own marks (1 to 10), a level (Easy, Medium, Hard) and a topic; <strong>Marks by level</strong> in an
+            exam gives Easy 1, Medium 2 and Hard 3 marks. Wrong answers can take marks off (exam settings).</p>
+          <form method="post" action="admin.php" class="admin-add-row">
+            <input type="hidden" name="csrf" value="<?= h($csrf) ?>">
+            <div class="field" style="flex:1"><label for="grade-scale">Grades (grade and the lowest percentage, highest first)</label>
+              <input id="grade-scale" name="grade_scale" maxlength="300" value="<?= h($settings['grade_scale'] ?? '' ?: GRADE_DEFAULT) ?>" placeholder="<?= h(GRADE_DEFAULT) ?>"></div>
+            <button class="btn btn-primary btn-sm" name="action" value="save_grades">Save grades</button>
+          </form>
+          <p class="small muted" style="margin:8px 0 0">Now: <?= h(implode(' · ', array_map(function ($g) { return $g[0] . ' ≥ ' . fmt_num($g[1]) . '%'; }, grade_scale($settings)))) ?></p>
+        </div>
+        <?php
         return;
     }
 
@@ -783,6 +822,12 @@ Answer: 100"></textarea></div>
         <div class="admin-section" id="questions">
           <div class="admin-head"><h2>Questions (<?= count($exam['questions']) ?>)</h2>
             <?php if ($exam['questions']): ?>
+            <?php $levels = array_count_values(array_filter(array_map(function ($x) { return $x['level'] ?? ''; }, $exam['questions']), 'strlen')); ?>
+            <?php if ($levels): ?>
+            <form method="post" action="admin.php" data-confirm="Give each question with a level its marks by level: Easy 1, Medium 2, Hard 3?">
+              <input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="exam" value="<?= $id ?>">
+              <button class="btn btn-ghost btn-sm" name="action" value="q_marks_by_level" title="<?= h(implode(', ', array_map(function ($k, $n) { return QUESTION_LEVELS[$k] . ': ' . $n; }, array_keys($levels), $levels))) ?>">⚖️ Marks by level</button></form>
+            <?php endif; ?>
             <form method="post" action="admin.php" data-confirm="Delete all <?= count($exam['questions']) ?> questions of this exam? This cannot be undone.">
               <input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="exam" value="<?= $id ?>">
               <button class="btn btn-ghost btn-sm admin-danger" name="action" value="q_delete_all">Delete all</button></form>
@@ -795,6 +840,8 @@ Answer: 100"></textarea></div>
             <div class="q-head"><span class="q-num"><?= $n + 1 ?>.</span>
               <span><span class="tag"><?= h(EXAM_TYPES[$qq['type']] ?? $qq['type']) ?></span>
                 <span class="tag"><?= (int) $qq['marks'] ?> mark<?= $qq['marks'] > 1 ? 's' : '' ?></span>
+                <?php if (($qq['level'] ?? '') !== ''): ?><span class="tag tag-level-<?= h($qq['level']) ?>"><?= h(QUESTION_LEVELS[$qq['level']] ?? $qq['level']) ?></span><?php endif; ?>
+                <?php if (($qq['topic'] ?? '') !== ''): ?><span class="tag tag-topic"><?= h($qq['topic']) ?></span><?php endif; ?>
                 <?php if (($qq['page'] ?? '') !== ''): ?><span class="small muted"><?= h($qq['page']) ?></span><?php endif; ?>
                 <?php if ($qq['answer'] === null): ?><span class="tag tag-red">Answer missing</span><?php endif; ?></span></div>
             <p class="q-text" style="margin-bottom:4px"><?= nl2br(h($qq['text'])) ?></p>
@@ -885,12 +932,13 @@ Answer: 100"></textarea></div>
           <div class="card"><p class="muted" style="margin:0"><?= $all ? 'Nothing matches.' : 'No results yet. They appear here the moment a student submits an exam.' ?></p></div>
         <?php else: ?>
         <div class="admin-table"><table>
-          <thead><tr><th>Date</th><th>Student</th><th>Exam</th><th>Score</th><th>Result</th><th>Time</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
+          <thead><tr><th>Date</th><th>Student</th><th>Exam</th><th>Score</th><th>Grade</th><th>Result</th><th>Time</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
           <tbody><?php foreach ($shown as $r): ?>
             <tr><td class="nowrap"><?= h($r['Date']) ?></td>
               <td><strong><?= h($r['Name']) ?></strong><br><a href="mailto:<?= h($r['Email']) ?>"><?= h($r['Email']) ?></a></td>
               <td><?= h($r['Exam']) ?></td>
               <td class="nowrap"><?= h($r['Score']) ?> / <?= h($r['Out of']) ?><br><span class="small muted"><?= h($r['Percent']) ?>%</span></td>
+              <td><strong class="admin-grade"><?= h(grade_for((float) $r['Percent'], $settings)) ?></strong></td>
               <td><span class="tag <?= $r['Result'] === 'Passed' ? 'tag-green' : 'tag-red' ?>"><?= h($r['Result']) ?></span>
                 <?php if ($r['Note'] !== ''): ?><br><span class="small muted"><?= h($r['Note']) ?></span><?php endif; ?></td>
               <td class="nowrap small"><?= h($r['Time taken']) ?></td>

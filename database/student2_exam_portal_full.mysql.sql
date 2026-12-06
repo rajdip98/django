@@ -1,6 +1,6 @@
 -- =====================================================================================
 -- Student Cart Online (studentcartonline.in) – the website's database "student2_exam_portal"
--- MySQL / MariaDB, schema version 7, no data yet.
+-- MySQL / MariaDB, schema version 8, no data yet.
 -- =====================================================================================
 -- Made by html_site/db-export.php from html_site/site-db.php; write it again after changing the tables.
 --
@@ -29,6 +29,13 @@
 --   site_products        Shop items: e-books, notes and question banks (Admin → Shop).
 --   site_orders          Shop orders. The download opens only when the payment is approved (by the admin, or by the AI when every check passed).
 --   site_payment_claims  UTRs and screenshots that paid for an order: each can pay for one order only.
+--   site_school_items    The lists in Admin → School: classes, sections and subjects.
+--   site_groups          Student groups (Admin → School → Groups); an exam can be given to some groups only.
+--   site_group_members   Who is in each group.
+--   site_staff           Teachers and office staff who sign in to the admin with their email, and the parts each may use.
+--   site_notices         The notice board (notices.php): notices, events, holidays and exam dates.
+--   site_inbox           Messages from the teachers to students (My account → Messages, and by email).
+--   site_inbox_read      Which student has opened which message.
 -- =====================================================================================
 
 SET NAMES utf8mb4;
@@ -46,7 +53,7 @@ CREATE TABLE IF NOT EXISTS `site_meta` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='The database''s own notes: its version (schema), when it was made, the next exam number.';
 
 INSERT IGNORE INTO `site_meta` (`name`, `value`) VALUES
-('schema', '7');
+('schema', '8');
 
 -- -------------------------------------------------------------------------------------
 -- site_students: Student accounts (register.php). Students log in with their email and password.
@@ -65,6 +72,7 @@ CREATE TABLE IF NOT EXISTS `site_students` (
   `reset_hash` CHAR(64) NULL COMMENT '"Forgot password" link (SHA-256 of its token)',
   `reset_until` BIGINT NULL COMMENT 'When that link stops working (Unix time)',
   `created_at` DATETIME NOT NULL,
+  `section` VARCHAR(40) NOT NULL DEFAULT '',
   PRIMARY KEY (`email`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Student accounts (register.php). Students log in with their email and password.';
 
@@ -90,6 +98,7 @@ CREATE TABLE IF NOT EXISTS `site_exams` (
   `created_at` DATETIME NOT NULL,
   `lock_screen` SMALLINT NOT NULL DEFAULT 1 COMMENT '1 = the exam runs in full screen; leaving it is counted',
   `lock_limit` INTEGER NOT NULL DEFAULT 3 COMMENT 'The exam is sent by itself after leaving this many times (0 = only counted)',
+  `group_ids` VARCHAR(500) NOT NULL DEFAULT '',
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Exams written in Admin → Exams.';
 
@@ -107,6 +116,8 @@ CREATE TABLE IF NOT EXISTS `site_questions` (
   `explanation` TEXT NOT NULL,
   `marks` INTEGER NOT NULL,
   `page` VARCHAR(40) NOT NULL COMMENT 'Page of the PDF it came from',
+  `level` VARCHAR(10) NOT NULL DEFAULT '',
+  `topic` VARCHAR(100) NOT NULL DEFAULT '',
   PRIMARY KEY (`exam_id`, `id`),
   KEY `site_questions_order` (`exam_id`, `sort_order`),
   FOREIGN KEY (exam_id) REFERENCES site_exams (id) ON DELETE CASCADE
@@ -300,6 +311,97 @@ CREATE TABLE IF NOT EXISTS `site_payment_claims` (
   `created_at` DATETIME NOT NULL,
   PRIMARY KEY (`claim`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='UTRs and screenshots that paid for an order: each can pay for one order only.';
+
+-- -------------------------------------------------------------------------------------
+-- site_school_items: The lists in Admin → School: classes, sections and subjects.
+-- -------------------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `site_school_items` (
+  `kind` VARCHAR(10) NOT NULL COMMENT 'class, section or subject',
+  `name` VARCHAR(100) NOT NULL COMMENT 'The name shown (for example 9, A or Science)',
+  `sort_order` INTEGER NOT NULL COMMENT 'Order in the list',
+  PRIMARY KEY (`kind`, `name`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='The lists in Admin → School: classes, sections and subjects.';
+
+-- -------------------------------------------------------------------------------------
+-- site_groups: Student groups (Admin → School → Groups); an exam can be given to some groups only.
+-- -------------------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `site_groups` (
+  `id` INTEGER NOT NULL,
+  `name` VARCHAR(100) NOT NULL COMMENT 'The group''s name',
+  `note` VARCHAR(255) NOT NULL COMMENT 'A note for the teachers',
+  `created_at` DATETIME NOT NULL,
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Student groups (Admin → School → Groups); an exam can be given to some groups only.';
+
+-- -------------------------------------------------------------------------------------
+-- site_group_members: Who is in each group.
+-- -------------------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `site_group_members` (
+  `group_id` INTEGER NOT NULL COMMENT 'site_groups.id',
+  `email` VARCHAR(191) NOT NULL COMMENT 'site_students.email',
+  PRIMARY KEY (`group_id`, `email`),
+  KEY `site_group_members_email` (`email`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Who is in each group.';
+
+-- -------------------------------------------------------------------------------------
+-- site_staff: Teachers and office staff who sign in to the admin with their email, and the parts each may use.
+-- -------------------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `site_staff` (
+  `email` VARCHAR(191) NOT NULL,
+  `name` VARCHAR(150) NOT NULL,
+  `phone` VARCHAR(40) NOT NULL,
+  `subject` VARCHAR(100) NOT NULL,
+  `role` VARCHAR(20) NOT NULL COMMENT 'teacher, class_teacher, office or manager',
+  `permissions` VARCHAR(500) NOT NULL COMMENT 'The parts of the admin they may use, comma separated',
+  `password_hash` VARCHAR(255) NOT NULL COMMENT 'Their password, hashed (never stored as text)',
+  `active` SMALLINT NOT NULL COMMENT '1 = may sign in, 0 = turned off',
+  `created_at` DATETIME NOT NULL,
+  `last_login` DATETIME NULL,
+  PRIMARY KEY (`email`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Teachers and office staff who sign in to the admin with their email, and the parts each may use.';
+
+-- -------------------------------------------------------------------------------------
+-- site_notices: The notice board (notices.php): notices, events, holidays and exam dates.
+-- -------------------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `site_notices` (
+  `id` CHAR(20) NOT NULL,
+  `kind` VARCHAR(10) NOT NULL COMMENT 'notice, event, holiday or exam',
+  `title` VARCHAR(200) NOT NULL,
+  `body` TEXT NOT NULL,
+  `event_date` VARCHAR(10) NOT NULL COMMENT 'The day of the event (YYYY-MM-DD), or empty',
+  `event_time` VARCHAR(10) NOT NULL,
+  `place` VARCHAR(200) NOT NULL,
+  `audience` VARCHAR(10) NOT NULL COMMENT 'all (everyone) or students (signed-in students only)',
+  `pinned` SMALLINT NOT NULL COMMENT '1 = shown first',
+  `author` VARCHAR(150) NOT NULL,
+  `created_at` DATETIME NOT NULL,
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='The notice board (notices.php): notices, events, holidays and exam dates.';
+
+-- -------------------------------------------------------------------------------------
+-- site_inbox: Messages from the teachers to students (My account → Messages, and by email).
+-- -------------------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `site_inbox` (
+  `id` CHAR(20) NOT NULL,
+  `created_at` DATETIME NOT NULL,
+  `sender` VARCHAR(150) NOT NULL,
+  `to_kind` VARCHAR(10) NOT NULL COMMENT 'all, class, group or student',
+  `to_value` VARCHAR(191) NOT NULL COMMENT 'The class ("9" or "9|A"), the group id or the student''s email',
+  `subject` VARCHAR(200) NOT NULL,
+  `body` TEXT NOT NULL,
+  `emailed` INTEGER NOT NULL COMMENT 'How many students it was emailed to',
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Messages from the teachers to students (My account → Messages, and by email).';
+
+-- -------------------------------------------------------------------------------------
+-- site_inbox_read: Which student has opened which message.
+-- -------------------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `site_inbox_read` (
+  `message_id` CHAR(20) NOT NULL COMMENT 'site_inbox.id',
+  `email` VARCHAR(191) NOT NULL COMMENT 'site_students.email',
+  `read_at` DATETIME NOT NULL,
+  PRIMARY KEY (`message_id`, `email`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Which student has opened which message.';
 
 SET FOREIGN_KEY_CHECKS = 1;
 -- End of file (tables only).

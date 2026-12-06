@@ -14,7 +14,7 @@ if (isset($_GET['list'])) {
     header('Content-Type: application/json; charset=utf-8');
     header('Cache-Control: no-store');
     header('X-Content-Type-Options: nosniff');
-    echo json_encode(['exams' => exams_public()], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    echo json_encode(['exams' => exams_public(student_current())], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     exit;
 }
 
@@ -207,7 +207,7 @@ if (isset($_GET['result'])) {
       <div class="card result-card">
         <div class="result-score <?= $attempt['passed'] ? 'is-pass' : 'is-fail' ?>">
           <span class="result-percent"><?= fmt_num($attempt['percent']) ?>%</span>
-          <span><?= $attempt['passed'] ? 'Passed' : 'Not passed' ?></span>
+          <span><?= $attempt['passed'] ? 'Passed' : 'Not passed' ?><?= ($grade = grade_for($attempt['percent'], contact_settings())) !== '' ? ' · Grade ' . h($grade) : '' ?></span>
         </div>
         <div class="grid grid-4 result-stats">
           <div><strong><?= fmt_num($attempt['score']) ?> / <?= (int) $attempt['total'] ?></strong><span>Score</span></div>
@@ -286,6 +286,8 @@ page_start($exam['title'], 'exams'); ?>
           <p class="notice notice-info">Log in or register (free) to take this exam.</p>
           <p class="btn-row"><a class="btn btn-primary" href="student.php?action=login&amp;next=<?= rawurlencode('exam.php?id=' . (int) $exam['id']) ?>">Log in</a>
             <a class="btn btn-ghost" href="register.html">Register free</a></p>
+        <?php elseif (!$canResume && !exam_for_student($exam, $student)): ?>
+          <p class="notice notice-info">This exam is for a group of students only. Please ask your teacher to add you to the group.</p>
         <?php elseif ($canResume || $left === null || $left > 0): ?>
           <form method="post" action="exam.php">
             <?= site_csrf_field() ?><input type="hidden" name="exam" value="<?= (int) $exam['id'] ?>">
@@ -300,9 +302,10 @@ page_start($exam['title'], 'exams'); ?>
       <div class="admin-section">
         <h2>Your results for this exam</h2>
         <div class="admin-table"><table>
-          <thead><tr><th>Date</th><th>Score</th><th>Result</th><th><span class="visually-hidden">Open</span></th></tr></thead>
+          <thead><tr><th>Date</th><th>Score</th><th>Grade</th><th>Result</th><th><span class="visually-hidden">Open</span></th></tr></thead>
           <tbody><?php foreach ($past as $r): ?>
             <tr><td><?= h($r['Date']) ?></td><td><?= h($r['Score']) ?> / <?= h($r['Out of']) ?> (<?= h($r['Percent']) ?>%)</td>
+              <td><strong class="admin-grade"><?= h(grade_for((float) $r['Percent'], contact_settings())) ?></strong></td>
               <td><span class="tag <?= $r['Result'] === 'Passed' ? 'tag-green' : 'tag-red' ?>"><?= h($r['Result']) ?></span></td>
               <td><a class="btn btn-ghost btn-sm" href="exam.php?result=<?= h($r['Attempt']) ?>">See answers</a></td></tr>
           <?php endforeach; ?></tbody>

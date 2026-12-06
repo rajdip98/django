@@ -400,6 +400,47 @@ var SITE = {
       b.addEventListener("click", function () { window.print(); });
     });
 
+    // Admin → Teachers: picking a role ticks that role's parts (they can still be changed one by one).
+    document.querySelectorAll("[data-role-select]").forEach(function (sel) {
+      sel.addEventListener("change", function () {
+        var form = sel.closest("form"), opt = sel.options[sel.selectedIndex];
+        var perms = (opt && opt.getAttribute("data-perms") || "").split(",");
+        if (!form) return;
+        form.querySelectorAll("[data-perm]").forEach(function (box) {
+          box.checked = perms.indexOf(box.getAttribute("data-perm")) !== -1;
+        });
+      });
+    });
+
+    // My account → Messages from teachers: opening one marks it read.
+    document.querySelectorAll("[data-inbox-id]").forEach(function (item) {
+      item.addEventListener("toggle", function () {
+        if (!item.open || !item.classList.contains("is-unread")) return;
+        var form = item.querySelector("form");
+        if (!form || !window.fetch) return;
+        var data = new FormData(form);
+        data.set("action", "inbox_read");
+        data.delete("reply");
+        item.classList.remove("is-unread");
+        fetch(form.getAttribute("action"), { method: "POST", body: data, credentials: "same-origin" }).catch(function () {});
+      });
+    });
+
+    // Admin → Message students: show only the choice for who gets it (a class, a group or one student).
+    document.querySelectorAll("[data-inbox-form]").forEach(function (form) {
+      function show() {
+        var picked = form.querySelector("input[name=to_kind]:checked");
+        var kind = picked ? picked.value : "all";
+        form.querySelectorAll("[data-to]").forEach(function (block) {
+          var on = block.getAttribute("data-to") === kind;
+          block.hidden = !on;
+          block.querySelectorAll("input, select").forEach(function (f) { f.disabled = !on; });
+        });
+      }
+      form.querySelectorAll("input[name=to_kind]").forEach(function (r) { r.addEventListener("change", show); });
+      show();
+    });
+
     // Slow actions (the AI writing a certificate): the clicked button or link says it is working.
     function busy(el) {
       if (el && el.hasAttribute("data-busy")) {

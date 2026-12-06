@@ -27,7 +27,7 @@ if (basename($_SERVER['SCRIPT_FILENAME'] ?? '') === basename(__FILE__)) {
 require_once __DIR__ . '/contact-storage.php';
 
 const DB_NAME = 'student2_exam_portal';
-const DB_SCHEMA_VERSION = '7';   // 2: site_certificates and site_replies; 3: chapters, and certificate details from the AI; 4: the shop; 5: admin emails of orders; 6: payments approved by the AI; 7: full-screen exams
+const DB_SCHEMA_VERSION = '8';   // 2: site_certificates and site_replies; 3: chapters, and certificate details from the AI; 4: the shop; 5: admin emails of orders; 6: payments approved by the AI; 7: full-screen exams; 8: classes, groups, teachers, notices, messages to students, question levels
 const DB_DRIVERS = ['mysql' => 'MySQL / MariaDB', 'pgsql' => 'PostgreSQL', 'sqlite' => 'Database file (SQLite)'];
 
 /* Where the database cannot be used: the pages show a short "try again later" instead of an error. */
@@ -62,6 +62,7 @@ function db_tables() {
                 'reset_hash' => 'CHAR(64) NULL',
                 'reset_until' => 'BIGINT NULL',
                 'created_at' => '{DATETIME} NOT NULL',
+                'section' => "VARCHAR(40) NOT NULL DEFAULT ''",
             ],
             'primary' => 'email',
         ],
@@ -85,6 +86,7 @@ function db_tables() {
                 'created_at' => '{DATETIME} NOT NULL',
                 'lock_screen' => 'SMALLINT NOT NULL DEFAULT 1',
                 'lock_limit' => 'INTEGER NOT NULL DEFAULT 3',
+                'group_ids' => "VARCHAR(500) NOT NULL DEFAULT ''",
             ],
             'primary' => 'id',
         ],
@@ -100,6 +102,8 @@ function db_tables() {
                 'explanation' => 'TEXT NOT NULL',
                 'marks' => 'INTEGER NOT NULL',
                 'page' => 'VARCHAR(40) NOT NULL',
+                'level' => "VARCHAR(10) NOT NULL DEFAULT ''",
+                'topic' => "VARCHAR(100) NOT NULL DEFAULT ''",
             ],
             'primary' => 'exam_id, id',
             'foreign' => 'FOREIGN KEY (exam_id) REFERENCES site_exams (id) ON DELETE CASCADE',
@@ -274,12 +278,95 @@ function db_tables() {
             ],
             'primary' => 'claim',
         ],
+        // Classes, sections and subjects the school uses (the lists in the forms).
+        'site_school_items' => [
+            'columns' => [
+                'kind' => 'VARCHAR(10) NOT NULL',
+                'name' => 'VARCHAR(100) NOT NULL',
+                'sort_order' => 'INTEGER NOT NULL',
+            ],
+            'primary' => 'kind, name',
+        ],
+        // Groups of students (a batch, a coaching group …): exams and messages can be for a group.
+        'site_groups' => [
+            'columns' => [
+                'id' => 'INTEGER NOT NULL',
+                'name' => 'VARCHAR(100) NOT NULL',
+                'note' => 'VARCHAR(255) NOT NULL',
+                'created_at' => '{DATETIME} NOT NULL',
+            ],
+            'primary' => 'id',
+        ],
+        'site_group_members' => [
+            'columns' => [
+                'group_id' => 'INTEGER NOT NULL',
+                'email' => 'VARCHAR(191) NOT NULL',
+            ],
+            'primary' => 'group_id, email',
+            'keys' => ['site_group_members_email' => 'email'],
+        ],
+        // Teachers and other staff: they sign in to the admin with their email and see only what they may use.
+        'site_staff' => [
+            'columns' => [
+                'email' => 'VARCHAR(191) NOT NULL',
+                'name' => 'VARCHAR(150) NOT NULL',
+                'phone' => 'VARCHAR(40) NOT NULL',
+                'subject' => 'VARCHAR(100) NOT NULL',
+                'role' => 'VARCHAR(20) NOT NULL',
+                'permissions' => 'VARCHAR(500) NOT NULL',
+                'password_hash' => 'VARCHAR(255) NOT NULL',
+                'active' => 'SMALLINT NOT NULL',
+                'created_at' => '{DATETIME} NOT NULL',
+                'last_login' => '{DATETIME} NULL',
+            ],
+            'primary' => 'email',
+        ],
+        // The notice board: notices and events (for everyone, or for students only).
+        'site_notices' => [
+            'columns' => [
+                'id' => 'CHAR(20) NOT NULL',
+                'kind' => 'VARCHAR(10) NOT NULL',
+                'title' => 'VARCHAR(200) NOT NULL',
+                'body' => 'TEXT NOT NULL',
+                'event_date' => 'VARCHAR(10) NOT NULL',
+                'event_time' => 'VARCHAR(10) NOT NULL',
+                'place' => 'VARCHAR(200) NOT NULL',
+                'audience' => 'VARCHAR(10) NOT NULL',
+                'pinned' => 'SMALLINT NOT NULL',
+                'author' => 'VARCHAR(150) NOT NULL',
+                'created_at' => '{DATETIME} NOT NULL',
+            ],
+            'primary' => 'id',
+        ],
+        // Messages from the school to students (all, a class, a section, a group or one student).
+        'site_inbox' => [
+            'columns' => [
+                'id' => 'CHAR(20) NOT NULL',
+                'created_at' => '{DATETIME} NOT NULL',
+                'sender' => 'VARCHAR(150) NOT NULL',
+                'to_kind' => 'VARCHAR(10) NOT NULL',
+                'to_value' => 'VARCHAR(191) NOT NULL',
+                'subject' => 'VARCHAR(200) NOT NULL',
+                'body' => 'TEXT NOT NULL',
+                'emailed' => 'INTEGER NOT NULL',
+            ],
+            'primary' => 'id',
+        ],
+        'site_inbox_read' => [
+            'columns' => [
+                'message_id' => 'CHAR(20) NOT NULL',
+                'email' => 'VARCHAR(191) NOT NULL',
+                'read_at' => '{DATETIME} NOT NULL',
+            ],
+            'primary' => 'message_id, email',
+        ],
     ];
 }
 
 /* The tables that hold the website's data (site_meta only keeps the database's own notes). */
 const DB_DATA_TABLES = ['site_students', 'site_exams', 'site_questions', 'site_attempts', 'site_messages', 'site_registrations',
-                        'site_certificates', 'site_replies', 'site_products', 'site_orders', 'site_payment_claims'];
+                        'site_certificates', 'site_replies', 'site_products', 'site_orders', 'site_payment_claims',
+                        'site_school_items', 'site_groups', 'site_group_members', 'site_staff', 'site_notices', 'site_inbox', 'site_inbox_read'];
 
 /* The SQL that makes the tables, one statement per item. */
 function db_schema($driver) {
@@ -652,7 +739,7 @@ function db_student_from_row($r) {
         'email' => $r['email'], 'first_name' => $r['first_name'], 'last_name' => $r['last_name'], 'phone' => $r['phone'],
         'learner_type' => $r['learner_type'], 'board' => $r['board'], 'class_level' => $r['class_level'],
         'institution' => $r['institution'], 'guardian_email' => $r['guardian_email'],
-        'password' => $r['password_hash'], 'created' => (string) $r['created_at'],
+        'password' => $r['password_hash'], 'created' => (string) $r['created_at'], 'section' => (string) ($r['section'] ?? ''),
     ];
 }
 
@@ -664,6 +751,7 @@ function db_student_row($s) {
         'class_level' => (string) ($s['class_level'] ?? ''), 'institution' => (string) ($s['institution'] ?? ''),
         'guardian_email' => (string) ($s['guardian_email'] ?? ''), 'password_hash' => (string) ($s['password'] ?? ''),
         'reset_hash' => null, 'reset_until' => null, 'created_at' => db_date_from($s['created'] ?? ''),
+        'section' => (string) ($s['section'] ?? ''),
     ];
 }
 
@@ -677,6 +765,7 @@ function db_exam_row($e) {
         'negative_marks' => round((float) $e['negative'], 2), 'show_answers' => $e['show_answers'] ? 1 : 0,
         'published' => $e['published'] ? 1 : 0, 'created_at' => db_date_from($e['created'] ?? ''),
         'lock_screen' => ($e['lock'] ?? true) ? 1 : 0, 'lock_limit' => max(0, (int) ($e['lock_limit'] ?? 3)),
+        'group_ids' => implode(',', array_map('intval', (array) ($e['groups'] ?? []))),
     ];
 }
 
@@ -689,6 +778,7 @@ function db_exam_from_row($r, $questions) {
         'negative' => (float) $r['negative_marks'], 'show_answers' => (bool) $r['show_answers'],
         'published' => (bool) $r['published'], 'questions' => $questions, 'created' => (string) $r['created_at'],
         'lock' => (bool) ($r['lock_screen'] ?? 1), 'lock_limit' => (int) ($r['lock_limit'] ?? 3),
+        'groups' => array_values(array_filter(array_map('intval', explode(',', (string) ($r['group_ids'] ?? ''))))),
     ];
 }
 
@@ -698,6 +788,7 @@ function db_question_row($examId, $i, $q) {
         'question' => (string) $q['text'], 'options' => json_encode(array_values((array) ($q['options'] ?? [])), JSON_UNESCAPED_UNICODE),
         'answer' => (string) $q['answer'], 'explanation' => (string) ($q['explanation'] ?? ''),
         'marks' => (int) ($q['marks'] ?? 1), 'page' => (string) ($q['page'] ?? ''),
+        'level' => (string) ($q['level'] ?? ''), 'topic' => (string) ($q['topic'] ?? ''),
     ];
 }
 
@@ -707,6 +798,7 @@ function db_question_from_row($r) {
         'id' => $r['id'], 'type' => $type, 'text' => $r['question'], 'options' => json_decode($r['options'], true) ?: [],
         'answer' => (string) $r['answer'] === '' ? null : ($type === 'fill_blank' ? (string) $r['answer'] : (int) $r['answer']),
         'explanation' => $r['explanation'], 'marks' => (int) $r['marks'], 'page' => $r['page'],
+        'level' => (string) ($r['level'] ?? ''), 'topic' => (string) ($r['topic'] ?? ''),
     ];
 }
 

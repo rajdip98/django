@@ -215,7 +215,7 @@ class HtmlSiteTests(TestCase):
         for needle in ("'httponly' => true", "session_regenerate_id(true)", "frame-ancestors 'none'", "hash_equals("):
             self.assertIn(needle, layout)
         # The public exam list never includes the answers.
-        start = store.index("function exams_public()")
+        start = store.index("function exams_public($student = null)")
         public = store[start:store.index("\n}\n", start)]
         self.assertNotIn("'questions' => $exam['questions']", public)
         self.assertNotIn("answer", public)
@@ -256,7 +256,7 @@ class HtmlSiteTests(TestCase):
                      "site-layout.php", "admin-exams.php", "site-settings.json", "site-db.php",
                      "student2_exam_portal.sqlite", "student2_exam_portal.mysql.sql", "admin-extras.php",
                      "cert-store.php", "reply-store.php", "shop-store.php", "admin-shop.php", "db-export.php",
-                     "student2_exam_portal-2026-12-05-101500.sql"):
+                     "school-store.php", "admin-school.php", "student2_exam_portal-2026-12-05-101500.sql"):
             self.assertRegex(name, denied)
         # robots.txt does not name the admin (that would tell everyone where it is): its pages say "noindex".
         self.assertNotIn("admin", (HTML_SITE / "robots.txt").read_text())
@@ -531,7 +531,7 @@ echo json_encode(['rows' => $rows, 'parts' => $parts, 'sql' => $out]);
         self.assertGreater(data["parts"], 20)                         # written piece by piece, never all at once
         admin = (HTML_SITE / "admin.php").read_text(encoding="utf-8")
         self.assertIn("admin.php?download=database", admin)
-        self.assertLess(admin.index("if ($signedIn && ($_GET['download'] ?? '') === 'database')"), admin.index("db_mysql_download();"))
+        self.assertLess(admin.index("if ($signedIn && ($_GET['download'] ?? '') === 'database' && admin_can('owner'))"), admin.index("db_mysql_download();"))
 
     @skipUnless(shutil.which("php"), "PHP is not installed")
     def test_exams_and_forms_in_a_database(self):
@@ -780,7 +780,7 @@ echo json_encode(['rows' => $rows, 'parts' => $parts, 'sql' => $out]);
         self.assertEqual(data["plain"], "For an outstanding performance in Light, Science, scoring 96%. Keep learning and keep shining!")
         self.assertEqual(data["noai"], "no AI key")
         self.assertEqual(data["render2"], [True, True, True, True, True, True, True])   # logo, class, details; the grade only on older ones
-        self.assertEqual(data["upgrade"], ["7", True, True, 1, ""])
+        self.assertEqual(data["upgrade"], ["8", True, True, 1, ""])
         self.assertTrue((HTML_SITE / "assets" / "cert-logo.webp").read_bytes()[8:12] == b"WEBP")
 
     @skipUnless(shutil.which("php"), "PHP is not installed")
@@ -999,6 +999,60 @@ echo json_encode(['rows' => $rows, 'parts' => $parts, 'sql' => $out]);
         self.assertIn('name="developer"', (HTML_SITE / "admin.php").read_text(encoding="utf-8"))
 
     @skipUnless(shutil.which("php"), "PHP is not installed")
+    def test_school_groups_teachers_notices_and_grades(self):
+        """Grades, classes and groups, group-only exams, who a message goes to, teachers' permissions and notices."""
+        check = subprocess.run(["php", "-r", "exit(class_exists('PDO') && in_array('sqlite', PDO::getAvailableDrivers()) ? 0 : 1);"])
+        if check.returncode:
+            self.skipTest("PHP has no pdo_sqlite")
+        script = r"""$_SERVER['REMOTE_ADDR'] = 'test-' . uniqid();
+require 'admin-school.php';
+db(new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]));
+db_prepare(db(), false);
+$out = [];
+$out['grades'] = [grade_for(95, []), grade_for(80, []), grade_for(33, []), grade_for(10, []),
+                  grade_for(76, ['grade_scale' => 'A 75, B 50, F 0']), grade_for(49.9, ['grade_scale' => 'A 75, B 50, F 0']),
+                  count(grade_scale(['grade_scale' => 'nonsense'])) === count(grade_scale([]))];
+foreach (['a@x.test' => '10', 'b@x.test' => '10', 'c@x.test' => '9'] as $e => $c) {
+    student_create(['email' => $e, 'first_name' => strtoupper($e[0]), 'last_name' => 'T', 'class_level' => $c], 'pass-word-1');
+}
+student_set_class('a@x.test', '10', 'A');
+$g = group_save(null, 'Batch A', '');
+$out['group'] = [$g, group_add_members(is_array($g) ? $g[0] : $g, ['a@x.test', 'zz@x.test'])];
+$gid = is_array($g) ? $g[0] : $g;
+$out['recipients'] = [count(inbox_recipients('all', '')), count(inbox_recipients('class', '10')), count(inbox_recipients('class', '10|A')),
+                      count(inbox_recipients('group', (string) $gid)), count(inbox_recipients('student', 'c@x.test')), count(inbox_recipients('student', 'nobody@x.test'))];
+$exam = exam_defaults(); $exam['title'] = 'G'; $exam['groups'] = [$gid];
+$e = exam_get(exam_save($exam)['id']);
+$out['examgroups'] = [$e['groups'], exam_for_student($e, student_get('a@x.test')), exam_for_student($e, student_get('b@x.test')), exam_for_student($e, null)];
+$out['staff'] = [staff_save(['email' => 'T@x.test', 'name' => 'Tina', 'role' => 'teacher', 'permissions' => ['exams', 'bogus'], 'active' => true], 'Teacher-pass-1', true),
+                 staff_save(['email' => 't@x.test', 'name' => 'Tina', 'role' => 'teacher', 'permissions' => [], 'active' => true], 'Teacher-pass-1', true),
+                 staff_save(['email' => 'u@x.test', 'name' => 'U', 'role' => 'teacher', 'permissions' => [], 'active' => true], 'short', true)];
+$s = staff_check_password('t@x.test', 'Teacher-pass-1');
+$out['signin'] = [$s ? $s['permissions'] : null, staff_check_password('t@x.test', 'wrong') === null || staff_check_password('t@x.test', 'wrong') === false];
+$GLOBALS['admin_staff'] = $s;
+$out['can'] = [admin_can('exams'), admin_can('owner'), admin_can('shop'), admin_can(admin_action_section('staff_add', [])), admin_can(admin_action_section('q_add', [])),
+               admin_action_section('made_up_action', []), admin_view_section('settings'), admin_view_section('exams')];
+$GLOBALS['admin_staff'] = null;
+$out['owner'] = [admin_can('owner'), admin_can('shop')];
+list($nid, $why) = notice_save(['kind' => 'event', 'title' => 'Fair', 'date' => date('Y-m-d', time() + 86400), 'audience' => 'students'], 'Owner');
+$out['notices'] = [(bool) $nid, count(notices_all(true)), count(notices_all(false)), count(notices_upcoming(true)), notice_save(['title' => ''], 'x')[0]];
+echo json_encode($out);
+"""
+        result = subprocess.run(["php", "-r", script], capture_output=True, text=True, cwd=HTML_SITE)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr, "")
+        data = json.loads(result.stdout)
+        self.assertEqual(data["grades"], ["A+", "A", "D", "E", "A", "F", True])
+        self.assertEqual(data["group"], [1, [1, ["zz@x.test"]]])                 # unknown emails are reported, not added
+        self.assertEqual(data["recipients"], [3, 2, 1, 1, 1, 0])                  # all, class 10, class 10-A, the group, one, nobody
+        self.assertEqual(data["examgroups"], [[1], True, False, False])          # only the group's members (and no visitors)
+        self.assertEqual(data["staff"], ["", "A teacher with this email is already in the list.", "The password must have at least 8 characters."])
+        self.assertEqual(data["signin"], [["exams"], True])                       # unknown parts are dropped; a wrong password fails
+        self.assertEqual(data["can"], [True, False, False, False, True, "owner", "owner", "exams"])
+        self.assertEqual(data["owner"], [True, True])
+        self.assertEqual(data["notices"], [True, 1, 0, 1, None])                  # students-only notices stay off the public board
+
+    @skipUnless(shutil.which("php"), "PHP is not installed")
     def test_shop_orders_and_utr_checks(self):
         """The shop: prices, UTR rules, orders, approving, removing items, and the upgrade to schema 4, in SQLite in memory."""
         check = subprocess.run(["php", "-r", "exit(class_exists('PDO') && in_array('sqlite', PDO::getAvailableDrivers()) ? 0 : 1);"])
@@ -1092,7 +1146,7 @@ echo json_encode(['rows' => $rows, 'parts' => $parts, 'sql' => $out]);
         self.assertEqual(data["others"], [None, 1, 1])
         self.assertEqual(data["remove"], [True, False, 0])           # sold: hidden, not deleted
         self.assertEqual(data["remove2"], ["“Unsold” was removed.", None, "This item is not on sale.", 0])
-        self.assertEqual(data["upgrade"], ["7", 0, 0])
+        self.assertEqual(data["upgrade"], ["8", 0, 0])
 
     @skipUnless(shutil.which("php"), "PHP is not installed")
     def test_payments_approved_by_the_ai_only_when_every_check_passes(self):
@@ -1227,7 +1281,8 @@ class ProjectHtaccessTests(TestCase):
                   if f.is_file() and f.name not in {".htaccess", "UPLOAD-INSTRUCTIONS.txt", "contact-storage.php", "admin-tools.php",
                                                     "admin-exams.php", "exam-store.php", "site-layout.php", "site-db.php",
                                                     "admin-extras.php", "cert-store.php", "reply-store.php",
-                                                    "admin-shop.php", "shop-store.php", "db-export.php"}]
+                                                    "admin-shop.php", "shop-store.php", "db-export.php",
+                                                    "school-store.php", "admin-school.php"}]
         self.assertIn("index.html", public)
         for path in public:
             self.assertRegex(path, rf"^({pattern})$")

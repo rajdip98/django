@@ -89,6 +89,40 @@ if ($method === 'POST' && $action === 'login') {
             $error = 'The password could not be saved. Please try again.';
         }
     }
+} elseif ($method === 'POST' && ($action === 'inbox_read' || $action === 'inbox_reply')) {
+    // A message from the teachers: opened (marked read), or answered (the answer goes to the admin's Messages).
+    $student = student_current();
+    if (!$student || !student_csrf_ok()) {
+        site_redirect('login.html');
+    }
+    $id = (string) ($_POST['id'] ?? '');
+    $msg = null;
+    foreach (inbox_for($student) as $m) {
+        if ($m['id'] === $id) {
+            $msg = $m;
+        }
+    }
+    if ($msg) {
+        inbox_mark_read($id, $student['email']);
+    }
+    if ($action === 'inbox_read') {
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode(['ok' => (bool) $msg]);
+        exit;
+    }
+    $text = text_cut(str_replace("\r", '', trim((string) ($_POST['reply'] ?? ''))), 3000);
+    $dir = contact_storage_dir();
+    if (!$msg || $text === '') {
+        site_flash('Please write your answer first.');
+    } elseif ($dir && form_rate_limited($dir, 'inbox-reply', 10)) {
+        site_flash('You have sent several answers in the last hour. Please wait a little.');
+    } elseif (form_save('messages', [date('Y-m-d H:i:s'), trim($student['first_name'] . ' ' . $student['last_name']), $student['email'],
+                                     $student['phone'], text_cut('Re: ' . $msg['subject'], 120), $text])) {
+        site_flash('Your answer was sent to your teachers.');
+    } else {
+        site_flash('Your answer could not be sent. Please try again.');
+    }
+    site_redirect('student.php#inbox');
 } elseif ($method === 'POST' && $action === 'password') {
     $student = student_current();
     if (!$student || !student_csrf_ok()) {
@@ -171,15 +205,23 @@ if ($action === 'forgot' || $action === 'reset') {
 // My account
 $flash = site_flash();
 $results = results_for($student['email']);
-$exams = exams_public();
+$exams = exams_public($student);
 $certs = certs_for_email($student['email']);
+$settings = contact_settings();
+$inbox = $notices = [];
+try {
+    $inbox = inbox_for($student);
+    $notices = array_slice(notices_all(true), 0, 6);
+} catch (DbUnavailable | PDOException $e) {
+}
+$unread = count(array_filter($inbox, function ($m) { return !$m['read']; }));
 $certByAttempt = [];
 foreach ($certs as $c) {
     if ($c['attempt_id']) {
         $certByAttempt[$c['attempt_id']] = $c['code'];
     }
 }
-$certOpts = cert_options(contact_settings());
+$certOpts = cert_options($settings);
 $certAuto = $certOpts['auto'];
 $purchases = [];
 try {
@@ -193,7 +235,8 @@ foreach ($results as $r) {
 page_start('My account', 'account'); ?>
     <section class="page-head"><div class="container">
       <h1>Hello, <?= h($student['first_name']) ?></h1>
-      <p><?= h($student['email']) ?><?= $student['class_level'] !== '' ? ' · Class ' . h($student['class_level']) : '' ?></p>
+      <p><?= h($student['email']) ?><?= $student['class_level'] !== '' ? ' · Class ' . h($student['class_level']) . (($student['section'] ?? '') !== '' ? ' – ' . h($student['section']) : '') : '' ?></p>
+      <?php if ($unread): ?><p><a class="btn btn-accent btn-sm" href="#inbox">✉️ <?= $unread ?> new message<?= $unread > 1 ? 's' : '' ?> from your teachers</a></p><?php endif; ?>
     </div></section>
     <section class="section"><div class="container">
       <?php if ($flash): ?><p class="notice notice-info" role="status"><?= h($flash) ?></p><?php endif; ?>
@@ -201,6 +244,40 @@ page_start('My account', 'account'); ?>
         <div class="card stat"><span class="admin-num"><?= count($exams) ?></span>Exams open</div>
         <div class="card stat"><span class="admin-num"><?= count($results) ?></span>Exams taken</div>
         <div class="card stat"><span class="admin-num"><?= count(array_filter($results, function ($r) { return $r['Result'] === 'Passed'; })) ?></span>Passed</div>
+      </div>
+
+      <div class="grid grid-2 admin-section">
+        <div id="inbox">
+          <div class="admin-head"><h2>Messages from teachers<?= $unread ? ' <span class="admin-badge">' . $unread . '</span>' : '' ?></h2></div>
+          <?php if (!$inbox): ?><p class="muted">No messages yet. When your teachers write to you, it shows here (and comes by email).</p><?php endif; ?>
+          <?php foreach (array_slice($inbox, 0, 20) as $m): ?>
+          <details class="inbox-item<?= $m['read'] ? '' : ' is-unread' ?>" data-inbox-id="<?= h($m['id']) ?>">
+            <summary><strong><?= h($m['subject']) ?></strong><span class="small muted"><?= h($m['sender']) ?> · <?= h(substr((string) $m['created_at'], 0, 16)) ?></span></summary>
+            <p class="inbox-body"><?= h($m['body']) ?></p>
+            <form method="post" action="student.php">
+              <?= site_csrf_field() ?><input type="hidden" name="action" value="inbox_reply"><input type="hidden" name="id" value="<?= h($m['id']) ?>">
+              <div class="field"><label for="r-<?= h($m['id']) ?>">Answer your teachers</label>
+                <textarea id="r-<?= h($m['id']) ?>" name="reply" rows="2" maxlength="3000" required></textarea></div>
+              <button class="btn btn-ghost btn-sm" type="submit">Send answer</button>
+            </form>
+          </details>
+          <?php endforeach; ?>
+        </div>
+        <div>
+          <div class="admin-head"><h2>Notices &amp; events</h2><a href="notices.php">Notice board →</a></div>
+          <?php if (!$notices): ?><p class="muted">No notices right now.</p><?php else: ?>
+          <div class="notice-list">
+            <?php foreach ($notices as $n): ?>
+            <div class="notice-card is-<?= h($n['kind']) ?>">
+              <span class="tag"><?= h(NOTICE_KINDS[$n['kind']]) ?></span><?= $n['pinned'] ? '<span class="tag tag-orange">📌 Pinned</span>' : '' ?>
+              <h3><?= h($n['title']) ?></h3>
+              <?php if ($n['date'] !== ''): ?><p class="notice-when">📅 <?= h(notice_when($n)) ?><?= $n['place'] !== '' ? ' · 📍 ' . h($n['place']) : '' ?></p><?php endif; ?>
+              <?php if ($n['body'] !== ''): ?><p class="notice-body"><?= h(text_cut($n['body'], 300)) ?></p><?php endif; ?>
+            </div>
+            <?php endforeach; ?>
+          </div>
+          <?php endif; ?>
+        </div>
       </div>
 
       <div class="admin-section">
@@ -223,11 +300,12 @@ page_start('My account', 'account'); ?>
         <div class="admin-head"><h2>My results</h2></div>
         <?php if (!$results): ?><p class="muted">You have not taken an exam yet.</p><?php else: ?>
         <div class="admin-table"><table>
-          <thead><tr><th>Date</th><th>Exam</th><th>Score</th><th>Result</th><th><span class="visually-hidden">Open</span></th></tr></thead>
+          <thead><tr><th>Date</th><th>Exam</th><th>Score</th><th>Grade</th><th>Result</th><th><span class="visually-hidden">Open</span></th></tr></thead>
           <tbody>
           <?php foreach ($results as $r): ?>
             <tr><td class="nowrap"><?= h($r['Date']) ?></td><td><?= h($r['Exam']) ?></td>
               <td class="nowrap"><?= h($r['Score']) ?> / <?= h($r['Out of']) ?> (<?= h($r['Percent']) ?>%)</td>
+              <td><strong class="admin-grade"><?= h(grade_for((float) $r['Percent'], $settings)) ?></strong></td>
               <td><span class="tag <?= $r['Result'] === 'Passed' ? 'tag-green' : 'tag-red' ?>"><?= h($r['Result']) ?></span></td>
               <td class="admin-actions"><a class="btn btn-ghost btn-sm" href="exam.php?result=<?= h($r['Attempt']) ?>">See answers</a>
                 <?php if (isset($certByAttempt[$r['Attempt']])): ?><a class="btn btn-ghost btn-sm" href="certificate.php?code=<?= h($certByAttempt[$r['Attempt']]) ?>">🏅 Certificate</a>

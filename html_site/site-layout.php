@@ -13,6 +13,7 @@ if (basename($_SERVER['SCRIPT_FILENAME'] ?? '') === basename(__FILE__)) {
 require_once __DIR__ . '/exam-store.php';
 require_once __DIR__ . '/cert-store.php';
 require_once __DIR__ . '/shop-store.php';
+require_once __DIR__ . '/school-store.php';   // notices, messages to students, groups, grades
 
 const STUDENT_IDLE_SECONDS = 4 * 3600;
 
@@ -135,7 +136,7 @@ function page_start($title, $active = '', $bodyClass = '') {
     site_security_headers();
     header('Cache-Control: no-store');
     $student = student_current();
-    $nav = [['index.html', 'Home', ''], ['exams.html', 'Exams', 'exams'], ['about.html', 'About', ''],
+    $nav = [['index.html', 'Home', ''], ['exams.html', 'Exams', 'exams'], ['notices.php', 'Notices', 'notices'], ['about.html', 'About', ''],
             ['shop.php', 'Shop', 'shop'], ['faq.html', 'FAQ', ''], ['contact.html', 'Contact', '']];
     ?><!DOCTYPE html>
 <html lang="en">
@@ -146,7 +147,7 @@ function page_start($title, $active = '', $bodyClass = '') {
   <title><?= h($title) ?> – Student Cart Online</title>
   <meta name="theme-color" content="#22248f">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="assets/style.css?v=20261218">
+  <link rel="stylesheet" href="assets/style.css?v=20261219">
 </head>
 <body<?= $bodyClass ? ' class="' . h($bodyClass) . '"' : '' ?>>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -184,7 +185,7 @@ function page_end() {
       </div>
     </div>
   </footer>
-  <script src="assets/site.js?v=20261218"></script>
+  <script src="assets/site.js?v=20261219"></script>
 </body>
 </html>
 <?php

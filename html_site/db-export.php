@@ -75,6 +75,21 @@ function db_export_notes() {
             'ai_checks' => 'The checks for approval by the AI, one per line (✓ passed, ✗ failed)']],
         'site_payment_claims' => ['UTRs and screenshots that paid for an order: each can pay for one order only.', [
             'claim' => 'utr:<12 digits> or shot:<SHA-256 of the screenshot>', 'order_id' => 'site_orders.id']],
+        'site_school_items' => ['The lists in Admin → School: classes, sections and subjects.', [
+            'kind' => 'class, section or subject', 'name' => 'The name shown (for example 9, A or Science)', 'sort_order' => 'Order in the list']],
+        'site_groups' => ['Student groups (Admin → School → Groups); an exam can be given to some groups only.', [
+            'name' => 'The group\'s name', 'note' => 'A note for the teachers']],
+        'site_group_members' => ['Who is in each group.', ['group_id' => 'site_groups.id', 'email' => 'site_students.email']],
+        'site_staff' => ['Teachers and office staff who sign in to the admin with their email, and the parts each may use.', [
+            'role' => 'teacher, class_teacher, office or manager', 'permissions' => 'The parts of the admin they may use, comma separated',
+            'password_hash' => 'Their password, hashed (never stored as text)', 'active' => '1 = may sign in, 0 = turned off']],
+        'site_notices' => ['The notice board (notices.php): notices, events, holidays and exam dates.', [
+            'kind' => 'notice, event, holiday or exam', 'event_date' => 'The day of the event (YYYY-MM-DD), or empty',
+            'audience' => 'all (everyone) or students (signed-in students only)', 'pinned' => '1 = shown first']],
+        'site_inbox' => ['Messages from the teachers to students (My account → Messages, and by email).', [
+            'to_kind' => 'all, class, group or student', 'to_value' => 'The class ("9" or "9|A"), the group id or the student\'s email',
+            'emailed' => 'How many students it was emailed to']],
+        'site_inbox_read' => ['Which student has opened which message.', ['message_id' => 'site_inbox.id', 'email' => 'site_students.email']],
     ];
 }
 

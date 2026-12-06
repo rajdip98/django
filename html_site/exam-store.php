@@ -26,6 +26,8 @@ const EXAM_LOCK_LOG = 40;            // the last 40 times out / back are kept wi
 const EXAM_LOCK_WHY = ['fs' => 'left full screen', 'tab' => 'went to another tab or app', 'win' => 'clicked outside the exam window',
                        'reopen' => 'opened the exam page again', 'start' => 'started in full screen', 'back' => 'came back to the exam'];
 const EXAM_TYPES = ['mcq' => 'Multiple choice', 'true_false' => 'True / False', 'fill_blank' => 'Fill in the blank'];
+const QUESTION_LEVELS = ['easy' => 'Easy', 'medium' => 'Medium', 'hard' => 'Hard'];   // a question's level; "marks by level" gives 1, 2 and 3
+const LEVEL_MARKS = ['easy' => 1, 'medium' => 2, 'hard' => 3];
 const RESULT_HEADER = ['Date', 'Attempt', 'Name', 'Email', 'Exam ID', 'Exam', 'Score', 'Out of', 'Percent',
                        'Result', 'Correct', 'Wrong', 'Unanswered', 'Time taken', 'Note'];
 const AI_MODEL = 'claude-opus-5-5';           // Claude, "careful"
@@ -135,6 +137,7 @@ function exam_defaults() {
         'duration' => 10, 'pass_percent' => 33, 'attempts' => 1, 'per_attempt' => 0,
         'shuffle' => true, 'shuffle_options' => true, 'negative' => 0, 'show_answers' => true,
         'published' => false, 'questions' => [], 'created' => '', 'lock' => true, 'lock_limit' => EXAM_LOCK_LIMIT,
+        'groups' => [],   // student groups that may take it (none: everyone)
     ];
 }
 
@@ -242,11 +245,24 @@ function exam_total_marks($exam) {
     return array_sum($marks);
 }
 
-/* What students may see of the open exams (no answers). */
-function exams_public() {
+/* Whether the student may take the exam: an exam for some groups only is for their members. */
+function exam_for_student($exam, $student) {
+    if (empty($exam['groups'])) {
+        return true;
+    }
+    if (!$student) {
+        return false;
+    }
+    $marks = implode(', ', array_fill(0, count($exam['groups']), '?'));
+    return (int) db_value("SELECT COUNT(*) FROM site_group_members WHERE email = ? AND group_id IN ($marks)",
+                          array_merge([strtolower($student['email'])], array_map('intval', $exam['groups']))) > 0;
+}
+
+/* What students may see of the open exams (no answers); an exam for some groups only is listed for their members. */
+function exams_public($student = null) {
     $list = [];
     foreach (exams_all() as $exam) {
-        if (!$exam['published'] || !exam_ready_questions($exam)) {
+        if (!$exam['published'] || !exam_ready_questions($exam) || !exam_for_student($exam, $student)) {
             continue;
         }
         $list[] = [
@@ -271,7 +287,9 @@ function exam_question_from_item($item, $answerLater = false) {
     $answer = trim((string) ($item['answer'] ?? ''));
     $q = ['id' => store_id(5), 'type' => $type, 'text' => $text, 'options' => [], 'answer' => null,
           'explanation' => text_cut($item['explanation'] ?? '', 1000), 'marks' => max(1, min(10, (int) ($item['marks'] ?? 1))),
-          'page' => text_cut($item['page'] ?? '', 40)];
+          'page' => text_cut($item['page'] ?? '', 40),
+          'level' => isset(QUESTION_LEVELS[strtolower(trim((string) ($item['level'] ?? '')))]) ? strtolower(trim((string) $item['level'])) : '',
+          'topic' => text_cut(preg_replace('/\s+/', ' ', (string) ($item['topic'] ?? '')), 100)];
     $number = trim((string) ($item['number'] ?? ''));
     if (preg_match('/^\d{1,4}$/', $number) && !preg_match('/^Q\d/', $q['page'])) {
         $q['page'] = text_cut('Q' . (int) $number . ($q['page'] !== '' ? ' · ' . $q['page'] : ''), 40);   // the paper's number, for its answer key
@@ -550,6 +568,9 @@ function result_delete($attemptId) {
 function attempt_start($exam, $student) {
     if (!$exam || !$exam['published'] || !exam_ready_questions($exam)) {
         return [null, 'This exam is not open at the moment.'];
+    }
+    if (!exam_for_student($exam, $student)) {
+        return [null, 'This exam is for a group of students only. Please ask your teacher to add you to the group.'];
     }
     $openId = $student['open'][(string) $exam['id']] ?? null;
     if ($openId && ($open = attempt_get($openId)) && $open['status'] === 'open') {

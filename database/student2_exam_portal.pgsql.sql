@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS site_students (
   reset_hash CHAR(64) NULL,
   reset_until BIGINT NULL,
   created_at TIMESTAMP(0) NOT NULL,
+  section VARCHAR(40) NOT NULL DEFAULT '',
   PRIMARY KEY (email)
 );
 
@@ -45,6 +46,7 @@ CREATE TABLE IF NOT EXISTS site_exams (
   created_at TIMESTAMP(0) NOT NULL,
   lock_screen SMALLINT NOT NULL DEFAULT 1,
   lock_limit INTEGER NOT NULL DEFAULT 3,
+  group_ids VARCHAR(500) NOT NULL DEFAULT '',
   PRIMARY KEY (id)
 );
 
@@ -59,6 +61,8 @@ CREATE TABLE IF NOT EXISTS site_questions (
   explanation TEXT NOT NULL,
   marks INTEGER NOT NULL,
   page VARCHAR(40) NOT NULL,
+  level VARCHAR(10) NOT NULL DEFAULT '',
+  topic VARCHAR(100) NOT NULL DEFAULT '',
   PRIMARY KEY (exam_id, id),
   FOREIGN KEY (exam_id) REFERENCES site_exams (id) ON DELETE CASCADE
 );
@@ -239,4 +243,75 @@ CREATE TABLE IF NOT EXISTS site_payment_claims (
   order_id VARCHAR(24) NOT NULL,
   created_at TIMESTAMP(0) NOT NULL,
   PRIMARY KEY (claim)
+);
+
+CREATE TABLE IF NOT EXISTS site_school_items (
+  kind VARCHAR(10) NOT NULL,
+  name VARCHAR(100) NOT NULL,
+  sort_order INTEGER NOT NULL,
+  PRIMARY KEY (kind, name)
+);
+
+CREATE TABLE IF NOT EXISTS site_groups (
+  id INTEGER NOT NULL,
+  name VARCHAR(100) NOT NULL,
+  note VARCHAR(255) NOT NULL,
+  created_at TIMESTAMP(0) NOT NULL,
+  PRIMARY KEY (id)
+);
+
+CREATE TABLE IF NOT EXISTS site_group_members (
+  group_id INTEGER NOT NULL,
+  email VARCHAR(191) NOT NULL,
+  PRIMARY KEY (group_id, email)
+);
+
+CREATE INDEX IF NOT EXISTS site_group_members_email ON site_group_members (email);
+
+CREATE TABLE IF NOT EXISTS site_staff (
+  email VARCHAR(191) NOT NULL,
+  name VARCHAR(150) NOT NULL,
+  phone VARCHAR(40) NOT NULL,
+  subject VARCHAR(100) NOT NULL,
+  role VARCHAR(20) NOT NULL,
+  permissions VARCHAR(500) NOT NULL,
+  password_hash VARCHAR(255) NOT NULL,
+  active SMALLINT NOT NULL,
+  created_at TIMESTAMP(0) NOT NULL,
+  last_login TIMESTAMP(0) NULL,
+  PRIMARY KEY (email)
+);
+
+CREATE TABLE IF NOT EXISTS site_notices (
+  id CHAR(20) NOT NULL,
+  kind VARCHAR(10) NOT NULL,
+  title VARCHAR(200) NOT NULL,
+  body TEXT NOT NULL,
+  event_date VARCHAR(10) NOT NULL,
+  event_time VARCHAR(10) NOT NULL,
+  place VARCHAR(200) NOT NULL,
+  audience VARCHAR(10) NOT NULL,
+  pinned SMALLINT NOT NULL,
+  author VARCHAR(150) NOT NULL,
+  created_at TIMESTAMP(0) NOT NULL,
+  PRIMARY KEY (id)
+);
+
+CREATE TABLE IF NOT EXISTS site_inbox (
+  id CHAR(20) NOT NULL,
+  created_at TIMESTAMP(0) NOT NULL,
+  sender VARCHAR(150) NOT NULL,
+  to_kind VARCHAR(10) NOT NULL,
+  to_value VARCHAR(191) NOT NULL,
+  subject VARCHAR(200) NOT NULL,
+  body TEXT NOT NULL,
+  emailed INTEGER NOT NULL,
+  PRIMARY KEY (id)
+);
+
+CREATE TABLE IF NOT EXISTS site_inbox_read (
+  message_id CHAR(20) NOT NULL,
+  email VARCHAR(191) NOT NULL,
+  read_at TIMESTAMP(0) NOT NULL,
+  PRIMARY KEY (message_id, email)
 );

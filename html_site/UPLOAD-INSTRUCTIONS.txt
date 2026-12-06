@@ -44,11 +44,13 @@ Pages
   certificate.php A certificate (print or save as PDF) and "Check a
                   certificate" by its number, e.g. SCO-7K3M-Q9XP
   shop.php        The shop: e-books, notes and question banks
+  notices.php     The notice board: notices, events, holidays and exam dates
   order.php       An order: pay by UPI QR code, send the UTR, download once
                   the admin has approved the payment
   admin-tools.php, admin-exams.php, admin-extras.php, exam-store.php,
   site-layout.php, site-db.php, cert-store.php, reply-store.php,
-  admin-shop.php, shop-store.php, db-export.php
+  admin-shop.php, shop-store.php, db-export.php, school-store.php,
+  admin-school.php
                   Used by the pages above (visitors cannot open them).
                   site-db.php is the database: its tables are in the project's
                   database/ folder as SQL files
@@ -212,6 +214,27 @@ Website admin → Settings → AI replies (it uses the same Gemini / Claude key)
   also reads the FAQ page, so keep that page up to date.
   Replies are sent with PHP mail: use Settings → "Send a test email" first.
 
+
+School: classes, groups, teachers, parents, notices, messages, reports
+---------------------------------------------------------------------
+Website admin → School: the lists of classes, sections and subjects; each
+  student's class and section; student groups (an exam can be for some groups
+  only: the exam's settings → "Who can take it"); parents (the guardian email
+  students give) and "Email results" to them.
+Website admin → Teachers (owner only): add a teacher with a role (teacher,
+  class teacher, office, manager) and tick the parts they may use. They sign
+  in at admin.html with their email and password; Settings, Check, Teachers
+  and the database backup stay for the owner (who leaves the email empty).
+Website admin → Notices: notices, events, holidays and exam dates for the
+  public notice board (notices.php) or for signed-in students only.
+Website admin → Message students: to everyone, a class (and section), a group
+  or one student. They read it in My account (and by email) and can answer;
+  answers arrive in Messages.
+Marking: each question has marks (1-10), a level (Easy/Medium/Hard) and a
+  topic; "Marks by level" gives 1/2/3 marks. Exams → "Grades" sets the grades.
+Website admin → Reports: six reports (exams, students, classes, questions,
+  groups, days) with charts; print them or download them as CSV.
+The overview shows a 14-day chart, the top students and what is coming up.
 
 5. MySQL database "student2_exam_portal" (recommended)
 -----------------------------------------------------
