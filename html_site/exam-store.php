@@ -134,10 +134,13 @@ function student_token_ok($email, $token) {
 function exam_defaults() {
     return [
         'id' => 0, 'title' => '', 'subject' => '', 'class_level' => '', 'chapter' => '', 'description' => '',
-        'duration' => 10, 'pass_percent' => 33, 'attempts' => 1, 'per_attempt' => 0,
+        'duration' => 10, 'pass_percent' => 33, 'attempts' => 0, 'per_attempt' => 0,
         'shuffle' => true, 'shuffle_options' => true, 'negative' => 0, 'show_answers' => true,
         'published' => false, 'questions' => [], 'created' => '', 'lock' => true, 'lock_limit' => EXAM_LOCK_LIMIT,
         'groups' => [],   // student groups that may take it (none: everyone)
+        'board' => '',      // CBSE, TBSE… (empty: every board)
+        'fee_paise' => -1,  // fee for each attempt (-1: the site's exam fee, Admin → Settings → Payment; 0: free)
+        'one_by_one' => true,   // one question at a time
     ];
 }
 
@@ -260,20 +263,201 @@ function exam_for_student($exam, $student) {
 
 /* What students may see of the open exams (no answers); an exam for some groups only is listed for their members. */
 function exams_public($student = null) {
+    $settings = contact_settings();
     $list = [];
     foreach (exams_all() as $exam) {
         if (!$exam['published'] || !exam_ready_questions($exam) || !exam_for_student($exam, $student)) {
             continue;
         }
+        $fee = exam_fee_paise($exam, $settings);
         $list[] = [
-            'id' => (int) $exam['id'], 'title' => $exam['title'], 'subject' => $exam['subject'],
+            'id' => (int) $exam['id'], 'title' => $exam['title'], 'board' => $exam['board'], 'subject' => $exam['subject'],
             'class_level' => $exam['class_level'], 'chapter' => $exam['chapter'], 'description' => $exam['description'],
             'duration' => (int) $exam['duration'], 'questions' => exam_question_count($exam),
             'marks' => exam_total_marks($exam), 'negative' => (float) $exam['negative'],
+            'fee' => $fee, 'fee_text' => $fee > 0 ? shop_rupees($fee) : 'Free',
             'url' => 'exam.php?id=' . (int) $exam['id'],
         ];
     }
     return $list;
+}
+
+/* ------------------------------------------------- board, class, subject, chapter ---- */
+
+const EXAM_BOARDS = ['CBSE', 'TBSE', 'Other board'];   // as on the register page
+
+/* "Class 10", "class  10 " and "10" are the same class; "CBSE" and "cbse" the same board. */
+function exam_same($a, $b) {
+    $norm = function ($s) {
+        $s = function_exists('mb_strtolower') ? mb_strtolower((string) $s) : strtolower((string) $s);
+        $s = preg_replace('/^\s*(class|std\.?|standard)\s*/u', '', $s);
+        return trim(preg_replace('/\s+/u', ' ', $s));
+    };
+    return $norm($a) === $norm($b);
+}
+
+/*
+ * Whether the exam is for the student's board and class (an exam with no board or class is for everyone).
+ * The exams page lists only these, and only these can be started.
+ */
+function exam_fits_student($exam, $student) {
+    if (!$student) {
+        return true;
+    }
+    return ($exam['board'] === '' || exam_same($exam['board'], $student['board'] ?? '')) &&
+           ($exam['class_level'] === '' || exam_same($exam['class_level'], $student['class_level'] ?? ''));
+}
+
+/* "CBSE · Class 10" for the exam's page and the lists. */
+function exam_for_text($exam) {
+    $class = trim((string) $exam['class_level']);
+    if ($class !== '' && ctype_digit($class)) {
+        $class = 'Class ' . $class;
+    }
+    return implode(' · ', array_filter([$exam['board'], $class, $exam['subject'], $exam['chapter']], 'strlen'));
+}
+
+/* The student's choice on the exams page (board, class, subject, chapter), kept with their account. */
+function student_set_choice($email, $f) {
+    $class = (string) ($f['class_level'] ?? '');
+    $row = [
+        'board' => form_one_line($f['board'] ?? '', 40),
+        'class_level' => ctype_digit($class) && (int) $class >= 1 && (int) $class <= 12 ? $class : '',
+        'subject' => form_one_line($f['subject'] ?? '', 100),
+        'chapter' => form_one_line($f['chapter'] ?? '', 150),
+    ];
+    return db_update('site_students', $row, ['email' => strtolower($email)]) >= 0 ? $row : null;
+}
+
+/*
+ * Whether a listed exam (exams_public) is one for the student's choice: their board and class, and
+ * their subject and chapter when they chose one (an exam with no subject or chapter is for all).
+ */
+function exam_public_fits($e, $student) {
+    if (!$student) {
+        return true;
+    }
+    $same = function ($examValue, $mine) { return $examValue === '' || $mine === '' || exam_same($examValue, $mine); };
+    return exam_fits_student($e, $student) && $same($e['subject'], (string) ($student['subject'] ?? '')) &&
+           $same($e['chapter'], (string) ($student['chapter'] ?? ''));
+}
+
+/* ------------------------------------------------------------------ exam fee ---- */
+
+const EXAM_FEE_RUPEES = 10;   // the fee for each exam attempt until the admin changes it (Settings → Payment)
+
+/* The site's exam fee in paise (Admin → Settings → Payment → Exam fee). */
+function exam_site_fee_paise($settings = null) {
+    $settings = $settings ?: contact_settings();
+    $rupees = $settings['exam_fee'] ?? (string) EXAM_FEE_RUPEES;
+    return is_numeric($rupees) ? max(0, (int) round((float) $rupees * 100)) : EXAM_FEE_RUPEES * 100;
+}
+
+/* What one attempt of this exam costs, in paise (0: free). */
+function exam_fee_paise($exam, $settings = null) {
+    return (int) ($exam['fee_paise'] ?? -1) >= 0 ? (int) $exam['fee_paise'] : exam_site_fee_paise($settings);
+}
+
+/* The exam fees are orders of the shop (site_orders) for the "item" exam:N, paid by UPI like the shop's. */
+function exam_fee_item($examId) {
+    return 'exam:' . (int) $examId;
+}
+
+function exam_fee_exam_id($order) {
+    return preg_match('/^exam:(\d+)$/', (string) ($order['product_id'] ?? ''), $m) ? (int) $m[1] : 0;
+}
+
+/* An approved fee of this student for this exam that no attempt has used yet (one attempt each). */
+function exam_fee_ticket($exam, $email, $pdo = null, $lock = false) {
+    $row = db_one("SELECT o.* FROM site_orders o WHERE o.product_id = ? AND o.email = ? AND o.status = 'approved' " .
+                  'AND NOT EXISTS (SELECT 1 FROM site_attempts a WHERE a.order_id = o.id) ORDER BY o.created_at' .
+                  ($lock ? db_for_update($pdo) : ''),
+                  [exam_fee_item($exam['id']), strtolower($email)], $pdo);
+    return $row ? shop_order_from_row($row) : null;
+}
+
+/* The fee being paid now (waiting for payment, or sent and being checked), if any. */
+function exam_fee_pending($exam, $email) {
+    $row = db_one("SELECT * FROM site_orders WHERE product_id = ? AND email = ? AND status IN ('awaiting_payment', 'submitted') " .
+                  'ORDER BY created_at DESC', [exam_fee_item($exam['id']), strtolower($email)]);
+    return $row ? shop_order_from_row($row) : null;
+}
+
+/*
+ * The fee for the student's next attempt: one already paid and not used, or one being paid,
+ * else a new one waiting for payment. Returns [order, problem].
+ */
+function exam_fee_start($exam, $student, $settings) {
+    $fee = exam_fee_paise($exam, $settings);
+    if ($fee <= 0) {
+        return [null, 'This exam is free.'];
+    }
+    $email = strtolower($student['email']);
+    $order = exam_fee_ticket($exam, $email) ?: exam_fee_pending($exam, $email);
+    if ($order) {
+        if ($order['status'] === 'awaiting_payment' && $order['amount_paise'] !== $fee) {
+            db_update('site_orders', ['amount_paise' => $fee], ['id' => $order['id']]);
+            $order['amount_paise'] = $fee;
+        }
+        return [$order, ''];
+    }
+    if (!shop_can_pay($settings)) {
+        return [null, 'Payments are not open right now (the school has not added its UPI QR code yet). Please try again later.'];
+    }
+    $id = store_id(12);
+    $done = count(results_for($email, $exam['id']));
+    db_insert('site_orders', [
+        'id' => $id, 'product_id' => exam_fee_item($exam['id']),
+        'product_title' => text_cut('Exam fee – ' . $exam['title'] . ($done ? ' (retest ' . $done . ')' : ''), 200), 'email' => $email,
+        'name' => trim($student['first_name'] . ' ' . $student['last_name']), 'amount_paise' => $fee,
+        'status' => 'awaiting_payment', 'utr' => '', 'screenshot' => '', 'ai_verdict' => '', 'ai_notes' => '', 'ai_name' => '',
+        'admin_note' => '', 'downloads' => 0, 'created_at' => db_now(),
+    ]);
+    $order = shop_order($id);
+    if (shop_upi($settings)['notify_new']) {
+        shop_mail_admin_new($settings, $order);
+    }
+    return [$order, ''];
+}
+
+/* ------------------------------------------------------------------ retests ---- */
+
+/*
+ * The questions of a retest, from the student's last attempt: the same questions, in a new order.
+ * The first question goes to the end, and every other one moves up by one place, so the last
+ * question is no longer last. A question removed from the exam since is left out; questions added
+ * since are put in the middle. Returns null when there is no earlier attempt to start from.
+ */
+function exam_retest_order($exam, $last) {
+    $ready = [];
+    foreach (exam_ready_questions($exam) as $q) {
+        $ready[$q['id']] = $q;
+    }
+    $ids = [];
+    foreach ((array) $last['questions'] as $q) {
+        if (isset($ready[$q['id']])) {
+            $ids[] = $q['id'];
+        }
+    }
+    if (!$ids) {
+        return null;
+    }
+    $new = $exam['per_attempt'] > 0 ? [] : array_values(array_diff(array_keys($ready), $ids));
+    if (count($ids) > 1) {
+        $ids[] = array_shift($ids);                    // the first question goes last
+    }
+    if ($new) {
+        $middle = intdiv(count($ids), 2);
+        array_splice($ids, $middle, 0, $new);
+    }
+    return array_map(function ($id) use ($ready) { return $ready[$id]; }, $ids);
+}
+
+/* The student's last finished attempt of the exam (its questions in the order they had them), or null. */
+function exam_last_attempt($exam, $email) {
+    $row = db_one("SELECT id FROM site_attempts WHERE email = ? AND exam_id = ? AND status = 'done' ORDER BY submitted DESC, id DESC LIMIT 1",
+                  [strtolower($email), (int) $exam['id']]);
+    return $row ? attempt_get($row['id']) : null;
 }
 
 /*
@@ -563,7 +747,9 @@ function result_delete($attemptId) {
 
 /*
  * Starts (or resumes) an attempt. Returns [attempt, ''] or [null, why not].
- * The student gets their own copy of the questions, shuffled if the exam says so.
+ * The student gets their own copy of the questions, shuffled if the exam says so. A retest has
+ * the questions of the student's last attempt, the first one moved to the end (exam_retest_order).
+ * An exam with a fee needs a paid fee that no attempt has used yet: each attempt is paid once.
  */
 function attempt_start($exam, $student) {
     if (!$exam || !$exam['published'] || !exam_ready_questions($exam)) {
@@ -579,17 +765,26 @@ function attempt_start($exam, $student) {
             return [$open, ''];
         }
     }
+    if (!exam_fits_student($exam, $student)) {
+        return [null, 'This exam is for ' . exam_for_text(['board' => $exam['board'], 'class_level' => $exam['class_level'], 'subject' => '', 'chapter' => '']) .
+                      ' students. Your account is for ' . (exam_for_text(['board' => $student['board'], 'class_level' => $student['class_level'], 'subject' => '', 'chapter' => '']) ?: 'no board and class yet') .
+                      ': choose your board and class on the Exams page.'];
+    }
     $done = count(results_for($student['email'], $exam['id']));
     if ($exam['attempts'] > 0 && $done >= $exam['attempts']) {
         return [null, $exam['attempts'] == 1 ? 'You have already taken this exam.'
                                               : 'You have used all ' . (int) $exam['attempts'] . ' attempts of this exam.'];
     }
-    $questions = exam_ready_questions($exam);
-    if ($exam['shuffle']) {
-        shuffle($questions);
-    }
-    if ($exam['per_attempt'] > 0) {
-        $questions = array_slice($questions, 0, (int) $exam['per_attempt']);
+    $last = $done ? exam_last_attempt($exam, $student['email']) : null;
+    $questions = $last ? exam_retest_order($exam, $last) : null;
+    if ($questions === null) {
+        $questions = exam_ready_questions($exam);
+        if ($exam['shuffle']) {
+            shuffle($questions);
+        }
+        if ($exam['per_attempt'] > 0) {
+            $questions = array_slice($questions, 0, (int) $exam['per_attempt']);
+        }
     }
     foreach ($questions as &$q) {
         $order = array_keys($q['options']);
@@ -608,8 +803,23 @@ function attempt_start($exam, $student) {
         'show_answers' => (bool) $exam['show_answers'],
         'questions' => $questions, 'answers' => new stdClass(), 'status' => 'open',
         'lock' => !empty($exam['lock']), 'lock_limit' => max(0, (int) ($exam['lock_limit'] ?? EXAM_LOCK_LIMIT)), 'leaves' => 0, 'lock_state' => [],
+        'one_by_one' => !empty($exam['one_by_one']), 'position' => 0, 'try_number' => $done + 1, 'order_id' => '',
     ];
-    if (!attempt_put($attempt)) {
+    $fee = exam_fee_paise($exam, contact_settings());
+    $why = db_tx(function ($pdo) use (&$attempt, $exam, $student, $fee) {
+        if ($fee > 0) {
+            $ticket = exam_fee_ticket($exam, $student['email'], $pdo, true);   // locked: one paid fee starts one attempt
+            if (!$ticket) {
+                return 'pay';
+            }
+            $attempt['order_id'] = $ticket['id'];
+        }
+        return db_insert('site_attempts', db_attempt_row($attempt), $pdo) > 0 ? '' : 'save';
+    });
+    if ($why === 'pay') {
+        return [null, 'pay'];
+    }
+    if ($why !== '') {
         return [null, 'The exam could not be started on the server. Please try again.'];
     }
     $attempt['answers'] = [];
@@ -645,9 +855,51 @@ function attempt_save_answers($attempt, $posted) {
     if ($attempt['status'] !== 'open' || time() > $attempt['deadline'] + EXAM_GRACE_SECONDS) {
         return false;
     }
+    if (!empty($attempt['one_by_one'])) {
+        return attempt_step($attempt, $posted, false)[0];
+    }
     $answers = attempt_clean_answers($attempt, $posted);
     return db_run("UPDATE site_attempts SET answers = ? WHERE id = ? AND status = 'open'",
                   [json_encode((object) $answers, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), $attempt['id']])->rowCount() > 0;
+}
+
+/*
+ * One question at a time: the student sees only the question they are on (position). Its answer
+ * can be saved while they are on it; "Save & next" ($next) moves them to the next question, and
+ * "Skip" ($next and $skip) leaves it unanswered. A question left behind cannot be seen or
+ * changed again; answers to other questions are ignored. Returns [saved, the attempt as it is now].
+ */
+function attempt_step($attempt, $posted, $next, $skip = false) {
+    if ($attempt['status'] !== 'open' || time() > $attempt['deadline'] + EXAM_GRACE_SECONDS) {
+        return [false, $attempt];
+    }
+    $result = db_tx(function ($pdo) use ($attempt, $posted, $next, $skip) {
+        $a = attempt_get($attempt['id'], $pdo, true);
+        if (!$a || $a['status'] !== 'open') {
+            return [false, $a ?: $attempt];
+        }
+        $pos = (int) $a['position'];
+        $answers = (array) $a['answers'];
+        $q = $a['questions'][$pos] ?? null;
+        if ($q && $skip) {
+            unset($answers[$q['id']]);
+        } elseif ($q) {
+            $given = attempt_clean_answers(['questions' => [$q]], (array) $posted);
+            if (isset($given[$q['id']])) {
+                $answers[$q['id']] = $given[$q['id']];
+            } elseif (array_key_exists($q['id'], (array) $posted)) {
+                unset($answers[$q['id']]);                 // "Clear answer"
+            }
+        }
+        $a['answers'] = $answers;
+        if ($next && $q) {
+            $a['position'] = $pos + 1;
+        }
+        db_update('site_attempts', ['answers' => json_encode((object) $answers, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+                                    'position' => (int) $a['position']], ['id' => $a['id']], $pdo);
+        return [true, $a];
+    });
+    return $result;
 }
 
 function exam_text_answer_ok($given, $accepted) {
@@ -674,6 +926,10 @@ function attempt_finish($attempt, $posted = null, $note = '') {
         $justDone = true;
         $now = time();
         $answers = (array) $a['answers'];
+        if ($posted !== null && !empty($a['one_by_one'])) {
+            $current = $a['questions'][(int) $a['position']] ?? null;   // only the question the student is on can still be answered
+            $posted = $current && isset($posted[$current['id']]) ? [$current['id'] => $posted[$current['id']]] : [];
+        }
         if ($posted !== null && $now <= $a['deadline'] + EXAM_GRACE_SECONDS) {
             $answers = attempt_clean_answers($a, $posted) + $answers;
         } elseif ($posted !== null && $note === '') {

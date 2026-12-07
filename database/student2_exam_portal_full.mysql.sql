@@ -1,6 +1,6 @@
 -- =====================================================================================
 -- Student Cart Online (studentcartonline.in) – the website's database "student2_exam_portal"
--- MySQL / MariaDB, schema version 9, no data yet.
+-- MySQL / MariaDB, schema version 10, no data yet.
 -- =====================================================================================
 -- Made by html_site/db-export.php from html_site/site-db.php; write it again after changing the tables.
 --
@@ -55,7 +55,7 @@ CREATE TABLE IF NOT EXISTS `site_meta` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='The database''s own notes: its version (schema), when it was made, the next exam number.';
 
 INSERT IGNORE INTO `site_meta` (`name`, `value`) VALUES
-('schema', '9');
+('schema', '10');
 
 -- -------------------------------------------------------------------------------------
 -- site_students: Student accounts (register.php). Students log in with their email and password.
@@ -75,6 +75,8 @@ CREATE TABLE IF NOT EXISTS `site_students` (
   `reset_until` BIGINT NULL COMMENT 'When that link stops working (Unix time)',
   `created_at` DATETIME NOT NULL,
   `section` VARCHAR(40) NOT NULL DEFAULT '',
+  `subject` VARCHAR(100) NOT NULL DEFAULT '' COMMENT 'The subject the student studies now (their exams are chosen by it)',
+  `chapter` VARCHAR(150) NOT NULL DEFAULT '' COMMENT 'The chapter the student studies now',
   PRIMARY KEY (`email`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Student accounts (register.php). Students log in with their email and password.';
 
@@ -101,6 +103,9 @@ CREATE TABLE IF NOT EXISTS `site_exams` (
   `lock_screen` SMALLINT NOT NULL DEFAULT 1 COMMENT '1 = the exam runs in full screen; leaving it is counted',
   `lock_limit` INTEGER NOT NULL DEFAULT 3 COMMENT 'The exam is sent by itself after leaving this many times (0 = only counted)',
   `group_ids` VARCHAR(500) NOT NULL DEFAULT '',
+  `board` VARCHAR(60) NOT NULL DEFAULT '' COMMENT 'CBSE, TBSE… (empty: for every board)',
+  `fee_paise` INTEGER NOT NULL DEFAULT -1 COMMENT 'Fee for each attempt in paise (-1 = the site''s exam fee, 0 = free)',
+  `one_by_one` SMALLINT NOT NULL DEFAULT 1 COMMENT '1 = one question at a time',
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Exams written in Admin → Exams.';
 
@@ -155,6 +160,10 @@ CREATE TABLE IF NOT EXISTS `site_attempts` (
   `lock_limit` INTEGER NOT NULL DEFAULT 0 COMMENT 'Leaves allowed before it is sent by itself (0 = no limit)',
   `leaves` INTEGER NOT NULL DEFAULT 0 COMMENT 'Times the student left full screen, the tab or the window',
   `lock_state` VARCHAR(2000) NOT NULL DEFAULT '' COMMENT 'When they left and came back (JSON)',
+  `one_by_one` SMALLINT NOT NULL DEFAULT 0 COMMENT '1 = one question at a time',
+  `position` INTEGER NOT NULL DEFAULT 0 COMMENT 'The question the student is on (0 = the first)',
+  `try_number` INTEGER NOT NULL DEFAULT 1 COMMENT '1 = first attempt, 2 = first retest…',
+  `order_id` VARCHAR(24) NOT NULL DEFAULT '' COMMENT 'The paid exam fee (site_orders.id) this attempt used',
   PRIMARY KEY (`id`),
   KEY `site_attempts_student` (`email`, `exam_id`),
   KEY `site_attempts_done` (`status`, `submitted`)
@@ -277,7 +286,7 @@ CREATE TABLE IF NOT EXISTS `site_products` (
 -- -------------------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS `site_orders` (
   `id` VARCHAR(24) NOT NULL COMMENT 'Order id (order.php?id=…; shown as SC-XXXXXXXX)',
-  `product_id` VARCHAR(20) NOT NULL COMMENT 'site_products.id',
+  `product_id` VARCHAR(20) NOT NULL COMMENT 'site_products.id (exam:N = the fee of exam N)',
   `product_title` VARCHAR(200) NOT NULL,
   `email` VARCHAR(191) NOT NULL,
   `name` VARCHAR(200) NOT NULL,

@@ -41,11 +41,14 @@ function admin_exam_fields($exam) {
     $exam['description'] = text_cut(str_replace("\r", '', (string) ($_POST['description'] ?? '')), 1500);
     $exam['duration'] = admin_int('duration', 1, 600, 10);
     $exam['pass_percent'] = admin_int('pass_percent', 0, 100, 33);
-    $exam['attempts'] = admin_int('attempts', 0, 100, 1);
+    $exam['attempts'] = admin_int('attempts', 0, 100, 0);
+    $exam['board'] = form_one_line($_POST['board'] ?? '', 60);
+    $fee = trim((string) ($_POST['fee'] ?? ''));
+    $exam['fee_paise'] = $fee === '' || !is_numeric($fee) ? -1 : max(0, min(10000000, (int) round((float) $fee * 100)));   // empty: the site's exam fee
     $exam['per_attempt'] = admin_int('per_attempt', 0, EXAM_MAX_QUESTIONS, 0);
     $negative = $_POST['negative'] ?? '0';
     $exam['negative'] = is_numeric($negative) ? max(0, min(10, round((float) $negative, 2))) : 0;
-    foreach (['shuffle', 'shuffle_options', 'show_answers', 'lock'] as $key) {
+    foreach (['shuffle', 'shuffle_options', 'show_answers', 'lock', 'one_by_one'] as $key) {
         $exam[$key] = !empty($_POST[$key]);
     }
     $exam['lock_limit'] = admin_int('lock_limit', 0, 20, EXAM_LOCK_LIMIT);
@@ -616,10 +619,15 @@ function admin_exam_settings_form($csrf, $exam) {
             <div class="admin-form-row">
               <div class="field"><label for="x-subject">Subject</label><input id="x-subject" name="subject" maxlength="80" value="<?= h($exam['subject']) ?>" placeholder="Science" list="x-subjects"></div>
               <div class="field"><label for="x-class">Class (optional)</label><input id="x-class" name="class_level" maxlength="20" value="<?= h($exam['class_level']) ?>" placeholder="9" list="x-classes"></div>
+              <div class="field"><label for="x-board">Board (optional)</label><select id="x-board" name="board">
+                <option value="">Every board</option><?php foreach (array_unique(array_merge(EXAM_BOARDS, $exam['board'] !== '' ? [$exam['board']] : [])) as $b): ?>
+                <option<?= exam_same($b, $exam['board']) ? ' selected' : '' ?>><?= h($b) ?></option><?php endforeach; ?></select></div>
               <div class="field"><label for="x-duration">Time (minutes)</label><input id="x-duration" name="duration" type="number" min="1" max="600" required value="<?= (int) $exam['duration'] ?>"></div>
             </div>
             <div class="field"><label for="x-chapter">Chapter or topic (optional, shown on certificates)</label>
               <input id="x-chapter" name="chapter" maxlength="150" value="<?= h($exam['chapter']) ?>" placeholder="Chapter 3 – Atoms and Molecules"></div>
+            <p class="small muted" style="margin-top:-6px">Students see the exams of their own board, class, subject and chapter (chosen when they register,
+              and on the Exams page). Leave the board, class or chapter empty for an exam that is for all of them.</p>
             <div class="field"><label for="x-desc">Instructions for students (optional)</label>
               <?php $saved = instructions_all(); if ($saved): ?>
               <select class="admin-instruction-pick" data-fill="x-desc" aria-label="Use saved instructions">
@@ -634,9 +642,13 @@ function admin_exam_settings_form($csrf, $exam) {
               <div class="field"><label for="x-per">Questions per student</label><input id="x-per" name="per_attempt" type="number" min="0" max="<?= EXAM_MAX_QUESTIONS ?>" value="<?= (int) $exam['per_attempt'] ?>">
                 <span class="small muted">0 = all; fewer = a random set each time</span></div>
               <div class="field"><label for="x-neg">Marks off per wrong answer</label><input id="x-neg" name="negative" type="number" min="0" max="10" step="0.25" value="<?= h(fmt_num($exam['negative'])) ?>"></div>
+              <div class="field"><label for="x-fee">Fee for each attempt (₹)</label><input id="x-fee" name="fee" type="number" min="0" max="100000" step="0.01" value="<?= (int) ($exam['fee_paise'] ?? -1) >= 0 ? h(fmt_num($exam['fee_paise'] / 100)) : '' ?>" placeholder="<?= h(fmt_num(exam_site_fee_paise() / 100)) ?>">
+                <span class="small muted">Empty = the site’s exam fee (<?= h(shop_rupees(exam_site_fee_paise())) ?>, <a href="admin.php?view=shop#payment">Payment Settings</a>); 0 = free</span></div>
             </div>
             <?php $check('shuffle', 'Shuffle the questions for each student'); $check('shuffle_options', 'Shuffle the options of each question');
-                  $check('show_answers', 'Show the correct answers and explanations with the result'); ?>
+                  $check('show_answers', 'Show the correct answers and explanations with the result');
+                  $check('one_by_one', 'One question at a time: the student answers it and presses “Save & next”, or “Skip” (no going back)'); ?>
+            <p class="small muted">A retest has the same questions as the student’s last attempt, in a new order: the first question goes to the end and every other one moves up one place.</p>
             <?php $groups = groups_all(); ?>
             <fieldset class="admin-fieldset" id="exam-groups">
               <legend>Who can take it</legend>
@@ -686,7 +698,7 @@ function admin_exams_render($view, $csrf, $settings, $q, $page) {
         <div class="admin-table"><table>
           <thead><tr><th>Exam</th><th>Questions</th><th>Time</th><th>Status</th><th>Results</th><th><span class="visually-hidden">Open</span></th></tr></thead>
           <tbody><?php foreach ($exams as $e): ?>
-            <tr><td><strong><?= h($e['title']) ?></strong><br><span class="small muted"><?= h(trim($e['subject'] . ($e['class_level'] !== '' ? ' · Class ' . $e['class_level'] : ''), ' ·')) ?></span></td>
+            <tr><td><strong><?= h($e['title']) ?></strong><br><span class="small muted"><?= h(exam_for_text($e)) ?> · <?= ($fee = exam_fee_paise($e, $settings)) > 0 ? h(shop_rupees($fee)) . ' each attempt' : 'free' ?></span></td>
               <td><?= count($e['questions']) ?><?= $e['per_attempt'] > 0 ? ' <span class="small muted">(' . (int) $e['per_attempt'] . ' each)</span>' : '' ?></td>
               <td class="nowrap"><?= (int) $e['duration'] ?> min</td>
               <td><?= $e['published'] ? '<span class="tag tag-green">Open</span>' : '<span class="tag tag-orange">Draft</span>' ?></td>

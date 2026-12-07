@@ -330,6 +330,16 @@ function shop_order_from_row($r) {
     ];
 }
 
+/* An exam fee (exam-store.php: exam_fee_start) rather than an item of the shop: it unlocks one attempt of the exam. */
+function shop_is_exam_order($order) {
+    return strpos((string) ($order['product_id'] ?? ''), 'exam:') === 0;
+}
+
+/* What an approved order unlocks, for the texts: "the download" or "the exam". */
+function shop_unlocks($order) {
+    return shop_is_exam_order($order) ? 'the exam' : 'the download';
+}
+
 /* The short code buyers and the admin see: "SC-7F3A9B21". */
 function shop_order_code($id) {
     return 'SC-' . strtoupper(substr((string) $id, 0, 8));
@@ -881,12 +891,13 @@ function shop_submit_payment($settings, $order, $utrText, $paidFrom, $shotFile) 
         $order = array_merge($order, $done);
         shop_mail_admin_approved($settings, $order);    // tells the admins, who can still lock it again
         shop_mail_buyer($settings, $order, 'approved');
-        return [true, 'Your payment was checked and confirmed. Your download is ready!'];
+        return [true, shop_is_exam_order($order) ? 'Your payment was checked and confirmed. You can start the exam now!'
+                                                 : 'Your payment was checked and confirmed. Your download is ready!'];
     }
     shop_mail_admin($settings, $order);                  // asks the admins to check the UTR
     shop_mail_buyer($settings, $order, 'submitted');
     return [true, 'Thank you! Your payment details were sent. We check every payment in our UPI app; you get an email ' .
-                  'as soon as the download is unlocked (usually within a few hours).'];
+                  'as soon as ' . shop_unlocks($order) . ' is unlocked (usually within a few hours).'];
 }
 
 /* The admin approves or rejects a payment. Returns a message. */
@@ -907,7 +918,8 @@ function shop_decide($settings, $id, $approve, $note) {
     }
     $order = array_merge($order, $row);
     $sent = shop_mail_buyer($settings, $order, $approve ? 'approved' : 'rejected');
-    return ($approve ? 'Approved: ' . $order['name'] . ' can now download “' . $order['product_title'] . '”.'
+    return ($approve ? 'Approved: ' . $order['name'] . (shop_is_exam_order($order) ? ' can now take the exam (“' . $order['product_title'] . '”).'
+                                                                    : ' can now download “' . $order['product_title'] . '”.')
                      : 'Rejected: the order of ' . $order['name'] . ' stays locked.') .
            ($sent ? ' An email was sent to ' . $order['email'] . '.' : ' (The email to the buyer could not be sent.)');
 }
@@ -944,7 +956,7 @@ function shop_mail_admin($settings, $order) {
             "{$order['name']} says they paid $amount for “{$order['product_title']}”.\n" .
             "Open your UPI app or bank statement and look for UTR {$order['utr']}: did $amount arrive?\n" .
             ($ask !== '' ? "$ask\n" : '') .
-            "The file stays locked until you approve the order.\n\n" .
+            (shop_is_exam_order($order) ? "The exam stays locked until you approve the payment.\n\n" : "The file stays locked until you approve the order.\n\n") .
             "Order:      $code\n" .
             "Item:       {$order['product_title']}\n" .
             "Amount:     " . shop_rupees($order['amount_paise']) . "\n" .
@@ -989,9 +1001,9 @@ function shop_mail_admin_approved($settings, $order) {
     $subject = "[Student Cart Online] ✅ AI approved $amount for {$order['product_title']} – UTR {$order['utr']} ($code)";
     $body = "APPROVED BY THE AI\n" .
             "{$order['name']} paid $amount for “{$order['product_title']}”. Two AI checks of the screenshot and every rule passed,\n" .
-            "so the download was unlocked and the buyer was emailed.\n\n" .
+            "so " . shop_unlocks($order) . " was unlocked and the buyer was emailed.\n\n" .
             "Please still look for UTR {$order['utr']} ($amount) in your UPI app or bank statement. If it is not there,\n" .
-            "open the order and press “Lock again”: the download is locked and the buyer is told.\n\n" .
+            "open the order and press “Lock again”: " . shop_unlocks($order) . " is locked and the buyer is told.\n\n" .
             "Order:      $code\n" .
             "Item:       {$order['product_title']}\n" .
             "Amount:     $amount\n" .
@@ -1024,11 +1036,21 @@ function shop_mail_buyer($settings, $order, $what) {
     $code = shop_order_code($order['id']);
     $link = shop_site_url('order.php?id=' . $order['id']);
     $hello = 'Dear ' . ($order['name'] !== '' ? $order['name'] : 'student') . ",\n\n";
+    $exam = shop_is_exam_order($order);
     if ($what === 'submitted') {
         $subject = "We got your payment details – order $code";
-        $body = $hello . "Thank you for buying “{$order['product_title']}” (" . shop_rupees($order['amount_paise']) . ").\n\n" .
-                "We received your UTR {$order['utr']}. We check every payment in our UPI app before unlocking the download; " .
+        $body = $hello . ($exam ? "Thank you for paying the fee of “{$order['product_title']}” (" : "Thank you for buying “{$order['product_title']}” (") .
+                shop_rupees($order['amount_paise']) . ").\n\n" .
+                "We received your UTR {$order['utr']}. We check every payment in our UPI app before unlocking " . shop_unlocks($order) . "; " .
                 "you will get another email when it is ready (usually within a few hours).\n\nYour order: $link\n";
+    } elseif ($what === 'approved' && $exam) {
+        $subject = "Your exam is unlocked – {$order['product_title']}";
+        $body = $hello . "Your payment for “{$order['product_title']}” was checked and approved" .
+                (($order['decided_by'] ?? '') === 'ai' ? ' automatically' : '') . ". Thank you!\n\n" .
+                "Start the exam here (log in with your Student Cart Online account): " .
+                shop_site_url('exam.php?id=' . preg_replace('/\D/', '', $order['product_id'])) . "\n" .
+                "The fee is for one attempt; the timer starts when you press Start.\n" .
+                ($order['admin_note'] !== '' ? "\nNote from us: {$order['admin_note']}\n" : '');
     } elseif ($what === 'approved') {
         $subject = "Your download is ready – {$order['product_title']}";
         $body = $hello . "Your payment for “{$order['product_title']}” was checked and approved" .
@@ -1039,7 +1061,7 @@ function shop_mail_buyer($settings, $order, $what) {
     } else {
         $subject = "We could not confirm your payment – order $code";
         $body = $hello . "We could not find your payment of " . shop_rupees($order['amount_paise']) . " with UTR {$order['utr']} " .
-                "for “{$order['product_title']}”, so the download stays locked.\n" .
+                "for “{$order['product_title']}”, so " . shop_unlocks($order) . " stays locked.\n" .
                 ($order['admin_note'] !== '' ? "\nReason: {$order['admin_note']}\n" : '') .
                 "\nIf you did pay, please reply to this email or write to us from the Contact page with the screenshot " .
                 "of the payment, and we will look again.\n\nYour order: $link\n";

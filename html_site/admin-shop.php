@@ -244,6 +244,10 @@ function admin_shop_post($action, $settings) {
                 $new['upi_qr'] = $qr;
             }
             $new['upi_id'] = $upiId;
+            $examFee = (string) ($_POST['exam_fee'] ?? '');
+            if (is_numeric($examFee)) {
+                $new['exam_fee'] = fmt_num(max(0, min(100000, round((float) $examFee, 2))));
+            }
             $new['upi_name'] = form_one_line($_POST['upi_name'] ?? '', 100);
             $new['shop_note'] = text_cut(str_replace("\r", '', (string) ($_POST['shop_note'] ?? '')), 500);
             $new['shop_need_shot'] = empty($_POST['shop_need_shot']) ? '0' : '1';
@@ -550,12 +554,16 @@ function admin_shop_render($csrf, $settings, $q, $page) {
           <div class="card" id="payment">
             <h2>Payment (UPI)</h2>
             <p class="muted small">Buyers scan this QR code with any UPI app, pay, then send the UTR. Use the QR code of your own UPI account
-              (Google Pay, PhonePe, Paytm, BHIM or your bank’s app: “My QR code” → save or screenshot it).</p>
+              (Google Pay, PhonePe, Paytm, BHIM or your bank’s app: “My QR code” → save or screenshot it).
+              Students pay their exam fees with the same QR code.</p>
             <?php if ($upi['qr'] !== ''): ?>
             <figure class="shop-qr shop-qr-admin"><img src="admin.php?view=shop&amp;qr=1" alt="Your UPI QR code" width="200" height="200"><figcaption>Your QR code now</figcaption></figure>
             <?php endif; ?>
             <form method="post" action="admin.php" enctype="multipart/form-data">
               <input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="action" value="shop_payment">
+              <div class="field"><label for="u-examfee">Exam fee – for each attempt of an exam (₹)</label>
+                <input id="u-examfee" name="exam_fee" type="number" min="0" max="100000" step="0.01" required value="<?= h(fmt_num(exam_site_fee_paise($settings) / 100)) ?>" style="max-width:10em">
+                <span class="small muted">Every test and every retest is paid once by UPI before it starts. 0 = exams are free. An exam can have its own fee (Online Exam → the exam → Settings).</span></div>
               <div class="field"><label for="u-qr"><?= $upi['qr'] !== '' ? 'Change the QR code' : 'UPI QR code (picture)' ?></label>
                 <input id="u-qr" name="qr" type="file" accept="image/jpeg,image/png,image/webp">
                 <span class="small muted">JPG, PNG or WebP, up to 3 MB. Crop it so the QR code fills most of the picture.</span></div>

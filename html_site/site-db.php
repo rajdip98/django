@@ -27,7 +27,7 @@ if (basename($_SERVER['SCRIPT_FILENAME'] ?? '') === basename(__FILE__)) {
 require_once __DIR__ . '/contact-storage.php';
 
 const DB_NAME = 'student2_exam_portal';
-const DB_SCHEMA_VERSION = '9';   // 2: site_certificates and site_replies; 3: chapters, and certificate details from the AI; 4: the shop; 5: admin emails of orders; 6: payments approved by the AI; 7: full-screen exams; 8: classes, groups, teachers, notices, messages to students, question levels; 9: parent accounts, password links for teachers, the study library
+const DB_SCHEMA_VERSION = '10';   // 2: site_certificates and site_replies; 3: chapters, and certificate details from the AI; 4: the shop; 5: admin emails of orders; 6: payments approved by the AI; 7: full-screen exams; 8: classes, groups, teachers, notices, messages to students, question levels; 9: parent accounts, password links for teachers, the study library; 10: board, fee and one question at a time for exams, the subject and chapter a student studies, paid attempts and retests
 const DB_DRIVERS = ['mysql' => 'MySQL / MariaDB', 'pgsql' => 'PostgreSQL', 'sqlite' => 'Database file (SQLite)'];
 
 /* Where the database cannot be used: the pages show a short "try again later" instead of an error. */
@@ -63,6 +63,8 @@ function db_tables() {
                 'reset_until' => 'BIGINT NULL',
                 'created_at' => '{DATETIME} NOT NULL',
                 'section' => "VARCHAR(40) NOT NULL DEFAULT ''",
+                'subject' => "VARCHAR(100) NOT NULL DEFAULT ''",
+                'chapter' => "VARCHAR(150) NOT NULL DEFAULT ''",
             ],
             'primary' => 'email',
         ],
@@ -87,6 +89,9 @@ function db_tables() {
                 'lock_screen' => 'SMALLINT NOT NULL DEFAULT 1',
                 'lock_limit' => 'INTEGER NOT NULL DEFAULT 3',
                 'group_ids' => "VARCHAR(500) NOT NULL DEFAULT ''",
+                'board' => "VARCHAR(60) NOT NULL DEFAULT ''",
+                'fee_paise' => 'INTEGER NOT NULL DEFAULT -1',
+                'one_by_one' => 'SMALLINT NOT NULL DEFAULT 1',
             ],
             'primary' => 'id',
         ],
@@ -137,6 +142,10 @@ function db_tables() {
                 'lock_limit' => 'INTEGER NOT NULL DEFAULT 0',
                 'leaves' => 'INTEGER NOT NULL DEFAULT 0',
                 'lock_state' => "VARCHAR(2000) NOT NULL DEFAULT ''",
+                'one_by_one' => 'SMALLINT NOT NULL DEFAULT 0',
+                'position' => 'INTEGER NOT NULL DEFAULT 0',
+                'try_number' => 'INTEGER NOT NULL DEFAULT 1',
+                'order_id' => "VARCHAR(24) NOT NULL DEFAULT ''",
             ],
             'primary' => 'id',
             'keys' => ['site_attempts_student' => 'email, exam_id', 'site_attempts_done' => 'status, submitted'],
@@ -571,7 +580,7 @@ function db_prepare($pdo, $import) {
     }
     if ($version !== false) {
         if ((int) $version < (int) DB_SCHEMA_VERSION) {
-            db_upgrade($pdo);
+            db_upgrade($pdo, (int) $version);
         }
         return false;
     }
@@ -599,12 +608,17 @@ function db_prepare($pdo, $import) {
 }
 
 /* A database made by an older version of the website: adds the new tables (the others stay as they are). */
-function db_upgrade($pdo) {
+function db_upgrade($pdo, $from = 0) {
     try {
         foreach (db_schema(db_driver($pdo)) as $sql) {
             $pdo->exec($sql);                            // CREATE … IF NOT EXISTS: tables that are there are left alone
         }
         db_add_new_columns($pdo);
+        if ($from > 0 && $from < 10) {
+            // 10: each attempt is paid and a retest is offered, so exams left at the old default of
+            // one attempt allow any number (the admin can set a limit again in the exam's settings).
+            $pdo->exec('UPDATE site_exams SET attempts_allowed = 0 WHERE attempts_allowed = 1');
+        }
         db_meta_set('schema', DB_SCHEMA_VERSION, $pdo);
     } catch (PDOException $e) {
         throw new DbUnavailable('The new tables could not be made in ' . db_describe(db_config()) . ': ' . $e->getMessage());
@@ -826,6 +840,7 @@ function db_student_from_row($r) {
         'learner_type' => $r['learner_type'], 'board' => $r['board'], 'class_level' => $r['class_level'],
         'institution' => $r['institution'], 'guardian_email' => $r['guardian_email'],
         'password' => $r['password_hash'], 'created' => (string) $r['created_at'], 'section' => (string) ($r['section'] ?? ''),
+        'subject' => (string) ($r['subject'] ?? ''), 'chapter' => (string) ($r['chapter'] ?? ''),
     ];
 }
 
@@ -837,7 +852,8 @@ function db_student_row($s) {
         'class_level' => (string) ($s['class_level'] ?? ''), 'institution' => (string) ($s['institution'] ?? ''),
         'guardian_email' => (string) ($s['guardian_email'] ?? ''), 'password_hash' => (string) ($s['password'] ?? ''),
         'reset_hash' => null, 'reset_until' => null, 'created_at' => db_date_from($s['created'] ?? ''),
-        'section' => (string) ($s['section'] ?? ''),
+        'section' => (string) ($s['section'] ?? ''), 'subject' => (string) ($s['subject'] ?? ''),
+        'chapter' => (string) ($s['chapter'] ?? ''),
     ];
 }
 
@@ -852,6 +868,8 @@ function db_exam_row($e) {
         'published' => $e['published'] ? 1 : 0, 'created_at' => db_date_from($e['created'] ?? ''),
         'lock_screen' => ($e['lock'] ?? true) ? 1 : 0, 'lock_limit' => max(0, (int) ($e['lock_limit'] ?? 3)),
         'group_ids' => implode(',', array_map('intval', (array) ($e['groups'] ?? []))),
+        'board' => (string) ($e['board'] ?? ''), 'fee_paise' => max(-1, (int) ($e['fee_paise'] ?? -1)),
+        'one_by_one' => ($e['one_by_one'] ?? true) ? 1 : 0,
     ];
 }
 
@@ -865,6 +883,8 @@ function db_exam_from_row($r, $questions) {
         'published' => (bool) $r['published'], 'questions' => $questions, 'created' => (string) $r['created_at'],
         'lock' => (bool) ($r['lock_screen'] ?? 1), 'lock_limit' => (int) ($r['lock_limit'] ?? 3),
         'groups' => array_values(array_filter(array_map('intval', explode(',', (string) ($r['group_ids'] ?? ''))))),
+        'board' => (string) ($r['board'] ?? ''), 'fee_paise' => (int) ($r['fee_paise'] ?? -1),
+        'one_by_one' => (bool) ($r['one_by_one'] ?? 1),
     ];
 }
 
@@ -906,6 +926,8 @@ function db_attempt_row($a) {
         'lock_screen' => !empty($a['lock']) ? 1 : 0, 'lock_limit' => max(0, (int) ($a['lock_limit'] ?? 0)),
         'leaves' => max(0, (int) ($a['leaves'] ?? 0)),
         'lock_state' => empty($a['lock_state']) ? '' : json_encode($a['lock_state'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+        'one_by_one' => !empty($a['one_by_one']) ? 1 : 0, 'position' => max(0, (int) ($a['position'] ?? 0)),
+        'try_number' => max(1, (int) ($a['try_number'] ?? 1)), 'order_id' => (string) ($a['order_id'] ?? ''),
     ];
 }
 
@@ -918,6 +940,8 @@ function db_attempt_from_row($r) {
         'answers' => json_decode($r['answers'], true) ?: [], 'status' => $r['status'],
         'lock' => !empty($r['lock_screen']), 'lock_limit' => (int) ($r['lock_limit'] ?? 0), 'leaves' => (int) ($r['leaves'] ?? 0),
         'lock_state' => json_decode((string) ($r['lock_state'] ?? ''), true) ?: [],
+        'one_by_one' => !empty($r['one_by_one']), 'position' => (int) ($r['position'] ?? 0),
+        'try_number' => (int) ($r['try_number'] ?? 1), 'order_id' => (string) ($r['order_id'] ?? ''),
     ];
     if ($r['status'] === 'done') {
         $a += [

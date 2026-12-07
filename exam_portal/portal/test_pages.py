@@ -474,6 +474,124 @@ class HtmlSiteTests(TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(result.stdout), [200, 65535, True, 70000, 301, "short"])
 
+    @skipUnless(shutil.which("php"), "PHP is not installed")
+    def test_paid_exam_one_question_at_a_time_and_retest(self):
+        """Exams of the student's board and class; a fee for each attempt (paid by UPI, approved);
+        one question at a time with no going back; a retest has the questions in a new order."""
+        check = subprocess.run(["php", "-r", "exit(class_exists('PDO') && in_array('sqlite', PDO::getAvailableDrivers()) ? 0 : 1);"])
+        if check.returncode:
+            self.skipTest("PHP has no pdo_sqlite")
+        script = r"""
+        require 'site-layout.php';
+        db(new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]));
+        db_prepare(db(), false);
+        $out = [];
+        student_create(['email' => 'mitu@example.test', 'first_name' => 'Mitu', 'last_name' => 'Roy', 'learner_type' => 'school',
+                        'board' => 'CBSE', 'class_level' => '10', 'subject' => 'Mathematics', 'chapter' => 'Real Numbers'], 'secret-pass-1');
+        $me = student_get('mitu@example.test');
+        $out['me'] = [$me['board'], $me['class_level'], $me['subject'], $me['chapter']];
+        $exam = exam_save(['title' => 'Real Numbers – Test', 'board' => 'cbse', 'class_level' => 'Class 10', 'subject' => 'Mathematics',
+                           'chapter' => 'Real Numbers', 'shuffle' => false, 'shuffle_options' => false, 'lock' => false, 'published' => true] + exam_defaults());
+        exam_add_items($exam['id'], [
+            ['type' => 'mcq', 'question' => 'Q1', 'options' => ['a', 'b'], 'answer' => 'a'],
+            ['type' => 'mcq', 'question' => 'Q2', 'options' => ['a', 'b'], 'answer' => 'b'],
+            ['type' => 'fill_blank', 'question' => 'Q3', 'answer' => '7'],
+            ['type' => 'true_false', 'question' => 'Q4', 'answer' => 'True']]);
+        $tbse = exam_save(['title' => 'TBSE only', 'board' => 'TBSE', 'class_level' => '10', 'published' => true, 'fee_paise' => 0] + exam_defaults());
+        exam_add_items($tbse['id'], [['type' => 'true_false', 'question' => 'T', 'answer' => 'True']]);
+        $exam = exam_get($exam['id']);
+        $out['defaults'] = [exam_defaults()['one_by_one'], exam_defaults()['attempts'], exam_defaults()['fee_paise']];
+        $out['fits'] = [exam_fits_student($exam, $me), exam_fits_student(exam_get($tbse['id']), $me)];
+        $listed = array_values(array_filter(exams_public($me), function ($e) use ($me) { return exam_public_fits($e, $me); }));
+        $out['listed'] = array_map(function ($e) { return [$e['title'], $e['fee'], $e['fee_text']]; }, $listed);
+        $out['tbse'] = attempt_start(exam_get($tbse['id']), $me)[1];
+        $out['for'] = exam_for_text($exam);
+
+        // The fee: ₹10 until the admin changes it; nothing to pay with: no order.
+        $settings = [];
+        $out['fee'] = [exam_site_fee_paise($settings), exam_fee_paise($exam, $settings), exam_site_fee_paise(['exam_fee' => '25.5']),
+                       exam_fee_paise(['fee_paise' => 0] + $exam, $settings)];
+        $out['unpaid'] = attempt_start($exam, $me)[1];
+        $out['no_upi'] = exam_fee_start($exam, $me, $settings)[1];
+        $settings = ['upi_id' => 'school@okaxis'];
+        list($order) = exam_fee_start($exam, $me, $settings);
+        $out['order'] = [$order['product_id'], $order['amount_paise'], $order['status'], shop_is_exam_order($order), exam_fee_exam_id($order)];
+        $out['same_order'] = exam_fee_start($exam, $me, $settings)[0]['id'] === $order['id'];
+        $out['still_unpaid'] = attempt_start($exam, $me)[1];
+        db_update('site_orders', ['status' => 'approved'], ['id' => $order['id']]);     // the admin approved the UTR
+
+        // One question at a time.
+        list($a, $why) = attempt_start($exam, $me);
+        $q = $a['questions'];
+        $out['started'] = [$why, $a['order_id'] === $order['id'], $a['one_by_one'], $a['position'], $a['try_number'],
+                           array_column($q, 'text')];
+        $out['ticket_used'] = exam_fee_ticket($exam, 'mitu@example.test') === null;
+        attempt_save_answers($a, [$q[0]['id'] => '0', $q[1]['id'] => '1']);                       // only the question the student is on counts
+        $a = attempt_get($a['id']);
+        $out['saved'] = [(array) $a['answers'], $a['position']];
+        list(, $a) = attempt_step($a, [$q[0]['id'] => '0'], true);                               // Save & next
+        list(, $a) = attempt_step($a, [$q[0]['id'] => '1', $q[1]['id'] => '0'], true, true);    // Skip: Q1 cannot change, Q2 stays empty
+        list(, $a) = attempt_step($a, [$q[2]['id'] => ' 7 '], true);
+        $out['steps'] = [(array) $a['answers'], $a['position']];
+        $done = attempt_finish($a, [$q[0]['id'] => '1', $q[3]['id'] => '0']);                     // Q4 is the one they are on
+        $out['marks'] = [$done['correct'], $done['wrong'], $done['unanswered'], $done['score']];
+
+        // A retest: paid again; the first question goes to the end.
+        $out['retest_unpaid'] = attempt_start($exam, student_get('mitu@example.test'))[1];
+        list($order2) = exam_fee_start($exam, $me, $settings);
+        $out['order2'] = [$order2['id'] !== $order['id'], $order2['product_title']];
+        db_update('site_orders', ['status' => 'approved'], ['id' => $order2['id']]);
+        list($b) = attempt_start($exam, student_get('mitu@example.test'));
+        $out['retest'] = [array_column($b['questions'], 'text'), $b['try_number'], $b['answers'], $b['order_id'] === $order2['id']];
+        attempt_finish($b, []);
+        db_update('site_orders', ['status' => 'approved'], ['id' => exam_fee_start($exam, $me, $settings)[0]['id']]);
+        list($c) = attempt_start($exam, student_get('mitu@example.test'));
+        $out['retest2'] = array_column($c['questions'], 'text');
+
+        // The student's choice on the exams page.
+        $out['choice'] = student_set_choice('mitu@example.test', ['board' => 'TBSE', 'class_level' => '13', 'subject' => 'Science', 'chapter' => '']);
+        $out['emails'] = [shop_unlocks($order), shop_unlocks(['product_id' => 'abc'])];
+
+        // A database of version 9: exams left at one attempt allow any number (each attempt is paid now).
+        db_run("UPDATE site_meta SET value = '9' WHERE name = 'schema'");
+        db_run('UPDATE site_exams SET attempts_allowed = 1 WHERE id = ?', [$exam['id']]);
+        db_run('UPDATE site_exams SET attempts_allowed = 3 WHERE id = ?', [$tbse['id']]);
+        db_prepare(db(), false);
+        $out['upgrade'] = [db_value("SELECT value FROM site_meta WHERE name = 'schema'"), exam_get($exam['id'])['attempts'], exam_get($tbse['id'])['attempts']];
+        echo json_encode($out, JSON_UNESCAPED_UNICODE);
+        """
+        result = subprocess.run(["php", "-r", script], capture_output=True, text=True, cwd=HTML_SITE)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        data = json.loads(result.stdout)
+        self.assertEqual(data["me"], ["CBSE", "10", "Mathematics", "Real Numbers"])
+        self.assertEqual(data["defaults"], [True, 0, -1])
+        self.assertEqual(data["fits"], [True, False])
+        self.assertEqual(data["listed"], [["Real Numbers – Test", 1000, "₹10"]])
+        self.assertIn("This exam is for TBSE · Class 10 students", data["tbse"])
+        self.assertEqual(data["for"], "cbse · Class 10 · Mathematics · Real Numbers")
+        self.assertEqual(data["fee"], [1000, 1000, 2550, 0])
+        self.assertEqual(data["unpaid"], "pay")
+        self.assertIn("not open right now", data["no_upi"])
+        self.assertEqual(data["order"][:3], [f"exam:1", 1000, "awaiting_payment"])
+        self.assertEqual(data["order"][3:], [True, 1])
+        self.assertTrue(data["same_order"])
+        self.assertEqual(data["still_unpaid"], "pay")
+        self.assertEqual(data["started"], ["", True, True, 0, 1, ["Q1", "Q2", "Q3", "Q4"]])
+        self.assertTrue(data["ticket_used"])
+        self.assertEqual(len(data["saved"][0]), 1)
+        self.assertEqual(data["saved"][1], 0)
+        self.assertEqual(list(data["steps"][0].values()), [0, "7"])
+        self.assertEqual(data["steps"][1], 3)
+        self.assertEqual(data["marks"], [3, 0, 1, 3.0])  # Q1, Q3, Q4 right; Q2 skipped; Q1 could not be changed at the end
+        self.assertEqual(data["retest_unpaid"], "pay")
+        self.assertEqual(data["order2"], [True, "Exam fee – Real Numbers – Test (retest 1)"])
+        self.assertEqual(data["retest"][0], ["Q2", "Q3", "Q4", "Q1"])  # the first question goes last
+        self.assertEqual(data["retest"][1:], [2, [], True])
+        self.assertEqual(data["retest2"], ["Q3", "Q4", "Q1", "Q2"])
+        self.assertEqual(data["choice"], {"board": "TBSE", "class_level": "", "subject": "Science", "chapter": ""})
+        self.assertEqual(data["emails"], ["the exam", "the download"])
+        self.assertEqual(data["upgrade"], ["10", 0, 3])
+
     def test_no_locked_aggregates(self):
         """PostgreSQL refuses SELECT MAX(…) … FOR UPDATE (making a group failed there): lock a row, not an aggregate."""
         for path in HTML_SITE.glob("*.php"):
@@ -570,7 +688,8 @@ echo json_encode(['rows' => $rows, 'parts' => $parts, 'sql' => $out]);
                    'board' => 'WBBSE', 'class_level' => '9', 'institution' => '', 'guardian_email' => ''];
         $out['create'] = [student_create($fields, 'secret-pass-1'), student_create($fields, 'other-pass-2')];
         $out['login'] = [(bool) student_check_password('RINA@example.test', 'secret-pass-1'), student_check_password('rina@example.test', 'nope')];
-        $exam = exam_save(['title' => 'Science – Test 1', 'duration' => 5, 'shuffle' => false, 'shuffle_options' => false, 'negative' => 0.25] + exam_defaults());
+        $exam = exam_save(['title' => 'Science – Test 1', 'duration' => 5, 'shuffle' => false, 'shuffle_options' => false, 'negative' => 0.25,
+                           'attempts' => 1, 'fee_paise' => 0, 'one_by_one' => false] + exam_defaults());
         $out['added'] = exam_add_items($exam['id'], [
             ['type' => 'mcq', 'question' => '2 + 2 = ?', 'options' => ['3', '4', '5'], 'answer' => 'b'],
             ['type' => 'true_false', 'question' => 'The Sun is a star.', 'answer' => 'True'],
@@ -638,7 +757,7 @@ echo json_encode(['rows' => $rows, 'parts' => $parts, 'sql' => $out]);
             return student_get($email);
         };
         $make = function ($fields) {
-            $e = exam_save($fields + ['title' => 'T', 'shuffle' => false, 'shuffle_options' => false] + exam_defaults());
+            $e = exam_save($fields + ['title' => 'T', 'shuffle' => false, 'shuffle_options' => false, 'fee_paise' => 0, 'one_by_one' => false] + exam_defaults());
             exam_add_items($e['id'], [['type' => 'mcq', 'question' => '2 + 2 = ?', 'options' => ['3', '4'], 'answer' => 'b'],
                                       ['type' => 'true_false', 'question' => 'The Sun is a star.', 'answer' => 'True']]);
             exam_change($e['id'], function ($x) { $x['published'] = true; return $x; });
@@ -802,7 +921,7 @@ echo json_encode(['rows' => $rows, 'parts' => $parts, 'sql' => $out]);
         self.assertEqual(data["plain"], "For an outstanding performance in Light, Science, scoring 96%. Keep learning and keep shining!")
         self.assertEqual(data["noai"], "no AI key")
         self.assertEqual(data["render2"], [True, True, True, True, True, True, True])   # logo, class, details; the grade only on older ones
-        self.assertEqual(data["upgrade"], ["9", True, True, 1, ""])
+        self.assertEqual(data["upgrade"], ["10", True, True, 1, ""])
         self.assertTrue((HTML_SITE / "assets" / "cert-logo.webp").read_bytes()[8:12] == b"WEBP")
 
     @skipUnless(shutil.which("php"), "PHP is not installed")
@@ -903,7 +1022,7 @@ echo json_encode(['rows' => $rows, 'parts' => $parts, 'sql' => $out]);
                 return student_get($email);
             };
             $e = exam_save(['title' => 'Class 9 Maths – Test 1', 'subject' => 'Maths', 'attempts' => 0, 'pass_percent' => 50, 'lock' => false,
-                            'shuffle' => false, 'shuffle_options' => false] + exam_defaults());
+                            'shuffle' => false, 'shuffle_options' => false, 'fee_paise' => 0, 'one_by_one' => false] + exam_defaults());
             exam_add_items($e['id'], [['type' => 'mcq', 'question' => '2 + 2 = ?', 'options' => ['3', '4'], 'answer' => 'b'],
                                       ['type' => 'mcq', 'question' => '3 + 3 = ?', 'options' => ['6', '7'], 'answer' => 'a'],
                                       ['type' => 'mcq', 'question' => '5 + 5 = ?', 'options' => ['9', '10'], 'answer' => 'b'],
@@ -1250,7 +1369,7 @@ echo json_encode($out);
         self.assertEqual(data["others"], [None, 1, 1])
         self.assertEqual(data["remove"], [True, False, 0])           # sold: hidden, not deleted
         self.assertEqual(data["remove2"], ["“Unsold” was removed.", None, "This item is not on sale.", 0])
-        self.assertEqual(data["upgrade"], ["9", 0, 0])
+        self.assertEqual(data["upgrade"], ["10", 0, 0])
 
     @skipUnless(shutil.which("php"), "PHP is not installed")
     def test_payments_approved_by_the_ai_only_when_every_check_passes(self):

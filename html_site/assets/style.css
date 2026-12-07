@@ -761,3 +761,24 @@ a.admin-tile-title:hover { text-decoration: underline; }
 .tick-list li { padding: 6px 0 6px 30px; position: relative; }
 .tick-list li::before { content: "✓"; position: absolute; left: 0; top: 6px; width: 20px; height: 20px; border-radius: 50%; background: var(--green); color: #fff; font-size: .75rem; display: grid; place-items: center; font-weight: 800; }
 .portal-side-art { display: block; width: 100%; height: auto; border-radius: 12px; margin: -4px 0 14px; background: var(--brand-soft); }
+
+/* Exams page: the student's board, class, subject and chapter. */
+.exam-choice { margin: 0 0 24px; }
+.exam-choice-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 16px; }
+.exam-choice select { width: 100%; }
+.exam .exam-chapter { margin: -4px 0 8px; }
+.exam .meta .exam-fee { font-weight: 700; color: var(--brand-dark); }
+@media (max-width: 760px) { .exam-choice-grid { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 420px) { .exam-choice-grid { grid-template-columns: 1fr; } }
+.reg-choice { border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px 14px; margin: 4px 0 18px; min-width: 0; }
+.reg-choice legend { font-weight: 700; padding: 0 6px; }
+
+/* One question at a time. */
+.exam-progress { height: 8px; border-radius: 99px; background: var(--line); overflow: hidden; margin: 0 0 16px; }
+.exam-progress span { display: block; height: 100%; background: var(--brand); border-radius: 99px; transition: width .3s; }
+.exam-step-nav { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; margin: 0 0 8px; }
+.exam-step-nav .btn { min-width: 150px; }
+.exam-step-nav .btn[disabled] { opacity: .55; cursor: not-allowed; }
+.exam-end h2 { margin-top: 0; }
+.retest-box { margin: 22px 0 0; padding: 16px 18px; border-radius: 12px; background: var(--brand-soft); text-align: center; }
+.retest-box p { margin: 0 0 12px; }

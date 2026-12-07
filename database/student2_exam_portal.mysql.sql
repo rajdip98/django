@@ -25,6 +25,8 @@ CREATE TABLE IF NOT EXISTS site_students (
   reset_until BIGINT NULL,
   created_at DATETIME NOT NULL,
   section VARCHAR(40) NOT NULL DEFAULT '',
+  subject VARCHAR(100) NOT NULL DEFAULT '',
+  chapter VARCHAR(150) NOT NULL DEFAULT '',
   PRIMARY KEY (email)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -48,6 +50,9 @@ CREATE TABLE IF NOT EXISTS site_exams (
   lock_screen SMALLINT NOT NULL DEFAULT 1,
   lock_limit INTEGER NOT NULL DEFAULT 3,
   group_ids VARCHAR(500) NOT NULL DEFAULT '',
+  board VARCHAR(60) NOT NULL DEFAULT '',
+  fee_paise INTEGER NOT NULL DEFAULT -1,
+  one_by_one SMALLINT NOT NULL DEFAULT 1,
   PRIMARY KEY (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -96,6 +101,10 @@ CREATE TABLE IF NOT EXISTS site_attempts (
   lock_limit INTEGER NOT NULL DEFAULT 0,
   leaves INTEGER NOT NULL DEFAULT 0,
   lock_state VARCHAR(2000) NOT NULL DEFAULT '',
+  one_by_one SMALLINT NOT NULL DEFAULT 0,
+  position INTEGER NOT NULL DEFAULT 0,
+  try_number INTEGER NOT NULL DEFAULT 1,
+  order_id VARCHAR(24) NOT NULL DEFAULT '',
   PRIMARY KEY (id),
   KEY site_attempts_student (email, exam_id),
   KEY site_attempts_done (status, submitted)

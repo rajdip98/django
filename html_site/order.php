@@ -6,6 +6,7 @@
  *   approved              the download (order.php?id=…&download=1), as often as needed
  *   not approved          the reason, and how to reach us
  * order.php?qr=<order id> sends the UPI QR code picture.
+ * An exam fee (exam-store.php) is an order too: once approved it unlocks one attempt of the exam.
  */
 
 require __DIR__ . '/site-layout.php';
@@ -49,7 +50,7 @@ try {
     }
 
     // The file of an approved order.
-    if (isset($_GET['download'])) {
+    if (isset($_GET['download']) && !shop_is_exam_order($order)) {
         $product = shop_product($order['product_id']);
         $file = $product ? shop_path('files', $product['file_path']) : null;
         if ($order['status'] !== 'approved') {
@@ -83,7 +84,10 @@ try {
         }
         site_redirect('order.php?id=' . $order['id']);
     }
-    $product = shop_product($order['product_id']);
+    $isExam = shop_is_exam_order($order);
+    $product = $isExam ? null : shop_product($order['product_id']);
+    $exam = $isExam ? exam_get(exam_fee_exam_id($order)) : null;
+    $usedBy = $isExam ? db_one('SELECT id, status FROM site_attempts WHERE order_id = ?', [$order['id']]) : null;
 } catch (DbUnavailable | PDOException $e) {
     page_start('Order', 'shop'); ?>
     <section class="section"><div class="container narrow"><div class="card">
@@ -122,20 +126,22 @@ function order_utr_form($order, $upi, $typed, $again) { ?>
             <input id="paid_from" name="paid_from" maxlength="100" placeholder="Your UPI ID or the name on your bank account" value="<?= h($again ? $order['paid_from'] : '') ?>">
           </div>
           <button class="btn btn-primary" type="submit" data-busy="Checking your payment… (this can take a minute)"><?= $again ? 'Send the corrected details' : 'I have paid – send the UTR' ?></button>
-          <p class="small muted" style="margin-top:10px">Please send only real payment details: every UTR is checked against our UPI account before the download opens.</p>
+          <p class="small muted" style="margin-top:10px">Please send only real payment details: every UTR is checked against our UPI account before <?= h(shop_unlocks($order)) ?> opens.</p>
         </form>
 <?php }
 
-page_start('Order ' . $code, 'shop'); ?>
+page_start('Order ' . $code, $isExam ? 'exams' : 'shop'); ?>
     <section class="page-head"><div class="container">
-      <p><a class="page-head-back" href="shop.php">← Shop</a></p>
+      <p><?php if ($isExam): ?><a class="page-head-back" href="<?= $exam ? 'exam.php?id=' . (int) $exam['id'] : 'exams.html' ?>">← The exam</a><?php else: ?><a class="page-head-back" href="shop.php">← Shop</a><?php endif; ?></p>
       <h1><?= h($order['product_title']) ?></h1>
-      <p>Order <?= h($code) ?> · <?= h($amount) ?> · <span class="tag <?= $statusTag ?>"><?= h(SHOP_STATUSES[$order['status']]) ?></span></p>
+      <p>Order <?= h($code) ?> · <?= h($amount) ?> · <span class="tag <?= $statusTag ?>"><?= h($isExam && $order['status'] === 'approved' ? 'Approved – exam unlocked' : SHOP_STATUSES[$order['status']]) ?></span></p>
     </div></section>
     <section class="section"><div class="container narrow">
       <?php if ($flash): ?><p class="notice <?= strpos($flash, '✓') === 0 ? 'notice-info' : 'admin-error' ?>" role="status"><?= h(preg_replace('/^✓ /u', '', $flash)) ?></p><?php endif; ?>
 
 <?php if ($order['status'] === 'awaiting_payment'): ?>
+      <?php if ($isExam): ?><p class="notice notice-info">💳 The fee of this exam is <strong><?= h($amount) ?></strong> for one attempt. Pay it by UPI,
+        send the UTR number, and the exam opens as soon as the payment is confirmed.</p><?php endif; ?>
       <div class="card shop-pay">
         <h2>Step 1 · Pay <?= h($amount) ?> by UPI</h2>
         <?php if (!shop_can_pay($settings)): ?>
@@ -172,12 +178,33 @@ page_start('Order ' . $code, 'shop'); ?>
         <h2>⏳ We are checking your payment</h2>
         <p>Thank you! We received UTR <strong><?= h($order['utr']) ?></strong> on <?= h($order['submitted_at']) ?>.
           We check every payment in our UPI account. You get an email at <strong><?= h($order['email']) ?></strong>
-          as soon as the download is unlocked (usually within a few hours).</p>
-        <p class="small muted">The download will appear here and in <a href="student.php#purchases">My account → My purchases</a>.</p>
+          as soon as <?= $isExam ? 'the exam' : 'the download' ?> is unlocked (usually within a few hours).</p>
+        <p class="small muted"><?= $isExam ? 'The Start button will appear here and on the exam’s page.' : 'The download will appear here and in <a href="student.php#purchases">My account → My purchases</a>.' ?></p>
         <details class="shop-again">
           <summary>Typed a wrong UTR or sent the wrong screenshot? Correct it</summary>
           <?php order_utr_form($order, $upi, $typed, true); ?>
         </details>
+      </div>
+
+<?php elseif ($order['status'] === 'approved' && $isExam): ?>
+      <div class="card shop-ready">
+        <?php if ($usedBy): ?>
+        <h2>✅ This fee was used</h2>
+        <p>You used this payment for an attempt of <strong><?= h($exam ? $exam['title'] : $order['product_title']) ?></strong>.</p>
+        <p class="btn-row"><a class="btn btn-primary" href="exam.php?<?= $usedBy['status'] === 'open' ? 'attempt' : 'result' ?>=<?= h($usedBy['id']) ?>"><?= $usedBy['status'] === 'open' ? 'Back to the exam' : 'See the result' ?></a>
+          <?php if ($exam): ?><a class="btn btn-ghost" href="exam.php?id=<?= (int) $exam['id'] ?>">The exam’s page (retest)</a><?php endif; ?></p>
+        <?php else: ?>
+        <h2>✅ Your exam is unlocked</h2>
+        <p>Your payment was approved. Thank you! You can take <strong><?= h($exam ? $exam['title'] : $order['product_title']) ?></strong> once with this fee.</p>
+        <?php if ($order['admin_note'] !== ''): ?><p class="notice notice-info"><?= h($order['admin_note']) ?></p><?php endif; ?>
+        <?php if ($exam && $exam['published']): ?>
+        <form method="post" action="exam.php"><?= site_csrf_field() ?><input type="hidden" name="exam" value="<?= (int) $exam['id'] ?>">
+          <button class="btn btn-primary btn-lg" name="action" value="start">Start the exam now</button></form>
+        <p class="small muted">The timer starts when you press Start. <a href="exam.php?id=<?= (int) $exam['id'] ?>">Read the exam’s rules first</a>.</p>
+        <?php else: ?>
+        <p class="notice admin-error">This exam is closed just now. Please <a href="contact.html">contact us</a> with the order number <strong><?= h($code) ?></strong>.</p>
+        <?php endif; ?>
+        <?php endif; ?>
       </div>
 
 <?php elseif ($order['status'] === 'approved'): ?>
@@ -197,10 +224,13 @@ page_start('Order ' . $code, 'shop'); ?>
 <?php else: ?>
       <div class="card">
         <h2>We could not confirm this payment</h2>
-        <p>We could not find your payment of <?= h($amount) ?><?= $order['utr'] !== '' ? ' with UTR <strong>' . h($order['utr']) . '</strong>' : '' ?>, so the download stays locked.</p>
+        <p>We could not find your payment of <?= h($amount) ?><?= $order['utr'] !== '' ? ' with UTR <strong>' . h($order['utr']) . '</strong>' : '' ?>, so <?= $isExam ? 'the exam' : 'the download' ?> stays locked.</p>
         <?php if ($order['admin_note'] !== ''): ?><p class="notice admin-error">Reason: <?= h($order['admin_note']) ?></p><?php endif; ?>
         <p>If you did pay, please <a href="contact.html">contact us</a> with the order number <strong><?= h($code) ?></strong> and the screenshot of the payment, and we will look again.</p>
-        <?php if ($product && $product['published']): ?>
+        <?php if ($isExam && $exam && $exam['published']): ?>
+        <form method="post" action="exam.php"><?= site_csrf_field() ?><input type="hidden" name="exam" value="<?= (int) $exam['id'] ?>">
+          <button class="btn btn-ghost btn-sm" name="action" value="start">Pay again</button></form>
+        <?php elseif ($product && $product['published']): ?>
         <form method="post" action="shop.php"><?= site_csrf_field() ?><input type="hidden" name="action" value="buy"><input type="hidden" name="id" value="<?= h($product['id']) ?>">
           <button class="btn btn-ghost btn-sm" type="submit">Make a new order</button></form>
         <?php endif; ?>

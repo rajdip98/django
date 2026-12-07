@@ -36,6 +36,8 @@ $type = in_array($_POST['learner_type'] ?? '', LEARNER_TYPES, true) ? $_POST['le
 $board = form_one_line($_POST['board'] ?? '', 40);
 $class = (string) ($_POST['class_level'] ?? '');
 $class = ctype_digit($class) && (int) $class >= 1 && (int) $class <= 12 ? $class : '';
+$subject = form_one_line($_POST['subject'] ?? '', 100);
+$chapter = form_one_line($_POST['chapter'] ?? '', 150);
 $school = form_one_line($_POST['institution'] ?? '', 200);
 $guardian = strtolower(form_one_line($_POST['guardian_email'] ?? '', 254));
 $password = (string) ($_POST['password'] ?? '');
@@ -51,6 +53,9 @@ if (strlen($password) < 8) {
 }
 if ($password !== (string) ($_POST['password2'] ?? '')) {
     form_reply(400, false, 'The two passwords are not the same.');
+}
+if ($type === 'school' && ($board === '' || $class === '' || $subject === '' || $chapter === '')) {
+    form_reply(400, false, 'Please choose your board, class, subject and chapter: your exams are made for them.');
 }
 if ($guardian !== '' && !filter_var($guardian, FILTER_VALIDATE_EMAIL)) {
     form_reply(400, false, 'The parent / guardian email address is not valid.');
@@ -74,6 +79,7 @@ if (form_rate_limited($dir, 'register', 5)) {
 $why = student_create([
     'email' => $email, 'first_name' => $first, 'last_name' => $last, 'phone' => $phone, 'learner_type' => $type,
     'board' => $board, 'class_level' => $class, 'institution' => $school, 'guardian_email' => $guardian,
+    'subject' => $subject, 'chapter' => $chapter,
 ], $password);
 if ($why === 'exists') {
     form_reply(400, false, 'There is already an account with this email address. Please log in.', ['redirect' => 'login.html']);
@@ -94,7 +100,8 @@ $siteName = form_one_line($settings['site_name'] ?? 'Student Cart Online', 80);
 form_mail($settings, $settings['to'] ?? '', "[$siteName] New registration – $first $last",
     "A student registered on the website.\n\nName: $first $last\nEmail: $email\n" .
     ($phone !== '' ? "Phone: $phone\n" : '') . "I am a: $type\n" . ($board !== '' ? "Board: $board\n" : '') .
-    ($class !== '' ? "Class: $class\n" : '') . ($school !== '' ? "School / college: $school\n" : '') .
+    ($class !== '' ? "Class: $class\n" : '') . ($subject !== '' ? "Subject: $subject\n" : '') . ($chapter !== '' ? "Chapter: $chapter\n" : '') .
+    ($school !== '' ? "School / college: $school\n" : '') .
     "\nAll registrations: https://$site/admin.php?view=registrations\n",
     $email);
 form_mail($settings, $email, "Welcome to $siteName",

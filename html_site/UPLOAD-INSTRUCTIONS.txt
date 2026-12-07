@@ -50,8 +50,9 @@ Pages
   marksheet.php   A student's marksheet (print or save as PDF)
   library.php     The study library: PDFs of books, notes and question banks
                   the teachers upload, for signed-in students
-  order.php       An order: pay by UPI QR code, send the UTR, download once
-                  the admin has approved the payment
+  order.php       An order or an exam fee: pay by UPI QR code, send the UTR;
+                  once the admin has approved the payment, download the item
+                  or start the exam
   admin-tools.php, admin-exams.php, admin-extras.php, exam-store.php,
   site-layout.php, site-db.php, cert-store.php, reply-store.php,
   admin-shop.php, shop-store.php, db-export.php, school-store.php,
@@ -167,6 +168,27 @@ file for you.)
      second phone or computer.
   4. Students open https://studentcartonline.in/exams.html, register, and take
      the exam. Their results are in the admin → Results.
+
+     BOARD, CLASS, SUBJECT, CHAPTER: students register with their board (CBSE,
+     TBSE…), class, subject and chapter, and the Exams page lists only the
+     exams made for them (they can change the subject and chapter there). In
+     the exam's settings choose its Board, Class, Subject and Chapter; leave
+     one empty for an exam that is for all of them.
+     FEE FOR EACH TEST: every attempt is paid once before it starts, ₹10 at
+     first. Change it in the admin → Settings → Payment Settings → "Exam fee"
+     (0 = free); an exam can have its own fee in its settings. The student
+     presses "Pay ₹10 and start", scans your UPI QR code (the same one as the
+     shop: upload it first), and sends the UTR and a screenshot. You approve
+     it in the admin → Shop → Orders (or the AI does, if you turned that on),
+     the student gets an email, and the exam opens.
+     ONE QUESTION AT A TIME (on for every new exam): the student sees only
+     the question they are on, answers it and presses "Save & next", or
+     "Skip". They cannot go back. In full screen the next question comes
+     without leaving full screen.
+     RETEST: the result page has a "Retest" button (paid again). The retest
+     has the same questions in a new order: the first question goes to the
+     end and every other question moves up one place. "Attempts per student"
+     (0 = no limit) caps how many times one student can take it.
   5. Certificates are made by themselves: the moment a logged-in student's
      exam ends, their certificate is made from their marks (90%+ Excellence,
      75%+ Merit, a pass Achievement, below the pass mark Participation) and

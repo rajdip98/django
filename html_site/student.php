@@ -205,7 +205,7 @@ if ($action === 'forgot' || $action === 'reset') {
 // My account
 $flash = site_flash();
 $results = results_for($student['email']);
-$exams = exams_public($student);
+$exams = array_values(array_filter(exams_public($student), function ($e) use ($student) { return exam_public_fits($e, $student); }));
 $certs = certs_for_email($student['email']);
 $settings = contact_settings();
 $inbox = $notices = [];
@@ -365,7 +365,7 @@ page_start('My account', 'account'); ?>
 
       <?php if (site_addon('shop', $settings) || $purchases): ?>
       <div class="admin-section" id="purchases">
-        <div class="admin-head"><h2>My purchases</h2><a href="shop.php">Shop →</a></div>
+        <div class="admin-head"><h2>My purchases &amp; exam fees</h2><?php if (site_addon('shop', $settings)): ?><a href="shop.php">Shop →</a><?php endif; ?></div>
         <?php if (!$purchases): ?><p class="muted">You have not bought anything yet. See our <a href="shop.php">e-books, notes and question banks</a>.</p><?php else: ?>
         <div class="admin-table"><table>
           <thead><tr><th>Date</th><th>Item</th><th>Price</th><th>Status</th><th><span class="visually-hidden">Open</span></th></tr></thead>
@@ -374,7 +374,8 @@ page_start('My account', 'account'); ?>
             <tr><td class="nowrap"><?= h(substr($o['created_at'], 0, 10)) ?></td><td><?= h($o['product_title']) ?></td>
               <td class="nowrap"><?= h(shop_rupees($o['amount_paise'])) ?></td>
               <td><span class="tag <?= ['awaiting_payment' => 'tag-orange', 'submitted' => '', 'approved' => 'tag-green', 'rejected' => 'tag-red'][$o['status']] ?>"><?= h(SHOP_STATUSES[$o['status']]) ?></span></td>
-              <td class="admin-actions"><?php if ($o['status'] === 'approved'): ?><a class="btn btn-primary btn-sm" href="order.php?id=<?= h($o['id']) ?>&amp;download=1">⬇ Download</a>
+              <td class="admin-actions"><?php if ($o['status'] === 'approved' && shop_is_exam_order($o)): ?><a class="btn btn-ghost btn-sm" href="order.php?id=<?= h($o['id']) ?>">Open</a>
+                <?php elseif ($o['status'] === 'approved'): ?><a class="btn btn-primary btn-sm" href="order.php?id=<?= h($o['id']) ?>&amp;download=1">⬇ Download</a>
                 <?php elseif ($o['status'] === 'awaiting_payment'): ?><a class="btn btn-primary btn-sm" href="order.php?id=<?= h($o['id']) ?>">Pay now</a>
                 <?php else: ?><a class="btn btn-ghost btn-sm" href="order.php?id=<?= h($o['id']) ?>">Open</a><?php endif; ?></td></tr>
           <?php endforeach; ?>

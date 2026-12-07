@@ -80,36 +80,163 @@ var SITE = {
       if (/^(exam\.php\?id=\d+|student\.php|exams\.html|library\.php|marksheet\.php|shop\.php(\?id=[a-f0-9]{16})?|order\.php\?id=[a-f0-9]{24})$/.test(next)) input.value = next;
     });
 
-    // Exams page: the open exams (written in the website admin).
+    // Board, class, subject and chapter: "Class 10" and "10" are the same class, "cbse" and "CBSE" the same board.
+    var norm = function (v) {
+      return String(v || "").toLowerCase().replace(/^\s*(class|std\.?|standard)\s*/, "").replace(/\s+/g, " ").trim();
+    };
+    var same = function (examValue, mine) { return !examValue || !mine || norm(examValue) === norm(mine); };
+    var fitsClass = function (e, me) {           // the exam is for the student's board and class (or for all)
+      return (!e.board || norm(e.board) === norm(me.board)) && (!e.class_level || norm(e.class_level) === norm(me.class_level));
+    };
+    var uniq = function (list) {
+      var seen = {}, out = [];
+      list.forEach(function (v) { if (v && !seen[norm(v)]) { seen[norm(v)] = 1; out.push(v); } });
+      return out.sort(function (a, b) { return a.localeCompare(b); });
+    };
+    var fillOptions = function (select, values, emptyText, keep) {
+      select.innerHTML = "";
+      var first = el("option", "", emptyText);
+      first.value = "";
+      select.appendChild(first);
+      var found = false;
+      values.forEach(function (v) {
+        var o = el("option", "", v);
+        o.value = v;
+        if (keep && norm(v) === norm(keep)) { o.selected = true; found = true; }
+        select.appendChild(o);
+      });
+      if (keep && !found) {                       // the student's own choice stays, even if no exam has it yet
+        var mine = el("option", "", keep);
+        mine.value = keep;
+        mine.selected = true;
+        select.appendChild(mine);
+      }
+    };
+
+    // Register page: board, class, subject and chapter are needed for school students; the
+    // subjects and chapters of the open exams are offered as the student types.
+    var regChoice = document.querySelector("[data-reg-choice]");
+    if (regChoice) {
+      var regForm = regChoice.closest("form");
+      var typeSel = regForm.querySelector("#learner_type");
+      var setNeeded = function () {
+        var school = !typeSel || typeSel.value === "school";
+        regChoice.querySelectorAll("[data-school-only]").forEach(function (f) { f.required = school; });
+      };
+      if (typeSel) typeSel.addEventListener("change", setNeeded);
+      setNeeded();
+      if (window.fetch) fetch("exam.php?list=1", { cache: "no-store", headers: { "Accept": "application/json" } })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (data) {
+          var exams = (data && data.exams) || [];
+          var f = regForm.elements;
+          var refresh = function () {
+            var me = { board: f.board.value, class_level: f.class_level.value };
+            var mine = exams.filter(function (e) { return fitsClass(e, me); });
+            var put = function (id, values) {
+              var dl = document.getElementById(id);
+              dl.innerHTML = "";
+              values.forEach(function (v) { var o = el("option"); o.value = v; dl.appendChild(o); });
+            };
+            put("subject-list", uniq(mine.map(function (e) { return e.subject; })));
+            put("chapter-list", uniq(mine.filter(function (e) { return same(e.subject, f.subject.value); }).map(function (e) { return e.chapter; })));
+          };
+          ["board", "class_level", "subject"].forEach(function (n) {
+            f[n].addEventListener("change", refresh);
+            f[n].addEventListener("input", refresh);
+          });
+          refresh();
+        })
+        .catch(function () {});
+    }
+
+    // Exams page: the open exams (written in the website admin). A signed-in student chooses their
+    // board, class, subject and chapter (kept with their account) and sees the exams made for them.
     var list = document.querySelector("[data-exam-list]");
     if (list) {
       var empty = document.querySelector("[data-exam-empty]");
+      var choice = document.querySelector("[data-exam-choice]");
       var showEmpty = function () { list.innerHTML = ""; if (empty) empty.hidden = false; };
+      var card = function (e) {
+        var c = el("div", "card exam");
+        var tags = el("div");
+        if (e.board) tags.appendChild(el("span", "tag tag-green", e.board));
+        if (e.class_level) tags.appendChild(el("span", "tag tag-orange", /^\d+$/.test(e.class_level) ? "Class " + e.class_level : e.class_level));
+        if (e.subject) tags.appendChild(el("span", "tag", e.subject));
+        c.appendChild(tags);
+        c.appendChild(el("h3", "", e.title));
+        if (e.chapter) c.appendChild(el("p", "small muted exam-chapter", "Chapter: " + e.chapter));
+        var meta = el("div", "meta");
+        meta.appendChild(el("span", "", "⏱️ " + e.duration + " min"));
+        meta.appendChild(el("span", "", "❓ " + e.questions + " questions"));
+        if (e.marks) meta.appendChild(el("span", "", "🏅 " + e.marks + " marks"));
+        meta.appendChild(el("span", e.fee > 0 ? "exam-fee" : "", e.fee > 0 ? "💳 " + e.fee_text : "Free"));
+        c.appendChild(meta);
+        if (e.description) c.appendChild(el("p", "muted", e.description.length > 160 ? e.description.slice(0, 157) + "…" : e.description));
+        var a = el("a", "btn btn-primary btn-sm", "Take this exam");
+        a.href = e.url;
+        c.appendChild(a);
+        return c;
+      };
+      var show = function (exams) {
+        if (!exams.length) { showEmpty(); return; }
+        if (empty) empty.hidden = true;
+        list.innerHTML = "";
+        exams.forEach(function (e) { list.appendChild(card(e)); });
+      };
       if (!window.fetch) showEmpty();
       else fetch("exam.php?list=1", { cache: "no-store", headers: { "Accept": "application/json" } })
         .then(function (r) { return r.ok ? r.json() : null; })
         .then(function (data) {
           var exams = (data && data.exams) || [];
-          if (!exams.length) { showEmpty(); return; }
-          list.innerHTML = "";
-          exams.forEach(function (e) {
-            var card = el("div", "card exam");
-            var tags = el("div");
-            if (e.subject) tags.appendChild(el("span", "tag", e.subject));
-            if (e.class_level) tags.appendChild(el("span", "tag tag-orange", "Class " + e.class_level));
-            card.appendChild(tags);
-            card.appendChild(el("h3", "", e.title));
-            var meta = el("div", "meta");
-            meta.appendChild(el("span", "", "⏱️ " + e.duration + " min"));
-            meta.appendChild(el("span", "", "❓ " + e.questions + " questions"));
-            if (e.marks) meta.appendChild(el("span", "", "🏅 " + e.marks + " marks"));
-            card.appendChild(meta);
-            if (e.description) card.appendChild(el("p", "muted", e.description.length > 160 ? e.description.slice(0, 157) + "…" : e.description));
-            var a = el("a", "btn btn-primary btn-sm", "Take this exam");
-            a.href = e.url;
-            card.appendChild(a);
-            list.appendChild(card);
+          var me = data && data.me;
+          if (!me || !choice) {
+            if (choice && !me) {
+              var hint = document.querySelector("[data-exam-signin]");
+              if (hint) hint.hidden = false;
+            }
+            show(exams);
+            return;
+          }
+          choice.hidden = false;
+          var f = choice.elements;
+          fillOptions(f.board, data.boards || [], "— choose your board —", me.board);
+          for (var n = 1; n <= 12; n++) {
+            var o = el("option", "", "Class " + n);
+            o.value = String(n);
+            if (norm(me.class_level) === String(n)) o.selected = true;
+            f.class_level.appendChild(o);
+          }
+          var saveTimer = null;
+          var save = function () {
+            var body = new FormData();
+            body.set("action", "choose");
+            body.set("csrf", me.csrf);
+            ["board", "class_level", "subject", "chapter"].forEach(function (k) { body.set(k, f[k].value); });
+            fetch("exam.php", { method: "POST", body: body, credentials: "same-origin" }).catch(function () {});
+          };
+          var render = function (keepSubject, keepChapter) {
+            var now = { board: f.board.value, class_level: f.class_level.value };
+            var mine = exams.filter(function (e) { return fitsClass(e, now); });
+            fillOptions(f.subject, uniq(mine.map(function (e) { return e.subject; })), "All subjects", keepSubject);
+            var bySubject = mine.filter(function (e) { return same(e.subject, f.subject.value); });
+            fillOptions(f.chapter, uniq(bySubject.map(function (e) { return e.chapter; })), "All chapters", keepChapter);
+            var shown = bySubject.filter(function (e) { return same(e.chapter, f.chapter.value); });
+            var need = choice.querySelector("[data-choice-need]");
+            if (need) need.hidden = !!(f.board.value && f.class_level.value);
+            var sum = choice.querySelector("[data-choice-sum]");
+            if (sum) sum.textContent = shown.length + (shown.length === 1 ? " exam" : " exams") + " for you";
+            show(shown);
+          };
+          render(me.subject, me.chapter);
+          choice.addEventListener("change", function (e) {
+            if (e.target === f.board || e.target === f.class_level) render(f.subject.value, f.chapter.value);
+            else if (e.target === f.subject) render(f.subject.value, "");
+            else render(f.subject.value, f.chapter.value);
+            clearTimeout(saveTimer);
+            saveTimer = setTimeout(save, 400);
           });
+          choice.addEventListener("submit", function (e) { e.preventDefault(); save(); });
         })
         .catch(showEmpty);
     }
@@ -121,12 +248,23 @@ var SITE = {
       var timer = document.querySelector("[data-seconds-left]");
       var answeredEl = document.querySelector("[data-answered]");
       var note = examForm.querySelector("[data-unanswered-note]");
-      var names = {};
-      Array.prototype.forEach.call(examForm.elements, function (f) {
-        if (/^q\[/.test(f.name)) names[f.name] = true;
-      });
-      var total = Object.keys(names).length;
-      var submitting = false, dirty = false, saveTimer = null;
+      // One question at a time (data-one): only the question the student is on is in the page.
+      var one = examForm.getAttribute("data-one") === "1";
+      var stepBox = examForm.querySelector("[data-step-box]");
+      var names = {}, total = 0, before = 0;
+      var findNames = function () {
+        names = {};
+        Array.prototype.forEach.call(examForm.elements, function (f) {
+          if (/^q\[/.test(f.name)) names[f.name] = true;
+        });
+        if (one) {
+          var q = stepBox.querySelector("[data-step-q]");
+          before = q ? parseInt(q.getAttribute("data-before"), 10) || 0 : 0;
+        }
+      };
+      findNames();
+      total = one ? parseInt(examForm.getAttribute("data-count"), 10) || 0 : Object.keys(names).length;
+      var submitting = false, dirty = false, saveTimer = null, stepping = false;
       var countAnswered = function () {
         var n = 0;
         Object.keys(names).forEach(function (name) {
@@ -136,16 +274,28 @@ var SITE = {
             if (f.type === "radio" ? f.checked : f.value.trim() !== "") { n++; break; }
           }
         });
+        var current = n;
+        if (one) n += before;
         if (answeredEl) answeredEl.textContent = n;
         if (note) note.textContent = n === total ? "You have answered every question." :
           "You have answered " + n + " of " + total + " questions.";
+        if (one) {
+          var saveBtn = examForm.querySelector('[data-step="save"]');
+          if (saveBtn) saveBtn.disabled = current === 0;      // "Save & next" once the question is answered; "Skip" otherwise
+        }
         return n;
+      };
+      // The form's answers; a question with no answer is sent empty, so a cleared answer is cleared on the server too.
+      var formData = function () {
+        var data = new FormData(examForm);
+        Object.keys(names).forEach(function (name) { if (!data.has(name)) data.set(name, ""); });
+        return data;
       };
       var save = function () {
         clearTimeout(saveTimer);
-        if (!dirty || submitting || !window.fetch) return;
+        if (!dirty || submitting || stepping || !window.fetch) return;
         dirty = false;
-        var data = new FormData(examForm);
+        var data = formData();
         data.set("action", "save");
         fetch("exam.php", { method: "POST", body: data, credentials: "same-origin" })
           .then(function (r) { if (!r.ok && r.status !== 409) dirty = true; })
@@ -159,12 +309,61 @@ var SITE = {
       };
       examForm.addEventListener("change", changed);
       examForm.addEventListener("input", function (e) { if (e.target.type !== "radio") changed(); });
-      examForm.querySelectorAll("[data-clear]").forEach(function (b) {
-        b.addEventListener("click", function () {
-          b.closest("fieldset").querySelectorAll("input[type=radio]").forEach(function (r) { r.checked = false; });
-          changed();
-        });
+      examForm.addEventListener("click", function (e) {
+        var b = e.target.closest && e.target.closest("[data-clear]");
+        if (!b) return;
+        b.closest("fieldset").querySelectorAll("input[type=radio]").forEach(function (r) { r.checked = false; });
+        changed();
       });
+
+      // "Save & next" / "Skip": the next question comes from the server without leaving the page
+      // (a full-screen exam stays in full screen). Without JavaScript the buttons send the form.
+      if (one && stepBox && window.fetch) {
+        var step = function (go) {
+          if (stepping || submitting) return;
+          stepping = true;
+          clearTimeout(saveTimer);
+          dirty = false;
+          var data = formData();
+          data.set("action", "step");
+          data.set("ajax", "1");
+          data.set("go", go);
+          examForm.querySelectorAll("[data-step]").forEach(function (b) { b.disabled = true; });
+          var stepNote = stepBox.querySelector("[data-step-note]");
+          fetch("exam.php", { method: "POST", body: data, credentials: "same-origin", headers: { "Accept": "application/json" } })
+            .then(function (r) { return r.json(); })
+            .then(function (d) {
+              stepping = false;
+              if (!d || !d.ok) throw new Error("not saved");
+              if (d.finished) { submitting = true; window.location.href = d.result; return; }
+              stepBox.innerHTML = d.html;
+              findNames();
+              countAnswered();
+              var first = stepBox.querySelector("input:not([type=hidden]), button[type=submit]");
+              var bar = document.querySelector(".exam-bar");
+              window.scrollTo(0, Math.max(0, stepBox.getBoundingClientRect().top + window.pageYOffset - (bar ? bar.offsetHeight : 0) - 16));
+              if (first && first.type !== "radio") first.focus({ preventScroll: true });
+            })
+            .catch(function () {
+              stepping = false;
+              countAnswered();
+              examForm.querySelectorAll('[data-step="skip"]').forEach(function (b) { b.disabled = false; });
+              if (stepNote) stepNote.textContent = "This could not reach the server. Please check your internet and press the button again.";
+            });
+        };
+        examForm.addEventListener("click", function (e) {
+          var b = e.target.closest && e.target.closest("[data-step]");
+          if (!b) return;
+          e.preventDefault();
+          if (!b.disabled) step(b.getAttribute("data-step"));
+        });
+        examForm.addEventListener("keydown", function (e) {      // Enter in a typed answer: Save & next (not Submit exam)
+          if (e.key !== "Enter" || !e.target.name || !/^q\[/.test(e.target.name)) return;
+          e.preventDefault();
+          var b = examForm.querySelector('[data-step="save"]');
+          if (b && !b.disabled) step("save");
+        });
+      }
       setInterval(save, 20000);
       document.addEventListener("visibilitychange", function () { if (document.hidden) save(); });
       countAnswered();
@@ -177,7 +376,7 @@ var SITE = {
         examForm.submit();
       };
       examForm.addEventListener("submit", function (e) {
-        if (submitting) return;
+        if (submitting || (e.submitter && e.submitter.hasAttribute("data-step"))) return;   // Save & next / Skip without fetch: sent as they are
         var left = total - countAnswered();
         var question = (left > 0 ? left + (left === 1 ? " question is" : " questions are") + " not answered. " : "") +
           "Submit your answers now? You cannot change them afterwards.";

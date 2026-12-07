@@ -222,7 +222,7 @@ function tools_save_settings($settings) {
               'addon_shop', 'addon_library', 'addon_notices', 'addon_parents', 'addon_register',
               'reply_mode', 'reply_signature', 'reply_notes',
               'upi_id', 'upi_name', 'upi_qr', 'shop_note', 'shop_need_shot', 'shop_notify', 'shop_notify_new',
-              'shop_auto', 'shop_auto_max', 'shop_auto_day', 'shop_auto_utrdate',
+              'shop_auto', 'shop_auto_max', 'shop_auto_day', 'shop_auto_utrdate', 'exam_fee',
               'db_driver', 'db_host', 'db_port', 'db_name', 'db_user', 'db_password'] as $key) {
         if (isset($settings[$key]) && (string) $settings[$key] !== '') {
             $keep[$key] = (string) $settings[$key];

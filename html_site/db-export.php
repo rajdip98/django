@@ -27,14 +27,17 @@ function db_export_notes() {
             'email' => 'Log-in email, in small letters', 'learner_type' => 'student, teacher, parent…', 'board' => 'CBSE, ICSE, WBBSE…',
             'class_level' => 'Class, e.g. 10', 'guardian_email' => 'Parent / guardian email (optional)',
             'password_hash' => 'The password, scrambled with password_hash() (never the password itself)',
-            'reset_hash' => '"Forgot password" link (SHA-256 of its token)', 'reset_until' => 'When that link stops working (Unix time)']],
+            'reset_hash' => '"Forgot password" link (SHA-256 of its token)', 'reset_until' => 'When that link stops working (Unix time)',
+            'subject' => 'The subject the student studies now (their exams are chosen by it)', 'chapter' => 'The chapter the student studies now']],
         'site_exams' => ['Exams written in Admin → Exams.', [
             'id' => 'Exam number (exam.php?id=…)', 'chapter' => 'Chapter (used on certificates)', 'duration_minutes' => 'Time allowed',
             'pass_percent' => 'Percentage needed to pass', 'attempts_allowed' => '0 = any number', 'questions_per_attempt' => '0 = all questions',
             'shuffle_questions' => '1 = mixed order for each student', 'shuffle_options' => '1 = options in mixed order',
             'negative_marks' => 'Marks taken away for a wrong answer', 'show_answers' => '1 = students see the right answers after the exam',
             'published' => '1 = open for students', 'lock_screen' => '1 = the exam runs in full screen; leaving it is counted',
-            'lock_limit' => 'The exam is sent by itself after leaving this many times (0 = only counted)']],
+            'lock_limit' => 'The exam is sent by itself after leaving this many times (0 = only counted)',
+            'board' => 'CBSE, TBSE… (empty: for every board)', 'fee_paise' => 'Fee for each attempt in paise (-1 = the site\'s exam fee, 0 = free)',
+            'one_by_one' => '1 = one question at a time']],
         'site_questions' => ['The questions of each exam.', [
             'exam_id' => 'site_exams.id', 'id' => 'Question id inside the exam', 'sort_order' => 'Position in the exam',
             'question_type' => 'mcq, true_false or fill_blank', 'options' => 'The choices (JSON list)',
@@ -44,7 +47,9 @@ function db_export_notes() {
             'submitted' => 'Unix time', 'questions' => 'The questions as given to the student (JSON)', 'answers' => 'The student\'s answers (JSON)',
             'percentage' => 'Score in %', 'passed' => '1 = passed', 'note' => 'e.g. "time ran out"',
             'lock_screen' => '1 = taken in full screen', 'lock_limit' => 'Leaves allowed before it is sent by itself (0 = no limit)',
-            'leaves' => 'Times the student left full screen, the tab or the window', 'lock_state' => 'When they left and came back (JSON)']],
+            'leaves' => 'Times the student left full screen, the tab or the window', 'lock_state' => 'When they left and came back (JSON)',
+            'one_by_one' => '1 = one question at a time', 'position' => 'The question the student is on (0 = the first)',
+            'try_number' => '1 = first attempt, 2 = first retest…', 'order_id' => 'The paid exam fee (site_orders.id) this attempt used']],
         'site_messages' => ['Messages sent with the contact page form.', [
             'seq' => 'Running number', 'answered_at' => 'When the admin marked it answered (empty: waiting)']],
         'site_registrations' => ['Every registration form sent (a copy, kept even if the account is removed).', [
@@ -64,7 +69,7 @@ function db_export_notes() {
             'file_path' => 'Stored file in contact-messages/shop/files (outside public_html)', 'file_size' => 'Bytes',
             'published' => '1 = on sale', 'sort_order' => 'Smaller first in the shop']],
         'site_orders' => ['Shop orders. The download opens only when the payment is approved (by the admin, or by the AI when every check passed).', [
-            'id' => 'Order id (order.php?id=…; shown as SC-XXXXXXXX)', 'product_id' => 'site_products.id', 'amount_paise' => 'Amount in paise',
+            'id' => 'Order id (order.php?id=…; shown as SC-XXXXXXXX)', 'product_id' => 'site_products.id (exam:N = the fee of exam N)', 'amount_paise' => 'Amount in paise',
             'status' => 'awaiting_payment, submitted, approved or rejected', 'utr' => 'The 12-digit UPI reference number the buyer sent',
             'paid_from' => 'Buyer\'s UPI ID or bank name (optional)', 'screenshot' => 'Payment screenshot in contact-messages/shop/shots',
             'ai_verdict' => 'ok, suspicious, fake or unchecked (the AI\'s look at the screenshot)', 'ai_notes' => 'What the AI and the UTR rules found',
