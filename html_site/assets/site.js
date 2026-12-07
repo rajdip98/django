@@ -81,16 +81,24 @@ var SITE = {
     });
 
     // Board, class, subject and chapter: "Class 10" and "10" are the same class, "cbse" and "CBSE" the same board.
+    // "Maths" and "Mathematics" are the same subject.
+    var ALIAS = { maths: "mathematics", math: "mathematics", sst: "social science", "social studies": "social science", gk: "general knowledge" };
     var norm = function (v) {
-      return String(v || "").toLowerCase().replace(/^\s*(class|std\.?|standard)\s*/, "").replace(/\s+/g, " ").trim();
+      var s = String(v || "").toLowerCase().replace(/^\s*(class|std\.?|standard)\s*/, "").replace(/\s+/g, " ").trim();
+      return ALIAS[s] || s;
     };
     var same = function (examValue, mine) { return !examValue || !mine || norm(examValue) === norm(mine); };
     var fitsClass = function (e, me) {           // the exam is for the student's board and class (or for all)
       return (!e.board || norm(e.board) === norm(me.board)) && (!e.class_level || norm(e.class_level) === norm(me.class_level));
     };
-    var uniq = function (list) {
+    var uniq = function (list) {              // once each; "Mathematics" is shown in place of "Maths"
       var seen = {}, out = [];
-      list.forEach(function (v) { if (v && !seen[norm(v)]) { seen[norm(v)] = 1; out.push(v); } });
+      list.forEach(function (v) {
+        if (!v) return;
+        var k = norm(v);
+        if (!(k in seen)) { seen[k] = out.length; out.push(v); }
+        else if (ALIAS[String(out[seen[k]]).toLowerCase().trim()] && !ALIAS[String(v).toLowerCase().trim()]) out[seen[k]] = v;
+      });
       return out.sort(function (a, b) { return a.localeCompare(b); });
     };
     var fillOptions = function (select, values, emptyText, keep) {
@@ -113,8 +121,9 @@ var SITE = {
       }
     };
 
-    // Register page: board, class, subject and chapter are needed for school students; the
-    // subjects and chapters of the open exams are offered as the student types.
+    // Register page: board, class and subject are needed for school students (the chapter is chosen
+    // later, on the Exams page). The subject list puts the subjects of the open exams of the chosen
+    // board and class first, then the usual school subjects of that class.
     var regChoice = document.querySelector("[data-reg-choice]");
     if (regChoice) {
       var regForm = regChoice.closest("form");
@@ -125,33 +134,34 @@ var SITE = {
       };
       if (typeSel) typeSel.addEventListener("change", setNeeded);
       setNeeded();
+      var rf = regForm.elements;
+      var JUNIOR = ["Mathematics", "Science", "English", "Hindi", "Bengali", "Social Science", "Computer Science", "General Knowledge"];
+      var SENIOR = ["Physics", "Chemistry", "Biology", "Mathematics", "English", "Hindi", "Bengali", "Computer Science",
+                    "Accountancy", "Business Studies", "Economics", "History", "Geography", "Political Science"];
+      var regExams = [];
+      var regSubjects = function () {
+        var me = { board: rf.board.value, class_level: rf.class_level.value };
+        var fromExams = uniq(regExams.filter(function (e) { return fitsClass(e, me); }).map(function (e) { return e.subject; }));
+        var usual = me.class_level === "" ? JUNIOR.concat(SENIOR) : (parseInt(me.class_level, 10) >= 11 ? SENIOR : JUNIOR);
+        var list = [], seen = {};
+        fromExams.concat(usual).forEach(function (v) {
+          if (!v || seen[norm(v)]) return;
+          seen[norm(v)] = 1;
+          var plain = usual.filter(function (u) { return norm(u) === norm(v); })[0];   // "Maths" from an exam shows as "Mathematics"
+          list.push(plain || v);
+        });
+        fillOptions(rf.subject, list, "— choose —", rf.subject.value);
+      };
+      rf.board.addEventListener("change", regSubjects);
+      rf.class_level.addEventListener("change", regSubjects);
       if (window.fetch) fetch("exam.php?list=1", { cache: "no-store", headers: { "Accept": "application/json" } })
         .then(function (r) { return r.ok ? r.json() : null; })
-        .then(function (data) {
-          var exams = (data && data.exams) || [];
-          var f = regForm.elements;
-          var refresh = function () {
-            var me = { board: f.board.value, class_level: f.class_level.value };
-            var mine = exams.filter(function (e) { return fitsClass(e, me); });
-            var put = function (id, values) {
-              var dl = document.getElementById(id);
-              dl.innerHTML = "";
-              values.forEach(function (v) { var o = el("option"); o.value = v; dl.appendChild(o); });
-            };
-            put("subject-list", uniq(mine.map(function (e) { return e.subject; })));
-            put("chapter-list", uniq(mine.filter(function (e) { return same(e.subject, f.subject.value); }).map(function (e) { return e.chapter; })));
-          };
-          ["board", "class_level", "subject"].forEach(function (n) {
-            f[n].addEventListener("change", refresh);
-            f[n].addEventListener("input", refresh);
-          });
-          refresh();
-        })
+        .then(function (data) { regExams = (data && data.exams) || []; regSubjects(); })
         .catch(function () {});
     }
 
     // Exams page: the open exams (written in the website admin). A signed-in student chooses their
-    // board, class, subject and chapter (kept with their account) and sees the exams made for them.
+    // board, class, subject and then a chapter (kept with their account) and sees the exams of that chapter.
     var list = document.querySelector("[data-exam-list]");
     if (list) {
       var empty = document.querySelector("[data-exam-empty]");
@@ -215,26 +225,68 @@ var SITE = {
             ["board", "class_level", "subject", "chapter"].forEach(function (k) { body.set(k, f[k].value); });
             fetch("exam.php", { method: "POST", body: body, credentials: "same-origin" }).catch(function () {});
           };
+          // Step by step: board and class → subject → chapter → the exams of that chapter.
+          // Until a subject (then a chapter) is chosen, the choices show as buttons in place of the exams.
+          var pick = choice.querySelector("[data-choice-pick]");
+          var pickTitle = choice.querySelector("[data-pick-title]");
+          var pickList = choice.querySelector("[data-pick-list]");
+          var emptyText = empty ? empty.textContent : "";
           var render = function (keepSubject, keepChapter) {
             var now = { board: f.board.value, class_level: f.class_level.value };
             var mine = exams.filter(function (e) { return fitsClass(e, now); });
-            fillOptions(f.subject, uniq(mine.map(function (e) { return e.subject; })), "All subjects", keepSubject);
+            var subjects = uniq(mine.map(function (e) { return e.subject; }));
+            fillOptions(f.subject, subjects, "— choose your subject —", keepSubject);
             var bySubject = mine.filter(function (e) { return same(e.subject, f.subject.value); });
-            fillOptions(f.chapter, uniq(bySubject.map(function (e) { return e.chapter; })), "All chapters", keepChapter);
-            var shown = bySubject.filter(function (e) { return same(e.chapter, f.chapter.value); });
+            var chapters = uniq(bySubject.map(function (e) { return e.chapter; }));
+            fillOptions(f.chapter, chapters, chapters.length ? "— choose your chapter —" : "— no chapters —", keepChapter);
             var need = choice.querySelector("[data-choice-need]");
             if (need) need.hidden = !!(f.board.value && f.class_level.value);
             var sum = choice.querySelector("[data-choice-sum]");
-            if (sum) sum.textContent = shown.length + (shown.length === 1 ? " exam" : " exams") + " for you";
+            var step = null, values = [], field = null;
+            if (!f.subject.value && subjects.length) { step = "Choose your subject"; values = subjects; field = f.subject; }
+            else if (!f.chapter.value && chapters.length) { step = "Choose your chapter"; values = chapters; field = f.chapter; }
+            if (pick) pick.hidden = !step;
+            if (step) {
+              pickTitle.textContent = step + (field === f.chapter ? " of " + f.subject.value : "") + ":";
+              pickList.innerHTML = "";
+              values.forEach(function (v) {
+                var n = (field === f.subject ? mine.filter(function (e) { return norm(e.subject) === norm(v); })
+                                             : bySubject.filter(function (e) { return norm(e.chapter) === norm(v); })).length;
+                var b = el("button", "btn btn-light btn-sm pick-btn", v + " (" + n + ")");
+                b.type = "button";
+                b.setAttribute("data-pick", v);
+                b.setAttribute("data-pick-field", field.name);
+                pickList.appendChild(b);
+              });
+              if (sum) sum.textContent = step;
+              list.innerHTML = "";
+              if (empty) empty.hidden = true;
+              return;
+            }
+            var shown = bySubject.filter(function (e) { return same(e.chapter, f.chapter.value); });
+            if (sum) sum.textContent = shown.length + (shown.length === 1 ? " exam" : " exams") + " for you" +
+              (f.chapter.value ? " in " + f.chapter.value : "");
+            if (empty) empty.textContent = exams.length ? "No exam for this choice yet. New exams are added regularly – please check again soon, or choose another chapter." : emptyText;
             show(shown);
           };
           render(me.subject, me.chapter);
-          choice.addEventListener("change", function (e) {
-            if (e.target === f.board || e.target === f.class_level) render(f.subject.value, f.chapter.value);
-            else if (e.target === f.subject) render(f.subject.value, "");
+          var changedChoice = function (target) {
+            if (target === f.board || target === f.class_level) render(f.subject.value, f.chapter.value);
+            else if (target === f.subject) render(f.subject.value, "");
             else render(f.subject.value, f.chapter.value);
             clearTimeout(saveTimer);
             saveTimer = setTimeout(save, 400);
+          };
+          choice.addEventListener("change", function (e) { changedChoice(e.target); });
+          choice.addEventListener("click", function (e) {
+            var b = e.target.closest && e.target.closest("[data-pick]");
+            if (!b) return;
+            var target = f[b.getAttribute("data-pick-field")];
+            target.value = b.getAttribute("data-pick");
+            changedChoice(target);
+            var next = choice.querySelector("[data-pick]");
+            if (next) next.focus();
+            else if (list.querySelector("a")) list.querySelector("a").focus({ preventScroll: true });
           });
           choice.addEventListener("submit", function (e) { e.preventDefault(); save(); });
         })

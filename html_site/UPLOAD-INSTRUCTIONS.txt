@@ -169,9 +169,12 @@ file for you.)
   4. Students open https://studentcartonline.in/exams.html, register, and take
      the exam. Their results are in the admin → Results.
 
-     BOARD, CLASS, SUBJECT, CHAPTER: students register with their board (CBSE,
-     TBSE…), class, subject and chapter, and the Exams page lists only the
-     exams made for them (they can change the subject and chapter there). In
+     BOARD, CLASS, SUBJECT, CHAPTER: students register by choosing their board
+     (CBSE, TBSE…), class and subject from lists. After logging in, the Exams
+     page asks for their chapter (buttons with the chapters of their subject's
+     exams) and then lists only the exams of that chapter (they can change the
+     subject and chapter there). "Maths" and "Mathematics" count as the same
+     subject. In
      the exam's settings choose its Board, Class, Subject and Chapter; leave
      one empty for an exam that is for all of them.
      FEE FOR EACH TEST: every attempt is paid once before it starts, ₹10 at

@@ -2,7 +2,7 @@
 /*
  * Exams on the website:
  *   exam.php?list=1        the open exams, for the Exams page (JSON, no answers), with the signed-in
- *                          student's board, class, subject and chapter (the exams page lists theirs)
+ *                          student's board, class and subject (from registration) and chapter (exams page)
  *   exam.php?id=N          one exam: details, the fee (paid by UPI, order.php) and the Start button
  *   exam.php?attempt=ID    taking the exam (timer; one question at a time; answers are saved as the student goes)
  *   exam.php?result=ID     the result, with the marked answers and the Retest button

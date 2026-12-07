@@ -291,7 +291,10 @@ function exam_same($a, $b) {
     $norm = function ($s) {
         $s = function_exists('mb_strtolower') ? mb_strtolower((string) $s) : strtolower((string) $s);
         $s = preg_replace('/^\s*(class|std\.?|standard)\s*/u', '', $s);
-        return trim(preg_replace('/\s+/u', ' ', $s));
+        $s = trim(preg_replace('/\s+/u', ' ', $s));
+        $alias = ['maths' => 'mathematics', 'math' => 'mathematics', 'sst' => 'social science',   // "Maths" = "Mathematics"
+                  'social studies' => 'social science', 'gk' => 'general knowledge'];
+        return $alias[$s] ?? $s;
     };
     return $norm($a) === $norm($b);
 }

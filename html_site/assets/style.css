@@ -766,6 +766,10 @@ a.admin-tile-title:hover { text-decoration: underline; }
 .exam-choice { margin: 0 0 24px; }
 .exam-choice-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 16px; }
 .exam-choice select { width: 100%; }
+.choice-pick { margin: 4px 0 14px; padding: 14px 16px; border-radius: 12px; background: var(--brand-soft); }
+.choice-pick-title { margin: 0 0 10px; font-weight: 700; }
+.choice-pick-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.pick-btn { white-space: normal; text-align: left; }
 .exam .exam-chapter { margin: -4px 0 8px; }
 .exam .meta .exam-fee { font-weight: 700; color: var(--brand-dark); }
 @media (max-width: 760px) { .exam-choice-grid { grid-template-columns: 1fr 1fr; } }

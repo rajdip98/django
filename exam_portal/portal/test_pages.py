@@ -187,13 +187,16 @@ class HtmlSiteTests(TestCase):
         for field in ("first_name", "last_name", "email", "password", "password2", "learner_type", "board",
                       "class_level", "agree", "website"):
             self.assertIn(f'name="{field}"', register)
+        self.assertIn('<select id="subject" name="subject" required data-school-only>', register)   # a list, not typed
+        self.assertNotIn('name="chapter"', register)                     # the chapter is chosen on the Exams page
         login = (HTML_SITE / "login.html").read_text(encoding="utf-8")
         self.assertIn('<form method="post" action="student.php" id="login-form">', login)
         self.assertIn('name="action" value="login"', login)
         self.assertIn('href="student.php?action=forgot"', login)
         self.assertIn('href="register.html"', login)
         register_php = (HTML_SITE / "register.php").read_text(encoding="utf-8")
-        for needle in ("student_create(", "student_sign_in(", "site_same_origin()", "form_rate_limited($dir, 'register'"):
+        for needle in ("student_create(", "student_sign_in(", "site_same_origin()", "form_rate_limited($dir, 'register'",
+                       "($board === '' || $class === '' || $subject === '')"):
             self.assertIn(needle, register_php)
         root = (HTML_SITE.parent / ".htaccess").read_text()
         for name in ("register", "exam", "student"):
@@ -549,6 +552,7 @@ class HtmlSiteTests(TestCase):
         $out['retest2'] = array_column($c['questions'], 'text');
 
         // The student's choice on the exams page.
+        $out['alias'] = [exam_same('Maths', 'Mathematics'), exam_same('Class 10', '10'), exam_same('SST', 'Social Science'), exam_same('Maths', 'Science')];
         $out['choice'] = student_set_choice('mitu@example.test', ['board' => 'TBSE', 'class_level' => '13', 'subject' => 'Science', 'chapter' => '']);
         $out['emails'] = [shop_unlocks($order), shop_unlocks(['product_id' => 'abc'])];
 
@@ -588,6 +592,7 @@ class HtmlSiteTests(TestCase):
         self.assertEqual(data["retest"][0], ["Q2", "Q3", "Q4", "Q1"])  # the first question goes last
         self.assertEqual(data["retest"][1:], [2, [], True])
         self.assertEqual(data["retest2"], ["Q3", "Q4", "Q1", "Q2"])
+        self.assertEqual(data["alias"], [True, True, True, False])
         self.assertEqual(data["choice"], {"board": "TBSE", "class_level": "", "subject": "Science", "chapter": ""})
         self.assertEqual(data["emails"], ["the exam", "the download"])
         self.assertEqual(data["upgrade"], ["10", 0, 3])

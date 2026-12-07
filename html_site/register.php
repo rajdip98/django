@@ -54,8 +54,8 @@ if (strlen($password) < 8) {
 if ($password !== (string) ($_POST['password2'] ?? '')) {
     form_reply(400, false, 'The two passwords are not the same.');
 }
-if ($type === 'school' && ($board === '' || $class === '' || $subject === '' || $chapter === '')) {
-    form_reply(400, false, 'Please choose your board, class, subject and chapter: your exams are made for them.');
+if ($type === 'school' && ($board === '' || $class === '' || $subject === '')) {
+    form_reply(400, false, 'Please choose your board, class and subject: your exams are made for them.');
 }
 if ($guardian !== '' && !filter_var($guardian, FILTER_VALIDATE_EMAIL)) {
     form_reply(400, false, 'The parent / guardian email address is not valid.');
