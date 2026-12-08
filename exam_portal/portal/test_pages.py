@@ -161,6 +161,12 @@ class HtmlSiteTests(TestCase):
         for name in ["exams.html", "about.html", "faq.html", "contact.html", "privacy.html", "terms.html", "refund.html"]:
             self.assertIn(f"https://studentcartonline.in/{name}", text)
         self.assertNotIn("404.html", text)
+        for name in ["notices.php", "shop.php", "certificate.php"]:              # public PHP pages: search engines may list them
+            self.assertIn(f"https://studentcartonline.in/{name}", text)
+        layout = (HTML_SITE / "site-layout.php").read_text(encoding="utf-8")
+        self.assertIn("in_array($active, ['notices', 'shop'], true) || !empty($GLOBALS['page_public'])", layout)
+        self.assertIn('<meta name="robots" content="<?= $robots ?>">', layout)
+        self.assertIn("$GLOBALS['page_public'] = $typed === '';", (HTML_SITE / "certificate.php").read_text(encoding="utf-8"))
 
     def test_settings(self):
         js = (HTML_SITE / "assets/site.js").read_text()
@@ -1156,6 +1162,11 @@ echo json_encode(['rows' => $rows, 'parts' => $parts, 'sql' => $out]);
         manifest = json.loads((HTML_SITE / "manifest.webmanifest").read_text(encoding="utf-8"))
         self.assertEqual((manifest["start_url"], manifest["scope"], manifest["display"]), ("/", "/", "standalone"))
         self.assertEqual(manifest["name"], "Student Cart Online")
+        self.assertFalse([i for i in manifest["icons"] if i["src"].endswith(".svg")])  # the app icon is the Student Cart Online logo
+        from PIL import Image
+        for name, size in (("icon-192.png", 192), ("icon-512.png", 512), ("icon-maskable-512.png", 512), ("apple-touch-icon.png", 180)):
+            with Image.open(HTML_SITE / "assets" / name) as im:
+                self.assertEqual(im.size, (size, size), name)
         sizes = {icon["sizes"] for icon in manifest["icons"]}
         self.assertTrue({"192x192", "512x512"} <= sizes)
         self.assertIn("maskable", [icon.get("purpose") for icon in manifest["icons"]])

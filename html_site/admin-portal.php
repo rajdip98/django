@@ -802,7 +802,7 @@ function admin_portal_page_qbank($csrf, $settings, $form) {
           <span class="btn-row"><a class="btn btn-ghost btn-sm" href="admin.php?view=exam">+ New exam</a>
           <?php if (admin_can('owner')): ?><a class="btn btn-ghost btn-sm" href="admin.php?view=import_q">Import questions</a><?php endif; ?></span></div>
         <?php if (!$rows): ?><p class="muted">No questions<?= $total ? ' match these choices' : ' yet: write an exam and add its questions' ?>.</p><?php else: ?>
-        <div class="admin-table"><table>
+        <div class="admin-table" tabindex="0"><table>
           <thead><tr><th>Question</th><th>Exam</th><th>Type</th><th>Level</th><th>Group</th><th>Marks</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
           <tbody><?php foreach ($shown as list($e, $n, $q)): ?>
             <tr><td><?= h(text_cut($q['text'], 160)) ?>
@@ -871,7 +871,7 @@ function admin_portal_page_qgroups($csrf, $settings, $form) {
           <h2>Add a question group</h2>
           <form method="post" action="admin.php" class="admin-add-row">
             <?= admin_portal_csrf($csrf) ?>
-            <div class="field" style="flex:1"><label for="g-name">Name</label><input id="g-name" name="name" required maxlength="100" placeholder="Atoms and molecules"></div>
+            <div class="field" style="flex:1"><label for="g-name">Name</label><input type="text" id="g-name" name="name" required maxlength="100" placeholder="Atoms and molecules"></div>
             <button class="btn btn-primary btn-sm" name="action" value="qgroup_add">Add</button>
           </form>
           <p class="small muted" style="margin:10px 0 0">A question belongs to a group through its <strong>topic</strong>. Type the group’s name as the topic when you add a question, or pick it from the list.</p>
@@ -879,7 +879,7 @@ function admin_portal_page_qgroups($csrf, $settings, $form) {
         <div class="admin-section">
           <h2><?= count($groups) ?> group(s)</h2>
           <?php if (!$groups): ?><p class="muted">No groups yet.</p><?php else: ?>
-          <div class="admin-table"><table>
+          <div class="admin-table" tabindex="0"><table>
             <thead><tr><th>Group</th><th>Questions</th><th>Levels</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
             <tbody><?php foreach ($groups as $name => $g): ?>
               <tr><td><strong><?= h($name) ?></strong></td>
@@ -889,7 +889,7 @@ function admin_portal_page_qgroups($csrf, $settings, $form) {
                   <details><summary class="btn btn-ghost btn-sm">Rename</summary>
                     <form method="post" action="admin.php" class="admin-add-row" style="margin-top:8px">
                       <?= admin_portal_csrf($csrf) ?><input type="hidden" name="old" value="<?= h($name) ?>">
-                      <input name="name" required maxlength="100" value="<?= h($name) ?>" aria-label="New name">
+                      <input type="text" name="name" required maxlength="100" value="<?= h($name) ?>" aria-label="New name">
                       <button class="btn btn-primary btn-sm" name="action" value="qgroup_rename">Save</button>
                     </form></details>
                   <?= $form('qgroup_remove', ['old' => $name], 'Remove', 'btn btn-ghost btn-sm admin-danger',
@@ -914,7 +914,7 @@ function admin_portal_page_instructions($csrf, $settings, $form) {
             <h2><?= $edit ? 'Edit the instruction' : 'Add an instruction' ?></h2>
             <form method="post" action="admin.php">
               <?= admin_portal_csrf($csrf) ?><input type="hidden" name="id" value="<?= h($edit['id'] ?? '') ?>">
-              <div class="field"><label for="i-title">Name</label><input id="i-title" name="title" required maxlength="120" value="<?= h($edit['title'] ?? '') ?>" placeholder="Unit test rules"></div>
+              <div class="field"><label for="i-title">Name</label><input type="text" id="i-title" name="title" required maxlength="120" value="<?= h($edit['title'] ?? '') ?>" placeholder="Unit test rules"></div>
               <div class="field"><label for="i-text">Instructions for students</label>
                 <textarea id="i-text" name="text" rows="7" required maxlength="1500" placeholder="1. The exam has 20 questions and lasts 30 minutes.&#10;2. Each right answer gives 1 mark; there are no marks off.&#10;3. Do not leave the full screen."><?= h($edit['text'] ?? '') ?></textarea></div>
               <button class="btn btn-primary" name="action" value="instruction_save"><?= $edit ? 'Save' : 'Add the instruction' ?></button>
@@ -1002,22 +1002,22 @@ function admin_portal_page_students($csrf, $settings, $form) {
     $shown = array_slice(array_reverse($rows), ($page - 1) * ADMIN_PER_PAGE, ADMIN_PER_PAGE);
     $back = ['back_view' => 'students', 'back_q' => $find, 'back_class' => $class];
     ?>
-        <datalist id="p-classes"><?php foreach ($items['class'] as $v): ?><option value="<?= h($v) ?>"><?php endforeach; ?></datalist>
-        <datalist id="p-sections"><?php foreach ($items['section'] as $v): ?><option value="<?= h($v) ?>"><?php endforeach; ?></datalist>
+        <datalist id="p-classes"><?php foreach ($items['class'] as $v): ?><option value="<?= h($v) ?>"></option><?php endforeach; ?></datalist>
+        <datalist id="p-sections"><?php foreach ($items['section'] as $v): ?><option value="<?= h($v) ?>"></option><?php endforeach; ?></datalist>
         <?php if ($edit): ?>
         <details class="card admin-section-first" id="add"<?= $students ? '' : ' open' ?>>
           <summary><strong>+ Add a student</strong></summary>
           <form method="post" action="admin.php" style="margin-top:14px">
             <?= admin_portal_csrf($csrf) ?>
             <div class="admin-form-row">
-              <div class="field"><label for="s-first">First name</label><input id="s-first" name="first_name" required maxlength="150"></div>
-              <div class="field"><label for="s-last">Last name</label><input id="s-last" name="last_name" maxlength="150"></div>
+              <div class="field"><label for="s-first">First name</label><input type="text" id="s-first" name="first_name" required maxlength="150"></div>
+              <div class="field"><label for="s-last">Last name</label><input type="text" id="s-last" name="last_name" maxlength="150"></div>
               <div class="field"><label for="s-email">Email (they log in with it)</label><input id="s-email" name="email" type="email" required maxlength="191"></div>
             </div>
             <div class="admin-form-row">
-              <div class="field"><label for="s-phone">Phone</label><input id="s-phone" name="phone" maxlength="40"></div>
-              <div class="field"><label for="s-class">Class</label><input id="s-class" name="class_level" maxlength="20" list="p-classes"></div>
-              <div class="field"><label for="s-section">Section</label><input id="s-section" name="section" maxlength="40" list="p-sections"></div>
+              <div class="field"><label for="s-phone">Phone</label><input type="text" id="s-phone" name="phone" maxlength="40"></div>
+              <div class="field"><label for="s-class">Class</label><input type="text" id="s-class" name="class_level" maxlength="20" list="p-classes"></div>
+              <div class="field"><label for="s-section">Section</label><input type="text" id="s-section" name="section" maxlength="40" list="p-sections"></div>
               <div class="field"><label for="s-guard">Parent’s email</label><input id="s-guard" name="guardian_email" type="email" maxlength="191"></div>
             </div>
             <div class="admin-form-row">
@@ -1038,7 +1038,7 @@ function admin_portal_page_students($csrf, $settings, $form) {
         </form>
         <h2><?= count($rows) ?> student(s)</h2>
         <?php if (!$rows): ?><p class="muted">No students<?= $find !== '' || $class !== '' ? ' match' : ' yet' ?>.</p><?php else: ?>
-        <div class="admin-table"><table>
+        <div class="admin-table" tabindex="0"><table>
           <thead><tr><th>Student</th><th>ID</th><th>Class</th><th>Parent’s email</th><th>Joined</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
           <tbody><?php foreach ($shown as $s): $name = trim($s['first_name'] . ' ' . $s['last_name']); ?>
             <tr><td><strong><?= h($name) ?></strong><br><span class="small"><a href="mailto:<?= h(rawurlencode($s['email'])) ?>"><?= h($s['email']) ?></a><?= $s['phone'] !== '' ? ' · ' . h($s['phone']) : '' ?></span></td>
@@ -1053,11 +1053,11 @@ function admin_portal_page_students($csrf, $settings, $form) {
                   <form method="post" action="admin.php" style="margin-top:10px;min-width:260px">
                     <?= admin_portal_csrf($csrf) ?><input type="hidden" name="email" value="<?= h($s['email']) ?>">
                     <?php foreach ($back as $k => $v): ?><input type="hidden" name="<?= $k ?>" value="<?= h($v) ?>"><?php endforeach; ?>
-                    <div class="field"><label>First name<input name="first_name" required maxlength="150" value="<?= h($s['first_name']) ?>"></label></div>
-                    <div class="field"><label>Last name<input name="last_name" maxlength="150" value="<?= h($s['last_name']) ?>"></label></div>
-                    <div class="field"><label>Phone<input name="phone" maxlength="40" value="<?= h($s['phone']) ?>"></label></div>
-                    <div class="field"><label>Class<input name="class_level" maxlength="20" list="p-classes" value="<?= h($s['class_level']) ?>"></label></div>
-                    <div class="field"><label>Section<input name="section" maxlength="40" list="p-sections" value="<?= h($s['section']) ?>"></label></div>
+                    <div class="field"><label>First name<input type="text" name="first_name" required maxlength="150" value="<?= h($s['first_name']) ?>"></label></div>
+                    <div class="field"><label>Last name<input type="text" name="last_name" maxlength="150" value="<?= h($s['last_name']) ?>"></label></div>
+                    <div class="field"><label>Phone<input type="text" name="phone" maxlength="40" value="<?= h($s['phone']) ?>"></label></div>
+                    <div class="field"><label>Class<input type="text" name="class_level" maxlength="20" list="p-classes" value="<?= h($s['class_level']) ?>"></label></div>
+                    <div class="field"><label>Section<input type="text" name="section" maxlength="40" list="p-sections" value="<?= h($s['section']) ?>"></label></div>
                     <div class="field"><label>Parent’s email<input name="guardian_email" type="email" maxlength="191" value="<?= h($s['guardian_email']) ?>"></label></div>
                     <button class="btn btn-primary btn-sm" name="action" value="student_edit">Save</button>
                   </form>
@@ -1094,11 +1094,11 @@ function admin_portal_page_parents($csrf, $settings, $form) {
             <form method="post" action="admin.php">
               <?= admin_portal_csrf($csrf) ?>
               <div class="admin-form-row">
-                <div class="field"><label for="pa-name">Name</label><input id="pa-name" name="name" maxlength="150"></div>
+                <div class="field"><label for="pa-name">Name</label><input type="text" id="pa-name" name="name" maxlength="150"></div>
                 <div class="field"><label for="pa-email">Email</label><input id="pa-email" name="email" type="email" required maxlength="191"></div>
               </div>
               <div class="admin-form-row">
-                <div class="field"><label for="pa-phone">Phone</label><input id="pa-phone" name="phone" maxlength="40"></div>
+                <div class="field"><label for="pa-phone">Phone</label><input type="text" id="pa-phone" name="phone" maxlength="40"></div>
                 <div class="field"><label for="pa-pass">Password (optional)</label><input id="pa-pass" name="password" type="text" minlength="8" maxlength="100" autocomplete="off" placeholder="Empty: they get a link to choose it"></div>
               </div>
               <button class="btn btn-primary" name="action" value="parent_add">Add the parent</button>
@@ -1119,7 +1119,7 @@ function admin_portal_page_parents($csrf, $settings, $form) {
         </div>
         <h2 class="admin-section"><?= count($all) ?> parent(s)</h2>
         <?php if (!$all): ?><p class="muted">No parents yet. When students give a parent’s email, it shows here.</p><?php else: ?>
-        <div class="admin-table"><table>
+        <div class="admin-table" tabindex="0"><table>
           <thead><tr><th>Parent</th><th>Children</th><th>Sign-in</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
           <tbody><?php foreach ($all as $email => $p): $a = $p['account']; ?>
             <tr><td><?= $a && $a['name'] !== '' ? '<strong>' . h($a['name']) . '</strong><br>' : '' ?><span class="small"><a href="mailto:<?= h(rawurlencode($email)) ?>"><?= h($email) ?></a><?= $a && $a['phone'] !== '' ? ' · ' . h($a['phone']) : '' ?></span></td>
@@ -1136,8 +1136,8 @@ function admin_portal_page_parents($csrf, $settings, $form) {
                   <details><summary class="btn btn-ghost btn-sm">Edit</summary>
                     <form method="post" action="admin.php" style="margin-top:10px;min-width:240px">
                       <?= admin_portal_csrf($csrf) ?><input type="hidden" name="email" value="<?= h($email) ?>">
-                      <div class="field"><label>Name<input name="name" maxlength="150" value="<?= h($a['name']) ?>"></label></div>
-                      <div class="field"><label>Phone<input name="phone" maxlength="40" value="<?= h($a['phone']) ?>"></label></div>
+                      <div class="field"><label>Name<input type="text" name="name" maxlength="150" value="<?= h($a['name']) ?>"></label></div>
+                      <div class="field"><label>Phone<input type="text" name="phone" maxlength="40" value="<?= h($a['phone']) ?>"></label></div>
                       <div class="field field-check"><label><input type="checkbox" name="off" value="1"<?= $a['active'] ? '' : ' checked' ?>> Turned off (cannot sign in)</label></div>
                       <button class="btn btn-primary btn-sm" name="action" value="parent_edit">Save</button>
                     </form></details>
@@ -1177,7 +1177,7 @@ function admin_portal_page_academic($csrf, $settings, $form) {
           <div class="card">
             <h2><?= h(SCHOOL_KINDS[$kind]) ?></h2>
             <?php if (!$items[$kind]): ?><p class="muted">None yet.</p><?php else: ?>
-            <div class="admin-table"><table>
+            <div class="admin-table" tabindex="0"><table>
               <thead><tr><th><?= h(ucfirst($one)) ?></th><?php if ($kind !== 'subject'): ?><th>Students</th><?php endif; ?><?php if ($kind !== 'section'): ?><th>Exams</th><?php endif; ?><?php if ($edit): ?><th><span class="visually-hidden">Remove</span></th><?php endif; ?></tr></thead>
               <tbody><?php foreach ($items[$kind] as $name): ?>
                 <tr><td><strong><?= h($name) ?></strong></td>
@@ -1193,7 +1193,7 @@ function admin_portal_page_academic($csrf, $settings, $form) {
             <h2>Add a <?= h($one) ?></h2>
             <form method="post" action="admin.php" class="admin-add-row">
               <?= admin_portal_csrf($csrf) ?><input type="hidden" name="kind" value="<?= h($kind) ?>">
-              <div class="field" style="flex:1"><label for="ac-name">Name</label><input id="ac-name" name="name" required maxlength="100"
+              <div class="field" style="flex:1"><label for="ac-name">Name</label><input type="text" id="ac-name" name="name" required maxlength="100"
                 placeholder="<?= h(['class' => '10', 'section' => 'A', 'subject' => 'Physical Science'][$kind]) ?>"></div>
               <button class="btn btn-primary btn-sm" name="action" value="academic_add">Add</button>
             </form>
@@ -1228,7 +1228,7 @@ function admin_portal_page_idcards($csrf, $settings, $form) {
           <div class="field"><label for="id-sec">Section</label><select id="id-sec" name="section"><option value="">All</option>
             <?php foreach ($items['section'] as $c): ?><option value="<?= h($c) ?>"<?= $c === $section ? ' selected' : '' ?>><?= h($c) ?></option><?php endforeach; ?></select></div>
           <div class="field"><label for="id-q">Student</label><input id="id-q" type="search" name="q" value="<?= h($find) ?>" placeholder="Name, email or ID"></div>
-          <div class="field"><label for="id-year">Session</label><input id="id-year" name="year" value="<?= h($year) ?>" maxlength="20" style="max-width:9em"></div>
+          <div class="field"><label for="id-year">Session</label><input type="text" id="id-year" name="year" value="<?= h($year) ?>" maxlength="20" style="max-width:9em"></div>
           <button class="btn btn-primary btn-sm">Show</button>
           <button type="button" class="btn btn-ghost btn-sm" data-print>🖨️ Print the cards</button>
         </form>
@@ -1267,8 +1267,8 @@ function admin_portal_page_library($csrf, $settings, $form) {
     $staff = $GLOBALS['admin_staff'] ?? null;
     ?>
         <?php if (!site_addon('library', $settings)): ?><p class="notice admin-error admin-section-first">The study library is turned off (Administrator → Addons): students do not see it.</p><?php endif; ?>
-        <datalist id="l-subjects"><?php foreach ($lists['subject'] as $v): ?><option value="<?= h($v) ?>"><?php endforeach; ?></datalist>
-        <datalist id="l-classes"><?php foreach ($lists['class'] as $v): ?><option value="<?= h($v) ?>"><?php endforeach; ?></datalist>
+        <datalist id="l-subjects"><?php foreach ($lists['subject'] as $v): ?><option value="<?= h($v) ?>"></option><?php endforeach; ?></datalist>
+        <datalist id="l-classes"><?php foreach ($lists['class'] as $v): ?><option value="<?= h($v) ?>"></option><?php endforeach; ?></datalist>
         <div class="grid grid-2 admin-section-first">
           <div class="card" id="pdf" data-shop-upload data-chunk-action="library_chunk" data-max-bytes="<?= LIBRARY_MAX_BYTES ?>" data-chunk-bytes="<?= admin_chunk_bytes() ?>">
             <h2><?= $edit ? 'Edit “' . h($edit['title']) . '”' : 'Upload a PDF' ?></h2>
@@ -1279,10 +1279,10 @@ function admin_portal_page_library($csrf, $settings, $form) {
               <div class="admin-form-row">
                 <div class="field"><label for="l-kind">What is it?</label><select id="l-kind" name="kind"><?php foreach (LIBRARY_KINDS as $k => $l): ?>
                   <option value="<?= $k ?>"<?= ($edit['kind'] ?? '') === $k ? ' selected' : '' ?>><?= h($l) ?></option><?php endforeach; ?></select></div>
-                <div class="field"><label for="l-subject">Subject</label><input id="l-subject" name="subject" maxlength="100" list="l-subjects" value="<?= h($edit['subject'] ?? ($staff['subject'] ?? '')) ?>"></div>
-                <div class="field"><label for="l-class">Class</label><input id="l-class" name="class_level" maxlength="20" list="l-classes" value="<?= h($edit['class_level'] ?? '') ?>"></div>
+                <div class="field"><label for="l-subject">Subject</label><input type="text" id="l-subject" name="subject" maxlength="100" list="l-subjects" value="<?= h($edit['subject'] ?? ($staff['subject'] ?? '')) ?>"></div>
+                <div class="field"><label for="l-class">Class</label><input type="text" id="l-class" name="class_level" maxlength="20" list="l-classes" value="<?= h($edit['class_level'] ?? '') ?>"></div>
               </div>
-              <div class="field"><label for="l-title">Title</label><input id="l-title" name="title" required maxlength="200" value="<?= h($edit['title'] ?? '') ?>" placeholder="Class 10 Physical Science – Chapter 2 notes"></div>
+              <div class="field"><label for="l-title">Title</label><input type="text" id="l-title" name="title" required maxlength="200" value="<?= h($edit['title'] ?? '') ?>" placeholder="Class 10 Physical Science – Chapter 2 notes"></div>
               <div class="field"><label for="l-desc">A few words for students (optional)</label><textarea id="l-desc" name="description" rows="2" maxlength="2000"><?= h($edit['description'] ?? '') ?></textarea></div>
               <div class="field"><label for="l-file"><?= $edit ? 'A new PDF (optional: keeps the old one when empty)' : 'The PDF (up to ' . h(shop_size_text(LIBRARY_MAX_BYTES)) . ')' ?></label>
                 <input id="l-file" type="file" accept="application/pdf,.pdf" data-upload-file<?= $edit ? '' : ' required' ?>>
@@ -1306,7 +1306,7 @@ function admin_portal_page_library($csrf, $settings, $form) {
         <div class="admin-section" id="list">
           <h2><?= count($items) ?> PDF(s)</h2>
           <?php if (!$items): ?><p class="muted">Nothing in the library yet.</p><?php else: ?>
-          <div class="admin-table"><table>
+          <div class="admin-table" tabindex="0"><table>
             <thead><tr><th>Title</th><th>Type</th><th>Subject / class</th><th>Size</th><th>Downloads</th><th>Uploaded</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
             <tbody><?php foreach ($items as $it): ?>
               <tr><td><strong><?= h($it['title']) ?></strong> <?= $it['published'] ? '<span class="tag tag-green">Shown</span>' : '<span class="tag tag-orange">Hidden</span>' ?>
@@ -1356,7 +1356,7 @@ function admin_portal_page_import($csrf, $settings, $form) {
         <div class="card admin-section-first" id="result">
           <div class="admin-head"><h2 style="margin:0">What was imported (<?= h(ADMIN_IMPORT_KINDS[$result['kind']]) ?>)</h2>
             <button type="button" class="btn btn-ghost btn-sm" data-print>🖨️ Print</button></div>
-          <div class="admin-table"><table><thead><tr><th>Row</th><th>Email</th><th>Result</th></tr></thead>
+          <div class="admin-table" tabindex="0"><table><thead><tr><th>Row</th><th>Email</th><th>Result</th></tr></thead>
             <tbody><?php foreach ($result['rows'] as $r): ?><tr><td><?= (int) $r[0] ?></td><td><?= h($r[1]) ?></td><td><?= h($r[2]) ?></td></tr><?php endforeach; ?></tbody></table></div>
         </div>
         <?php endif; ?>
@@ -1396,11 +1396,11 @@ function admin_portal_page_admins($csrf, $settings, $form) {
               <?= admin_portal_csrf($csrf) ?><input type="hidden" name="role" value="admin"><input type="hidden" name="back_view" value="admins">
               <?php foreach (array_keys(STAFF_SECTIONS) as $p): ?><input type="hidden" name="perm[]" value="<?= h($p) ?>"><?php endforeach; ?>
               <div class="admin-form-row">
-                <div class="field"><label for="ad-name">Name</label><input id="ad-name" name="name" required maxlength="150"></div>
+                <div class="field"><label for="ad-name">Name</label><input type="text" id="ad-name" name="name" required maxlength="150"></div>
                 <div class="field"><label for="ad-email">Email (they sign in with it)</label><input id="ad-email" name="email" type="email" required maxlength="191"></div>
               </div>
               <div class="admin-form-row">
-                <div class="field"><label for="ad-phone">Phone (optional)</label><input id="ad-phone" name="phone" maxlength="40"></div>
+                <div class="field"><label for="ad-phone">Phone (optional)</label><input type="text" id="ad-phone" name="phone" maxlength="40"></div>
                 <div class="field"><label for="ad-pass">Password (optional)</label><input id="ad-pass" name="password" type="text" minlength="8" maxlength="100" autocomplete="off" placeholder="Empty: they choose it"></div>
               </div>
               <div class="field field-check"><label><input type="checkbox" name="send_email" value="1" checked> Email them how to sign in (no password typed: a link to choose their own)</label></div>
@@ -1419,7 +1419,7 @@ function admin_portal_page_admins($csrf, $settings, $form) {
         </div>
         <h2 class="admin-section"><?= count($admins) ?> system admin(s)</h2>
         <?php if (!$admins): ?><p class="muted">Only you so far.</p><?php else: ?>
-        <div class="admin-table"><table>
+        <div class="admin-table" tabindex="0"><table>
           <thead><tr><th>Name</th><th>Last sign-in</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
           <tbody><?php foreach ($admins as $s): ?>
             <tr><td><strong><?= h($s['name']) ?></strong> <?= $s['active'] ? '' : '<span class="tag tag-orange">Off</span>' ?><br><span class="small"><?= h($s['email']) ?><?= $s['phone'] !== '' ? ' · ' . h($s['phone']) : '' ?></span></td>
@@ -1453,7 +1453,7 @@ function admin_portal_page_passwords($csrf, $settings, $form) {
               </fieldset>
               <button class="btn btn-primary" name="action" value="reset_any" data-busy="Saving…">Set the password</button>
             </form>
-            <datalist id="rp-emails"><?php foreach (array_merge(array_column(staff_all(), 'email'), array_keys(students_all()), array_keys(parent_accounts())) as $e): ?><option value="<?= h($e) ?>"><?php endforeach; ?></datalist>
+            <datalist id="rp-emails"><?php foreach (array_merge(array_column(staff_all(), 'email'), array_keys(students_all()), array_keys(parent_accounts())) as $e): ?><option value="<?= h($e) ?>"></option><?php endforeach; ?></datalist>
           </div>
           <div class="card">
             <h2>Passwords on this website</h2>
@@ -1475,7 +1475,7 @@ function admin_portal_page_permissions($csrf, $settings, $form) {
     ?>
         <form method="post" action="admin.php" class="card admin-section-first">
           <?= admin_portal_csrf($csrf) ?>
-          <div class="admin-table"><table class="admin-perms">
+          <div class="admin-table" tabindex="0"><table class="admin-perms">
             <thead><tr><th>May use</th><?php foreach (STAFF_ROLES as $k => $r): if ($k === 'admin') { continue; } ?><th><?= h($r[0]) ?></th><?php endforeach; ?></tr></thead>
             <tbody><?php foreach (STAFF_SECTIONS as $sec => $label): ?>
               <tr><td><?= h($label) ?></td><?php foreach (STAFF_ROLES as $k => $r): if ($k === 'admin') { continue; } ?>

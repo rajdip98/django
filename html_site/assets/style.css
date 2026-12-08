@@ -12,7 +12,8 @@
   --orange: #e8890c;
   --purple: #8b5cf6;
   --accent: #ff8a1f;
-  --accent-dark: #e06f00;
+  --accent-dark: #a84e00;
+  --accent-strong: #b85600;   /* orange buttons: white text stays readable (contrast 4.8:1) */
   --sun: #ffc94d;
   --cream: #fff7e8;
   --radius: 14px;
@@ -70,13 +71,13 @@ p { margin: 0 0 1em; }
 .btn-ghost { border-color: var(--brand); color: var(--brand); background: transparent; }
 .btn-ghost:hover { background: var(--brand-soft); }
 .btn-sm { padding: 7px 14px; font-size: .92rem; }
-.btn-accent { background: var(--accent); color: #fff !important; box-shadow: 0 6px 16px rgba(255, 138, 31, .28); }
+.btn-accent { background: var(--accent-strong); color: #fff !important; box-shadow: 0 6px 16px rgba(255, 138, 31, .28); }
 .btn-accent:hover { background: var(--accent-dark); }
-.btn-accent-line { border-color: var(--accent); color: var(--accent-dark) !important; background: #fff; }
+.btn-accent-line { border-color: var(--accent-strong); color: var(--accent-dark) !important; background: #fff; }
 .btn-accent-line:hover { background: var(--cream); }
 .btn-lg { padding: 14px 28px; font-size: 1.05rem; border-radius: 12px; }
 /* The header is white: its light button is the orange one from the design */
-.site-header .btn-light { background: var(--accent); color: #fff !important; border-color: var(--accent); }
+.site-header .btn-light { background: var(--accent-strong); color: #fff !important; border-color: var(--accent-strong); }
 .site-header .btn-light:hover { background: var(--accent-dark); border-color: var(--accent-dark); }
 .site-header .nav-links .btn-light:hover, .site-header .nav-links .btn-light[aria-current="page"] { color: #fff; background: var(--accent-dark); }
 .btn-row { display: flex; flex-wrap: wrap; gap: 12px; }
@@ -184,7 +185,7 @@ p { margin: 0 0 1em; }
 .card .icon { width: 48px; height: 48px; border-radius: 12px; display: grid; place-items: center; font-size: 1.5rem; background: var(--brand-soft); margin-bottom: 14px; }
 .tag { display: inline-block; background: var(--brand-soft); color: var(--brand); font-size: .8rem; font-weight: 700; padding: 3px 10px; border-radius: 999px; margin: 0 6px 6px 0; }
 .tag-green { background: #e5f7ef; color: #0e7a50; }
-.tag-orange { background: #fff2df; color: #a85f00; }
+.tag-orange { background: #fff2df; color: #8f4d00; }
 
 /* Steps */
 .steps { counter-reset: step; }
@@ -246,7 +247,7 @@ textarea { min-height: 140px; resize: vertical; }
 .site-footer a { color: rgba(255, 255, 255, .85); text-decoration: none; }
 .site-footer a:hover { color: #fff; text-decoration: underline; }
 .footer-grid { display: grid; grid-template-columns: 1.5fr 1fr 1fr 1fr; gap: 28px; }
-.site-footer h4 { color: #fff; font-size: 1rem; margin-bottom: 12px; }
+.site-footer h2, .site-footer h4 { color: #fff; font-size: 1rem; margin-bottom: 12px; letter-spacing: 0; }
 .site-footer ul { list-style: none; margin: 0; padding: 0; }
 .site-footer li { margin-bottom: 8px; }
 .footer-bottom { border-top: 1px solid rgba(255, 255, 255, .12); margin-top: 32px; padding-top: 18px; font-size: .88rem; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
@@ -403,9 +404,9 @@ body.admin .nav-links a { white-space: nowrap; }
 .cert { --c1: #22248f; --c2: #3b3fd8; --c3: #c9a227; --paper: #fffdf7; position: relative; width: 100%; max-width: 1100px; margin: 0 auto;
         aspect-ratio: 297 / 210; container-type: inline-size; background: var(--paper); color: #23263a; box-shadow: var(--shadow);
         font-family: Georgia, "Times New Roman", "Noto Serif", "Noto Serif Bengali", serif; overflow: hidden; }
-.cert-gold { --c1: #6b4a0b; --c2: #a8770f; --c3: #d4af37; --paper: #fffaf0; }
-.cert-green { --c1: #0d5c3f; --c2: #14a06a; --c3: #c9a227; --paper: #fbfffc; }
-.cert-modern { --c1: #4c1d95; --c2: #8b5cf6; --c3: #f59e0b; --paper: #fdfbff; }
+.cert-gold { --c1: #6b4a0b; --c2: #a8770f; --c3: #d4af37; --paper: #fffaf0; --name: #7d5800; }
+.cert-green { --c1: #0d5c3f; --c2: #14a06a; --c3: #c9a227; --paper: #fbfffc; --name: #0e7a51; }
+.cert-modern { --c1: #4c1d95; --c2: #8b5cf6; --c3: #f59e0b; --paper: #fdfbff; --name: #6d3fd0; }
 .cert-elegant { --c1: #14234b; --c2: #2c4a8a; --c3: #c9a227; --paper: #ffffff; }
 .cert-royal { --c1: #5a1424; --c2: #8c2a3c; --c3: #c9a227; --paper: #fffdf9; }
 /* Wave designs (modelled on a Canva certificate): corner waves, a fine gold line, spaced capitals */
@@ -431,7 +432,7 @@ body.admin .nav-links a { white-space: nowrap; }
 .cert-org { font-family: var(--font); font-weight: 800; font-size: 1.45cqw; letter-spacing: .14em; text-transform: uppercase; color: var(--c1); }
 .cert-title { font-size: 4cqw; font-weight: 700; color: var(--c1); letter-spacing: .02em; line-height: 1.1; margin-top: .5cqw !important; }
 .cert-small { font-family: var(--font); font-size: 1.25cqw; letter-spacing: .25em; text-transform: uppercase; color: #6a6f88; margin-top: 1.1cqw !important; }
-.cert-name { font-size: 4.7cqw; font-style: italic; color: var(--c2); line-height: 1.15; margin: .5cqw 0 .2cqw !important; padding: 0 3cqw .5cqw;
+.cert-name { font-size: 4.7cqw; font-style: italic; color: var(--name, var(--c2)); line-height: 1.15; margin: .5cqw 0 .2cqw !important; padding: 0 3cqw .5cqw;
              border-bottom: .15cqw solid var(--c3); min-width: 50%; overflow-wrap: anywhere; }
 .cert-class { font-size: 1.7cqw; color: #3a3f58; margin-top: .5cqw !important; }
 .cert-line { font-size: 1.6cqw; color: #444a63; margin-top: .8cqw !important; }
@@ -456,7 +457,7 @@ body.admin .nav-links a { white-space: nowrap; }
 .cert-seal-rays path, .cert-seal-disc { fill: var(--c3); }
 .cert-seal-ring { fill: none; stroke: #fff; stroke-width: 1.6; stroke-dasharray: 3 2.2; }
 .cert-seal-star { fill: #fff; }
-.cert-code { font-family: var(--font); font-size: 1cqw; color: #7a7f96; margin-top: .9cqw !important; letter-spacing: .03em; }
+.cert-code { font-family: var(--font); font-size: 1cqw; color: #5a5f73; margin-top: .9cqw !important; letter-spacing: .03em; }
 .cert-void { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-family: var(--font); font-weight: 900;
              font-size: 13cqw; color: rgba(200, 30, 30, .22); transform: rotate(-18deg); pointer-events: none; letter-spacing: .1em; }
 .cert-preview { margin-top: 18px; }
@@ -602,7 +603,7 @@ body.exam-away #exam-form, body.exam-away .exam-bar-end button { visibility: hid
 .admin-report td { font-variant-numeric: tabular-nums; }
 .admin-grade { color: var(--brand-dark); }
 .tag-level-easy { background: #e5f7ef; color: #0e7a50; }
-.tag-level-medium { background: #fff2df; color: #a85f00; }
+.tag-level-medium { background: #fff2df; color: #8f4d00; }
 .tag-level-hard { background: #fdecec; color: #b42318; }
 .tag-topic { background: #f1ebff; color: #5b36c4; }
 /* Notice board and inbox for students */
@@ -667,7 +668,7 @@ a.admin-tile-title:hover { text-decoration: underline; }
 .admin-perms input { width: 18px; height: 18px; }
 .tag-book { background: #e8f0ff; color: #2747b8; }
 .tag-notes { background: #e5f7ef; color: #0e7a50; }
-.tag-qbank { background: #fff2df; color: #a85f00; }
+.tag-qbank { background: #fff2df; color: #8f4d00; }
 .admin-instruction-pick { margin-bottom: 8px; max-width: 360px; }
 /* ID cards (Report → ID Card Report) */
 .id-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 18px; }
@@ -792,11 +793,13 @@ a.admin-tile-title:hover { text-decoration: underline; }
 .retest-box p { margin: 0 0 12px; }
 
 /* Install the app: the bar at the bottom (× closes it) and the footer button that brings it back. */
+/* The exams page keeps room for one row of exam cards while they load, so the page does not jump. */
+[data-exam-list].is-loading { min-height: 250px; }
 .install-bar { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 90; width: min(560px, calc(100% - 24px));
   display: flex; align-items: center; gap: 12px; padding: 12px 12px 12px 14px; background: #fff; color: var(--ink);
   border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 14px 40px rgba(20, 24, 70, .22); }
 .install-bar[hidden] { display: none; }
-.install-icon { width: 48px; height: 48px; border-radius: 12px; flex: none; }
+.install-icon { width: 48px; height: 48px; border-radius: 50%; flex: none; }
 .install-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; line-height: 1.35; }
 .install-text strong { font-size: .98rem; }
 .install-text span { font-size: .86rem; color: var(--muted); }

@@ -505,13 +505,14 @@ $titles = admin_exam_titles() + admin_extra_titles() + admin_shop_titles() + adm
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
+  <meta name="description" content="Website admin: exams, results, students, payments, certificates and settings.">
   <title><?= $signedIn ? h($titles[$view][0]) . ' – ' : '' ?><?= $staff ? 'Teacher’s panel' : 'Admin' ?> – Student Cart Online</title>
   <meta name="theme-color" content="#22248f">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-title" content="Student Cart">
-  <link rel="stylesheet" href="assets/style.css?v=20270103">
+  <link rel="stylesheet" href="assets/style.css?v=20270104">
 </head>
 <body class="admin<?= $signedIn ? ' admin-signed-in' : '' ?>">
   <a class="skip-link" href="#main">Skip to content</a>
@@ -672,7 +673,7 @@ $titles = admin_exam_titles() + admin_extra_titles() + admin_shop_titles() + adm
         <div class="admin-section">
           <div class="admin-head"><h2>Latest messages</h2><a href="admin.php?view=messages">See all →</a></div>
           <?php if (!$messages): ?><p class="muted">No messages yet.</p><?php else: ?>
-          <div class="admin-table"><table>
+          <div class="admin-table" tabindex="0"><table>
             <thead><tr><th>Date</th><th>From</th><th>Topic</th><th>Message</th><th>Status</th></tr></thead>
             <tbody><?php admin_message_rows(array_slice($messages, 0, 5), $csrf, $back, false); ?></tbody>
           </table></div><?php endif; ?>
@@ -680,7 +681,7 @@ $titles = admin_exam_titles() + admin_extra_titles() + admin_shop_titles() + adm
         <div class="admin-section">
           <div class="admin-head"><h2>Latest registrations</h2><a href="admin.php?view=registrations">See all →</a></div>
           <?php if (!$registrations): ?><p class="muted">No registrations yet.</p><?php else: ?>
-          <div class="admin-table"><table>
+          <div class="admin-table" tabindex="0"><table>
             <thead><tr><th>Date</th><th>Name</th><th>Email / phone</th><th>I am a</th><th>Board / class</th><th>School / college</th></tr></thead>
             <tbody><?php admin_registration_rows(array_slice($registrations, 0, 5), $csrf, $back, false); ?></tbody>
           </table></div><?php endif; ?>
@@ -738,7 +739,7 @@ $titles = admin_exam_titles() + admin_extra_titles() + admin_shop_titles() + adm
         <?php endforeach; ?>
         <div class="admin-section">
           <div class="admin-head"><h2>Website pages</h2><span class="muted small">Open each one to see it as visitors do.</span></div>
-          <div class="admin-table"><table>
+          <div class="admin-table" tabindex="0"><table>
             <thead><tr><th>Page</th><th>File</th><th>Status</th><th><span class="visually-hidden">Open</span></th></tr></thead>
             <tbody><?php foreach ($check['pages'] as $pg): ?>
               <tr><td><?= h($pg['label']) ?></td><td><code><?= h($pg['name']) ?></code></td>
@@ -778,13 +779,13 @@ $titles = admin_exam_titles() + admin_extra_titles() + admin_shop_titles() + adm
             <input type="hidden" name="csrf" value="<?= h($csrf) ?>">
             <div class="grid grid-2">
               <div class="field"><label for="db-name">Database name</label>
-                <input id="db-name" name="db_name" required maxlength="64" value="<?= h($dbForm['db_name'] ?? '') ?>" placeholder="youruser_<?= h(DB_NAME) ?>" autocomplete="off"></div>
+                <input type="text" id="db-name" name="db_name" required maxlength="64" value="<?= h($dbForm['db_name'] ?? '') ?>" placeholder="youruser_<?= h(DB_NAME) ?>" autocomplete="off"></div>
               <div class="field"><label for="db-user">Database user</label>
-                <input id="db-user" name="db_user" required maxlength="80" value="<?= h($dbForm['db_user'] ?? '') ?>" placeholder="youruser_examweb" autocomplete="off"></div>
+                <input type="text" id="db-user" name="db_user" required maxlength="80" value="<?= h($dbForm['db_user'] ?? '') ?>" placeholder="youruser_examweb" autocomplete="off"></div>
               <div class="field"><label for="db-pass">Password of the database user</label>
                 <input type="password" id="db-pass" name="db_password" autocomplete="new-password"<?= ($dbForm['db_password'] ?? '') !== '' ? ' placeholder="(unchanged)"' : ' required' ?>></div>
               <div class="field"><label for="db-host">Server</label>
-                <input id="db-host" name="db_host" maxlength="200" value="<?= h($dbForm['db_host'] ?? 'localhost') ?>" placeholder="localhost">
+                <input type="text" id="db-host" name="db_host" maxlength="200" value="<?= h($dbForm['db_host'] ?? 'localhost') ?>" placeholder="localhost">
                 <span class="small muted">On cPanel: localhost.</span></div>
               <div class="field"><label for="db-type">Type</label>
                 <select id="db-type" name="db_driver">
@@ -792,7 +793,7 @@ $titles = admin_exam_titles() + admin_extra_titles() + admin_shop_titles() + adm
                   <option value="pgsql"<?= ($dbForm['db_driver'] ?? '') === 'pgsql' ? ' selected' : '' ?>>PostgreSQL</option>
                 </select></div>
               <div class="field"><label for="db-port">Port (optional)</label>
-                <input id="db-port" name="db_port" inputmode="numeric" maxlength="5" value="<?= h($dbForm['db_port'] ?? '') ?>" placeholder="3306"></div>
+                <input type="text" id="db-port" name="db_port" inputmode="numeric" maxlength="5" value="<?= h($dbForm['db_port'] ?? '') ?>" placeholder="3306"></div>
             </div>
             <button class="btn btn-primary" name="action" value="save_db">Connect and move the data</button>
           </form>
@@ -840,9 +841,9 @@ $titles = admin_exam_titles() + admin_extra_titles() + admin_shop_titles() + adm
               <div class="field"><label for="s-wa">WhatsApp number (with country code)</label>
                 <input type="tel" id="s-wa" name="whatsapp" value="<?= h($siteValues['whatsapp']) ?>" placeholder="919876543210"></div>
               <div class="field"><label for="s-notice">Notice bar at the top of every page (optional)</label>
-                <input id="s-notice" name="notice" maxlength="200" value="<?= h($siteValues['notice']) ?>" placeholder="Board exam mock tests open on 15 January!"></div>
+                <input type="text" id="s-notice" name="notice" maxlength="200" value="<?= h($siteValues['notice']) ?>" placeholder="Board exam mock tests open on 15 January!"></div>
               <div class="field"><label for="s-dev">Website developer’s name (bottom of every page and the About page)</label>
-                <input id="s-dev" name="developer" maxlength="80" value="<?= h($siteValues['developer']) ?>" placeholder="Your name"></div>
+                <input type="text" id="s-dev" name="developer" maxlength="80" value="<?= h($siteValues['developer']) ?>" placeholder="Your name"></div>
               <div class="field"><label for="s-devphone">Developer’s phone number</label>
                 <input type="tel" id="s-devphone" name="developer_phone" value="<?= h($siteValues['developer_phone']) ?>" placeholder="+91 98765 43210"></div>
               <button class="btn btn-primary" name="action" value="save_site">Save website details</button>
@@ -855,7 +856,7 @@ $titles = admin_exam_titles() + admin_extra_titles() + admin_shop_titles() + adm
               <form method="post" action="admin.php">
                 <input type="hidden" name="csrf" value="<?= h($csrf) ?>">
                 <div class="field"><label for="s-to">Send form emails to</label>
-                  <input id="s-to" name="to" value="<?= h($settings['to'] ?? '') ?>" placeholder="you@gmail.com">
+                  <input type="text" id="s-to" name="to" value="<?= h($settings['to'] ?? '') ?>" placeholder="you@gmail.com">
                   <span class="small muted">Several addresses: separate them with commas.</span></div>
                 <div class="field"><label for="s-from">Send them from (optional)</label>
                   <input type="email" id="s-from" name="from" value="<?= h($settings['from'] ?? '') ?>" placeholder="noreply@<?= h($domain) ?>">
@@ -890,9 +891,9 @@ $titles = admin_exam_titles() + admin_extra_titles() + admin_shop_titles() + adm
                   <h3 style="margin-top:0">Google Gemini (free)</h3>
                   <input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="provider" value="gemini">
                   <div class="field"><label for="s-gem"><?= $gemKey !== '' ? 'New Gemini API key (leave empty to keep it)' : 'Gemini API key' ?></label>
-                    <input type="password" id="s-gem" name="gemini_key" autocomplete="off" placeholder="AIza…"></div>
+                    <input type="password" id="s-gem" name="gemini_key" autocomplete="new-password" placeholder="AIza…"></div>
                   <div class="field"><label for="s-gem-model">Gemini model (optional)</label>
-                    <input id="s-gem-model" name="gemini_model" value="<?= h($settings['gemini_model'] ?? '') ?>" placeholder="empty: chosen by itself, e.g. gemini-2.5-flash">
+                    <input type="text" id="s-gem-model" name="gemini_model" value="<?= h($settings['gemini_model'] ?? '') ?>" placeholder="empty: chosen by itself, e.g. gemini-2.5-flash">
                     <span class="small muted">Leave it empty: the newest fast “Flash” model your key may use is chosen, and changed when Google retires it.</span></div>
                   <p class="btn-row"><button class="btn btn-primary" name="action" value="save_ai">Save</button>
                     <?php if ($gemKey !== ''): ?><button class="btn btn-ghost admin-danger" name="remove" value="1" formnovalidate>Remove key</button>
@@ -902,7 +903,7 @@ $titles = admin_exam_titles() + admin_extra_titles() + admin_shop_titles() + adm
                   <h3 style="margin-top:0">Claude (paid)</h3>
                   <input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="provider" value="claude">
                   <div class="field"><label for="s-claude"><?= $claudeKey !== '' ? 'New Claude API key (leave empty to keep it)' : 'Claude API key' ?></label>
-                    <input type="password" id="s-claude" name="anthropic_key" autocomplete="off" placeholder="sk-ant-…"></div>
+                    <input type="password" id="s-claude" name="anthropic_key" autocomplete="new-password" placeholder="sk-ant-…"></div>
                   <p class="btn-row"><button class="btn btn-primary" name="action" value="save_ai">Save</button>
                     <?php if ($claudeKey !== ''): ?><button class="btn btn-ghost admin-danger" name="remove" value="1" formnovalidate>Remove key</button>
                     <input type="hidden" name="action" value="save_ai"><?php endif; ?></p>
@@ -980,7 +981,7 @@ $titles = admin_exam_titles() + admin_extra_titles() + admin_shop_titles() + adm
             <tbody><?php admin_message_rows($shown, $csrf, $back, true, $replies, $settings); ?></tbody>
           </table></div>
         <?php else: ?>
-          <div class="admin-table"><table>
+          <div class="admin-table" tabindex="0"><table>
             <thead><tr><th>Date</th><th>Name</th><th>Email / phone</th><th>I am a</th><th>Board / class</th><th>School / college</th><th>Guardian email</th><th>Account</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
             <tbody><?php admin_registration_rows($shown, $csrf, $back); ?></tbody>
           </table></div>
@@ -1006,12 +1007,12 @@ $titles = admin_exam_titles() + admin_extra_titles() + admin_shop_titles() + adm
       </div>
     </div>
   </footer>
-  <script src="assets/site.js?v=20270103"></script>
+  <script src="assets/site.js?v=20270104"></script>
 <?php if ($signedIn && $view === 'exam'): ?>
-  <script src="assets/admin-exams.js?v=20261209"></script>
+  <script src="assets/admin-exams.js?v=20270104"></script>
 <?php endif; ?>
 <?php if ($signedIn && in_array($view, ['shop', 'library'], true)): ?>
-  <script src="assets/admin-shop.js?v=20270103"></script>
+  <script src="assets/admin-shop.js?v=20270104"></script>
 <?php endif; ?>
 </body>
 </html>

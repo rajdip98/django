@@ -89,6 +89,7 @@ page_start('Study library', 'account'); ?>
       <?php if (!$items): ?>
         <p class="muted"><?= $all ? 'Nothing matches. Try another subject or “Show every class”.' : 'The library is empty for now. Your teachers add books, notes and question banks here.' ?></p>
       <?php else: ?>
+      <h2 class="visually-hidden">Books, notes and question banks</h2>
       <div class="grid grid-3 library-grid">
         <?php foreach ($items as $it): ?>
         <article class="card library-card library-<?= h($it['kind']) ?>">

@@ -227,7 +227,7 @@ if (!$parent || in_array($action, ['forgot', 'reset'], true)) {
         </div>
         <div class="card portal-side-card">
           <img class="portal-side-art" src="assets/login-study.svg" alt="" width="720" height="540">
-          <h3>For parents</h3>
+          <h2>For parents</h2>
           <ul class="tick-list">
             <li>Every exam your child takes: marks, grade and result</li>
             <li>A printable marksheet</li>
@@ -290,7 +290,7 @@ page_start('Parent portal', 'parent', 'portal-parent'); ?>
         </div>
         <h3 style="margin-top:20px">Results</h3>
         <?php if (!$ms['rows']): ?><p class="muted">No exams taken yet.</p><?php else: ?>
-        <div class="admin-table"><table>
+        <div class="admin-table" tabindex="0"><table>
           <thead><tr><th>Date</th><th>Exam</th><th>Marks</th><th>%</th><th>Grade</th><th>Result</th></tr></thead>
           <tbody><?php foreach (array_reverse($ms['rows']) as $r): ?>
             <tr><td class="nowrap"><?= h($r['date']) ?></td><td><?= h($r['exam']) ?><?= $r['subject'] !== '' ? '<br><span class="small muted">' . h($r['subject']) . '</span>' : '' ?></td>

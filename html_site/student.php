@@ -315,7 +315,7 @@ page_start('My account', 'account'); ?>
       <div class="admin-section">
         <div class="admin-head"><h2>My results</h2></div>
         <?php if (!$results): ?><p class="muted">You have not taken an exam yet.</p><?php else: ?>
-        <div class="admin-table"><table>
+        <div class="admin-table" tabindex="0"><table>
           <thead><tr><th>Date</th><th>Exam</th><th>Score</th><th>Grade</th><th>Result</th><th><span class="visually-hidden">Open</span></th></tr></thead>
           <tbody>
           <?php foreach ($results as $r): ?>
@@ -368,7 +368,7 @@ page_start('My account', 'account'); ?>
       <div class="admin-section" id="purchases">
         <div class="admin-head"><h2>My purchases &amp; exam fees</h2><?php if (site_addon('shop', $settings)): ?><a href="shop.php">Shop →</a><?php endif; ?></div>
         <?php if (!$purchases): ?><p class="muted">You have not bought anything yet. See our <a href="shop.php">e-books, notes and question banks</a>.</p><?php else: ?>
-        <div class="admin-table"><table>
+        <div class="admin-table" tabindex="0"><table>
           <thead><tr><th>Date</th><th>Item</th><th>Price</th><th>Status</th><th><span class="visually-hidden">Open</span></th></tr></thead>
           <tbody>
           <?php foreach ($purchases as $o): ?>

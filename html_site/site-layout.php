@@ -160,6 +160,9 @@ function page_start($title, $active = '', $bodyClass = '', $description = '') {
     site_security_headers();
     header('Cache-Control: no-store');
     $student = student_current();
+    // Search engines may list the public pages (notice board, shop, "Check a certificate"), never a person's own page or an error.
+    $robots = (in_array($active, ['notices', 'shop'], true) || !empty($GLOBALS['page_public'])) && http_response_code() < 400
+        && empty($GLOBALS['page_private']) ? 'index, follow' : 'noindex';
     $nav = [['index.html', 'Home', ''], ['exams.html', 'Exams', 'exams'], ['notices.php', 'Notices', 'notices'], ['about.html', 'About', ''],
             ['shop.php', 'Shop', 'shop'], ['faq.html', 'FAQ', ''], ['contact.html', 'Contact', '']];
     ?><!DOCTYPE html>
@@ -167,7 +170,7 @@ function page_start($title, $active = '', $bodyClass = '', $description = '') {
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="robots" content="noindex">
+  <meta name="robots" content="<?= $robots ?>">
   <title><?= h($title) ?> – Student Cart Online</title>
   <meta name="description" content="<?= h(site_meta_description($description, $active)) ?>">
   <meta name="theme-color" content="#22248f">
@@ -175,7 +178,7 @@ function page_start($title, $active = '', $bodyClass = '', $description = '') {
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-title" content="Student Cart">
-  <link rel="stylesheet" href="assets/style.css?v=20270103">
+  <link rel="stylesheet" href="assets/style.css?v=20270104">
 </head>
 <body<?= $bodyClass ? ' class="' . h($bodyClass) . '"' : '' ?>>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -215,7 +218,7 @@ function page_end() {
       </div>
     </div>
   </footer>
-  <script src="assets/site.js?v=20270103"></script>
+  <script src="assets/site.js?v=20270104"></script>
 </body>
 </html>
 <?php

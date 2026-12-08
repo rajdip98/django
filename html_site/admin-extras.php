@@ -296,7 +296,7 @@ function admin_reply_row($m, $replies, $csrf, $back, $settings) {
          '</summary>',
          '<form method="post" action="admin.php">', admin_hidden($csrf, $back + ['view' => 'messages']),
          '<input type="hidden" name="id" value="', h($m['id']), '"><input type="hidden" name="draft" value="', h($draft['id'] ?? ''), '">',
-         '<div class="field"><label for="rs-', h($m['id']), '">Subject</label><input id="rs-', h($m['id']), '" name="subject" maxlength="200" value="', h($subject), '"></div>',
+         '<div class="field"><label for="rs-', h($m['id']), '">Subject</label><input type="text" id="rs-', h($m['id']), '" name="subject" maxlength="200" value="', h($subject), '"></div>',
          '<div class="field"><label for="rb-', h($m['id']), '">Reply to ', h($email), '</label>',
          '<textarea id="rb-', h($m['id']), '" name="body" rows="9" maxlength="8000" required>', h($body), '</textarea>',
          '<span class="small muted">Their message is added below your reply. Replies come back to your help email.</span></div>',
@@ -355,7 +355,7 @@ function admin_reply_settings($csrf, $settings) {
                     <?php foreach (REPLY_MODES as $v => $label): ?><option value="<?= $v ?>"<?= $mode === $v ? ' selected' : '' ?>><?= h($label) ?></option><?php endforeach; ?>
                   </select></div>
                 <div class="field"><label for="s-reply-sig">Signature</label>
-                  <input id="s-reply-sig" name="reply_signature" maxlength="120" value="<?= h($settings['reply_signature'] ?? '') ?>" placeholder="<?= h(reply_signature([])) ?>"></div>
+                  <input type="text" id="s-reply-sig" name="reply_signature" maxlength="120" value="<?= h($settings['reply_signature'] ?? '') ?>" placeholder="<?= h(reply_signature([])) ?>"></div>
                 <div class="field"><label for="s-reply-notes">What the AI should know (optional)</label>
                   <textarea id="s-reply-notes" name="reply_notes" rows="6" maxlength="<?= REPLY_NOTES_MAX ?>" placeholder="For example: Mock tests are free. New CBSE class 10 tests every Sunday. We answer within one working day. Office hours 10 am – 6 pm."><?= h($settings['reply_notes'] ?? '') ?></textarea>
                   <span class="small muted">Prices, timings, upcoming exams, rules… The AI uses only what it is told and never invents the rest.
@@ -402,47 +402,47 @@ function admin_certificates_render($csrf, $settings, $q, $page) {
               <input type="hidden" name="csrf" value="<?= h($csrf) ?>">
               <div class="grid grid-2">
                 <div class="field"><label for="c-name">Name on the certificate</label>
-                  <input id="c-name" name="name" required maxlength="200" value="<?= h($form['name'] ?? '') ?>" placeholder="Rina Das"></div>
+                  <input type="text" id="c-name" name="name" required maxlength="200" value="<?= h($form['name'] ?? '') ?>" placeholder="Rina Das"></div>
                 <div class="field"><label for="c-email">Email (optional)</label>
                   <input id="c-email" name="email" type="email" maxlength="191" value="<?= h($form['email'] ?? '') ?>" placeholder="rina@example.com"></div>
               </div>
               <div class="grid grid-2">
                 <div class="field"><label for="c-class">Class (optional)</label>
-                  <input id="c-class" name="class_level" maxlength="40" value="<?= h($form['class_level'] ?? '') ?>" placeholder="10"></div>
+                  <input type="text" id="c-class" name="class_level" maxlength="40" value="<?= h($form['class_level'] ?? '') ?>" placeholder="10"></div>
                 <div class="field"><label for="c-subject">Subject (optional)</label>
-                  <input id="c-subject" name="subject" maxlength="100" value="<?= h($form['subject'] ?? '') ?>" placeholder="Science"></div>
+                  <input type="text" id="c-subject" name="subject" maxlength="100" value="<?= h($form['subject'] ?? '') ?>" placeholder="Science"></div>
               </div>
               <div class="field"><label for="c-chapter">Chapter (optional)</label>
-                <input id="c-chapter" name="chapter" maxlength="150" value="<?= h($form['chapter'] ?? '') ?>" placeholder="Light – Reflection and Refraction"></div>
+                <input type="text" id="c-chapter" name="chapter" maxlength="150" value="<?= h($form['chapter'] ?? '') ?>" placeholder="Light – Reflection and Refraction"></div>
               <div class="grid grid-2">
                 <div class="field"><label for="c-marks">Marks (optional)</label>
-                  <input id="c-marks" name="marks" maxlength="40" value="<?= h($form['marks'] ?? '') ?>" placeholder="46 / 50"></div>
+                  <input type="text" id="c-marks" name="marks" maxlength="40" value="<?= h($form['marks'] ?? '') ?>" placeholder="46 / 50"></div>
                 <div class="field"><label for="c-percent">Percentage (optional)</label>
-                  <input id="c-percent" name="percent" maxlength="12" inputmode="decimal" value="<?= h($form['percent'] ?? '') ?>" placeholder="92"></div>
+                  <input type="text" id="c-percent" name="percent" maxlength="12" inputmode="decimal" value="<?= h($form['percent'] ?? '') ?>" placeholder="92"></div>
               </div>
               <div class="field field-check"><label><input type="checkbox" name="use_ai" value="1"<?= $aiReady && (!$form || !empty($form['use_ai'])) ? ' checked' : '' ?><?= $aiReady ? '' : ' disabled' ?>>
                 ✨ Let the AI (Gemini) write the wording – the title, the line and a message for the student – from these details</label>
                 <?php if (!$aiReady): ?><span class="small muted">Add a free Google Gemini key in Settings first.</span><?php endif; ?></div>
               <div class="field"><label for="c-title">Certificate</label>
-                <input id="c-title" name="title" maxlength="120" list="c-titles" value="<?= h($form['title'] ?? '') ?>" placeholder="<?= h($aiReady ? 'Chosen by the AI – or ' . $opts['title'] : $opts['title']) ?>">
-                <datalist id="c-titles"><?php foreach (CERT_TITLES as $t): ?><option value="<?= h($t) ?>"><?php endforeach; ?></datalist></div>
+                <input type="text" id="c-title" name="title" maxlength="120" list="c-titles" value="<?= h($form['title'] ?? '') ?>" placeholder="<?= h($aiReady ? 'Chosen by the AI – or ' . $opts['title'] : $opts['title']) ?>">
+                <datalist id="c-titles"><?php foreach (CERT_TITLES as $t): ?><option value="<?= h($t) ?>"></option><?php endforeach; ?></datalist></div>
               <div class="field"><label for="c-line">For (optional)</label>
-                <input id="c-line" name="line" maxlength="400" value="<?= h($form['line'] ?? '') ?>" placeholder="for securing first place in"></div>
+                <input type="text" id="c-line" name="line" maxlength="400" value="<?= h($form['line'] ?? '') ?>" placeholder="for securing first place in"></div>
               <div class="field"><label for="c-message">Message (optional)</label>
-                <input id="c-message" name="message" maxlength="600" value="<?= h($form['message'] ?? '') ?>" placeholder="<?= $aiReady ? 'Written by the AI when empty' : 'For an outstanding performance in Science. Keep shining!' ?>"></div>
+                <input type="text" id="c-message" name="message" maxlength="600" value="<?= h($form['message'] ?? '') ?>" placeholder="<?= $aiReady ? 'Written by the AI when empty' : 'For an outstanding performance in Science. Keep shining!' ?>"></div>
               <div class="grid grid-2">
                 <div class="field"><label for="c-course">Exam, course or event (optional)</label>
-                  <input id="c-course" name="course" maxlength="200" value="<?= h($form['course'] ?? '') ?>" placeholder="Science Olympiad 2026"></div>
+                  <input type="text" id="c-course" name="course" maxlength="200" value="<?= h($form['course'] ?? '') ?>" placeholder="Science Olympiad 2026"></div>
                 <div class="field"><label for="c-score">Grade or rank (optional)</label>
-                  <input id="c-score" name="score" maxlength="80" value="<?= h($form['score'] ?? '') ?>" placeholder="Grade A+ · 1st place"></div>
+                  <input type="text" id="c-score" name="score" maxlength="80" value="<?= h($form['score'] ?? '') ?>" placeholder="Grade A+ · 1st place"></div>
                 <div class="field"><label for="c-date">Date</label>
                   <input id="c-date" name="issued_on" type="date" required value="<?= h($form['issued_on'] ?? date('Y-m-d')) ?>"></div>
                 <div class="field"><label for="c-design">Design</label>
                   <select id="c-design" name="design"><?php foreach (CERT_DESIGN_CHOICES as $v => $label): ?><option value="<?= $v ?>"<?= ($form['design'] ?? $opts['design']) === $v ? ' selected' : '' ?>><?= h($label) ?></option><?php endforeach; ?></select></div>
                 <div class="field"><label for="c-signer">Signed by</label>
-                  <input id="c-signer" name="signer" maxlength="100" value="<?= h($form['signer'] ?? $opts['signer']) ?>" placeholder="<?= h($opts['org']) ?>"></div>
+                  <input type="text" id="c-signer" name="signer" maxlength="100" value="<?= h($form['signer'] ?? $opts['signer']) ?>" placeholder="<?= h($opts['org']) ?>"></div>
                 <div class="field"><label for="c-role">Their role</label>
-                  <input id="c-role" name="signer_role" maxlength="100" value="<?= h($form['signer_role'] ?? $opts['signer_role']) ?>"></div>
+                  <input type="text" id="c-role" name="signer_role" maxlength="100" value="<?= h($form['signer_role'] ?? $opts['signer_role']) ?>"></div>
               </div>
               <div class="field field-check"><label><input type="checkbox" name="send_email" value="1" checked> Email the certificate’s link to them</label></div>
               <button class="btn btn-primary" name="action" value="cert_create" data-busy="Making the certificate…">Make the certificate</button>
@@ -474,13 +474,13 @@ function admin_certificates_render($csrf, $settings, $q, $page) {
                 <input type="hidden" name="csrf" value="<?= h($csrf) ?>">
                 <div class="grid grid-2">
                   <div class="field"><label for="d-org">Name at the top</label>
-                    <input id="d-org" name="cert_org" maxlength="120" value="<?= h($settings['cert_org'] ?? '') ?>" placeholder="<?= h($opts['org']) ?>"></div>
+                    <input type="text" id="d-org" name="cert_org" maxlength="120" value="<?= h($settings['cert_org'] ?? '') ?>" placeholder="<?= h($opts['org']) ?>"></div>
                   <div class="field"><label for="d-title">Usual certificate</label>
-                    <input id="d-title" name="cert_title" maxlength="120" list="c-titles" value="<?= h($settings['cert_title'] ?? '') ?>" placeholder="<?= h(CERT_TITLES[0]) ?>"></div>
+                    <input type="text" id="d-title" name="cert_title" maxlength="120" list="c-titles" value="<?= h($settings['cert_title'] ?? '') ?>" placeholder="<?= h(CERT_TITLES[0]) ?>"></div>
                   <div class="field"><label for="d-signer">Signed by</label>
-                    <input id="d-signer" name="cert_signer" maxlength="100" value="<?= h($settings['cert_signer'] ?? '') ?>" placeholder="e.g. A. Sharma"></div>
+                    <input type="text" id="d-signer" name="cert_signer" maxlength="100" value="<?= h($settings['cert_signer'] ?? '') ?>" placeholder="e.g. A. Sharma"></div>
                   <div class="field"><label for="d-role">Their role</label>
-                    <input id="d-role" name="cert_signer_role" maxlength="100" value="<?= h($settings['cert_signer_role'] ?? '') ?>" placeholder="Director"></div>
+                    <input type="text" id="d-role" name="cert_signer_role" maxlength="100" value="<?= h($settings['cert_signer_role'] ?? '') ?>" placeholder="Director"></div>
                   <div class="field"><label for="d-design">Design</label>
                     <select id="d-design" name="cert_design"><?php foreach (CERT_DESIGN_CHOICES as $v => $label): ?><option value="<?= $v ?>"<?= $opts['design'] === $v ? ' selected' : '' ?>><?= h($label) ?></option><?php endforeach; ?></select></div>
                 </div>
@@ -496,7 +496,7 @@ function admin_certificates_render($csrf, $settings, $q, $page) {
                   <?php if (!$aiReady): ?><span class="small muted">Needs a free Google Gemini key in Settings; until then a plain wording is used.</span><?php endif; ?></div>
                 <button class="btn btn-primary btn-sm" name="action" value="cert_settings">Save the design</button>
               </form>
-              <div class="cert-preview" aria-label="Preview"><?= cert_render($sample, $opts) ?></div>
+              <div class="cert-preview" role="group" aria-label="Preview"><?= cert_render($sample, $opts) ?></div>
             </div>
           </div>
         </div>
@@ -513,7 +513,7 @@ function admin_certificates_render($csrf, $settings, $q, $page) {
           <?php if (!$rows): ?>
             <div class="card"><p class="muted" style="margin:0"><?= $all ? 'Nothing matches your search.' : 'No certificates yet.' ?></p></div>
           <?php else: ?>
-          <div class="admin-table"><table>
+          <div class="admin-table" tabindex="0"><table>
             <thead><tr><th>Number</th><th>Name</th><th>Certificate</th><th>Date</th><th>Status</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
             <tbody><?php foreach ($shown as $c): ?>
               <tr><td class="nowrap"><code><?= h($c['code']) ?></code></td>

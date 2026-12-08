@@ -166,7 +166,7 @@ var SITE = {
     if (list) {
       var empty = document.querySelector("[data-exam-empty]");
       var choice = document.querySelector("[data-exam-choice]");
-      var showEmpty = function () { list.innerHTML = ""; if (empty) empty.hidden = false; };
+      var showEmpty = function () { list.classList.remove("is-loading"); list.innerHTML = ""; if (empty) empty.hidden = false; };
       var card = function (e) {
         var c = el("div", "card exam");
         var tags = el("div");
@@ -191,6 +191,7 @@ var SITE = {
       var show = function (exams) {
         if (!exams.length) { showEmpty(); return; }
         if (empty) empty.hidden = true;
+        list.classList.remove("is-loading");
         list.innerHTML = "";
         exams.forEach(function (e) { list.appendChild(card(e)); });
       };
@@ -200,11 +201,9 @@ var SITE = {
         .then(function (data) {
           var exams = (data && data.exams) || [];
           var me = data && data.me;
+          var hint = document.querySelector("[data-exam-signin]");
+          if (hint) hint.hidden = !!me;                         // shown from the start, so the page does not jump
           if (!me || !choice) {
-            if (choice && !me) {
-              var hint = document.querySelector("[data-exam-signin]");
-              if (hint) hint.hidden = false;
-            }
             show(exams);
             return;
           }

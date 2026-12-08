@@ -112,7 +112,7 @@ function order_utr_form($order, $upi, $typed, $again) { ?>
           <?= site_csrf_field() ?><input type="hidden" name="action" value="utr"><input type="hidden" name="id" value="<?= h($order['id']) ?>">
           <div class="field">
             <label for="utr">UTR number (12 digits)</label>
-            <input id="utr" name="utr" required inputmode="numeric" autocomplete="off" maxlength="20" pattern="[0-9 \-]{12,20}"
+            <input type="text" id="utr" name="utr" required inputmode="numeric" autocomplete="off" maxlength="20" pattern="[0-9 \-]{12,20}"
                    placeholder="e.g. 412345678901" value="<?= h($typed !== '' ? $typed : ($again ? $order['utr'] : '')) ?>">
             <span class="small muted">In your UPI app open the payment: it is called “UTR”, “UPI Ref. No.” or “UPI transaction ID”.</span>
           </div>
@@ -123,7 +123,7 @@ function order_utr_form($order, $upi, $typed, $again) { ?>
           </div>
           <div class="field">
             <label for="paid_from">Paid from (optional)</label>
-            <input id="paid_from" name="paid_from" maxlength="100" placeholder="Your UPI ID or the name on your bank account" value="<?= h($again ? $order['paid_from'] : '') ?>">
+            <input type="text" id="paid_from" name="paid_from" maxlength="100" placeholder="Your UPI ID or the name on your bank account" value="<?= h($again ? $order['paid_from'] : '') ?>">
           </div>
           <button class="btn btn-primary" type="submit" data-busy="Checking your payment… (this can take a minute)"><?= $again ? 'Send the corrected details' : 'I have paid – send the UTR' ?></button>
           <p class="small muted" style="margin-top:10px">Please send only real payment details: every UTR is checked against our UPI account before <?= h(shop_unlocks($order)) ?> opens.</p>

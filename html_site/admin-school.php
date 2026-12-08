@@ -376,12 +376,12 @@ function admin_school_page($csrf, $settings, $items, $form) {
             <div>
               <h3><?= h($label) ?></h3>
               <div class="admin-chips"><?php foreach ($items[$kind] as $name): ?>
-                <span class="admin-chip"><?= h($name) ?><?= $form('school_item_delete', ['kind' => $kind, 'name' => $name], '×', 'admin-chip-x', 'Remove “' . $name . '” from the list?') ?></span>
+                <div class="admin-chip"><?= h($name) ?><?= $form('school_item_delete', ['kind' => $kind, 'name' => $name], '×', 'admin-chip-x', 'Remove “' . $name . '” from the list?') ?></div>
               <?php endforeach; ?><?php if (!$items[$kind]): ?><span class="muted small">None yet.</span><?php endif; ?></div>
               <form method="post" action="admin.php" class="admin-add-row">
                 <input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="kind" value="<?= $kind ?>">
                 <label class="visually-hidden" for="add-<?= $kind ?>">New <?= $kind ?></label>
-                <input id="add-<?= $kind ?>" name="name" maxlength="100" required placeholder="<?= ['class' => 'e.g. 9 or LKG', 'section' => 'e.g. D or Morning', 'subject' => 'e.g. Sanskrit'][$kind] ?>">
+                <input type="text" id="add-<?= $kind ?>" name="name" maxlength="100" required placeholder="<?= ['class' => 'e.g. 9 or LKG', 'section' => 'e.g. D or Morning', 'subject' => 'e.g. Sanskrit'][$kind] ?>">
                 <button class="btn btn-primary btn-sm" name="action" value="school_item_add">Add</button>
               </form>
             </div>
@@ -401,7 +401,7 @@ function admin_school_page($csrf, $settings, $items, $form) {
             <button class="btn btn-ghost btn-sm">Show</button>
           </form>
           <?php if (!$shown): ?><p class="muted"><?= $students ? 'No student matches.' : 'No student accounts yet: students register on the website.' ?></p><?php else: ?>
-          <div class="admin-table"><table>
+          <div class="admin-table" tabindex="0"><table>
             <thead><tr><th>Student</th><th>Class and section</th><th>Groups</th><th>Parent</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
             <tbody>
             <?php foreach (array_slice($shown, 0, 200) as $s): $inGroups = array_filter($groups, function ($g) use ($s) { return in_array(strtolower($s['email']), $g['members'], true); }); ?>
@@ -433,8 +433,8 @@ function admin_school_page($csrf, $settings, $items, $form) {
               <h3>New group</h3>
               <form method="post" action="admin.php">
                 <input type="hidden" name="csrf" value="<?= h($csrf) ?>">
-                <div class="field"><label for="g-name">Name</label><input id="g-name" name="name" required maxlength="100" placeholder="Class 10 – Science batch"></div>
-                <div class="field"><label for="g-note">Note (optional)</label><input id="g-note" name="note" maxlength="255" placeholder="Saturday classes, 4 pm"></div>
+                <div class="field"><label for="g-name">Name</label><input type="text" id="g-name" name="name" required maxlength="100" placeholder="Class 10 – Science batch"></div>
+                <div class="field"><label for="g-note">Note (optional)</label><input type="text" id="g-note" name="note" maxlength="255" placeholder="Saturday classes, 4 pm"></div>
                 <button class="btn btn-primary btn-sm" name="action" value="group_save">Create the group</button>
               </form>
             </div>
@@ -444,7 +444,7 @@ function admin_school_page($csrf, $settings, $items, $form) {
                 <?= $form('group_delete', ['group' => $g['id']], 'Delete group', 'btn btn-ghost btn-sm admin-danger', 'Delete the group “' . $g['name'] . '”? Its students keep their accounts.') ?></div>
               <?php if ($g['note'] !== ''): ?><p class="small muted"><?= h($g['note']) ?></p><?php endif; ?>
               <div class="admin-chips"><?php foreach ($g['members'] as $m): $st = $students[$m] ?? null; ?>
-                <span class="admin-chip"><?= h($st ? trim($st['first_name'] . ' ' . $st['last_name']) : $m) ?><?= $form('group_remove', ['group' => $g['id'], 'email' => $m], '×', 'admin-chip-x') ?></span>
+                <div class="admin-chip"><?= h($st ? trim($st['first_name'] . ' ' . $st['last_name']) : $m) ?><?= $form('group_remove', ['group' => $g['id'], 'email' => $m], '×', 'admin-chip-x') ?></div>
               <?php endforeach; ?><?php if (!$g['members']): ?><span class="muted small">No students yet.</span><?php endif; ?></div>
               <details<?= $g['members'] ? '' : ' open' ?>><summary class="small">Add students</summary>
                 <form method="post" action="admin.php" style="margin-top:10px">
@@ -473,7 +473,7 @@ function admin_school_page($csrf, $settings, $items, $form) {
             <?php if ($parents): ?><?= $form('parents_report', [], '📧 Email every parent their child’s results', 'btn btn-primary btn-sm', 'Email all ' . count($parents) . ' parent(s) the latest results of their children?') ?><?php endif; ?></div>
           <p class="muted small">The parent’s or guardian’s email that students give when they register.</p>
           <?php if (!$parents): ?><p class="muted">No parent emails yet.</p><?php else: ?>
-          <div class="admin-table"><table>
+          <div class="admin-table" tabindex="0"><table>
             <thead><tr><th>Parent</th><th>Children</th><th>Exams taken</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
             <tbody><?php foreach ($parents as $p): $taken = 0; foreach ($p['children'] as $c) { $taken += count(results_for($c['email'])); } ?>
               <tr><td><a href="mailto:<?= h(rawurlencode($p['email'])) ?>"><?= h($p['email']) ?></a></td>
@@ -517,12 +517,12 @@ function admin_teachers_page($csrf, $form) {
             <form method="post" action="admin.php" data-staff-form>
               <input type="hidden" name="csrf" value="<?= h($csrf) ?>">
               <div class="admin-form-row">
-                <div class="field"><label for="t-name">Name</label><input id="t-name" name="name" required maxlength="150"></div>
+                <div class="field"><label for="t-name">Name</label><input type="text" id="t-name" name="name" required maxlength="150"></div>
                 <div class="field"><label for="t-email">Email (they sign in with it)</label><input id="t-email" name="email" type="email" required maxlength="191"></div>
               </div>
               <div class="admin-form-row">
-                <div class="field"><label for="t-phone">Phone (optional)</label><input id="t-phone" name="phone" maxlength="40"></div>
-                <div class="field"><label for="t-subject">Subject (optional)</label><input id="t-subject" name="subject" maxlength="100" list="subjects"></div>
+                <div class="field"><label for="t-phone">Phone (optional)</label><input type="text" id="t-phone" name="phone" maxlength="40"></div>
+                <div class="field"><label for="t-subject">Subject (optional)</label><input type="text" id="t-subject" name="subject" maxlength="100" list="subjects"></div>
                 <div class="field"><label for="t-role">Role</label><select id="t-role" name="role" data-role-select><?= $roles('teacher') ?></select></div>
               </div>
               <?= admin_staff_perm_boxes('new', $perms['teacher']) ?>
@@ -549,7 +549,7 @@ function admin_teachers_page($csrf, $form) {
         <div class="admin-section">
           <div class="admin-head"><h2>Teachers and staff (<?= count($staff) ?>)</h2></div>
           <?php if (!$staff): ?><p class="muted">No teachers yet.</p><?php else: ?>
-          <div class="admin-table"><table>
+          <div class="admin-table" tabindex="0"><table>
             <thead><tr><th>Name</th><th>Role</th><th>May use</th><th>Last sign-in</th><?php if ($owner): ?><th><span class="visually-hidden">Actions</span></th><?php endif; ?></tr></thead>
             <tbody><?php foreach ($staff as $s): ?>
               <tr><td><strong><?= h($s['name']) ?></strong> <?= $s['active'] ? '' : '<span class="tag tag-orange">Off</span>' ?><br>
@@ -563,9 +563,9 @@ function admin_teachers_page($csrf, $form) {
                   <details><summary class="btn btn-ghost btn-sm">Edit</summary>
                     <form method="post" action="admin.php" data-staff-form style="margin-top:10px;min-width:280px">
                       <input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="email" value="<?= h($s['email']) ?>">
-                      <div class="field"><label>Name<input name="name" required maxlength="150" value="<?= h($s['name']) ?>"></label></div>
-                      <div class="field"><label>Phone<input name="phone" maxlength="40" value="<?= h($s['phone']) ?>"></label></div>
-                      <div class="field"><label>Subject<input name="subject" maxlength="100" value="<?= h($s['subject']) ?>"></label></div>
+                      <div class="field"><label>Name<input type="text" name="name" required maxlength="150" value="<?= h($s['name']) ?>"></label></div>
+                      <div class="field"><label>Phone<input type="text" name="phone" maxlength="40" value="<?= h($s['phone']) ?>"></label></div>
+                      <div class="field"><label>Subject<input type="text" name="subject" maxlength="100" value="<?= h($s['subject']) ?>"></label></div>
                       <div class="field"><label>Role<select name="role" data-role-select><?= $roles($s['role']) ?></select></label></div>
                       <?= admin_staff_perm_boxes($s['email'], $s['permissions']) ?>
                       <div class="field field-check"><label><input type="checkbox" name="off" value="1"<?= $s['active'] ? '' : ' checked' ?>> Turned off (cannot sign in)</label></div>
@@ -579,7 +579,7 @@ function admin_teachers_page($csrf, $form) {
             <?php endforeach; ?></tbody></table></div>
           <?php endif; ?>
         </div>
-        <datalist id="subjects"><?php foreach (school_items()['subject'] as $sub): ?><option value="<?= h($sub) ?>"><?php endforeach; ?></datalist>
+        <datalist id="subjects"><?php foreach (school_items()['subject'] as $sub): ?><option value="<?= h($sub) ?>"></option><?php endforeach; ?></datalist>
 <?php
 }
 
@@ -595,11 +595,11 @@ function admin_notice_form($csrf, $n = null) {
                 <div class="field"><label for="<?= $f ?>-aud">Who sees it</label><select id="<?= $f ?>-aud" name="audience">
                   <option value="all">Everyone (Notices page)</option><option value="students"<?= ($n['audience'] ?? '') === 'students' ? ' selected' : '' ?>>Students only (My account)</option></select></div>
               </div>
-              <div class="field"><label for="<?= $f ?>-title">Title</label><input id="<?= $f ?>-title" name="title" required maxlength="200" value="<?= h($n['title'] ?? '') ?>" placeholder="Unit test 2 starts on Monday"></div>
+              <div class="field"><label for="<?= $f ?>-title">Title</label><input type="text" id="<?= $f ?>-title" name="title" required maxlength="200" value="<?= h($n['title'] ?? '') ?>" placeholder="Unit test 2 starts on Monday"></div>
               <div class="admin-form-row">
                 <div class="field"><label for="<?= $f ?>-date">Date (events, holidays, exam dates)</label><input id="<?= $f ?>-date" name="date" type="date" value="<?= h($n['date'] ?? '') ?>"></div>
                 <div class="field"><label for="<?= $f ?>-time">Time (optional)</label><input id="<?= $f ?>-time" name="time" type="time" value="<?= h($n['time'] ?? '') ?>"></div>
-                <div class="field"><label for="<?= $f ?>-place">Place (optional)</label><input id="<?= $f ?>-place" name="place" maxlength="200" value="<?= h($n['place'] ?? '') ?>" placeholder="Online / School hall"></div>
+                <div class="field"><label for="<?= $f ?>-place">Place (optional)</label><input type="text" id="<?= $f ?>-place" name="place" maxlength="200" value="<?= h($n['place'] ?? '') ?>" placeholder="Online / School hall"></div>
               </div>
               <div class="field"><label for="<?= $f ?>-body">Details</label><textarea id="<?= $f ?>-body" name="body" rows="4" maxlength="4000"><?= h($n['body'] ?? '') ?></textarea></div>
               <div class="field field-check"><label><input type="checkbox" name="pinned" value="1"<?= !empty($n['pinned']) ? ' checked' : '' ?>> 📌 Pin it at the top</label></div>
@@ -672,7 +672,7 @@ function admin_inbox_page($csrf, $items, $form) {
                 <div class="field" data-to="student"><label for="i-student">Student’s email</label>
                   <input id="i-student" name="to_student" type="email" list="student-emails" value="<?= h($old['to_student'] ?? $to) ?>"></div>
               </fieldset>
-              <div class="field"><label for="i-subject">Subject</label><input id="i-subject" name="subject" required maxlength="200" value="<?= h($old['subject'] ?? '') ?>" placeholder="Homework for Monday"></div>
+              <div class="field"><label for="i-subject">Subject</label><input type="text" id="i-subject" name="subject" required maxlength="200" value="<?= h($old['subject'] ?? '') ?>" placeholder="Homework for Monday"></div>
               <div class="field"><label for="i-body">Message</label><textarea id="i-body" name="body" required rows="6" maxlength="6000"><?= h($old['body'] ?? '') ?></textarea></div>
               <div class="field field-check"><label><input type="checkbox" name="send_email" value="1" checked> Also email it to each student (at the address they registered with)</label></div>
               <button class="btn btn-primary" name="action" value="inbox_send" data-busy="Sending…">Send</button>
@@ -692,7 +692,7 @@ function admin_inbox_page($csrf, $items, $form) {
         <div class="admin-section">
           <div class="admin-head"><h2>Sent (<?= count($sent) ?>)</h2></div>
           <?php if (!$sent): ?><p class="muted">No messages sent yet.</p><?php else: ?>
-          <div class="admin-table"><table>
+          <div class="admin-table" tabindex="0"><table>
             <thead><tr><th>Date</th><th>To</th><th>Message</th><th>Read</th><th><span class="visually-hidden">Delete</span></th></tr></thead>
             <tbody><?php foreach ($sent as $m): ?>
               <tr><td class="nowrap small"><?= h($m['created_at']) ?><br><span class="muted">by <?= h($m['sender']) ?></span></td>
@@ -752,7 +752,7 @@ function admin_reports_page($settings) {
           <?php if (!empty($r['need_exam'])): ?><p class="muted">No exams yet.</p>
           <?php elseif (!$rows): ?><p class="muted">Nothing to show yet<?= $find !== '' ? ' for “' . h($find) . '”' : '' ?>.</p>
           <?php else: ?>
-          <div class="admin-table" style="margin-top:16px"><table class="admin-report">
+          <div class="admin-table" tabindex="0" style="margin-top:16px"><table class="admin-report">
             <thead><tr><?php foreach ($r['columns'] as $c): ?><th><?= h($c) ?></th><?php endforeach; ?></tr></thead>
             <tbody><?php foreach ($rows as $row): ?><tr><?php foreach ($row as $cell): ?><td><?= h($cell) ?></td><?php endforeach; ?></tr><?php endforeach; ?></tbody>
           </table></div>

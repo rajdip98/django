@@ -15,7 +15,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-title" content="Student Cart">
-  <link rel="stylesheet" href="assets/style.css?v=20270103">
+  <link rel="stylesheet" href="assets/style.css?v=20270104">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -41,7 +41,7 @@
     <section class="page-head">
       <div class="container">
         <h1>Exams</h1>
-        <p>Timed exams with instant results, right here on the website. Free account, no app needed.</p>
+        <p>Timed exams with instant results, right here on the website. Free account; install the free app if you like.</p>
       </div>
     </section>
 
@@ -49,7 +49,7 @@
       <div class="container">
         <h2 class="section-title">Open exams</h2>
         <p class="section-sub">Your board, class and subject come from your registration: choose your chapter, pay the small fee by UPI, and start. One question shows at a time, and you see your score the moment you submit.</p>
-        <p class="notice notice-info center" data-exam-signin hidden><a href="register.html">Register</a> with your board, class and subject, then <a href="login.html">log in</a> and choose your chapter: you get the exams made for it.</p>
+        <p class="notice notice-info center" data-exam-signin><a href="register.html">Register</a> with your board, class and subject, then <a href="login.html">log in</a> and choose your chapter: you get the exams made for it.</p>
         <form class="card exam-choice" data-exam-choice hidden aria-label="Your exams">
           <div class="exam-choice-grid">
             <div class="field"><label for="ch-board">Board</label><select id="ch-board" name="board"></select></div>
@@ -63,8 +63,9 @@
           </div>
           <p class="small muted" style="margin:0"><strong data-choice-sum></strong> · Your choice is kept with your account.
             <span data-choice-need hidden>Choose your board and class to see the exams made for you.</span></p>
+          <p class="btn-row" style="margin:12px 0 0"><button class="btn btn-ghost btn-sm" type="submit">Save my choice</button></p>
         </form>
-        <div class="grid grid-3" data-exam-list>
+        <div class="grid grid-3 is-loading" data-exam-list>
           <p class="muted">Loading the exams…</p>
         </div>
         <p class="muted center" data-exam-empty hidden>No exams are open right now. New exams are added regularly – please check again soon.</p>
@@ -100,13 +101,13 @@
     <div class="container">
       <div class="footer-grid">
         <div>
-          <h4>Student Cart Online</h4>
+          <h2>Student Cart Online</h2>
           <p class="small">Online exams for school students, board exam candidates, job seekers and lifelong learners. Practise, take a test, and see your result the moment you submit.</p>
           <p class="small" data-contact="email">Email: <a href="#">email</a></p>
           <p class="small" data-contact="phone">Phone: <a href="#">phone</a></p>
         </div>
         <div>
-          <h4>Website</h4>
+          <h2>Website</h2>
           <ul>
             <li><a href="index.html">Home</a></li>
             <li><a href="exams.html">Exams</a></li>
@@ -115,7 +116,7 @@
           </ul>
         </div>
         <div>
-          <h4>Students</h4>
+          <h2>Students</h2>
           <ul>
             <li><a href="register.html">Create an account</a></li>
             <li><a href="login.html">Log in</a></li>
@@ -124,7 +125,7 @@
           </ul>
         </div>
         <div>
-          <h4>Policies</h4>
+          <h2>Policies</h2>
           <ul>
             <li><a href="privacy.html">Privacy policy</a></li>
             <li><a href="terms.html">Terms and conditions</a></li>
@@ -139,6 +140,6 @@
     </div>
   </footer>
 
-  <script src="assets/site.js?v=20270103"></script>
+  <script src="assets/site.js?v=20270104"></script>
 </body>
 </html>

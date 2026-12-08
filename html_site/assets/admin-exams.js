@@ -301,7 +301,8 @@
     }
 
     buttons.forEach(function (button) {
-      button.addEventListener("click", function () {
+      button.addEventListener("click", function (ev) {
+        ev.preventDefault();                                    // the page stays: the PDF is read here, not sent as a form
         var file = fileInput.files && fileInput.files[0];
         if (!file) { say("Choose a PDF file first.", true); fileInput.focus(); return; }
         if (!/\.pdf$/i.test(file.name) && file.type !== "application/pdf") { say("Please choose a PDF file.", true); return; }

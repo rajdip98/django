@@ -47,7 +47,7 @@ function exam_question_html($q, $n, $count, $given) {
           <p class="q-text"><?= nl2br(h($q['text'])) ?></p>
           <?php if ($q['type'] === 'fill_blank'): ?>
             <label class="visually-hidden" for="a-<?= h($q['id']) ?>">Your answer</label>
-            <input id="a-<?= h($q['id']) ?>" name="q[<?= h($q['id']) ?>]" value="<?= h($given ?? '') ?>" maxlength="300" autocomplete="off" placeholder="Type your answer">
+            <input type="text" id="a-<?= h($q['id']) ?>" name="q[<?= h($q['id']) ?>]" value="<?= h($given ?? '') ?>" maxlength="300" autocomplete="off" placeholder="Type your answer">
           <?php else: ?>
             <div class="q-options">
             <?php foreach ($q['order'] as $i): ?>
@@ -401,7 +401,7 @@ page_start($exam['title'], 'exams', '', ($exam['description'] ?? '') !== '' ? $e
           <li>💳 <?= $fee > 0 ? 'Fee: <strong>' . h(shop_rupees($fee)) . '</strong> for each attempt, paid by UPI (scan the QR code)' : 'Free' ?></li>
           <?php if ($exam['one_by_one']): ?><li>📝 One question at a time: answer it and press <strong>Save &amp; next</strong>, or <strong>Skip</strong>. You cannot go back.</li><?php endif; ?>
         </ul>
-        <h3>Before you start</h3>
+        <h2>Before you start</h2>
         <ul class="muted">
           <li>The timer starts when you click <strong>Start exam</strong> and keeps running if you leave the page.</li>
           <li>Your answers are saved as you go; the exam is sent by itself when the time is up.</li>
@@ -443,7 +443,7 @@ page_start($exam['title'], 'exams', '', ($exam['description'] ?? '') !== '' ? $e
       <?php if ($past): ?>
       <div class="admin-section">
         <h2>Your results for this exam</h2>
-        <div class="admin-table"><table>
+        <div class="admin-table" tabindex="0"><table>
           <thead><tr><th>Date</th><th>Score</th><th>Grade</th><th>Result</th><th><span class="visually-hidden">Open</span></th></tr></thead>
           <tbody><?php foreach ($past as $r): ?>
             <tr><td><?= h($r['Date']) ?></td><td><?= h($r['Score']) ?> / <?= h($r['Out of']) ?> (<?= h($r['Percent']) ?>%)</td>

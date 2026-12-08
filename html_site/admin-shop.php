@@ -326,12 +326,12 @@ function admin_shop_decide_forms($o, $csrf, $show) {
               <div class="shop-decide">
                 <form method="post" action="admin.php" data-confirm="Approve this order? Only approve when you have seen <?= h(shop_rupees($o['amount_paise'])) ?> with UTR <?= h($o['utr'] !== '' ? $o['utr'] : '(none)') ?> arrive in your UPI app.">
                   <input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="id" value="<?= $id ?>"><input type="hidden" name="show" value="<?= h($show) ?>">
-                  <input name="note" maxlength="300" placeholder="Note for the buyer (optional)" aria-label="Note for the buyer">
+                  <input type="text" name="note" maxlength="300" placeholder="Note for the buyer (optional)" aria-label="Note for the buyer">
                   <button class="btn btn-primary btn-sm" name="action" value="shop_approve">✓ Approve – unlock the download</button>
                 </form>
                 <form method="post" action="admin.php">
                   <input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="id" value="<?= $id ?>"><input type="hidden" name="show" value="<?= h($show) ?>">
-                  <input name="note" maxlength="300" placeholder="Reason (sent to the buyer)" aria-label="Reason for rejecting">
+                  <input type="text" name="note" maxlength="300" placeholder="Reason (sent to the buyer)" aria-label="Reason for rejecting">
                   <button class="btn btn-ghost btn-sm" name="action" value="shop_reject">✗ Reject</button>
                 </form>
               </div>
@@ -491,7 +491,7 @@ function admin_shop_render($csrf, $settings, $q, $page) {
         <div class="admin-section" id="items">
           <div class="admin-head"><h2>Items</h2><a class="btn btn-primary btn-sm" href="admin.php?view=shop#item">+ Add an item</a></div>
           <?php if (!$products): ?><p class="muted">No items yet. Add your first e-book, notes or question bank below.</p><?php else: ?>
-          <div class="admin-table"><table>
+          <div class="admin-table" tabindex="0"><table>
             <thead><tr><th>Item</th><th>Type</th><th>Price</th><th>File</th><th>Sold</th><th>Shop</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
             <tbody>
             <?php foreach ($products as $p):
@@ -525,16 +525,16 @@ function admin_shop_render($csrf, $settings, $q, $page) {
                 <div class="field"><label for="p-kind">Type</label>
                   <select id="p-kind" name="kind"><?php foreach (SHOP_KINDS as $k => $label): ?><option value="<?= $k ?>"<?= $f('kind', 'ebook') === $k ? ' selected' : '' ?>><?= h($label) ?></option><?php endforeach; ?></select></div>
                 <div class="field"><label for="p-price">Price (₹)</label>
-                  <input id="p-price" name="price" required inputmode="decimal" maxlength="10" value="<?= h($f('price')) ?>" placeholder="49"></div>
+                  <input type="text" id="p-price" name="price" required inputmode="decimal" maxlength="10" value="<?= h($f('price')) ?>" placeholder="49"></div>
               </div>
               <div class="field"><label for="p-title">Title</label>
-                <input id="p-title" name="title" required maxlength="200" value="<?= h($f('title')) ?>" placeholder="Class 10 Science – Complete Notes"></div>
+                <input type="text" id="p-title" name="title" required maxlength="200" value="<?= h($f('title')) ?>" placeholder="Class 10 Science – Complete Notes"></div>
               <div class="field"><label for="p-desc">Description (optional)</label>
                 <textarea id="p-desc" name="description" rows="4" maxlength="3000" placeholder="What is inside: chapters, number of questions, solutions…"><?= h($f('description')) ?></textarea></div>
               <div class="grid grid-2">
-                <div class="field"><label for="p-class">Class (optional)</label><input id="p-class" name="class_level" maxlength="40" value="<?= h($f('class_level')) ?>" placeholder="10"></div>
-                <div class="field"><label for="p-subject">Subject (optional)</label><input id="p-subject" name="subject" maxlength="100" value="<?= h($f('subject')) ?>" placeholder="Science"></div>
-                <div class="field"><label for="p-pages">Pages (optional)</label><input id="p-pages" name="pages" maxlength="20" value="<?= h($f('pages')) ?>" placeholder="120"></div>
+                <div class="field"><label for="p-class">Class (optional)</label><input type="text" id="p-class" name="class_level" maxlength="40" value="<?= h($f('class_level')) ?>" placeholder="10"></div>
+                <div class="field"><label for="p-subject">Subject (optional)</label><input type="text" id="p-subject" name="subject" maxlength="100" value="<?= h($f('subject')) ?>" placeholder="Science"></div>
+                <div class="field"><label for="p-pages">Pages (optional)</label><input type="text" id="p-pages" name="pages" maxlength="20" value="<?= h($f('pages')) ?>" placeholder="120"></div>
                 <div class="field"><label for="p-order">Order in the shop</label><input id="p-order" name="sort_order" type="number" min="-999" max="999" value="<?= h($f('sort_order', '0')) ?>"><span class="small muted">Smaller numbers come first.</span></div>
               </div>
               <div class="field">
@@ -569,15 +569,15 @@ function admin_shop_render($csrf, $settings, $q, $page) {
                 <span class="small muted">JPG, PNG or WebP, up to 3 MB. Crop it so the QR code fills most of the picture.</span></div>
               <?php if ($upi['qr'] !== ''): ?><div class="field field-check"><label><input type="checkbox" name="qr_remove" value="1"> Remove the QR code</label></div><?php endif; ?>
               <div class="grid grid-2">
-                <div class="field"><label for="u-id">UPI ID</label><input id="u-id" name="upi_id" maxlength="100" value="<?= h($upi['id']) ?>" placeholder="yourname@okaxis" autocomplete="off"></div>
-                <div class="field"><label for="u-name">Name on the account</label><input id="u-name" name="upi_name" maxlength="100" value="<?= h($upi['name']) ?>" placeholder="Student Cart Online"></div>
+                <div class="field"><label for="u-id">UPI ID</label><input type="text" id="u-id" name="upi_id" maxlength="100" value="<?= h($upi['id']) ?>" placeholder="yourname@okaxis" autocomplete="off"></div>
+                <div class="field"><label for="u-name">Name on the account</label><input type="text" id="u-name" name="upi_name" maxlength="100" value="<?= h($upi['name']) ?>" placeholder="Student Cart Online"></div>
               </div>
               <div class="field"><label for="u-note">Note for buyers (optional)</label>
                 <textarea id="u-note" name="shop_note" rows="2" maxlength="500" placeholder="e.g. Payments are checked between 9 am and 9 pm."><?= h($upi['note']) ?></textarea></div>
               <div class="field field-check"><label><input type="checkbox" name="shop_need_shot" value="1"<?= $upi['need_shot'] ? ' checked' : '' ?>> Buyers must add a screenshot of the payment (the AI reads it to spot fake payments)</label></div>
               <h3 class="shop-sub">Emails to the admins</h3>
               <div class="field"><label for="u-notify">Email these admins to check each UTR</label>
-                <input id="u-notify" name="shop_notify" maxlength="500" value="<?= h($upi['notify']) ?>" placeholder="<?= h(trim((string) ($settings['to'] ?? '')) ?: 'admin@example.com, partner@example.com') ?>" autocomplete="off">
+                <input type="text" id="u-notify" name="shop_notify" maxlength="500" value="<?= h($upi['notify']) ?>" placeholder="<?= h(trim((string) ($settings['to'] ?? '')) ?: 'admin@example.com, partner@example.com') ?>" autocomplete="off">
                 <span class="small muted">Several: separate them with commas. Empty: the address for form emails (Settings)<?= trim((string) ($settings['to'] ?? '')) !== '' ? ', ' . h($settings['to']) : '' ?>.
                   Each email says what the AI saw on the screenshot and asks you to find the UTR in your UPI app.</span></div>
               <div class="field field-check"><label><input type="checkbox" name="shop_notify_new" value="1"<?= $upi['notify_new'] ? ' checked' : '' ?>> Also email when someone presses Buy (before they pay)</label></div>

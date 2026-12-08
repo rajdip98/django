@@ -53,6 +53,7 @@ if (!$cert) {
     if ($typed !== '') {
         http_response_code(404);
     }
+    $GLOBALS['page_public'] = $typed === '';
     page_start('Check a certificate', '', '', 'Check that a Student Cart Online certificate is real: enter the code printed on it.'); ?>
     <section class="page-head"><div class="container">
       <h1>Check a certificate</h1>
@@ -63,7 +64,7 @@ if (!$cert) {
         “<?= h(text_cut($typed, 40)) ?>”. Please check it and try again.</p><?php endif; ?>
       <form method="get" action="certificate.php">
         <div class="field"><label for="code">Certificate number</label>
-          <input id="code" name="code" required maxlength="40" placeholder="SCO-XXXX-XXXX" value="<?= h(text_cut($typed, 40)) ?>" autocapitalize="characters"></div>
+          <input type="text" id="code" name="code" required maxlength="40" placeholder="SCO-XXXX-XXXX" value="<?= h(text_cut($typed, 40)) ?>" autocapitalize="characters"></div>
         <button class="btn btn-primary" type="submit">Check</button>
       </form>
     </div></div></section>
@@ -85,24 +86,26 @@ $aiWriting = !$cert['revoked'] && $cert['ai_name'] === '' && $opts['ai'] && ai_k
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
+  <meta name="description" content="<?= h(text_cut('Certificate ' . $cert['code'] . ' given by ' . $opts['org'] . ' to ' . $cert['name'] . ': check that it is genuine.', 160)) ?>">
   <title><?= h($cert['title'] . ' – ' . $cert['name']) ?> – <?= h($opts['org']) ?></title>
   <meta name="theme-color" content="#22248f">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-title" content="Student Cart">
-  <link rel="stylesheet" href="assets/style.css?v=20270103">
+  <link rel="stylesheet" href="assets/style.css?v=20270104">
   <style>@page { size: A4 landscape; margin: 0; }</style>
 </head>
 <body class="cert-page">
-  <div class="cert-bar no-print">
+  <header class="cert-bar no-print">
     <a class="logo" href="index.html"><?= site_logo_html($settings) ?></a>
     <span class="cert-bar-actions">
       <?php if (!$cert['revoked']): ?><button class="btn btn-primary btn-sm" type="button" data-print>🖨️ Print / Save as PDF</button><?php endif; ?>
       <a class="btn btn-light btn-sm" href="<?= student_current() ? 'student.php' : 'certificate.php' ?>"><?= student_current() ? 'My account' : 'Check another' ?></a>
     </span>
-  </div>
+  </header>
   <main id="main" class="cert-main">
+    <h1 class="visually-hidden"><?= h($cert['title'] . ' – ' . $cert['name']) ?></h1>
     <?php if ($cert['revoked']): ?>
     <p class="notice admin-error cert-check no-print" role="alert">✖ This certificate (<?= h($cert['code']) ?>) was <strong>cancelled</strong>
       by <?= h($opts['org']) ?><?= $cert['revoked_at'] ? ' on ' . h(cert_date_text(substr($cert['revoked_at'], 0, 10))) : '' ?>. It is not valid.</p>
@@ -118,6 +121,6 @@ $aiWriting = !$cert['revoked'] && $cert['ai_name'] === '' && $opts['ai'] && ai_k
     <?= cert_render($cert, $opts) ?>
     <p class="small muted center no-print">Anyone can check this certificate at <?= h($site) ?>/certificate.php with its number.</p>
   </main>
-  <script src="assets/site.js?v=20270103"></script>
+  <script src="assets/site.js?v=20270104"></script>
 </body>
 </html>

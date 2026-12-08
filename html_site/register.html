@@ -15,7 +15,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-title" content="Student Cart">
-  <link rel="stylesheet" href="assets/style.css?v=20270103">
+  <link rel="stylesheet" href="assets/style.css?v=20270104">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -53,8 +53,8 @@
             <p class="muted small">Free. When you finish, you are logged in and can take an exam straight away.</p>
             <form id="register-form" method="post" action="register.php" data-ajax-form>
               <div class="grid grid-2" style="gap:0 16px">
-                <div class="field"><label for="first_name">First name</label><input id="first_name" name="first_name" required maxlength="150" autocomplete="given-name"></div>
-                <div class="field"><label for="last_name">Last name</label><input id="last_name" name="last_name" required maxlength="150" autocomplete="family-name"></div>
+                <div class="field"><label for="first_name">First name</label><input type="text" id="first_name" name="first_name" required maxlength="150" autocomplete="given-name"></div>
+                <div class="field"><label for="last_name">Last name</label><input type="text" id="last_name" name="last_name" required maxlength="150" autocomplete="family-name"></div>
               </div>
               <div class="field"><label for="email">Email</label><input id="email" name="email" type="email" required maxlength="254" autocomplete="email"></div>
               <div class="grid grid-2" style="gap:0 16px">
@@ -81,10 +81,10 @@
                 </div>
                 <p class="small muted" style="margin:0">After you log in, choose your <strong>chapter</strong> on the Exams page and take the exam of that chapter. You can change your subject there too.</p>
               </fieldset>
-              <div class="field"><label for="institution">School / college (optional)</label><input id="institution" name="institution" maxlength="200"></div>
+              <div class="field"><label for="institution">School / college (optional)</label><input type="text" id="institution" name="institution" maxlength="200"></div>
               <div class="field"><label for="guardian_email">Parent / guardian email (optional)</label><input id="guardian_email" name="guardian_email" type="email" maxlength="254"></div>
               <div class="field"><label><input type="checkbox" name="agree" value="1" required style="width:auto"> I accept the <a href="terms.html">terms</a> and the <a href="privacy.html">privacy policy</a>.</label></div>
-              <div class="hp" aria-hidden="true"><label for="website">Leave this empty</label><input id="website" name="website" tabindex="-1" autocomplete="off"></div>
+              <div class="hp" aria-hidden="true"><label for="website">Leave this empty</label><input type="text" id="website" name="website" tabindex="-1" autocomplete="off"></div>
               <button class="btn btn-primary" type="submit">Register</button>
               <p class="notice notice-info small" data-form-status role="status" hidden style="margin:16px 0 0"></p>
             </form>
@@ -109,13 +109,13 @@
     <div class="container">
       <div class="footer-grid">
         <div>
-          <h4>Student Cart Online</h4>
+          <h2>Student Cart Online</h2>
           <p class="small">Online exams for school students, board exam candidates, job seekers and lifelong learners. Practise, take a test, and see your result the moment you submit.</p>
           <p class="small" data-contact="email">Email: <a href="#">email</a></p>
           <p class="small" data-contact="phone">Phone: <a href="#">phone</a></p>
         </div>
         <div>
-          <h4>Website</h4>
+          <h2>Website</h2>
           <ul>
             <li><a href="index.html">Home</a></li>
             <li><a href="exams.html">Exams</a></li>
@@ -124,7 +124,7 @@
           </ul>
         </div>
         <div>
-          <h4>Students</h4>
+          <h2>Students</h2>
           <ul>
             <li><a href="register.html">Create an account</a></li>
             <li><a href="login.html">Log in</a></li>
@@ -133,7 +133,7 @@
           </ul>
         </div>
         <div>
-          <h4>Policies</h4>
+          <h2>Policies</h2>
           <ul>
             <li><a href="privacy.html">Privacy policy</a></li>
             <li><a href="terms.html">Terms and conditions</a></li>
@@ -148,6 +148,6 @@
     </div>
   </footer>
 
-  <script src="assets/site.js?v=20270103"></script>
+  <script src="assets/site.js?v=20270104"></script>
 </body>
 </html>

@@ -583,22 +583,22 @@ function admin_question_form($csrf, $examId, $q = null) {
                 <select id="<?= $f ?>-level" name="level"><option value="">–</option><?php foreach (QUESTION_LEVELS as $k => $label): ?>
                   <option value="<?= $k ?>"<?= ($q['level'] ?? '') === $k ? ' selected' : '' ?>><?= h($label) ?></option><?php endforeach; ?></select></div>
               <div class="field"><label for="<?= $f ?>-topic">Topic / question group</label>
-                <input id="<?= $f ?>-topic" name="topic" maxlength="100" value="<?= h($q['topic'] ?? '') ?>" placeholder="Atoms" list="q-groups"></div>
+                <input type="text" id="<?= $f ?>-topic" name="topic" maxlength="100" value="<?= h($q['topic'] ?? '') ?>" placeholder="Atoms" list="q-groups"></div>
             </div>
             <div class="field"><label for="<?= $f ?>-q">Question</label>
               <textarea id="<?= $f ?>-q" name="question" rows="2" required maxlength="2000"><?= h($q['text'] ?? '') ?></textarea></div>
             <div class="field"><label for="<?= $f ?>-o">Options (multiple choice: one per line, 2 to 6)</label>
               <textarea id="<?= $f ?>-o" name="options" rows="4" placeholder="Paris&#10;London&#10;Delhi&#10;Tokyo"><?= h($options) ?></textarea></div>
             <div class="field"><label for="<?= $f ?>-a">Correct answer</label>
-              <input id="<?= $f ?>-a" name="answer" required maxlength="300" value="<?= h($q ? admin_exam_answer_text($q) : '') ?>"
+              <input type="text" id="<?= $f ?>-a" name="answer" required maxlength="300" value="<?= h($q ? admin_exam_answer_text($q) : '') ?>"
                      placeholder="A, B, C… (or the option’s text) · True / False · the missing word">
               <span class="small muted">Fill in the blank: several accepted answers separated by | (for example: colour | color).</span></div>
             <div class="field"><label for="<?= $f ?>-x">Explanation shown with the result (optional)</label>
-              <input id="<?= $f ?>-x" name="explanation" maxlength="1000" value="<?= h($q['explanation'] ?? '') ?>"></div>
+              <input type="text" id="<?= $f ?>-x" name="explanation" maxlength="1000" value="<?= h($q['explanation'] ?? '') ?>"></div>
             <button class="btn btn-primary btn-sm" name="action" value="<?= $qid ? 'q_save' : 'q_add' ?>"><?= $qid ? 'Save question' : 'Add question' ?></button>
           </form>
           <?php static $groupsShown = false; if (!$groupsShown): $groupsShown = true; ?>
-          <datalist id="q-groups"><?php foreach (array_keys(question_groups()) as $g): ?><option value="<?= h($g) ?>"><?php endforeach; ?></datalist>
+          <datalist id="q-groups"><?php foreach (array_keys(question_groups()) as $g): ?><option value="<?= h($g) ?>"></option><?php endforeach; ?></datalist>
           <?php endif; ?>
 <?php
 }
@@ -611,22 +611,22 @@ function admin_exam_settings_form($csrf, $exam) {
     };
     ?>
           <?php $lists = school_items(); ?>
-          <datalist id="x-subjects"><?php foreach ($lists['subject'] as $v): ?><option value="<?= h($v) ?>"><?php endforeach; ?></datalist>
-          <datalist id="x-classes"><?php foreach ($lists['class'] as $v): ?><option value="<?= h($v) ?>"><?php endforeach; ?></datalist>
+          <datalist id="x-subjects"><?php foreach ($lists['subject'] as $v): ?><option value="<?= h($v) ?>"></option><?php endforeach; ?></datalist>
+          <datalist id="x-classes"><?php foreach ($lists['class'] as $v): ?><option value="<?= h($v) ?>"></option><?php endforeach; ?></datalist>
           <form method="post" action="admin.php">
             <input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="exam" value="<?= $id ?>">
             <div class="field"><label for="x-title">Title</label>
-              <input id="x-title" name="title" required maxlength="150" value="<?= h($exam['title']) ?>" placeholder="Class 9 Science – Unit Test 1"></div>
+              <input type="text" id="x-title" name="title" required maxlength="150" value="<?= h($exam['title']) ?>" placeholder="Class 9 Science – Unit Test 1"></div>
             <div class="admin-form-row">
-              <div class="field"><label for="x-subject">Subject</label><input id="x-subject" name="subject" maxlength="80" value="<?= h($exam['subject']) ?>" placeholder="Science" list="x-subjects"></div>
-              <div class="field"><label for="x-class">Class (optional)</label><input id="x-class" name="class_level" maxlength="20" value="<?= h($exam['class_level']) ?>" placeholder="9" list="x-classes"></div>
+              <div class="field"><label for="x-subject">Subject</label><input type="text" id="x-subject" name="subject" maxlength="80" value="<?= h($exam['subject']) ?>" placeholder="Science" list="x-subjects"></div>
+              <div class="field"><label for="x-class">Class (optional)</label><input type="text" id="x-class" name="class_level" maxlength="20" value="<?= h($exam['class_level']) ?>" placeholder="9" list="x-classes"></div>
               <div class="field"><label for="x-board">Board (optional)</label><select id="x-board" name="board">
                 <option value="">Every board</option><?php foreach (array_unique(array_merge(EXAM_BOARDS, $exam['board'] !== '' ? [$exam['board']] : [])) as $b): ?>
                 <option<?= exam_same($b, $exam['board']) ? ' selected' : '' ?>><?= h($b) ?></option><?php endforeach; ?></select></div>
               <div class="field"><label for="x-duration">Time (minutes)</label><input id="x-duration" name="duration" type="number" min="1" max="600" required value="<?= (int) $exam['duration'] ?>"></div>
             </div>
             <div class="field"><label for="x-chapter">Chapter or topic (optional, shown on certificates)</label>
-              <input id="x-chapter" name="chapter" maxlength="150" value="<?= h($exam['chapter']) ?>" placeholder="Chapter 3 – Atoms and Molecules"></div>
+              <input type="text" id="x-chapter" name="chapter" maxlength="150" value="<?= h($exam['chapter']) ?>" placeholder="Chapter 3 – Atoms and Molecules"></div>
             <p class="small muted" style="margin-top:-6px">Students see the exams of their own board, class, subject and chapter (chosen when they register,
               and on the Exams page). Leave the board, class or chapter empty for an exam that is for all of them.</p>
             <div class="field"><label for="x-desc">Instructions for students (optional)</label>
@@ -698,7 +698,7 @@ function admin_exams_render($view, $csrf, $settings, $q, $page) {
             its questions – type them, paste a question paper, or upload a PDF and let the AI copy the questions.
             When it is ready, click <strong>Open for students</strong>.</p></div>
         <?php else: ?>
-        <div class="admin-table"><table>
+        <div class="admin-table" tabindex="0"><table>
           <thead><tr><th>Exam</th><th>Questions</th><th>Time</th><th>Status</th><th>Results</th><th><span class="visually-hidden">Open</span></th></tr></thead>
           <tbody><?php foreach ($exams as $e): ?>
             <tr><td><strong><?= h($e['title']) ?></strong><br><span class="small muted"><?= h(exam_for_text($e)) ?> · <?= ($fee = exam_fee_paise($e, $settings)) > 0 ? h(shop_rupees($fee)) . ' each attempt' : 'free' ?></span></td>
@@ -718,7 +718,7 @@ function admin_exams_render($view, $csrf, $settings, $q, $page) {
           <form method="post" action="admin.php" class="admin-add-row">
             <input type="hidden" name="csrf" value="<?= h($csrf) ?>">
             <div class="field" style="flex:1"><label for="grade-scale">Grades (grade and the lowest percentage, highest first)</label>
-              <input id="grade-scale" name="grade_scale" maxlength="300" value="<?= h($settings['grade_scale'] ?? '' ?: GRADE_DEFAULT) ?>" placeholder="<?= h(GRADE_DEFAULT) ?>"></div>
+              <input type="text" id="grade-scale" name="grade_scale" maxlength="300" value="<?= h($settings['grade_scale'] ?? '' ?: GRADE_DEFAULT) ?>" placeholder="<?= h(GRADE_DEFAULT) ?>"></div>
             <button class="btn btn-primary btn-sm" name="action" value="save_grades">Save grades</button>
           </form>
           <p class="small muted" style="margin:8px 0 0">Now: <?= h(implode(' · ', array_map(function ($g) { return $g[0] . ' ≥ ' . fmt_num($g[1]) . '%'; }, grade_scale($settings)))) ?></p>
@@ -784,8 +784,8 @@ function admin_exams_render($view, $csrf, $settings, $q, $page) {
                 <div class="field field-check"><label><input type="checkbox" name="answers_later" value="1">
                   The answers are in a separate answer key PDF (box 2): copy only the questions – faster</label></div>
                 <p class="btn-row">
-                  <?php if ($hasKey): ?><button class="btn btn-primary" type="button" data-mode="ai">✨ Read with AI</button><?php endif; ?>
-                  <button class="btn <?= $hasKey ? 'btn-ghost' : 'btn-primary' ?>" type="button" data-mode="text">Read the questions (no AI)</button>
+                  <?php if ($hasKey): ?><button class="btn btn-primary" type="submit" data-mode="ai">✨ Read with AI</button><?php endif; ?>
+                  <button class="btn <?= $hasKey ? 'btn-ghost' : 'btn-primary' ?>" type="<?= $hasKey ? 'button' : 'submit' ?>" data-mode="text">Read the questions (no AI)</button>
                 </p>
                 <?php if (!$hasKey): ?><p class="small muted">To read with AI, add a free Google Gemini AI key in <a href="admin.php?view=settings#ai">Settings</a>.</p><?php endif; ?>
               </form>
@@ -805,8 +805,8 @@ function admin_exams_render($view, $csrf, $settings, $q, $page) {
                 <div class="field field-check"><label><input type="checkbox" name="missing_only" value="1"<?= $missing ? ' checked' : '' ?>>
                   Only questions still waiting for an answer<?= $missing ? ' (' . $missing . ')' : '' ?></label></div>
                 <p class="btn-row">
-                  <?php if ($hasKey): ?><button class="btn btn-primary" type="button" data-mode="ai"<?= $exam['questions'] ? '' : ' disabled' ?>>✨ Add answers with AI</button><?php endif; ?>
-                  <button class="btn <?= $hasKey ? 'btn-ghost' : 'btn-primary' ?>" type="button" data-mode="text"<?= $exam['questions'] ? '' : ' disabled' ?>>Read the answers (no AI)</button>
+                  <?php if ($hasKey): ?><button class="btn btn-primary" type="submit" data-mode="ai"<?= $exam['questions'] ? '' : ' disabled' ?>>✨ Add answers with AI</button><?php endif; ?>
+                  <button class="btn <?= $hasKey ? 'btn-ghost' : 'btn-primary' ?>" type="<?= $hasKey ? 'button' : 'submit' ?>" data-mode="text"<?= $exam['questions'] ? '' : ' disabled' ?>>Read the answers (no AI)</button>
                 </p>
                 <?php if (!$exam['questions']): ?><p class="small muted">Add the questions first (box 1).</p><?php endif; ?>
               </form>
@@ -955,7 +955,7 @@ Answer: 100"></textarea></div>
         <?php if (!$rows): ?>
           <div class="card"><p class="muted" style="margin:0"><?= $all ? 'Nothing matches.' : 'No results yet. They appear here the moment a student submits an exam.' ?></p></div>
         <?php else: ?>
-        <div class="admin-table"><table>
+        <div class="admin-table" tabindex="0"><table>
           <thead><tr><th>Date</th><th>Student</th><th>Exam</th><th>Score</th><th>Grade</th><th>Result</th><th>Time</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
           <tbody><?php foreach ($shown as $r): ?>
             <tr><td class="nowrap"><?= h($r['Date']) ?></td>
