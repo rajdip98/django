@@ -29,7 +29,19 @@ ErrorDocument 403 /403.html
 # The certificate logo is a .webp picture (older servers may not know the type).
 <IfModule mod_mime.c>
   AddType image/webp .webp
+  AddType application/manifest+json .webmanifest
 </IfModule>
+
+# The app (install on a phone or computer): browsers must always check sw.js and the
+# manifest for a newer copy, so an update reaches everyone who installed the app.
+<FilesMatch "^(sw\.js|manifest\.webmanifest)$">
+  <IfModule mod_headers.c>
+    Header set Cache-Control "no-cache"
+  </IfModule>
+  <IfModule mod_expires.c>
+    ExpiresActive Off
+  </IfModule>
+</FilesMatch>
 
 # Let browsers keep the style sheet, script, icon and logo for a week.
 <IfModule mod_expires.c>
@@ -38,4 +50,5 @@ ErrorDocument 403 /403.html
   ExpiresByType application/javascript "access plus 10 minutes"
   ExpiresByType image/svg+xml "access plus 7 days"
   ExpiresByType image/webp "access plus 7 days"
+  ExpiresByType image/png "access plus 7 days"
 </IfModule>

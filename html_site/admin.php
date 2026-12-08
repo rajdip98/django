@@ -508,7 +508,10 @@ $titles = admin_exam_titles() + admin_extra_titles() + admin_shop_titles() + adm
   <title><?= $signedIn ? h($titles[$view][0]) . ' – ' : '' ?><?= $staff ? 'Teacher’s panel' : 'Admin' ?> – Student Cart Online</title>
   <meta name="theme-color" content="#22248f">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="assets/style.css?v=20270102">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-title" content="Student Cart">
+  <link rel="stylesheet" href="assets/style.css?v=20270103">
 </head>
 <body class="admin<?= $signedIn ? ' admin-signed-in' : '' ?>">
   <a class="skip-link" href="#main">Skip to content</a>
@@ -1003,12 +1006,12 @@ $titles = admin_exam_titles() + admin_extra_titles() + admin_shop_titles() + adm
       </div>
     </div>
   </footer>
-  <script src="assets/site.js?v=20270102"></script>
+  <script src="assets/site.js?v=20270103"></script>
 <?php if ($signedIn && $view === 'exam'): ?>
   <script src="assets/admin-exams.js?v=20261209"></script>
 <?php endif; ?>
 <?php if ($signedIn && in_array($view, ['shop', 'library'], true)): ?>
-  <script src="assets/admin-shop.js?v=20270102"></script>
+  <script src="assets/admin-shop.js?v=20270103"></script>
 <?php endif; ?>
 </body>
 </html>

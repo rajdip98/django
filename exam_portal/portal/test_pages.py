@@ -1150,6 +1150,41 @@ echo json_encode(['rows' => $rows, 'parts' => $parts, 'sql' => $out]);
         for name in ("notices.php", "shop.php", "exam.php", "certificate.php", "parent.php", "student.php"):
             self.assertRegex((HTML_SITE / name).read_text(encoding="utf-8"), r"page_start\([^;]*'',\s", name)
 
+    def test_website_installs_as_an_app(self):
+        """The website is an app: a manifest with icons, a service worker with an offline page, an install bar with ×."""
+        import json
+        manifest = json.loads((HTML_SITE / "manifest.webmanifest").read_text(encoding="utf-8"))
+        self.assertEqual((manifest["start_url"], manifest["scope"], manifest["display"]), ("/", "/", "standalone"))
+        self.assertEqual(manifest["name"], "Student Cart Online")
+        sizes = {icon["sizes"] for icon in manifest["icons"]}
+        self.assertTrue({"192x192", "512x512"} <= sizes)
+        self.assertIn("maskable", [icon.get("purpose") for icon in manifest["icons"]])
+        for icon in manifest["icons"] + [{"src": "/assets/apple-touch-icon.png"}]:
+            self.assertTrue((HTML_SITE / icon["src"].lstrip("/")).is_file(), icon["src"])
+        for shortcut in manifest["shortcuts"]:
+            self.assertTrue((HTML_SITE / shortcut["url"].lstrip("/")).is_file(), shortcut["url"])
+        version = re.search(r"assets/style\.css\?v=(\d+)", (HTML_SITE / "index.html").read_text(encoding="utf-8")).group(1)
+        sw = (HTML_SITE / "sw.js").read_text(encoding="utf-8")
+        self.assertIn(f'"/assets/style.css?v={version}"', sw)                  # the offline page keeps its style
+        self.assertIn('var OFFLINE = "/offline.html"', sw)
+        self.assertIn('req.method !== "GET"', sw)                              # forms and payments always go to the server
+        offline = (HTML_SITE / "offline.html").read_text(encoding="utf-8")
+        self.assertIn("You are offline", offline)
+        self.assertIn('content="noindex', offline)
+        pages = [p for p in sorted(HTML_SITE.glob("*.html")) if p.name != "offline.html"]
+        for page in pages + [HTML_SITE / "site-layout.php", HTML_SITE / "admin.php", HTML_SITE / "certificate.php"]:
+            text = page.read_text(encoding="utf-8")
+            self.assertRegex(text, r'<link rel="manifest" href="/?manifest\.webmanifest">', page.name)
+            self.assertRegex(text, r'<link rel="apple-touch-icon" href="/?assets/apple-touch-icon\.png">', page.name)
+        site_js = (HTML_SITE / "assets" / "site.js").read_text(encoding="utf-8")
+        for needed in ('serviceWorker.register("/sw.js")', "beforeinstallprompt", "appinstalled", "data-install-close",
+                       "sco-install-closed", "Add to Home Screen", "taking-exam"):
+            self.assertIn(needed, site_js)
+        htaccess = (HTML_SITE / ".htaccess").read_text(encoding="utf-8")
+        self.assertIn("AddType application/manifest+json .webmanifest", htaccess)
+        self.assertNotRegex("manifest.webmanifest", re.search(r'<FilesMatch "(.+\\.json.*)">', htaccess).group(1))
+        self.assertIn("Is there an app? How do I install or remove it?", (HTML_SITE / "faq.html").read_text(encoding="utf-8"))
+
     def test_developer_credit_on_every_page(self):
         """"Website developed by …": filled from assets/site.js, which the zip builder or the admin fills in."""
         for page in sorted(HTML_SITE.glob("*.html")):

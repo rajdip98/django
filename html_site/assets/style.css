@@ -790,3 +790,27 @@ a.admin-tile-title:hover { text-decoration: underline; }
 .exam-end h2 { margin-top: 0; }
 .retest-box { margin: 22px 0 0; padding: 16px 18px; border-radius: 12px; background: var(--brand-soft); text-align: center; }
 .retest-box p { margin: 0 0 12px; }
+
+/* Install the app: the bar at the bottom (× closes it) and the footer button that brings it back. */
+.install-bar { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 90; width: min(560px, calc(100% - 24px));
+  display: flex; align-items: center; gap: 12px; padding: 12px 12px 12px 14px; background: #fff; color: var(--ink);
+  border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 14px 40px rgba(20, 24, 70, .22); }
+.install-bar[hidden] { display: none; }
+.install-icon { width: 48px; height: 48px; border-radius: 12px; flex: none; }
+.install-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; line-height: 1.35; }
+.install-text strong { font-size: .98rem; }
+.install-text span { font-size: .86rem; color: var(--muted); }
+.install-bar .btn { flex: none; }
+.install-close { flex: none; width: 36px; height: 36px; border: 0; border-radius: 50%; background: transparent; color: var(--muted);
+  font-size: 1.6rem; line-height: 1; cursor: pointer; }
+.install-close:hover, .install-close:focus-visible { background: var(--brand-soft, #eef0ff); color: var(--ink); }
+body.has-install-bar { padding-bottom: 104px; }
+.install-foot { background: none; border: 1px solid rgba(255, 255, 255, .35); color: inherit; border-radius: 99px; padding: 4px 12px;
+  font: inherit; font-size: .9rem; cursor: pointer; }
+.install-foot[hidden] { display: none; }
+@media (max-width: 480px) {
+  .install-bar { bottom: 10px; gap: 10px; padding: 10px; }
+  .install-icon { width: 40px; height: 40px; }
+  .install-text span { font-size: .8rem; }
+}
+@media print { .install-bar, .install-foot { display: none !important; } }

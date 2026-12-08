@@ -865,3 +865,111 @@ var SITE = {
     });
   });
 })();
+
+// Student Cart Online as an app: the site can be installed on a phone or computer (manifest.webmanifest,
+// sw.js). A bar at the bottom offers "Install"; its × closes it (not shown again for 30 days), and
+// "📲 Install app" in the footer brings it back. iPhones and iPads have no install button in the
+// browser: there the bar says how to add the site to the home screen.
+(function () {
+  if (!document.body) return;
+  var swOk = "serviceWorker" in navigator && (location.protocol === "https:" || /^(localhost|127\.0\.0\.1)$/.test(location.hostname));
+  if (swOk) {
+    window.addEventListener("load", function () { navigator.serviceWorker.register("/sw.js").catch(function () {}); });
+  }
+  var app = (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || window.navigator.standalone === true;
+  if (app) { document.documentElement.classList.add("is-app"); return; }
+
+  var KEY = "sco-install-closed", DAYS = 30;
+  var store = function (value) { try { if (value === null) localStorage.removeItem(KEY); else localStorage.setItem(KEY, value); } catch (e) {} };
+  var closedRecently = function () {
+    var at = 0;
+    try { at = parseInt(localStorage.getItem(KEY) || "0", 10) || 0; } catch (e) {}
+    return at > 0 && Date.now() - at < DAYS * 86400000;
+  };
+  var body = document.body;
+  // Not over an exam that is running, nor in the admin.
+  var quiet = body.classList.contains("taking-exam") || body.classList.contains("admin");
+  var ua = navigator.userAgent || "";
+  var ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  var iosSafari = ios && /Safari/.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS|GSA\//.test(ua);
+  var deferred = null, bar = null, footBtn = null;
+
+  var hide = function () {
+    if (bar) bar.hidden = true;
+    body.classList.remove("has-install-bar");
+  };
+  var build = function () {
+    if (bar) return bar;
+    bar = document.createElement("div");
+    bar.className = "install-bar";
+    bar.setAttribute("role", "dialog");
+    bar.setAttribute("aria-label", "Install the Student Cart Online app");
+    bar.hidden = true;
+    bar.innerHTML =
+      '<img class="install-icon" src="/assets/icon-192.png" alt="" width="48" height="48">' +
+      '<div class="install-text"><strong>Install the Student Cart Online app</strong>' +
+      '<span data-install-msg></span></div>' +
+      '<button class="btn btn-primary btn-sm" type="button" data-install-go>Install</button>' +
+      '<button class="install-close" type="button" data-install-close aria-label="Close" title="Close">&times;</button>';
+    body.appendChild(bar);
+    bar.querySelector("[data-install-close]").addEventListener("click", function () {
+      store(String(Date.now()));
+      hide();
+    });
+    bar.querySelector("[data-install-go]").addEventListener("click", function () {
+      if (!deferred) return;
+      var ask = deferred;
+      deferred = null;
+      if (footBtn) footBtn.hidden = true;
+      ask.prompt();
+      (ask.userChoice || Promise.resolve({})).then(function (choice) {
+        if (choice && choice.outcome === "dismissed") store(String(Date.now()));
+        hide();
+      }).catch(hide);
+    });
+    return bar;
+  };
+  var show = function () {
+    if (quiet || (!deferred && !iosSafari)) return;
+    build();
+    var msg = bar.querySelector("[data-install-msg]");
+    var go = bar.querySelector("[data-install-go]");
+    if (deferred) {
+      msg.textContent = "Open your exams, results and notes in one tap – on your phone or computer.";
+      go.hidden = false;
+    } else {
+      msg.textContent = "Tap the Share button (the square with an arrow), then “Add to Home Screen”.";
+      go.hidden = true;
+    }
+    bar.hidden = false;
+    body.classList.add("has-install-bar");
+  };
+  var footer = function () {
+    if (footBtn || quiet) return;
+    var place = document.querySelector(".site-footer .footer-bottom");
+    if (!place) return;
+    footBtn = document.createElement("button");
+    footBtn.type = "button";
+    footBtn.className = "install-foot";
+    footBtn.textContent = "📲 Install app";
+    footBtn.addEventListener("click", function () { store(null); show(); });
+    place.appendChild(footBtn);
+  };
+
+  window.addEventListener("beforeinstallprompt", function (e) {
+    e.preventDefault();          // our own bar, not the browser's
+    deferred = e;
+    footer();
+    if (footBtn) footBtn.hidden = false;
+    if (!closedRecently()) show();
+  });
+  window.addEventListener("appinstalled", function () {
+    deferred = null;
+    hide();
+    if (footBtn) footBtn.hidden = true;
+  });
+  if (iosSafari) {
+    footer();
+    if (!closedRecently()) setTimeout(show, 1500);
+  }
+})();

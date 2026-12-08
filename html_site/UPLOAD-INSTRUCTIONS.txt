@@ -67,8 +67,12 @@ Pages
   refund.html     Refund and cancellation policy
   404.html        "Page not found" page
   403.html        "Access denied" page
-  assets/         Style sheet, script and icon used by every page; assets/pdfjs
+  assets/         Style sheet, script and icons used by every page; assets/pdfjs
                   reads PDFs in the admin's browser (pdf.js, Apache License 2.0)
+  manifest.webmanifest, sw.js, offline.html
+                  The website as an app: visitors can install it on a phone or
+                  computer (see "The app" below); offline.html shows when there
+                  is no internet
   .htaccess       Server settings (opens index.html, error pages, optional https)
   robots.txt, sitemap.xml   For Google and other search engines
 
@@ -133,6 +137,17 @@ file for you.)
     Use your editor's Find and Replace on all the .html files if you want a
     different name.
   * Submit https://studentcartonline.in/sitemap.xml in Google Search Console.
+  * The app: once https:// works, visitors see a small bar at the bottom of
+    the page, "Install the Student Cart Online app", with an Install button
+    and an x to close it (closed, it stays away for 30 days; "Install app" at
+    the bottom of every page brings it back). On Android, Windows, Mac and
+    Chromebook, Install adds the app to the home screen or the app list; on
+    an iPhone or iPad the bar says to tap Share, then "Add to Home Screen".
+    The app is the same website, so there is nothing to upload to an app
+    store and every change you make shows in the app at once. To remove it:
+    press and hold its icon and choose Uninstall / Remove App (on a computer:
+    open the app, then the menu at the top right, Uninstall). The bar never
+    shows during an exam or in the admin. Browsers offer this only on https.
 
 
 4. Your first exam

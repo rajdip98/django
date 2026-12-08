@@ -88,7 +88,10 @@ $aiWriting = !$cert['revoked'] && $cert['ai_name'] === '' && $opts['ai'] && ai_k
   <title><?= h($cert['title'] . ' – ' . $cert['name']) ?> – <?= h($opts['org']) ?></title>
   <meta name="theme-color" content="#22248f">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="assets/style.css?v=20270102">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-title" content="Student Cart">
+  <link rel="stylesheet" href="assets/style.css?v=20270103">
   <style>@page { size: A4 landscape; margin: 0; }</style>
 </head>
 <body class="cert-page">
@@ -115,6 +118,6 @@ $aiWriting = !$cert['revoked'] && $cert['ai_name'] === '' && $opts['ai'] && ai_k
     <?= cert_render($cert, $opts) ?>
     <p class="small muted center no-print">Anyone can check this certificate at <?= h($site) ?>/certificate.php with its number.</p>
   </main>
-  <script src="assets/site.js?v=20270102"></script>
+  <script src="assets/site.js?v=20270103"></script>
 </body>
 </html>
