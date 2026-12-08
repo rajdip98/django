@@ -29,7 +29,9 @@ if (isset(NOTICE_KINDS[$kind])) {
 } else {
     $kind = '';
 }
-page_start('Notices & events', 'notices'); ?>
+$kindWords = ['notice' => 'Notices', 'event' => 'Events', 'holiday' => 'Holidays', 'exam' => 'Exam dates'];
+page_start('Notices & events', 'notices', '', $kind !== '' && isset($kindWords[$kind])
+    ? $kindWords[$kind] . ' from the teachers of Student Cart Online: what is coming up and what changed.' : ''); ?>
     <section class="page-head"><div class="container">
       <h1>Notices &amp; events</h1>
       <p>News from our teachers: notices, events, holidays and exam dates.</p>

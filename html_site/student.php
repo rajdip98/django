@@ -172,7 +172,8 @@ if ($action === 'login') {
 
 if ($action === 'forgot' || $action === 'reset') {
     $flash = site_flash();
-    page_start($action === 'reset' ? 'Set a new password' : 'Forgot your password?', 'login'); ?>
+    page_start($action === 'reset' ? 'Set a new password' : 'Forgot your password?', 'login', '',
+        'Forgot your Student Cart Online password? Enter your email and we send you a link to set a new one.'); ?>
     <section class="page-head"><div class="container"><h1><?= $action === 'reset' ? 'Set a new password' : 'Forgot your password?' ?></h1></div></section>
     <section class="section"><div class="container narrow"><div class="card">
       <?php if ($flash): ?><p class="notice notice-info" role="status"><?= h($flash) ?></p><?php endif; ?>

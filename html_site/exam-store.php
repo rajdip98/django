@@ -458,7 +458,7 @@ function exam_retest_order($exam, $last) {
 
 /* The student's last finished attempt of the exam (its questions in the order they had them), or null. */
 function exam_last_attempt($exam, $email) {
-    $row = db_one("SELECT id FROM site_attempts WHERE email = ? AND exam_id = ? AND status = 'done' ORDER BY submitted DESC, id DESC LIMIT 1",
+    $row = db_one("SELECT id FROM site_attempts WHERE email = ? AND exam_id = ? AND status = 'done' ORDER BY try_number DESC, submitted DESC, id DESC LIMIT 1",
                   [strtolower($email), (int) $exam['id']]);
     return $row ? attempt_get($row['id']) : null;
 }

@@ -1129,6 +1129,16 @@ echo json_encode(['rows' => $rows, 'parts' => $parts, 'sql' => $out]);
             self.assertEqual(json.loads(result.stdout), {"email": "help@example.test", "phone": "", "logo": "abcdef0123456789.png",
                                                          "developer": "New Name"})   # the zip's own value stays
 
+    def test_every_page_has_a_meta_description(self):
+        """Search engines show it under the link: every public page has one, the PHP pages through page_start()."""
+        for page in sorted(HTML_SITE.glob("*.html")):
+            self.assertIn('<meta name="description" content="', page.read_text(encoding="utf-8"), page.name)
+        layout = (HTML_SITE / "site-layout.php").read_text(encoding="utf-8")
+        self.assertIn('<meta name="description" content="<?= h(site_meta_description($description, $active)) ?>">', layout)
+        self.assertIn("function page_start($title, $active = '', $bodyClass = '', $description = '')", layout)
+        for name in ("notices.php", "shop.php", "exam.php", "certificate.php", "parent.php", "student.php"):
+            self.assertRegex((HTML_SITE / name).read_text(encoding="utf-8"), r"page_start\([^;]*'',\s", name)
+
     def test_developer_credit_on_every_page(self):
         """"Website developed by …": filled from assets/site.js, which the zip builder or the admin fills in."""
         for page in sorted(HTML_SITE.glob("*.html")):

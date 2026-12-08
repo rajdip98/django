@@ -380,7 +380,8 @@ $fee = exam_fee_paise($exam, contact_settings());
 $ticket = $student && $fee > 0 ? exam_fee_ticket($exam, $student['email']) : null;
 $paying = $student && $fee > 0 && !$ticket ? exam_fee_pending($exam, $student['email']) : null;
 $fits = exam_fits_student($exam, $student);
-page_start($exam['title'], 'exams'); ?>
+page_start($exam['title'], 'exams', '', ($exam['description'] ?? '') !== '' ? $exam['description']
+    : $exam['title'] . ': an online exam at Student Cart Online. Log in, take the test and see your result at once.'); ?>
     <section class="page-head"><div class="container">
       <h1><?= h($exam['title']) ?></h1>
       <p><?= h(exam_for_text($exam)) ?></p>

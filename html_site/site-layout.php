@@ -130,9 +130,33 @@ function site_flash($text = null) {
     return $flash;
 }
 
+/* The search-engine summary of a page (meta description): plain text on one line, at most 160 characters. */
+const SITE_DESCRIPTIONS = [
+    'exams' => 'Take online exams for your board, class, subject and chapter, see your result and download your certificate at Student Cart Online.',
+    'notices' => 'Notices, events, holidays and exam dates from the teachers of Student Cart Online.',
+    'shop' => 'E-books, notes and question banks for your class and subject, from Student Cart Online.',
+    'login' => 'Log in to your Student Cart Online account to take exams, see your results and use the study library.',
+    'account' => 'Your Student Cart Online account: exams, results, certificates and the study library.',
+    'parent' => 'The Student Cart Online parent portal: see your child\'s exams, results and notices.',
+    '' => 'Student Cart Online is an online examination portal for learners of every age.',
+];
+
+function site_meta_description($text, $active = '') {
+    $text = trim(preg_replace('/\s+/u', ' ', strip_tags((string) $text)));
+    if ($text === '') {
+        $text = SITE_DESCRIPTIONS[$active] ?? SITE_DESCRIPTIONS[''];
+    }
+    if (function_exists('mb_strlen') && mb_strlen($text, 'UTF-8') > 160) {
+        $text = rtrim(mb_substr($text, 0, 157, 'UTF-8')) . '…';
+    } elseif (!function_exists('mb_strlen') && strlen($text) > 160) {
+        $text = rtrim(substr($text, 0, 157)) . '...';
+    }
+    return $text;
+}
+
 const SITE_LOGO = SITE_LOGO_SVG;   // the drawn cap; site_logo_html() shows the uploaded logo instead, when there is one
 
-function page_start($title, $active = '', $bodyClass = '') {
+function page_start($title, $active = '', $bodyClass = '', $description = '') {
     site_security_headers();
     header('Cache-Control: no-store');
     $student = student_current();
@@ -145,6 +169,7 @@ function page_start($title, $active = '', $bodyClass = '') {
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
   <title><?= h($title) ?> – Student Cart Online</title>
+  <meta name="description" content="<?= h(site_meta_description($description, $active)) ?>">
   <meta name="theme-color" content="#22248f">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/style.css?v=20270101">

@@ -53,7 +53,7 @@ if (!$cert) {
     if ($typed !== '') {
         http_response_code(404);
     }
-    page_start('Check a certificate'); ?>
+    page_start('Check a certificate', '', '', 'Check that a Student Cart Online certificate is real: enter the code printed on it.'); ?>
     <section class="page-head"><div class="container">
       <h1>Check a certificate</h1>
       <p>Every certificate from <?= h($opts['org']) ?> has a number such as SCO-7K3M-Q9XP. Type it to see the certificate.</p>

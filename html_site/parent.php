@@ -77,7 +77,7 @@ $email = strtolower(form_one_line($_POST['email'] ?? $_GET['email'] ?? '', 254))
 $error = '';
 
 if (!site_addon('parents', $settings)) {
-    page_start('Parent portal', 'login');
+    page_start('Parent portal', 'login', '', SITE_DESCRIPTIONS['parent']);
     ?>
     <section class="page-head"><div class="container"><h1>Parent portal</h1><p>The parent portal is closed just now. Please ask the school.</p></div></section>
     <section class="section"><div class="container narrow"><p><a class="btn btn-primary" href="index.html">Home</a></p></div></section>
@@ -187,7 +187,7 @@ $csrf = $_SESSION['csrf'] ?? '';
 if (!$parent || in_array($action, ['forgot', 'reset'], true)) {
     $flash = parent_flash();
     $title = ['forgot' => 'First time here or forgot your password?', 'reset' => 'Choose your password'][$action] ?? 'Parent sign in';
-    page_start($title, 'login'); ?>
+    page_start($title, 'login', '', SITE_DESCRIPTIONS['parent']); ?>
     <section class="page-head page-head-parent"><div class="container">
       <h1><?= h($title) ?></h1>
       <p>See your children’s results, marksheets and certificates, and the school’s notices.</p>

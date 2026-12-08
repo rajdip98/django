@@ -108,7 +108,8 @@ function shop_tags($p) {
 }
 
 if ($product) {
-    page_start($product['title'], 'shop'); ?>
+    page_start($product['title'], 'shop', '', ($product['description'] ?? '') !== '' ? $product['description']
+        : $product['title'] . ': ' . SHOP_KINDS[$product['kind']] . ' from Student Cart Online.'); ?>
     <section class="page-head"><div class="container">
       <p><a class="page-head-back" href="shop.php">← Shop</a></p>
       <h1><?= h($product['title']) ?></h1>
@@ -145,7 +146,9 @@ if ($product) {
     exit;
 }
 
-page_start('Shop', 'shop'); ?>
+$kindWords = ['ebook' => 'E-books', 'notes' => 'Notes', 'questionbank' => 'Question banks'];
+page_start('Shop', 'shop', '', isset($kindWords[$kind])
+    ? $kindWords[$kind] . ' for your class and subject from Student Cart Online: pay by UPI and download at once.' : ''); ?>
     <section class="page-head"><div class="container">
       <h1>E-books, notes &amp; question banks</h1>
       <p>Study material for your exams. Pay securely with UPI; your download opens as soon as we confirm the payment.</p>
