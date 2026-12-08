@@ -444,6 +444,61 @@ var SITE = {
       }
       window.addEventListener("beforeunload", function () { save(); });
 
+      // No going back until the exam is sent ("Finish exam", or the time is up): the Back button,
+      // the back gesture, Alt+Left, Backspace and the mouse's back button keep the student on the exam,
+      // and leaving the page any other way asks first.
+      var toastEl = null, toastTimer = null;
+      var toast = function (text) {
+        if (!toastEl) {
+          toastEl = document.createElement("div");
+          toastEl.className = "exam-toast";
+          toastEl.setAttribute("role", "status");
+          document.body.appendChild(toastEl);
+        }
+        toastEl.textContent = text;
+        toastEl.hidden = false;
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () { toastEl.hidden = true; }, 4000);
+      };
+      var noBack = "The Back button is turned off during the exam. Press \u201cFinish exam\u201d when you are done.";
+      var guard = function () {
+        if (submitting || !window.history || !history.pushState) return;
+        if (!(history.state && history.state.examGuard)) history.pushState({ examGuard: 1 }, "", window.location.href);
+      };
+      guard();
+      // A step added while the student taps or types is one the browser keeps (some skip steps added without one).
+      document.addEventListener("pointerdown", guard, true);
+      document.addEventListener("keydown", guard, true);
+      window.addEventListener("popstate", function () {
+        if (submitting) return;
+        guard();
+        toast(noBack);
+      });
+      var typing = function (el) {
+        if (!el) return false;
+        if (el.isContentEditable || el.tagName === "TEXTAREA") return true;
+        return el.tagName === "INPUT" && !/^(radio|checkbox|button|submit|reset|hidden|file|image|range|color)$/i.test(el.type);
+      };
+      document.addEventListener("keydown", function (e) {
+        if (submitting) return;
+        var k = (e.key || "").toLowerCase();
+        var back = k === "browserback" || k === "browserforward" || (e.altKey && (k === "arrowleft" || k === "arrowright")) ||
+                   ((e.metaKey) && (k === "[" || k === "]")) || (k === "backspace" && !typing(e.target));
+        var reload = k === "f5" || k === "browserrefresh" || ((e.ctrlKey || e.metaKey) && k === "r");
+        if (back || reload) {
+          e.preventDefault();
+          if (back) toast(noBack);
+        }
+      });
+      ["mouseup", "pointerup", "auxclick"].forEach(function (type) {   // the mouse's own back and forward buttons
+        window.addEventListener(type, function (e) {
+          if (!submitting && (e.button === 3 || e.button === 4)) { e.preventDefault(); if (type === "mouseup") toast(noBack); }
+        }, true);
+      });
+      window.addEventListener("beforeunload", function (e) {
+        if (!submitting) { e.preventDefault(); e.returnValue = ""; }
+      });
+
       // Full-screen exam: the questions show only in full screen. Leaving full screen, the tab
       // or the window is reported (the server counts it and sends the exam at the limit).
       if (examForm.getAttribute("data-lock") === "1") {
@@ -502,7 +557,7 @@ var SITE = {
           if (navigator.keyboard && navigator.keyboard.lock) navigator.keyboard.lock().catch(function () {});
           report("in");
           started = true;
-          if (window.history && history.pushState) history.pushState({ exam: 1 }, "", window.location.href);
+          guard();
         };
         var leave = function (why) {
           if (!active()) return;
@@ -538,12 +593,6 @@ var SITE = {
         });
         window.addEventListener("pagehide", function () { unloading = true; });
         window.addEventListener("pageshow", function (e) { if (e.persisted) window.location.reload(); });
-        window.addEventListener("beforeunload", function (e) {
-          if (active()) { e.preventDefault(); e.returnValue = ""; }
-        });
-        window.addEventListener("popstate", function () {
-          if (!submitting && history.pushState) history.pushState({ exam: 1 }, "", window.location.href);
-        });
         // No copying, pasting, right-click, printing or developer tools while the exam runs.
         ["copy", "cut", "paste", "contextmenu", "dragstart"].forEach(function (type) {
           document.addEventListener(type, function (e) { if (!submitting) e.preventDefault(); });

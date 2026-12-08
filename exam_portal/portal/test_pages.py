@@ -785,7 +785,7 @@ echo json_encode(['rows' => $rows, 'parts' => $parts, 'sql' => $out]);
         $out['log'] = array_map(function ($l) { return $l[1]; }, attempt_lock_log($a));
         list($a2, $done2) = attempt_lock_event($a, 'left', 'fs');
         $out['after'] = [$done2, $a2['leaves']];
-        // Limit 0: only counted, never sent. Full screen off: nothing counted.
+        // Limit 0: only counted, never sent. Full screen cannot be turned off any more: an old "off" still runs in full screen.
         list($b) = attempt_start($make(['lock_limit' => 0]), $student('b@example.test'));
         attempt_lock_event($b, 'in');
         foreach ([1, 2, 3, 4, 5] as $i) {
@@ -811,7 +811,7 @@ echo json_encode(['rows' => $rows, 'parts' => $parts, 'sql' => $out]);
                                        "came back to the exam", "clicked outside the exam window"])
         self.assertEqual(data["after"], [True, 3])
         self.assertEqual(data["nolimit"], ["done", 5, "left the exam 5 times"])
-        self.assertEqual(data["off"], [False, 0, False])
+        self.assertEqual(data["off"], [True, 1, False])
         page = (HTML_SITE / "exam.php").read_text(encoding="utf-8")
         # Opening the exam page again counts on the server, before the questions are drawn.
         self.assertLess(page.index("attempt_lock_event($attempt, 'reopen')"), page.index("data-exam-form"))
@@ -819,6 +819,17 @@ echo json_encode(['rows' => $rows, 'parts' => $parts, 'sql' => $out]);
         script_js = (HTML_SITE / "assets" / "site.js").read_text(encoding="utf-8")
         for needed in ["requestFullscreen", "fullscreenchange", "visibilitychange", "navigator.keyboard.lock", '"contextmenu"']:
             self.assertIn(needed, script_js)
+        # No going back until the exam is sent: a history step that keeps the student on the page, the back keys and
+        # mouse buttons held back, and leaving any other way asks first.
+        for needed in ['history.pushState({ examGuard: 1 }', 'window.addEventListener("popstate"', 'k === "browserback"',
+                       '(e.altKey && (k === "arrowleft"', 'e.button === 3 || e.button === 4',
+                       'if (!submitting) { e.preventDefault(); e.returnValue = ""; }']:
+            self.assertIn(needed, script_js)
+        self.assertIn("No going back:", page)
+        self.assertIn("The Back button is turned off until you press", page)
+        admin = (HTML_SITE / "admin-exams.php").read_text(encoding="utf-8")
+        self.assertIn("$exam['lock'] = true;", admin)
+        self.assertNotIn("$check('lock'", admin)
 
     @skipUnless(shutil.which("php"), "PHP is not installed")
     def test_certificates_and_ai_replies(self):

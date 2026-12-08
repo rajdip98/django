@@ -805,7 +805,7 @@ function attempt_start($exam, $student) {
         'negative' => (float) $exam['negative'], 'pass_percent' => (int) $exam['pass_percent'],
         'show_answers' => (bool) $exam['show_answers'],
         'questions' => $questions, 'answers' => new stdClass(), 'status' => 'open',
-        'lock' => !empty($exam['lock']), 'lock_limit' => max(0, (int) ($exam['lock_limit'] ?? EXAM_LOCK_LIMIT)), 'leaves' => 0, 'lock_state' => [],
+        'lock' => true, 'lock_limit' => max(0, (int) ($exam['lock_limit'] ?? EXAM_LOCK_LIMIT)), 'leaves' => 0, 'lock_state' => [],
         'one_by_one' => !empty($exam['one_by_one']), 'position' => 0, 'try_number' => $done + 1, 'order_id' => '',
     ];
     $fee = exam_fee_paise($exam, contact_settings());

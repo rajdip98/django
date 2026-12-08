@@ -156,8 +156,12 @@ file for you.)
      Claude key too: when one AI fails, is out of credit or busy, the other one
      reads the PDF at once. Settings → Speed: "Fast" is the default.
   3. Check the questions, then click "Open for students".
-     FULL SCREEN (on for every exam; the exam's settings → "Full-screen exam"):
-     the questions show only while the student's screen is in full screen.
+     FULL SCREEN AND NO GOING BACK (always on for every exam; it cannot be
+     turned off): the questions show only while the student's screen is in
+     full screen, and the Back button (also the back gesture, Alt+Left,
+     Backspace and the mouse's back button) is turned off until the student
+     presses "Finish exam" or the time is up. Leaving the page any other way
+     asks "Leave site?" first.
      Leaving it – Esc, another tab, window or app, or opening the exam page
      again – hides the questions and is counted; after 3 times (you choose;
      0 = only count) the exam is sent by itself with the answers given.

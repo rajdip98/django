@@ -184,7 +184,7 @@ home folder it gives:
 
 - `public_html/`: the website ([Plain HTML website](#plain-html-website-any-hosting-plan))
   at your domain, **with online exams built in** (students register, take timed
-  exams in full screen – leaving it is counted, and after 3 times the exam is
+  exams in full screen with the Back button off until they finish – leaving it is counted, and after 3 times the exam is
   sent by itself – and see their results on the website; exams, questions, PDF/AI question
   import and results in the website admin at `/admin.html`, with the admin
   password), and a working contact form (`contact.php` saves each message and

@@ -48,9 +48,10 @@ function admin_exam_fields($exam) {
     $exam['per_attempt'] = admin_int('per_attempt', 0, EXAM_MAX_QUESTIONS, 0);
     $negative = $_POST['negative'] ?? '0';
     $exam['negative'] = is_numeric($negative) ? max(0, min(10, round((float) $negative, 2))) : 0;
-    foreach (['shuffle', 'shuffle_options', 'show_answers', 'lock', 'one_by_one'] as $key) {
+    foreach (['shuffle', 'shuffle_options', 'show_answers', 'one_by_one'] as $key) {
         $exam[$key] = !empty($_POST[$key]);
     }
+    $exam['lock'] = true;   // every exam runs in full screen, with the Back button turned off
     $exam['lock_limit'] = admin_int('lock_limit', 0, 20, EXAM_LOCK_LIMIT);
     $known = array_column(groups_all(), 'id');
     $exam['groups'] = array_values(array_intersect(array_map('intval', (array) ($_POST['groups'] ?? [])), $known));   // empty: every student
@@ -665,7 +666,9 @@ function admin_exam_settings_form($csrf, $exam) {
             </fieldset>
             <fieldset class="admin-fieldset" id="lock">
               <legend>Full-screen exam</legend>
-              <?php $check('lock', 'Run the exam in full screen: the questions only show in full screen, and leaving it (Esc, another tab, window or app) is counted'); ?>
+              <p class="notice notice-info small">Every exam runs in full screen: the questions only show in full screen, the Back button
+                is turned off until the student presses <strong>Finish exam</strong> (or the time is up), and leaving the exam
+                (Esc, another tab, window or app) is counted.</p>
               <div class="field"><label for="x-lock">Send the exam by itself when the student has left it this many times</label>
                 <input id="x-lock" name="lock_limit" type="number" min="0" max="20" value="<?= (int) $exam['lock_limit'] ?>" style="max-width:8em">
                 <span class="small muted">0 = never send it, only count. With 3, the student is warned the 1st and 2nd time.</span></div>

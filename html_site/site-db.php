@@ -866,7 +866,7 @@ function db_exam_row($e) {
         'shuffle_questions' => $e['shuffle'] ? 1 : 0, 'shuffle_options' => $e['shuffle_options'] ? 1 : 0,
         'negative_marks' => round((float) $e['negative'], 2), 'show_answers' => $e['show_answers'] ? 1 : 0,
         'published' => $e['published'] ? 1 : 0, 'created_at' => db_date_from($e['created'] ?? ''),
-        'lock_screen' => ($e['lock'] ?? true) ? 1 : 0, 'lock_limit' => max(0, (int) ($e['lock_limit'] ?? 3)),
+        'lock_screen' => 1, 'lock_limit' => max(0, (int) ($e['lock_limit'] ?? 3)),
         'group_ids' => implode(',', array_map('intval', (array) ($e['groups'] ?? []))),
         'board' => (string) ($e['board'] ?? ''), 'fee_paise' => max(-1, (int) ($e['fee_paise'] ?? -1)),
         'one_by_one' => ($e['one_by_one'] ?? true) ? 1 : 0,
@@ -881,7 +881,8 @@ function db_exam_from_row($r, $questions) {
         'shuffle' => (bool) $r['shuffle_questions'], 'shuffle_options' => (bool) $r['shuffle_options'],
         'negative' => (float) $r['negative_marks'], 'show_answers' => (bool) $r['show_answers'],
         'published' => (bool) $r['published'], 'questions' => $questions, 'created' => (string) $r['created_at'],
-        'lock' => (bool) ($r['lock_screen'] ?? 1), 'lock_limit' => (int) ($r['lock_limit'] ?? 3),
+        'lock' => true,   // every exam runs in full screen (the old per-exam choice is gone)
+        'lock_limit' => (int) ($r['lock_limit'] ?? 3),
         'groups' => array_values(array_filter(array_map('intval', explode(',', (string) ($r['group_ids'] ?? ''))))),
         'board' => (string) ($r['board'] ?? ''), 'fee_paise' => (int) ($r['fee_paise'] ?? -1),
         'one_by_one' => (bool) ($r['one_by_one'] ?? 1),

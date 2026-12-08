@@ -243,6 +243,7 @@ if (isset($_GET['attempt'])) {
           <li>The questions show only in full screen. Stay in it until you finish the exam.</li>
           <li><strong>Leaving counts</strong>: pressing Esc, going to another tab, window or app, or opening this page again.<?php if ($limit): ?>
             After <strong><?= $limit ?> time<?= $limit == 1 ? '' : 's' ?></strong>, your exam is sent by itself with the answers you gave.<?php endif; ?></li>
+          <li>The Back button is turned off until you press <strong>Finish exam</strong> or the time is up.</li>
           <li>The timer keeps running while you are out. Your answers are saved as you go.</li>
           <li>Copying, right-click and printing are turned off. Press <strong>Finish exam</strong> when you are done.</li>
         </ul>
@@ -405,9 +406,10 @@ page_start($exam['title'], 'exams', '', ($exam['description'] ?? '') !== '' ? $e
           <li>The timer starts when you click <strong>Start exam</strong> and keeps running if you leave the page.</li>
           <li>Your answers are saved as you go; the exam is sent by itself when the time is up.</li>
           <li>You see your score the moment you submit.</li>
-          <?php if ($exam['lock']): ?><li><strong>Full screen:</strong> the exam opens in full screen. Leaving it (Esc, another tab, window or app)
+          <li><strong>Full screen:</strong> the exam opens in full screen. Leaving it (Esc, another tab, window or app)
             is counted<?= $exam['lock_limit'] ? '; after ' . (int) $exam['lock_limit'] . ' time' . ($exam['lock_limit'] == 1 ? '' : 's') . ' your exam is sent by itself' : '' ?>.
-            Close other tabs and apps before you start.</li><?php endif; ?>
+            Close other tabs and apps before you start.</li>
+          <li><strong>No going back:</strong> the Back button is turned off until you press <strong>Finish exam</strong> or the time is up.</li>
         </ul>
         <?php if (!$student): ?>
           <p class="notice notice-info">Log in or register (free) to take this exam.</p>
