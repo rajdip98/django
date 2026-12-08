@@ -135,8 +135,21 @@ class HtmlSiteTests(TestCase):
             self.assertIn(needed, home)
         for name in ("index.html", "about.html", "faq.html"):
             text = (HTML_SITE / name).read_text(encoding="utf-8").lower()
-            for gone in ("wallet", "leaderboard", "two-factor", "google sign-in", "google account"):
+            for gone in ("leaderboard", "two-factor", "google sign-in", "google account"):
                 self.assertNotIn(gone, text, f"{name} still offers {gone}")
+            # The wallet and online payment are add-ons that start switched off: Home and About do not
+            # offer them, and the FAQ speaks of them only as something the school may turn on.
+            if name != "faq.html":
+                self.assertNotIn("wallet", text, f"{name} offers the wallet, which starts switched off")
+        faq = (HTML_SITE / "faq.html").read_text(encoding="utf-8")
+        self.assertIn("when the school has turned on the wallet", faq)
+        self.assertIn("If the school has turned on the wallet", faq)
+        self.assertIn("When the payment page shows <strong>Pay online</strong>", faq)
+        for policy in ("refund.html", "terms.html", "privacy.html"):
+            text = (HTML_SITE / policy).read_text(encoding="utf-8")
+            self.assertIn("Razorpay", text, policy)
+            self.assertIn("Last updated: 8 December 2026", text, policy)
+            self.assertNotIn("taken from your wallet when you start", text, policy)   # exam fees are paid before the exam
         self.assertTrue((HTML_SITE / "marksheet.php").is_file())        # the marksheet the FAQ speaks of is there now
         css = (HTML_SITE / "assets" / "style.css").read_text(encoding="utf-8")
         for needed in (".btn-accent", ".fair", ".flow", ".motto", "prefers-reduced-motion"):
@@ -267,8 +280,11 @@ class HtmlSiteTests(TestCase):
                      "student2_exam_portal.sqlite", "student2_exam_portal.mysql.sql", "admin-extras.php",
                      "cert-store.php", "reply-store.php", "shop-store.php", "admin-shop.php", "db-export.php",
                      "school-store.php", "admin-school.php", "portal-store.php", "admin-portal.php",
+                     "pay-store.php", "admin-pay.php", "auto-store.php", "admin-auto.php", "auto-state.json",
                      "student2_exam_portal-2026-12-05-101500.sql"):
             self.assertRegex(name, denied)
+        for name in ("payment-webhook.php", "cron.php", "order.php", "student.php"):    # Razorpay and the hosting's cron call these
+            self.assertNotRegex(name, denied)
         # robots.txt does not name the admin (that would tell everyone where it is): its pages say "noindex".
         self.assertNotIn("admin", (HTML_SITE / "robots.txt").read_text())
         self.assertNotIn("admin", (HTML_SITE / "sitemap.xml").read_text())
@@ -601,7 +617,7 @@ class HtmlSiteTests(TestCase):
         self.assertEqual(data["alias"], [True, True, True, False])
         self.assertEqual(data["choice"], {"board": "TBSE", "class_level": "", "subject": "Science", "chapter": ""})
         self.assertEqual(data["emails"], ["the exam", "the download"])
-        self.assertEqual(data["upgrade"], ["10", 0, 3])
+        self.assertEqual(data["upgrade"], ["11", 0, 3])
 
     def test_no_locked_aggregates(self):
         """PostgreSQL refuses SELECT MAX(…) … FOR UPDATE (making a group failed there): lock a row, not an aggregate."""
@@ -943,7 +959,7 @@ echo json_encode(['rows' => $rows, 'parts' => $parts, 'sql' => $out]);
         self.assertEqual(data["plain"], "For an outstanding performance in Light, Science, scoring 96%. Keep learning and keep shining!")
         self.assertEqual(data["noai"], "no AI key")
         self.assertEqual(data["render2"], [True, True, True, True, True, True, True])   # logo, class, details; the grade only on older ones
-        self.assertEqual(data["upgrade"], ["10", True, True, 1, ""])
+        self.assertEqual(data["upgrade"], ["11", True, True, 1, ""])
         self.assertTrue((HTML_SITE / "assets" / "cert-logo.webp").read_bytes()[8:12] == b"WEBP")
 
     @skipUnless(shutil.which("php"), "PHP is not installed")
@@ -1269,10 +1285,17 @@ echo json_encode($out);
         """Settings → save keeps only listed keys: every add-on switch and the marks per level must be on that list."""
         tools = (HTML_SITE / "admin-tools.php").read_text(encoding="utf-8")
         keep = tools[tools.index("function tools_save_settings"):tools.index("$php =", tools.index("function tools_save_settings"))]
-        store = (HTML_SITE / "portal-store.php").read_text(encoding="utf-8")
+        store = (HTML_SITE / "contact-storage.php").read_text(encoding="utf-8")   # every page may ask whether an add-on is on
         addons = re.findall(r"^\s+'([a-z]+)' => \[", store[store.index("const ADDONS"):store.index("];", store.index("const ADDONS"))], re.M)
-        self.assertGreaterEqual(len(addons), 5)
+        self.assertGreaterEqual(len(addons), 8)
+        self.assertIn("wallet", addons)
+        self.assertIn("gateway", addons)
+        self.assertIn("automation", addons)
         for key in ["level_marks", "grade_scale"] + ["addon_" + a for a in addons]:
+            self.assertIn("'" + key + "'", keep, key)
+        # The wallet, Razorpay and automation choices are kept too (the secrets are kept when their boxes are left empty).
+        for key in ("wallet_min", "wallet_max", "wallet_cap", "wallet_topup", "gw_key_id", "gw_key_secret", "gw_webhook_secret",
+                    "gw_only", "auto_off", "auto_key", "auto_feedback_mail", "auto_digest_to"):
             self.assertIn("'" + key + "'", keep, key)
 
     @skipUnless(shutil.which("php"), "PHP is not installed")
@@ -1441,7 +1464,7 @@ echo json_encode($out);
         self.assertEqual(data["others"], [None, 1, 1])
         self.assertEqual(data["remove"], [True, False, 0])           # sold: hidden, not deleted
         self.assertEqual(data["remove2"], ["“Unsold” was removed.", None, "This item is not on sale.", 0])
-        self.assertEqual(data["upgrade"], ["10", 0, 0])
+        self.assertEqual(data["upgrade"], ["11", 0, 0])
 
     @skipUnless(shutil.which("php"), "PHP is not installed")
     def test_payments_approved_by_the_ai_only_when_every_check_passes(self):
@@ -1562,6 +1585,156 @@ echo json_encode($out, JSON_UNESCAPED_UNICODE);
         self.assertIn("REPLY_ALWAYS_CHECK", prompt)
 
 
+    @skipUnless(shutil.which("php"), "PHP is not installed")
+    def test_wallet_online_payment_and_automation_addons(self):
+        """The wallet, online payment (Razorpay) and the AI automation start switched off. Money leaves a
+        wallet only when the wallet has it, and every change is written down. Razorpay's signatures are
+        checked as its documents say, and a webhook about a payment that is not this website's changes
+        nothing. The assistant can only do the steps the website knows, and refuses unclear ones."""
+        check = subprocess.run(["php", "-r", "exit(class_exists('PDO') && in_array('sqlite', PDO::getAvailableDrivers()) ? 0 : 1);"])
+        if check.returncode:
+            self.skipTest("PHP has no pdo_sqlite")
+        script = r"""
+        require 'site-layout.php';
+        db(new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]));
+        db_prepare(db(), false);
+        $out = ['curl' => function_exists('curl_init')];
+        $off = ['to' => 'owner@example.test'];
+        $out['off'] = [site_addon('wallet', $off), site_addon('gateway', $off), site_addon('automation', $off), site_addon('shop', $off)];
+        $out['ready_off'] = gw_ready($off);
+        $on = $off + ['addon_wallet' => '1', 'addon_gateway' => '1', 'addon_automation' => '1'];
+        $out['ready_nokeys'] = gw_ready($on);
+        $keys = $on + ['gw_key_id' => 'rzp_test_AbC123xyz', 'gw_key_secret' => 'EnLs21M47BllR3X8PSFtjtbd', 'gw_webhook_secret' => 'whsec-test-123'];
+        $out['ready'] = gw_ready($keys);
+        $out['mode'] = [gw_mode($keys), gw_mode(['gw_key_id' => 'rzp_live_AbC123xyz'])];
+        $out['key_ids'] = array_map('gw_valid_key_id', ['rzp_test_AbC123xyz', 'rzp_live_ABCDEF', 'rzp_test_abc', 'rzp_demo_AbC123xyz', 'rzp_test_AbC 123', '']);
+        // The callback signature, with the example in Razorpay's documents.
+        $q = ['razorpay_payment_link_id' => 'plink_IH3cNucfVEgV68', 'razorpay_payment_link_reference_id' => 'TSsd1989',
+              'razorpay_payment_link_status' => 'paid', 'razorpay_payment_id' => 'pay_IH3d0ara9bSsjQ',
+              'razorpay_signature' => '07ae18789e35093e51d0a491eb9922646f3f82773547e5b0f67ee3f2d3bf7d5b'];
+        $out['callback'] = [gw_callback_signature_ok($keys, $q), gw_callback_signature_ok($keys, ['razorpay_payment_link_status' => 'cancelled'] + $q),
+                            gw_callback_signature_ok($keys, array_diff_key($q, ['razorpay_signature' => 1])), gw_callback_signature_ok($off, $q)];
+        // Webhooks: signed with the webhook secret; a link that is not one of this website's orders changes nothing.
+        $sign = function ($body) { return hash_hmac('sha256', $body, 'whsec-test-123'); };
+        $other = '{"event":"payment_link.paid","payload":{"payment_link":{"entity":{"id":"plink_x","reference_id":"TSsd1989"}}}}';
+        $gone = '{"event":"payment_link.paid","payload":{"payment_link":{"entity":{"id":"plink_y","reference_id":"aaaaaaaaaaaaaaaaaaaaaaaa-abc"}}}}';
+        $out['webhook'] = [gw_webhook($off, $other, $sign($other)), gw_webhook($keys, $other, 'bad'), gw_webhook($keys, 'not json', $sign('not json')),
+                           gw_webhook($keys, '{"event":"payment.captured"}', $sign('{"event":"payment.captured"}')),
+                           gw_webhook($keys, $other, $sign($other)), gw_webhook($keys, $gone, $sign($gone))];
+        $out['reference'] = [preg_match('/^[a-f0-9]{24}-[a-f0-9]{6}$/', gw_reference(['id' => str_repeat('ab', 12)])), gw_order_of_reference('TSsd1989')];
+        // The wallet: money is taken only when the wallet has it; every change is written down.
+        student_create(['email' => 'Mitu@Example.test', 'first_name' => 'Mitu', 'last_name' => 'Roy', 'learner_type' => 'school',
+                        'board' => 'CBSE', 'class_level' => '10', 'subject' => 'Mathematics', 'chapter' => 'Real Numbers'], 'secret-pass-1');
+        $out['opt'] = [wallet_options($off), wallet_options(['wallet_min' => '20', 'wallet_max' => '150', 'wallet_cap' => '200', 'wallet_topup' => '0']),
+                       wallet_options(['wallet_min' => '500', 'wallet_max' => '100', 'wallet_cap' => '50'])];
+        $out['move'] = [wallet_move('mitu@example.test', 50000, 'topup', 'o1', 'Money added', 'test'),
+                        wallet_move('mitu@example.test', -60000, 'purchase', 'o2', 'Too much', 'student'),
+                        wallet_move('MITU@example.test', -20000, 'purchase', 'o3', 'Notes', 'student')];
+        $out['balance'] = [wallet_balance('mitu@example.test'), wallet_balance('nobody@example.test')];
+        $out['tx'] = array_map(function ($t) { return [$t['amount_paise'], $t['balance_paise'], $t['kind'], $t['ref']]; }, wallet_tx_of('mitu@example.test'));
+        $out['adjust'] = [wallet_adjust($keys, 'nobody@example.test', 100, '', 'admin'), wallet_adjust($keys, 'mitu@example.test', 0, '', 'admin'),
+                          wallet_adjust($keys, 'mitu@example.test', -40000, '', 'admin')];
+        $item = ['product_id' => 'abc', 'email' => 'mitu@example.test'];
+        $out['methods'] = [pay_methods($off + ['upi_id' => 'shop@upi'], $item), pay_methods($keys + ['upi_id' => 'shop@upi'], $item),
+                           pay_methods($keys + ['upi_id' => 'shop@upi', 'gw_only' => '1'], ['product_id' => WALLET_ITEM])];
+        $out['pay_open'] = [shop_pay_open($off), shop_pay_open($off + ['addon_wallet' => '1'])];
+        // The automation: off at first; each job can be switched off; the assistant's steps are only the ones the website knows.
+        $out['auto'] = [auto_on($off), auto_job_on($on, 'feedback'), auto_job_on($on + ['auto_off' => 'feedback, digest'], 'feedback'),
+                        auto_job_on($on + ['auto_off' => 'feedback, digest'], 'payments'), auto_job_on($on, 'nonsense'), array_keys(AUTO_JOBS), array_keys(AUTO_ACTIONS)];
+        $out['audience'] = array_map('auto_audience', ['', 'all', 'class:10', 'class:9|A', 'group: Science club', 'student:mitu@example.test', 'class:', 'teachers', 'everyone:x']);
+        $out['steps'] = [auto_do_step($on, ['action' => 'answer'], 'admin'), auto_do_step($on, ['action' => 'drop_tables'], 'admin'),
+                         auto_do_step($off, ['action' => 'wallet_credit', 'email' => 'mitu@example.test', 'amount' => 100], 'admin'),
+                         auto_do_step($on, ['action' => 'wallet_credit', 'email' => 'mitu@example.test', 'amount' => 50000], 'admin'),
+                         auto_do_step($on, ['action' => 'send_message', 'audience' => 'teachers', 'title' => 'Hi', 'text' => 'Hello'], 'admin'),
+                         auto_do_step($on, ['action' => 'run_job', 'job' => 'mine_bitcoin'], 'admin'),
+                         auto_do_step($on, ['action' => 'create_exam', 'title' => '', 'questions' => []], 'admin'),
+                         auto_do_step($on, ['action' => 'publish_exam', 'exam_id' => 999, 'publish' => true], 'admin')];
+        list($qs, $skipped) = auto_exam_questions([['question' => 'What is 2 + 2?', 'options' => ['3', '4', '5', '6'], 'answer' => 'b'],
+                                                   ['question' => 'No answer', 'options' => ['a', 'b'], 'answer' => ''], 'not a question']);
+        $out['questions'] = [count($qs), $skipped, $qs[0]['answer'] ?? null];
+        echo json_encode($out, JSON_UNESCAPED_UNICODE);
+        """
+        result = subprocess.run(["php", "-r", script], capture_output=True, text=True, cwd=HTML_SITE)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn("Warning", result.stderr)
+        data = json.loads(result.stdout)
+        self.assertEqual(data["off"], [False, False, False, True])           # the three add-ons start off; the shop stays on
+        self.assertEqual(data["ready_off"], [False, "Online payment is turned off (Administrator → Add-ons)."])
+        self.assertIn("Key Secret are not set", data["ready_nokeys"][1])
+        self.assertEqual(data["ready"][0], data["curl"])                     # online payment needs PHP's curl
+        self.assertEqual(data["mode"], ["test", "live"])
+        self.assertEqual(data["key_ids"], [True, True, False, False, False, False])
+        self.assertEqual(data["callback"], [True, False, None, None])         # Razorpay's own example signature passes
+        self.assertEqual(data["reference"], [1, None])
+        if data["curl"]:
+            self.assertEqual(data["webhook"], [
+                [503, "Online payment is turned off."],
+                [400, "The signature does not match the webhook secret."],
+                [400, "Not JSON."],
+                [200, "Nothing to do for payment.captured."],
+                [200, "Not an order of this website."],
+                [200, "Not an order of this website."],
+            ])
+        self.assertEqual(data["opt"], [
+            {"min": 1000, "max": 500000, "cap": 2000000, "topup": True},    # ₹10 to ₹5,000 at a time, ₹20,000 at most
+            {"min": 2000, "max": 15000, "cap": 20000, "topup": False},
+            {"min": 50000, "max": 50000, "cap": 50000, "topup": True},      # a smaller maximum or cap is raised to the minimum
+        ])
+        self.assertEqual(data["move"], [[True, "", 50000], [False, "There is not enough money in the wallet (₹500).", 50000], [True, "", 30000]])
+        self.assertEqual(data["balance"], [30000, 0])
+        self.assertEqual(data["tx"], [[-20000, 30000, "purchase", "o3"], [50000, 50000, "topup", "o1"]])
+        self.assertEqual(data["adjust"], [
+            [False, "There is no student account with the email nobody@example.test."],
+            [False, "Type an amount, for example 100 (add) or -50 (take)."],
+            [False, "There is not enough money in the wallet (₹300)."],
+        ])
+        if data["curl"]:
+            self.assertEqual(data["methods"], [
+                {"wallet": False, "online": False, "upi": True},
+                {"wallet": True, "online": True, "upi": True},
+                {"wallet": False, "online": True, "upi": False},              # "online only"; a top-up is never paid from the wallet
+            ])
+        self.assertEqual(data["pay_open"], [False, True])
+        self.assertEqual(data["auto"][:5], [False, True, False, True, False])
+        self.assertEqual(data["auto"][5], ["payments", "close_exams", "feedback", "reminders", "replies", "digest", "cleanup"])
+        self.assertEqual(data["auto"][6], ["answer", "post_notice", "send_message", "create_exam", "publish_exam", "wallet_credit", "run_job"])
+        self.assertEqual(data["audience"], [["all", ""], ["all", ""], ["class", "10"], ["class", "9|A"], ["group", "Science club"],
+                                            ["student", "mitu@example.test"], [None, ""], [None, ""], [None, ""]])
+        self.assertEqual(data["steps"], [
+            [True, "Nothing to do (an answer)."],
+            [False, "The website cannot do that step."],
+            [False, "The wallet is off (Administrator → Add-ons)."],
+            [False, "The amount must be between ₹1 and ₹10,000 (or the same, taken)."],
+            [False, "The message has no clear audience (“teachers”)."],
+            [False, "There is no automation job “mine_bitcoin”."],
+            [False, "The exam needs a title and at least one usable question."],
+            [False, "There is no exam with id 999."],
+        ])
+        self.assertEqual(data["questions"], [1, 2, 1])
+
+    def test_payment_webhook_and_cron_are_guarded(self):
+        """payment-webhook.php takes only POSTs, checks Razorpay's signature before anything else, and
+        unlocks an order only after asking Razorpay's API. cron.php needs the secret key on the web."""
+        hook = (HTML_SITE / "payment-webhook.php").read_text(encoding="utf-8")
+        self.assertLess(hook.index("'POST'"), hook.index("gw_webhook("))
+        self.assertIn("hash_equals(hash_hmac('sha256', $raw, $secret), $signature)", hook)
+        self.assertIn("form_rate_limited($dir, 'payment-webhook'", hook)
+        store = (HTML_SITE / "pay-store.php").read_text(encoding="utf-8")
+        start = store.index("function gw_webhook(")
+        webhook = store[start:store.index("\n}\n", start)]
+        self.assertLess(webhook.index("hash_equals("), webhook.index("gw_check_link("))
+        self.assertIn("gw_order_of_reference(", webhook)
+        cron = (HTML_SITE / "cron.php").read_text(encoding="utf-8")
+        self.assertIn("hash_equals(", cron)
+        self.assertIn("PHP_SAPI === 'cli'", cron)
+        auto = (HTML_SITE / "auto-store.php").read_text(encoding="utf-8")
+        self.assertIn("flock(", auto)                                        # one round at a time
+        self.assertIn("auto_use_site()", auto)                               # emails link to the site an admin opened, not a guessed host
+        admin = (HTML_SITE / "admin.php").read_text(encoding="utf-8")
+        self.assertLess(admin.index("admin_csrf_ok()"), admin.index("admin_auto_post($action, $settings)"))
+        self.assertLess(admin.index("admin_csrf_ok()"), admin.index("admin_pay_post($action, $settings)"))
+
+
 class ProjectHtaccessTests(TestCase):
     """The top-level .htaccess, for when the whole project was uploaded into public_html."""
 
@@ -1577,8 +1750,14 @@ class ProjectHtaccessTests(TestCase):
                                                     "admin-exams.php", "exam-store.php", "site-layout.php", "site-db.php",
                                                     "admin-extras.php", "cert-store.php", "reply-store.php",
                                                     "admin-shop.php", "shop-store.php", "db-export.php",
-                                                    "school-store.php", "admin-school.php", "portal-store.php", "admin-portal.php"}]
+                                                    "school-store.php", "admin-school.php", "portal-store.php", "admin-portal.php",
+                                                    "pay-store.php", "admin-pay.php", "auto-store.php", "admin-auto.php"}]
         self.assertIn("index.html", public)
+        for name in ("payment-webhook.php", "cron.php"):
+            self.assertIn(name, public)
+        denied = re.search(r'<FilesMatch "(.+)">', self.text).group(1)
+        for name in ("pay-store.php", "admin-pay.php", "auto-store.php", "admin-auto.php", "portal-store.php", "admin-portal.php"):
+            self.assertRegex(name, denied)
         for path in public:
             self.assertRegex(path, rf"^({pattern})$")
 

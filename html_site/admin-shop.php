@@ -2,7 +2,8 @@
 /*
  * Used by admin.php: Shop (shop-store.php).
  *   Payments to check   each payment a buyer sent: the UTR, the screenshot, the AI's verdict; Approve / Reject
- *   Orders              every order and what it is at
+ *   Orders              every order and what it is at, how it was paid (UPI, the wallet, online); Refund
+ *                       (to the wallet, or to the bank for an online payment: pay-store.php)
  *   Items               e-books, notes and question banks: title, price, the file (any type, 0 bytes to 3 GB,
  *                       uploaded in parts by assets/admin-shop.js, so the hosting's upload limit does not matter)
  *   Payment             the UPI ID, the name, the QR code picture buyers scan, a note for buyers
@@ -20,7 +21,7 @@ const ADMIN_SHOP_VIEWS = ['shop'];
 
 function admin_shop_titles() {
     return [
-        'shop' => ['Shop', 'Sell e-books, notes and question banks. Buyers pay by UPI and send the UTR; the AI checks it and emails you; the download opens only after you approve.'],
+        'shop' => ['Shop', 'Sell e-books, notes and question banks. Buyers pay by UPI and send the UTR (the AI checks it and emails you), or online or from their wallet when those add-ons are on.'],
     ];
 }
 
@@ -220,6 +221,13 @@ function admin_shop_post($action, $settings) {
             admin_redirect(['view' => 'shop', 'show' => (string) ($_POST['show'] ?? '')]);
             return;
 
+        case 'shop_refund':
+            $to = ($_POST['to'] ?? '') === 'bank' ? 'bank' : 'wallet';
+            list(, $message) = pay_refund($settings, shop_order((string) ($_POST['id'] ?? '')), $to, (string) ($_POST['note'] ?? ''), admin_sender_name($settings));
+            admin_flash($message);
+            admin_redirect(['view' => 'shop', 'show' => (string) ($_POST['show'] ?? ''), 'q' => (string) ($_POST['q'] ?? ''), '#' => 'orders']);
+            return;
+
         case 'shop_payment':
             $new = $settings;
             $upiId = form_one_line($_POST['upi_id'] ?? '', 100);
@@ -316,9 +324,38 @@ function admin_shop_checks($o, $open = false) {
     return $out . '</ul></details>';
 }
 
-function admin_shop_status_tag($s, $by = '') {
-    $class = ['awaiting_payment' => 'tag-orange', 'submitted' => '', 'approved' => 'tag-green', 'rejected' => 'tag-red'][$s] ?? '';
-    return '<span class="tag ' . $class . '">' . h(SHOP_STATUSES[$s] ?? $s) . ($s === 'approved' && $by === 'ai' ? ' · by the AI' : '') . '</span>';
+function admin_shop_status_tag($s, $by = '', $method = '') {
+    $how = $s === 'approved' ? ($method === 'wallet' ? ' · wallet' : ($method === 'online' ? ' · paid online' : ($by === 'ai' ? ' · by the AI' : ''))) : '';
+    return '<span class="tag ' . shop_status_class($s) . '">' . h(SHOP_STATUSES[$s] ?? $s) . $how . '</span>';
+}
+
+/* How an order was paid, for the orders table. */
+function admin_shop_paid_by($o) {
+    if ($o['pay_method'] === 'wallet') {
+        return '👛 Wallet';
+    }
+    if ($o['pay_method'] === 'online' || $o['gw_link'] !== '') {
+        return '💳 Online' . ($o['gw_payment'] !== '' ? '<br><span class="small muted">' . h($o['gw_payment']) . '</span>'
+                                                      : ($o['pay_method'] === '' ? '<br><span class="small muted">started, not paid</span>' : ''));
+    }
+    return '';
+}
+
+/* The Refund buttons of an approved order: to the wallet (store credit), and to the bank (paid online). */
+function admin_shop_refund_forms($o, $csrf, $show, $q, $settings) {
+    if ($o['status'] !== 'approved') {
+        return;
+    }
+    $code = h(shop_order_code($o['id']));
+    $amount = h(shop_rupees($o['amount_paise']));
+    $hidden = '<input type="hidden" name="csrf" value="' . h($csrf) . '"><input type="hidden" name="id" value="' . h($o['id']) . '">' .
+              '<input type="hidden" name="show" value="' . h($show) . '"><input type="hidden" name="q" value="' . h($q) . '">';
+    if (wallet_on($settings) && !shop_is_topup_order($o) && admin_can('shop')) { ?>
+                  <form method="post" action="admin.php" data-confirm="Put <?= $amount ?> back into <?= h($o['email']) ?>’s wallet and lock <?= h(shop_unlocks($o)) ?> of order <?= $code ?>?"><?= $hidden ?><input type="hidden" name="to" value="wallet"><button class="btn btn-ghost btn-sm" name="action" value="shop_refund">↩ Refund to wallet</button></form>
+<?php }
+    if ($o['pay_method'] === 'online' && $o['gw_payment'] !== '' && admin_can('owner')) { ?>
+                  <form method="post" action="admin.php" data-confirm="Refund <?= $amount ?> to <?= h($o['email']) ?>’s bank through Razorpay and lock order <?= $code ?>? This cannot be undone."><?= $hidden ?><input type="hidden" name="to" value="bank"><button class="btn btn-ghost btn-sm" name="action" value="shop_refund">↩ Refund to bank</button></form>
+<?php }
 }
 
 function admin_shop_decide_forms($o, $csrf, $show) {
@@ -327,7 +364,7 @@ function admin_shop_decide_forms($o, $csrf, $show) {
                 <form method="post" action="admin.php" data-confirm="Approve this order? Only approve when you have seen <?= h(shop_rupees($o['amount_paise'])) ?> with UTR <?= h($o['utr'] !== '' ? $o['utr'] : '(none)') ?> arrive in your UPI app.">
                   <input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="id" value="<?= $id ?>"><input type="hidden" name="show" value="<?= h($show) ?>">
                   <input type="text" name="note" maxlength="300" placeholder="Note for the buyer (optional)" aria-label="Note for the buyer">
-                  <button class="btn btn-primary btn-sm" name="action" value="shop_approve">✓ Approve – unlock the download</button>
+                  <button class="btn btn-primary btn-sm" name="action" value="shop_approve">✓ Approve – <?= shop_is_topup_order($o) ? 'add it to the wallet' : 'unlock ' . h(shop_unlocks($o)) ?></button>
                 </form>
                 <form method="post" action="admin.php">
                   <input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="id" value="<?= $id ?>"><input type="hidden" name="show" value="<?= h($show) ?>">
@@ -362,16 +399,16 @@ function admin_shop_render($csrf, $settings, $q, $page) {
         }
         return $default;
     };
-    $earned = 0;
+    $earned = 0;                                          // money that came in: paying from the wallet is not new money (its top-up was)
     foreach ($orders as $o) {
-        if ($o['status'] === 'approved') {
+        if ($o['status'] === 'approved' && $o['pay_method'] !== 'wallet') {
             $earned += $o['amount_paise'];
         }
     }
     $mailTo = shop_admin_emails($settings);
     $aiReady = (bool) ai_keys($settings); ?>
-        <?php if (!shop_can_pay($settings)): ?>
-        <p class="notice admin-error admin-alert"><strong>Buyers cannot pay yet.</strong> Add your UPI QR code and UPI ID below (Payment). <a class="btn btn-primary btn-sm" href="#payment">Set up payment</a></p>
+        <?php if (!shop_pay_open($settings)): ?>
+        <p class="notice admin-error admin-alert"><strong>Buyers cannot pay yet.</strong> Add your UPI QR code and UPI ID below (Payment), or set up online payment. <a class="btn btn-primary btn-sm" href="#payment">Set up payment</a></p>
         <?php endif; ?>
         <?php if ($mailTo === ''): ?>
         <p class="notice admin-error admin-alert"><strong>No admin email is set,</strong> so nobody is asked to check the UTRs by email. Add one under <a href="#payment">Payment → “Email these admins”</a>.</p>
@@ -382,8 +419,8 @@ function admin_shop_render($csrf, $settings, $q, $page) {
 
         <div class="grid grid-4 admin-stats">
           <a class="card stat" href="#check"><span class="admin-num<?= $toCheck ? ' admin-warn' : '' ?>"><?= count($toCheck) ?></span>Payments to check</a>
-          <a class="card stat" href="admin.php?view=shop&amp;show=approved#orders"><span class="admin-num"><?= count(array_filter($orders, function ($o) { return $o['status'] === 'approved'; })) ?></span>Sold</a>
-          <div class="card stat"><span class="admin-num"><?= h(shop_rupees($earned)) ?></span>Approved payments</div>
+          <a class="card stat" href="admin.php?view=shop&amp;show=approved#orders"><span class="admin-num"><?= count(array_filter($orders, function ($o) { return $o['status'] === 'approved' && !shop_is_topup_order($o); })) ?></span>Sold</a>
+          <div class="card stat"><span class="admin-num"><?= h(shop_rupees($earned)) ?></span>Payments received</div>
           <a class="card stat" href="#items"><span class="admin-num"><?= count(array_filter($products, function ($p) { return $p['published']; })) ?></span>Items on sale (of <?= count($products) ?>)</a>
         </div>
 
@@ -433,7 +470,7 @@ function admin_shop_render($csrf, $settings, $q, $page) {
           <div class="card shop-order<?= $focus === $o['id'] ? ' shop-order-focus' : '' ?>" id="a-<?= h($o['id']) ?>">
             <div class="shop-order-head">
               <strong><?= h(shop_rupees($o['amount_paise'])) ?> · <?= h($o['product_title']) ?></strong>
-              <?= admin_shop_status_tag($o['status'], $o['decided_by']) ?>
+              <?= admin_shop_status_tag($o['status'], $o['decided_by'], $o['pay_method']) ?>
             </div>
             <dl class="shop-dl">
               <dt>Order</dt><dd><?= h(shop_order_code($o['id'])) ?> · approved <?= h($o['decided_at']) ?></dd>
@@ -463,23 +500,25 @@ function admin_shop_render($csrf, $settings, $q, $page) {
             <?php foreach (SHOP_STATUSES as $s => $label): ?> · <a href="admin.php?view=shop&amp;show=<?= $s ?>#orders"<?= $show === $s ? ' aria-current="page"' : '' ?>><?= h($label) ?></a><?php endforeach; ?></p>
           <?php if (!$shown): ?><p class="muted"><?= $orders ? 'No orders match.' : 'No orders yet.' ?></p><?php else: ?>
           <div class="admin-table shop-orders"><table>
-            <thead><tr><th>Date</th><th>Order</th><th>Buyer</th><th>Item</th><th>Amount</th><th>UTR</th><th>Status</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
+            <thead><tr><th>Date</th><th>Order</th><th>Buyer</th><th>Item</th><th>Amount</th><th>Paid by / UTR</th><th>Status</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
             <tbody>
             <?php foreach ($shown as $o): ?>
               <tr><td class="nowrap"><?= h(substr($o['created_at'], 0, 16)) ?></td><td class="nowrap"><?= h(shop_order_code($o['id'])) ?></td>
                 <td><?= h($o['name']) ?><br><span class="small muted"><?= h($o['email']) ?></span></td><td><?= h($o['product_title']) ?></td>
                 <td class="nowrap"><?= h(shop_rupees($o['amount_paise'])) ?></td>
-                <td class="nowrap"><?= h($o['utr'] !== '' ? $o['utr'] : '–') ?><?= $o['ai_verdict'] !== '' ? '<br>' . admin_shop_verdict_tag($o['ai_verdict']) : '' ?></td>
-                <td><?= admin_shop_status_tag($o['status'], $o['decided_by']) ?><?= $o['status'] === 'approved' ? '<br><span class="small muted">' . (int) $o['downloads'] . ' download(s)</span>' : '' ?>
+                <td class="nowrap"><?= ($paidBy = admin_shop_paid_by($o)) !== '' ? $paidBy . ($o['utr'] !== '' ? '<br>' : '') : '' ?><?= $o['utr'] !== '' ? h($o['utr']) : ($paidBy === '' ? '–' : '') ?><?= $o['ai_verdict'] !== '' ? '<br>' . admin_shop_verdict_tag($o['ai_verdict']) : '' ?></td>
+                <td><?= admin_shop_status_tag($o['status'], $o['decided_by'], $o['pay_method']) ?><?= $o['status'] === 'approved' && !shop_is_exam_order($o) && !shop_is_topup_order($o) ? '<br><span class="small muted">' . (int) $o['downloads'] . ' download(s)</span>' : '' ?>
+                  <?= $o['status'] === 'refunded' ? '<br><span class="small muted">' . h(shop_rupees($o['refunded_paise'] ?: $o['amount_paise'])) . ' to the ' . (pay_refunded_to($o) === 'wallet' ? 'wallet' : 'bank') . '</span>' : '' ?>
                   <?= $o['admin_note'] !== '' ? '<br><span class="small muted">' . h($o['admin_note']) . '</span>' : '' ?></td>
                 <td class="admin-actions">
                   <?php if ($o['screenshot'] !== ''): ?><a class="btn btn-ghost btn-sm" href="admin.php?view=shop&amp;shot=<?= h($o['id']) ?>" target="_blank" rel="noopener">Screenshot</a><?php endif; ?>
-                  <?php if ($o['status'] !== 'approved'): ?>
-                  <form method="post" action="admin.php" data-confirm="Approve order <?= h(shop_order_code($o['id'])) ?> and unlock the download for <?= h($o['email']) ?>?"><input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="id" value="<?= h($o['id']) ?>"><input type="hidden" name="show" value="<?= h($show) ?>"><button class="btn btn-ghost btn-sm" name="action" value="shop_approve">Approve</button></form>
+                  <?php if (!in_array($o['status'], ['approved', 'refunded'], true)): ?>
+                  <form method="post" action="admin.php" data-confirm="Approve order <?= h(shop_order_code($o['id'])) ?> and <?= shop_is_topup_order($o) ? 'add ' . h(shop_rupees($o['amount_paise'])) . ' to the wallet of' : 'unlock ' . h(shop_unlocks($o)) . ' for' ?> <?= h($o['email']) ?>?"><input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="id" value="<?= h($o['id']) ?>"><input type="hidden" name="show" value="<?= h($show) ?>"><button class="btn btn-ghost btn-sm" name="action" value="shop_approve">Approve</button></form>
                   <?php endif; ?>
-                  <?php if (!in_array($o['status'], ['rejected'], true)): ?>
-                  <form method="post" action="admin.php" data-confirm="<?= $o['status'] === 'approved' ? 'Lock the download again for ' . h($o['email']) . '?' : 'Reject order ' . h(shop_order_code($o['id'])) . '?' ?>"><input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="id" value="<?= h($o['id']) ?>"><input type="hidden" name="show" value="<?= h($show) ?>"><button class="btn btn-ghost btn-sm" name="action" value="shop_reject"><?= $o['status'] === 'approved' ? 'Lock again' : 'Reject' ?></button></form>
+                  <?php if (in_array($o['status'], ['awaiting_payment', 'submitted'], true) || ($o['status'] === 'approved' && !in_array($o['pay_method'], ['wallet', 'online'], true))): ?>
+                  <form method="post" action="admin.php" data-confirm="<?= $o['status'] === 'approved' ? 'Lock ' . h(shop_unlocks($o)) . ' again for ' . h($o['email']) . '?' . (shop_is_topup_order($o) ? ' The money is taken out of their wallet again.' : '') : 'Reject order ' . h(shop_order_code($o['id'])) . '?' ?>"><input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="id" value="<?= h($o['id']) ?>"><input type="hidden" name="show" value="<?= h($show) ?>"><button class="btn btn-ghost btn-sm" name="action" value="shop_reject"><?= $o['status'] === 'approved' ? 'Lock again' : 'Reject' ?></button></form>
                   <?php endif; ?>
+                  <?php admin_shop_refund_forms($o, $csrf, $show, $q, $settings); ?>
                 </td></tr>
             <?php endforeach; ?>
             </tbody>
@@ -553,6 +592,8 @@ function admin_shop_render($csrf, $settings, $q, $page) {
 
           <div class="card" id="payment">
             <h2>Payment (UPI)</h2>
+            <p class="small"><a href="admin.php?view=gateway">Online payment (Razorpay)</a> <?= gw_on($settings) ? '<span class="tag tag-green">on</span>' : '<span class="tag">off</span>' ?> ·
+              <a href="admin.php?view=wallet">Wallet</a> <?= wallet_on($settings) ? '<span class="tag tag-green">on</span>' : '<span class="tag">off</span>' ?></p>
             <p class="muted small">Buyers scan this QR code with any UPI app, pay, then send the UTR. Use the QR code of your own UPI account
               (Google Pay, PhonePe, Paytm, BHIM or your bank’s app: “My QR code” → save or screenshot it).
               Students pay their exam fees with the same QR code.</p>

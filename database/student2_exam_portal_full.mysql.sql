@@ -1,6 +1,6 @@
 -- =====================================================================================
 -- Student Cart Online (studentcartonline.in) – the website's database "student2_exam_portal"
--- MySQL / MariaDB, schema version 10, no data yet.
+-- MySQL / MariaDB, schema version 11, no data yet.
 -- =====================================================================================
 -- Made by html_site/db-export.php from html_site/site-db.php; write it again after changing the tables.
 --
@@ -27,7 +27,11 @@
 --   site_certificates    Certificates (Admin → Certificates). Anyone can check one at certificate.php with its code.
 --   site_replies         Replies to contact messages: the AI's drafts and the emails sent.
 --   site_products        Shop items: e-books, notes and question banks (Admin → Shop).
---   site_orders          Shop orders. The download opens only when the payment is approved (by the admin, or by the AI when every check passed).
+--   site_orders          Shop orders and exam fees. The download or exam opens only when the payment is approved (by the admin, by the AI when every check passed, from the wallet, or online when Razorpay confirms it).
+--   site_wallets         The wallet (Admin → Wallet): what each student has in it.
+--   site_wallet_tx       Every change to a wallet: money added, spent, given back or changed by the admin.
+--   site_auto_log        What the AI automation did by itself (Admin → AI Automation → Activity).
+--   site_feedback        The AI's feedback for a student on a finished exam (shown with the result).
 --   site_payment_claims  UTRs and screenshots that paid for an order: each can pay for one order only.
 --   site_school_items    The lists in Admin → School: classes, sections and subjects.
 --   site_groups          Student groups (Admin → School → Groups); an exam can be given to some groups only.
@@ -55,7 +59,7 @@ CREATE TABLE IF NOT EXISTS `site_meta` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='The database''s own notes: its version (schema), when it was made, the next exam number.';
 
 INSERT IGNORE INTO `site_meta` (`name`, `value`) VALUES
-('schema', '10');
+('schema', '11');
 
 -- -------------------------------------------------------------------------------------
 -- site_students: Student accounts (register.php). Students log in with their email and password.
@@ -282,7 +286,7 @@ CREATE TABLE IF NOT EXISTS `site_products` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Shop items: e-books, notes and question banks (Admin → Shop).';
 
 -- -------------------------------------------------------------------------------------
--- site_orders: Shop orders. The download opens only when the payment is approved (by the admin, or by the AI when every check passed).
+-- site_orders: Shop orders and exam fees. The download or exam opens only when the payment is approved (by the admin, by the AI when every check passed, from the wallet, or online when Razorpay confirms it).
 -- -------------------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS `site_orders` (
   `id` VARCHAR(24) NOT NULL COMMENT 'Order id (order.php?id=…; shown as SC-XXXXXXXX)',
@@ -291,7 +295,7 @@ CREATE TABLE IF NOT EXISTS `site_orders` (
   `email` VARCHAR(191) NOT NULL,
   `name` VARCHAR(200) NOT NULL,
   `amount_paise` INTEGER NOT NULL COMMENT 'Amount in paise',
-  `status` VARCHAR(20) NOT NULL COMMENT 'awaiting_payment, submitted, approved or rejected',
+  `status` VARCHAR(20) NOT NULL COMMENT 'awaiting_payment, submitted, approved, rejected or refunded',
   `utr` VARCHAR(40) NOT NULL COMMENT 'The 12-digit UPI reference number the buyer sent',
   `paid_from` VARCHAR(100) NOT NULL DEFAULT '' COMMENT 'Buyer''s UPI ID or bank name (optional)',
   `screenshot` VARCHAR(80) NOT NULL COMMENT 'Payment screenshot in contact-messages/shop/shots',
@@ -305,13 +309,76 @@ CREATE TABLE IF NOT EXISTS `site_orders` (
   `created_at` DATETIME NOT NULL,
   `admin_mail` VARCHAR(10) NOT NULL DEFAULT '' COMMENT 'The email asking the admins to check the UTR: sent, failed or none',
   `shot_hash` VARCHAR(64) NOT NULL DEFAULT '' COMMENT 'SHA-256 of the screenshot (the same picture cannot pay for two orders)',
-  `decided_by` VARCHAR(10) NOT NULL DEFAULT '' COMMENT 'admin or ai (approved by the AI when every check passed)',
+  `decided_by` VARCHAR(10) NOT NULL DEFAULT '' COMMENT 'admin, ai (approved by the AI when every check passed), wallet or online (paid through the payment gateway)',
   `ai_checks` VARCHAR(2000) NOT NULL DEFAULT '' COMMENT 'The checks for approval by the AI, one per line (✓ passed, ✗ failed)',
+  `pay_method` VARCHAR(10) NOT NULL DEFAULT '' COMMENT 'How it was paid: empty = UPI with the UTR, wallet, or online (Razorpay)',
+  `gw_link` VARCHAR(40) NOT NULL DEFAULT '' COMMENT 'The Razorpay payment link (plink_…) made for this order',
+  `gw_url` VARCHAR(255) NOT NULL DEFAULT '' COMMENT 'The page the buyer pays on',
+  `gw_until` BIGINT NOT NULL DEFAULT 0 COMMENT 'When that payment link expires (Unix time)',
+  `gw_payment` VARCHAR(40) NOT NULL DEFAULT '' COMMENT 'The Razorpay payment (pay_…) that paid the order',
+  `refunded_paise` INTEGER NOT NULL DEFAULT 0 COMMENT 'Money given back, in paise (to the wallet or the bank)',
+  `reminded` SMALLINT NOT NULL DEFAULT 0 COMMENT '1 = the AI automation reminded the buyer to pay',
   PRIMARY KEY (`id`),
   KEY `site_orders_email` (`email`),
   KEY `site_orders_utr` (`utr`),
   KEY `site_orders_status` (`status`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Shop orders. The download opens only when the payment is approved (by the admin, or by the AI when every check passed).';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Shop orders and exam fees. The download or exam opens only when the payment is approved (by the admin, by the AI when every check passed, from the wallet, or online when Razorpay confirms it).';
+
+-- -------------------------------------------------------------------------------------
+-- site_wallets: The wallet (Admin → Wallet): what each student has in it.
+-- -------------------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `site_wallets` (
+  `email` VARCHAR(191) NOT NULL COMMENT 'site_students.email',
+  `balance_paise` BIGINT NOT NULL COMMENT 'Money in the wallet, in paise (10000 = ₹100)',
+  `updated_at` DATETIME NOT NULL,
+  PRIMARY KEY (`email`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='The wallet (Admin → Wallet): what each student has in it.';
+
+-- -------------------------------------------------------------------------------------
+-- site_wallet_tx: Every change to a wallet: money added, spent, given back or changed by the admin.
+-- -------------------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `site_wallet_tx` (
+  `id` VARCHAR(40) NOT NULL COMMENT 'The time it was made (microseconds, in hex) and random letters, so the ids sort oldest to newest',
+  `email` VARCHAR(191) NOT NULL,
+  `amount_paise` BIGINT NOT NULL COMMENT 'Paise added (+) or taken (−)',
+  `balance_paise` BIGINT NOT NULL COMMENT 'What the wallet had after it',
+  `kind` VARCHAR(12) NOT NULL COMMENT 'topup, purchase, refund, reversal, bonus or adjust',
+  `ref` VARCHAR(40) NOT NULL COMMENT 'The order (site_orders.id), if any',
+  `note` VARCHAR(300) NOT NULL,
+  `created_by` VARCHAR(191) NOT NULL COMMENT 'student, admin, ai, online, or the email of the teacher who did it',
+  `created_at` DATETIME NOT NULL,
+  PRIMARY KEY (`id`),
+  KEY `site_wallet_tx_email` (`email`, `created_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Every change to a wallet: money added, spent, given back or changed by the admin.';
+
+-- -------------------------------------------------------------------------------------
+-- site_auto_log: What the AI automation did by itself (Admin → AI Automation → Activity).
+-- -------------------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `site_auto_log` (
+  `id` CHAR(20) NOT NULL,
+  `created_at` DATETIME NOT NULL,
+  `job` VARCHAR(20) NOT NULL COMMENT 'payments, close_exams, feedback, reminders, replies, digest, cleanup or assistant',
+  `status` VARCHAR(10) NOT NULL COMMENT 'ok, error or info',
+  `title` VARCHAR(255) NOT NULL COMMENT 'What happened, in one line',
+  `detail` TEXT NOT NULL COMMENT 'More about it',
+  `ai_name` VARCHAR(20) NOT NULL DEFAULT '' COMMENT 'Gemini or Claude when an AI was asked',
+  PRIMARY KEY (`id`),
+  KEY `site_auto_log_time` (`created_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='What the AI automation did by itself (Admin → AI Automation → Activity).';
+
+-- -------------------------------------------------------------------------------------
+-- site_feedback: The AI's feedback for a student on a finished exam (shown with the result).
+-- -------------------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `site_feedback` (
+  `attempt_id` CHAR(20) NOT NULL COMMENT 'site_attempts.id',
+  `email` VARCHAR(191) NOT NULL,
+  `body` TEXT NOT NULL COMMENT 'The feedback',
+  `ai_name` VARCHAR(20) NOT NULL,
+  `emailed` SMALLINT NOT NULL COMMENT '1 = emailed to the student',
+  `created_at` DATETIME NOT NULL,
+  PRIMARY KEY (`attempt_id`),
+  KEY `site_feedback_email` (`email`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='The AI''s feedback for a student on a finished exam (shown with the result).';
 
 -- -------------------------------------------------------------------------------------
 -- site_payment_claims: UTRs and screenshots that paid for an order: each can pay for one order only.

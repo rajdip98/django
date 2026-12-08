@@ -121,7 +121,12 @@ function admin_menu() {
         ], false],
         ['Study Library', '📚', ['view' => 'library'], 'library', [], false],
         ['Certificates', '🏅', ['view' => 'certificates'], 'certificates', [], false],
-        ['Shop', '🛒', ['view' => 'shop'], 'shop', [], false],
+        ['Shop', '🛒', null, null, [
+            $i('Shop', ['view' => 'shop'], 'shop'),
+            $i('Wallet', ['view' => 'wallet'], site_addon('wallet') ? 'shop' : 'owner'),
+            $i('Online payment', ['view' => 'gateway'], 'owner'),
+        ], false],
+        ['AI Automation', '🤖', ['view' => 'automation'], 'owner', [], false],
         ['Administrator', '🛡️', null, null, [
             $i('Student Group', ['view' => 'school', '#' => 'groups'], 'owner'),
             $i('Certificate Template', ['view' => 'certificates', '#' => 'design'], 'owner'),
@@ -137,6 +142,7 @@ function admin_menu() {
         ['Settings', '⚙️', null, null, [
             $i('General Settings', ['view' => 'settings'], 'owner'),
             $i('Payment Settings', ['view' => 'shop', '#' => 'payment'], 'owner'),
+            $i('Online Payment Settings', ['view' => 'gateway', '#' => 'keys'], 'owner'),
             $i('Email Settings', ['view' => 'settings', '#' => 'email-settings'], 'owner'),
         ], false],
         ['My Password', '🔑', ['view' => 'me'], '', [], false],

@@ -27,7 +27,7 @@ if (basename($_SERVER['SCRIPT_FILENAME'] ?? '') === basename(__FILE__)) {
 require_once __DIR__ . '/contact-storage.php';
 
 const DB_NAME = 'student2_exam_portal';
-const DB_SCHEMA_VERSION = '10';   // 2: site_certificates and site_replies; 3: chapters, and certificate details from the AI; 4: the shop; 5: admin emails of orders; 6: payments approved by the AI; 7: full-screen exams; 8: classes, groups, teachers, notices, messages to students, question levels; 9: parent accounts, password links for teachers, the study library; 10: board, fee and one question at a time for exams, the subject and chapter a student studies, paid attempts and retests
+const DB_SCHEMA_VERSION = '11';   // 2: site_certificates and site_replies; 3: chapters, and certificate details from the AI; 4: the shop; 5: admin emails of orders; 6: payments approved by the AI; 7: full-screen exams; 8: classes, groups, teachers, notices, messages to students, question levels; 9: parent accounts, password links for teachers, the study library; 10: board, fee and one question at a time for exams, the subject and chapter a student studies, paid attempts and retests; 11: the wallet, online payment (Razorpay), the AI automation log and the AI's feedback on exams
 const DB_DRIVERS = ['mysql' => 'MySQL / MariaDB', 'pgsql' => 'PostgreSQL', 'sqlite' => 'Database file (SQLite)'];
 
 /* Where the database cannot be used: the pages show a short "try again later" instead of an error. */
@@ -274,9 +274,67 @@ function db_tables() {
                 'shot_hash' => "VARCHAR(64) NOT NULL DEFAULT ''",
                 'decided_by' => "VARCHAR(10) NOT NULL DEFAULT ''",
                 'ai_checks' => "VARCHAR(2000) NOT NULL DEFAULT ''",
+                'pay_method' => "VARCHAR(10) NOT NULL DEFAULT ''",
+                'gw_link' => "VARCHAR(40) NOT NULL DEFAULT ''",
+                'gw_url' => "VARCHAR(255) NOT NULL DEFAULT ''",
+                'gw_until' => 'BIGINT NOT NULL DEFAULT 0',
+                'gw_payment' => "VARCHAR(40) NOT NULL DEFAULT ''",
+                'refunded_paise' => 'INTEGER NOT NULL DEFAULT 0',
+                'reminded' => 'SMALLINT NOT NULL DEFAULT 0',
             ],
             'primary' => 'id',
             'keys' => ['site_orders_email' => 'email', 'site_orders_utr' => 'utr', 'site_orders_status' => 'status'],
+        ],
+        // The wallet (an add-on): each student's balance, and every change to it (site_wallet_tx).
+        'site_wallets' => [
+            'columns' => [
+                'email' => 'VARCHAR(191) NOT NULL',
+                'balance_paise' => 'BIGINT NOT NULL',
+                'updated_at' => '{DATETIME} NOT NULL',
+            ],
+            'primary' => 'email',
+        ],
+        'site_wallet_tx' => [
+            'columns' => [
+                'id' => 'VARCHAR(40) NOT NULL',
+                'email' => 'VARCHAR(191) NOT NULL',
+                'amount_paise' => 'BIGINT NOT NULL',
+                'balance_paise' => 'BIGINT NOT NULL',
+                'kind' => 'VARCHAR(12) NOT NULL',
+                'ref' => 'VARCHAR(40) NOT NULL',
+                'note' => 'VARCHAR(300) NOT NULL',
+                'created_by' => 'VARCHAR(191) NOT NULL',
+                'created_at' => '{DATETIME} NOT NULL',
+            ],
+            'primary' => 'id',
+            'keys' => ['site_wallet_tx_email' => 'email, created_at'],
+        ],
+        // What the AI automation did by itself (Admin → AI Automation → Activity).
+        'site_auto_log' => [
+            'columns' => [
+                'id' => 'CHAR(20) NOT NULL',
+                'created_at' => '{DATETIME} NOT NULL',
+                'job' => 'VARCHAR(20) NOT NULL',
+                'status' => 'VARCHAR(10) NOT NULL',
+                'title' => 'VARCHAR(255) NOT NULL',
+                'detail' => 'TEXT NOT NULL',
+                'ai_name' => "VARCHAR(20) NOT NULL DEFAULT ''",
+            ],
+            'primary' => 'id',
+            'keys' => ['site_auto_log_time' => 'created_at'],
+        ],
+        // The AI's feedback for a student on a finished exam (shown with the result).
+        'site_feedback' => [
+            'columns' => [
+                'attempt_id' => 'CHAR(20) NOT NULL',
+                'email' => 'VARCHAR(191) NOT NULL',
+                'body' => 'TEXT NOT NULL',
+                'ai_name' => 'VARCHAR(20) NOT NULL',
+                'emailed' => 'SMALLINT NOT NULL',
+                'created_at' => '{DATETIME} NOT NULL',
+            ],
+            'primary' => 'attempt_id',
+            'keys' => ['site_feedback_email' => 'email'],
         ],
         // A UTR or a screenshot that paid for an order: the primary key lets only one order have it.
         'site_payment_claims' => [
@@ -412,7 +470,7 @@ function db_tables() {
 const DB_DATA_TABLES = ['site_students', 'site_exams', 'site_questions', 'site_attempts', 'site_messages', 'site_registrations',
                         'site_certificates', 'site_replies', 'site_products', 'site_orders', 'site_payment_claims',
                         'site_school_items', 'site_groups', 'site_group_members', 'site_staff', 'site_notices', 'site_inbox', 'site_inbox_read',
-                        'site_parents', 'site_library'];
+                        'site_parents', 'site_library', 'site_wallets', 'site_wallet_tx', 'site_auto_log', 'site_feedback'];
 
 /* The SQL that makes the tables, one statement per item. */
 function db_schema($driver) {

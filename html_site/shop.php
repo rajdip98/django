@@ -29,7 +29,7 @@ try {
             site_flash('That page had expired. Please press Buy again.');
             site_redirect('shop.php?id=' . rawurlencode($id));
         }
-        if (!shop_can_pay($settings)) {
+        if (!shop_pay_open($settings)) {
             site_flash('Payments are not open yet. Please try again later.');
             site_redirect('shop.php?id=' . rawurlencode($id));
         }
@@ -77,6 +77,8 @@ if (!$product) {
     }));
 }
 $flash = site_flash();
+$payMethods = pay_methods($settings, ['product_id' => '']);
+$payWays = pay_ways_text($settings);
 
 /* The button of an item: Buy, or what the buyer's order is at. */
 function shop_button($p, $mine, $big = false) {
@@ -124,8 +126,8 @@ if ($product) {
         <ul class="shop-facts">
           <li>📄 File: <?= h(strtoupper(pathinfo($product['file_name'], PATHINFO_EXTENSION)) ?: 'file') ?>, <?= h(shop_size_text($product['file_size'])) ?></li>
           <?php if ($product['pages'] !== ''): ?><li>📑 <?= h($product['pages']) ?> pages</li><?php endif; ?>
-          <li>💳 Pay with any UPI app (Google Pay, PhonePe, Paytm, BHIM…) by scanning our QR code</li>
-          <li>✅ The download opens after we check your payment</li>
+          <?php if ($payWays !== ''): ?><li>💳 <?= h($payWays) ?></li><?php endif; ?>
+          <li>✅ <?= gw_on($settings) || wallet_on($settings) ? 'The download opens as soon as your payment is confirmed' : 'The download opens after we check your payment' ?></li>
         </ul>
         <?= shop_button($product, $mine, true) ?>
         <?php if (!$student): ?><p class="small muted" style="margin-top:12px">You need a free account to buy: <a href="student.php?action=login&amp;next=<?= h(rawurlencode('shop.php?id=' . $product['id'])) ?>">log in</a> or <a href="register.html">register</a>.</p><?php endif; ?>
@@ -134,9 +136,13 @@ if ($product) {
         <h2>How buying works</h2>
         <ol>
           <li>Press <strong>Buy</strong> (log in first).</li>
-          <li>Scan the QR code with your UPI app and pay the exact amount.</li>
-          <li>Type the 12-digit <strong>UTR</strong> (UPI reference number) from your UPI app and add a screenshot of the payment.</li>
-          <li>We check the payment. When it is approved you get an email, and the download opens in <strong>My account</strong>.</li>
+          <?php if ($payMethods['online'] || $payMethods['wallet']): ?>
+          <li><?= $payMethods['online'] ? 'Pay online on Razorpay’s secure page (UPI, card or net banking)' : '' ?><?= $payMethods['online'] && $payMethods['wallet'] ? ', or ' : '' ?><?= $payMethods['wallet'] ? ($payMethods['online'] ? 'from' : 'Pay from') . ' your wallet in one tap' : '' ?>: the download opens at once.</li>
+          <?php endif; ?>
+          <?php if ($payMethods['upi']): ?>
+          <li><?= $payMethods['online'] || $payMethods['wallet'] ? 'Or scan' : 'Scan' ?> the QR code with your UPI app, pay the exact amount, then type the 12-digit <strong>UTR</strong> (UPI reference number) and add a screenshot of the payment.</li>
+          <li>We check a UPI payment. When it is approved you get an email, and the download opens in <strong>My account</strong>.</li>
+          <?php endif; ?>
         </ol>
         <p class="small muted">Questions about a payment? <a href="contact.html">Contact us</a>. See also our <a href="refund.html">refund policy</a>.</p>
       </div>
@@ -148,10 +154,10 @@ if ($product) {
 
 $kindWords = ['ebook' => 'E-books', 'notes' => 'Notes', 'questionbank' => 'Question banks'];
 page_start('Shop', 'shop', '', isset($kindWords[$kind])
-    ? $kindWords[$kind] . ' for your class and subject from Student Cart Online: pay by UPI and download at once.' : ''); ?>
+    ? $kindWords[$kind] . ' for your class and subject from Student Cart Online: pay securely and download at once.' : ''); ?>
     <section class="page-head"><div class="container">
       <h1>E-books, notes &amp; question banks</h1>
-      <p>Study material for your exams. Pay securely with UPI; your download opens as soon as we confirm the payment.</p>
+      <p>Study material for your exams. Pay securely<?= gw_on($settings) ? ' online' : ' with UPI' ?>; your download opens as soon as the payment is confirmed.</p>
     </div></section>
     <section class="section"><div class="container">
       <?php if ($flash): ?><p class="notice notice-info" role="status"><?= h($flash) ?></p><?php endif; ?>
@@ -180,7 +186,7 @@ page_start('Shop', 'shop', '', isset($kindWords[$kind])
         <?php endforeach; ?>
       </div>
       <?php endif; ?>
-      <p class="small muted" style="margin-top:24px">Payments by UPI only. Every payment is checked by us before the download opens. <a href="refund.html">Refund policy</a>.</p>
+      <p class="small muted" style="margin-top:24px"><?= $payWays !== '' ? h($payWays) . '. ' : '' ?>Every payment is checked before the download opens. <a href="refund.html">Refund policy</a>.</p>
     </div></section>
 <?php
 page_end();

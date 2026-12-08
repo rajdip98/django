@@ -19,6 +19,8 @@ require __DIR__ . '/admin-extras.php';
 require __DIR__ . '/admin-shop.php';
 require __DIR__ . '/admin-school.php';
 require_once __DIR__ . '/admin-portal.php';
+require __DIR__ . '/admin-pay.php';
+require __DIR__ . '/admin-auto.php';
 require __DIR__ . '/db-export.php';
 
 const ADMIN_IDLE_SECONDS = 7200;      // signed out after 2 hours without a click
@@ -139,7 +141,7 @@ function admin_staff_sign_in($email, $password) {
     }
 }
 
-$view = in_array($_REQUEST['view'] ?? '', array_merge(ADMIN_VIEWS, ADMIN_PORTAL_VIEWS), true) ? $_REQUEST['view'] : 'overview';
+$view = in_array($_REQUEST['view'] ?? '', array_merge(ADMIN_VIEWS, ADMIN_PORTAL_VIEWS, ADMIN_PAY_VIEWS, ADMIN_AUTO_VIEWS), true) ? $_REQUEST['view'] : 'overview';
 $resetError = '';
 $q = form_one_line($_REQUEST['q'] ?? '', 100);
 $status = in_array($_REQUEST['status'] ?? '', ['waiting', 'answered'], true) ? $_REQUEST['status'] : '';
@@ -341,6 +343,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         }
         admin_redirect(['view' => 'settings']);
     } else {
+        admin_pay_post($action, $settings);     // the wallet and online payment add-ons
+        admin_auto_post($action, $settings);    // the AI automation
         admin_portal_post($action, $settings);  // the side menu's pages: question bank, people, library, administrator
         admin_school_post($action, $settings);  // classes, groups, teachers, parents, notices, messages to students, grades
         admin_shop_post($action, $settings);    // the shop: items, uploads, payments, orders
@@ -493,7 +497,7 @@ function admin_registration_rows($rows, $csrf, $back, $actions = true) {
         echo '</tr>';
     }
 }
-$titles = admin_exam_titles() + admin_extra_titles() + admin_shop_titles() + admin_school_titles() + admin_portal_titles() + [
+$titles = admin_exam_titles() + admin_extra_titles() + admin_shop_titles() + admin_school_titles() + admin_portal_titles() + admin_pay_titles() + admin_auto_titles() + [
     'overview' => [$staff ? 'Teacher’s panel' : 'Dashboard', $staff ? 'Everything you may use, in the menu on the left.' : 'Exams, results, students and everything sent through the website’s forms.'],
     'messages' => ['Contact messages', 'Sent with the form on the contact page. The AI can tell you what each person needs and write the reply; you check it and send it.'],
     'registrations' => ['Registrations', 'Everyone who registered on the website. “Account: Yes” means they can log in and take exams.'],
@@ -512,7 +516,7 @@ $titles = admin_exam_titles() + admin_extra_titles() + admin_shop_titles() + adm
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-title" content="Student Cart">
-  <link rel="stylesheet" href="assets/style.css?v=20270104">
+  <link rel="stylesheet" href="assets/style.css?v=20270108">
 </head>
 <body class="admin<?= $signedIn ? ' admin-signed-in' : '' ?>">
   <a class="skip-link" href="#main">Skip to content</a>
@@ -695,6 +699,12 @@ $titles = admin_exam_titles() + admin_extra_titles() + admin_shop_titles() + adm
 
 <?php elseif (in_array($view, ADMIN_PORTAL_VIEWS, true)): ?>
 <?php admin_portal_render($view, $csrf, $settings); ?>
+
+<?php elseif (in_array($view, ADMIN_PAY_VIEWS, true)): ?>
+<?php admin_pay_render($view, $csrf, $settings, $q, $page); ?>
+
+<?php elseif (in_array($view, ADMIN_AUTO_VIEWS, true)): ?>
+<?php admin_auto_render($view, $csrf, $settings); ?>
 
 <?php elseif (in_array($view, ADMIN_SCHOOL_VIEWS, true)): ?>
 <?php admin_school_render($view, $csrf, $settings); ?>
@@ -1007,12 +1017,17 @@ $titles = admin_exam_titles() + admin_extra_titles() + admin_shop_titles() + adm
       </div>
     </div>
   </footer>
-  <script src="assets/site.js?v=20270104"></script>
+  <script src="assets/site.js?v=20270108"></script>
 <?php if ($signedIn && $view === 'exam'): ?>
-  <script src="assets/admin-exams.js?v=20270104"></script>
+  <script src="assets/admin-exams.js?v=20270108"></script>
 <?php endif; ?>
 <?php if ($signedIn && in_array($view, ['shop', 'library'], true)): ?>
-  <script src="assets/admin-shop.js?v=20270104"></script>
+  <script src="assets/admin-shop.js?v=20270108"></script>
 <?php endif; ?>
 </body>
 </html>
+<?php
+if ($signedIn) {
+    auto_remember_site();                     // the website's address, for the links in the automation's emails
+}
+auto_maybe_tick();                            // the AI automation's jobs, after the page is sent (auto-store.php)

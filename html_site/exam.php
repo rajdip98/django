@@ -3,7 +3,7 @@
  * Exams on the website:
  *   exam.php?list=1        the open exams, for the Exams page (JSON, no answers), with the signed-in
  *                          student's board, class and subject (from registration) and chapter (exams page)
- *   exam.php?id=N          one exam: details, the fee (paid by UPI, order.php) and the Start button
+ *   exam.php?id=N          one exam: details, the fee (paid on order.php) and the Start button
  *   exam.php?attempt=ID    taking the exam (timer; one question at a time; answers are saved as the student goes)
  *   exam.php?result=ID     the result, with the marked answers and the Retest button
  * Exams are written in the website admin (admin.php → Exams). Each attempt of an exam with a fee
@@ -170,7 +170,7 @@ if ($method === 'POST') {
         $exam = exam_get($_POST['exam'] ?? 0);
         list($attempt, $why) = attempt_start($exam, $student);
         if (!$attempt && $why === 'pay') {
-            // The fee of this attempt is not paid yet: the payment page (UPI QR code, then the UTR).
+            // The fee of this attempt is not paid yet: the payment page (the wallet, online, or the UPI QR code and the UTR).
             list($order, $why) = exam_fee_start($exam, $student, contact_settings());
             if ($order) {
                 site_redirect('order.php?id=' . $order['id']);
@@ -287,6 +287,16 @@ if (isset($_GET['attempt'])) {
     exit;
 }
 
+/* ---- The AI's feedback on a result, once it is written (asked by the result page while it waits) ---- */
+if (isset($_GET['feedback'])) {
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store');
+    $attempt = $student ? exam_owned_attempt($student, $_GET['feedback']) : null;
+    $fb = $attempt && $attempt['status'] === 'done' ? auto_feedback_for($attempt) : null;
+    echo json_encode(['ready' => is_array($fb), 'waiting' => $fb === false, 'body' => is_array($fb) ? (string) $fb['body'] : '']);
+    exit;
+}
+
 /* ---- Result ---- */
 if (isset($_GET['result'])) {
     if (!$student) {
@@ -350,6 +360,19 @@ if (isset($_GET['result'])) {
         </form>
         <?php endif; ?>
       </div>
+      <?php $feedback = auto_feedback_for($attempt); ?>
+      <?php if (is_array($feedback)): ?>
+      <div class="card feedback-card" id="feedback">
+        <h2>💬 Feedback on this exam</h2>
+        <p class="feedback-body"><?= h($feedback['body']) ?></p>
+        <p class="small muted">Written by the AI from your answers. Ask your teacher if something is not clear.</p>
+      </div>
+      <?php elseif ($feedback === false): ?>
+      <div class="card feedback-card" id="feedback" data-feedback-wait="<?= h($attempt['id']) ?>">
+        <h2>💬 Feedback on this exam</h2>
+        <p class="feedback-body" data-feedback-text>✍️ The AI is reading your answers and writing you a short note. It appears here in a moment…</p>
+      </div>
+      <?php endif; ?>
       <h2 class="section-title" style="margin-top:36px">Your answers</h2>
       <?php render_review($attempt, $attempt['show_answers']); ?>
     </div></section>
@@ -398,7 +421,7 @@ page_start($exam['title'], 'exams', '', ($exam['description'] ?? '') !== '' ? $e
           <?php if ($exam['negative'] > 0): ?><li>➖ <?= fmt_num($exam['negative']) ?> mark(s) off for each wrong answer</li><?php endif; ?>
           <li>🔁 <?= $exam['attempts'] > 0 ? 'Attempts allowed: ' . (int) $exam['attempts'] : 'You can take it as often as you like' ?>.
             A retest has the same questions in a new order (the first question goes to the end).</li>
-          <li>💳 <?= $fee > 0 ? 'Fee: <strong>' . h(shop_rupees($fee)) . '</strong> for each attempt, paid by UPI (scan the QR code)' : 'Free' ?></li>
+          <li>💳 <?= $fee > 0 ? 'Fee: <strong>' . h(shop_rupees($fee)) . '</strong> for each attempt' . (($ways = pay_ways_text(contact_settings())) !== '' ? '. ' . h($ways) : '') : 'Free' ?></li>
           <?php if ($exam['one_by_one']): ?><li>📝 One question at a time: answer it and press <strong>Save &amp; next</strong>, or <strong>Skip</strong>. You cannot go back.</li><?php endif; ?>
         </ul>
         <h2>Before you start</h2>
@@ -434,7 +457,7 @@ page_start($exam['title'], 'exams', '', ($exam['description'] ?? '') !== '' ? $e
             <?php if ($ticket && !$canResume): ?><span class="tag tag-green">✓ Fee paid</span><?php endif; ?>
             <?php if ($left !== null && !$canResume): ?><span class="small muted">&nbsp; <?= $left ?> attempt(s) left</span><?php endif; ?>
           </form>
-          <?php if (!$canResume && $fee > 0 && !$ticket): ?><p class="small muted">You pay by scanning our UPI QR code, then send the UTR number. The exam opens when the payment is confirmed.</p><?php endif; ?>
+          <?php if (!$canResume && $fee > 0 && !$ticket): ?><p class="small muted"><?= h(pay_ways_text(contact_settings()) ?: 'You pay on the next page') ?>. The exam opens as soon as the payment is confirmed.</p><?php endif; ?>
           <?php endif; ?>
         <?php else: ?>
           <p class="notice notice-info">You have already taken this exam<?= $exam['attempts'] > 1 ? ' ' . (int) $exam['attempts'] . ' times' : '' ?>.</p>

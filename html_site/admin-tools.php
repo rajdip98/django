@@ -16,7 +16,7 @@ const WEBSITE_PAGES = [
 ];
 /* The other files the website needs. */
 const WEBSITE_FILES = ['contact.php', 'register.php', 'contact-storage.php', 'admin.php', 'admin-tools.php',
-                       'admin-exams.php', 'admin-extras.php', 'admin-shop.php', 'cert-store.php', 'reply-store.php', 'shop-store.php', 'school-store.php', 'admin-school.php', 'portal-store.php', 'admin-portal.php', 'db-export.php', 'certificate.php', 'shop.php', 'order.php', 'notices.php', 'parent.php', 'marksheet.php', 'library.php', 'exam.php', 'student.php', 'exam-store.php', 'site-layout.php', 'site-db.php',
+                       'admin-exams.php', 'admin-extras.php', 'admin-shop.php', 'cert-store.php', 'reply-store.php', 'shop-store.php', 'school-store.php', 'admin-school.php', 'portal-store.php', 'admin-portal.php', 'pay-store.php', 'admin-pay.php', 'auto-store.php', 'admin-auto.php', 'payment-webhook.php', 'cron.php', 'db-export.php', 'certificate.php', 'shop.php', 'order.php', 'notices.php', 'parent.php', 'marksheet.php', 'library.php', 'exam.php', 'student.php', 'exam-store.php', 'site-layout.php', 'site-db.php',
                        'contact-messages.php', 'assets/site.js', 'assets/style.css', 'assets/favicon.svg', 'assets/login-study.svg',
                        'assets/admin-exams.js', 'assets/admin-shop.js', 'assets/pdfjs/pdf.min.js', 'assets/pdfjs/pdf.worker.min.js',
                        '.htaccess', 'robots.txt', 'sitemap.xml'];
@@ -219,7 +219,10 @@ function tools_save_settings($settings) {
     foreach (['to', 'from', 'site_name', 'salt', 'password_sha256', 'password', 'anthropic_key', 'gemini_key', 'gemini_model', 'ai_first', 'ai_speed',
               'cert_org', 'cert_title', 'cert_signer', 'cert_signer_role', 'cert_design', 'cert_auto', 'cert_mail', 'cert_participation', 'cert_ai',
               'site_logo', 'site_logo_name', 'site_logo_cert', 'grade_scale', 'level_marks',
-              'addon_shop', 'addon_library', 'addon_notices', 'addon_parents', 'addon_register',
+              'addon_shop', 'addon_library', 'addon_notices', 'addon_parents', 'addon_register', 'addon_wallet', 'addon_gateway', 'addon_automation',
+              'wallet_min', 'wallet_max', 'wallet_cap', 'wallet_topup',
+              'gw_key_id', 'gw_key_secret', 'gw_webhook_secret', 'gw_only', 'gw_mail',
+              'auto_off', 'auto_key', 'auto_feedback_mail', 'auto_digest_to',
               'reply_mode', 'reply_signature', 'reply_notes',
               'upi_id', 'upi_name', 'upi_qr', 'shop_note', 'shop_need_shot', 'shop_notify', 'shop_notify_new',
               'shop_auto', 'shop_auto_max', 'shop_auto_day', 'shop_auto_utrdate', 'exam_fee',

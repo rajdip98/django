@@ -52,11 +52,17 @@ Pages
                   the teachers upload, for signed-in students
   order.php       An order or an exam fee: pay by UPI QR code, send the UTR;
                   once the admin has approved the payment, download the item
-                  or start the exam
+                  or start the exam. With the add-ons on: "Pay online"
+                  (Razorpay) and "Pay from your wallet"
+  payment-webhook.php   Razorpay tells the website here that a payment was
+                  made (only with the online payment add-on; see below)
+  cron.php        Starts the AI automation's jobs from cPanel → Cron Jobs
+                  (only with the AI automation add-on; see below)
   admin-tools.php, admin-exams.php, admin-extras.php, exam-store.php,
   site-layout.php, site-db.php, cert-store.php, reply-store.php,
   admin-shop.php, shop-store.php, db-export.php, school-store.php,
-  admin-school.php, portal-store.php, admin-portal.php
+  admin-school.php, portal-store.php, admin-portal.php, pay-store.php,
+  admin-pay.php, auto-store.php, admin-auto.php
                   Used by the pages above (visitors cannot open them).
                   site-db.php is the database: its tables are in the project's
                   database/ folder as SQL files
@@ -251,6 +257,89 @@ Shop: e-books, notes and question banks (paid by UPI)
      Approved by the AI → "Lock again". A screenshot is not proof of payment.
 
 
+Wallet (add-on, off at first)
+-----------------------------
+  1. Admin → Administrator → Addons → Wallet → On. Students then see "My
+     wallet" in My account, and "Pay from your wallet" on every payment page
+     of an exam fee or a shop item (the money is taken and the exam or
+     download opens at once).
+  2. Admin → Shop → Wallet → Settings: the smallest and biggest amount a
+     student may add at a time, the most a wallet may hold, and whether
+     students add money themselves (paid by UPI with the UTR, or online) or
+     only at the school office.
+  3. Same page: "Add or take money" for one student (cash paid at the
+     office, a prize, a correction: the student gets an email), every
+     wallet's balance, and the history of every change.
+  4. Admin → Shop → All orders → "Refund to wallet" on an order gives the
+     money back into the wallet at once (an online payment can also go
+     "Refund to bank").
+
+Online payment with Razorpay (add-on, off at first)
+---------------------------------------------------
+Buyers pay by UPI, card or net banking on Razorpay's page, and the exam or
+download opens by itself as soon as Razorpay confirms the money: nobody has
+to check a UTR. (Razorpay keeps a fee per payment: razorpay.com/pricing.)
+  1. Make an account at razorpay.com. Test mode works at once; for real money
+     Razorpay first checks your business (KYC).
+  2. Razorpay Dashboard → Account & Settings → API Keys → Generate key
+     (in Test mode first: the Key ID starts rzp_test_).
+  3. Website admin → Administrator → Addons → Online payment → On.
+     Admin → Shop → Online payment: paste the Key ID and Key Secret → Save.
+     The page says at once whether the keys work. They are kept in the
+     private settings file, never on the website.
+  4. Webhook (recommended): Razorpay Dashboard → Account & Settings →
+     Webhooks → Add new webhook:
+       URL:    https://studentcartonline.in/payment-webhook.php
+       Secret: make up a long password; type the same in Admin → Shop →
+               Online payment → "Webhook secret"
+       Events: payment_link.paid (and payment_link.expired,
+               payment_link.cancelled)
+     Then a payment opens the order even when the buyer closes the page
+     before coming back to the website.
+  5. Test: as a student, open a shop item or an exam with a fee → "Pay
+     online". On Razorpay's test page use the test UPI ID success@razorpay
+     or a test card (Razorpay docs: "Test Card Details").
+  6. Going live: when Razorpay approves your account, make Live keys
+     (rzp_live_...) and paste them in step 3, and add a live webhook too.
+  "Online only" (same page) hides the UPI QR code, so every buyer pays
+  through Razorpay. An order is opened only after the website asked
+  Razorpay's own API that it was paid in full: what a browser sends back is
+  never trusted by itself. Refunds: Admin → Shop → All orders → "Refund to
+  bank" (through Razorpay) or "Refund to wallet" on the order.
+  Needs PHP's curl extension (cPanel → Select PHP Version → Extensions);
+  almost every hosting has it on.
+
+AI automation (add-on, off at first)
+------------------------------------
+Website admin → Administrator → Addons → AI automation → On. Then the website
+does its routine work by itself, and Admin → AI Automation shows each job
+with a switch, "Run now" and "What the AI did" (a log of everything):
+  Check online payments     asks Razorpay about buyers who paid online but
+                            did not come back to the website
+  Finish exams left open    marks exams whose time ran out while the
+                            student was away, so results are ready
+  Feedback after each exam  the AI writes each student a short, kind note on
+                            what went well and what to revise (shown with
+                            the result; optionally emailed)
+  Remind unpaid orders      one friendly email after a day without payment
+  Answer contact messages   the AI replies to messages that have no reply yet
+                            (sent or kept as drafts, as Settings → AI replies says)
+  Daily report              a morning email to the admins: the last day in
+                            numbers, what is waiting, and the AI's advice
+  Clean up                  removes orders never paid for 30 days and old
+                            log lines
+THE ASSISTANT (same page): type what you want in plain words, e.g. "make a
+  10-question Class 9 science test on atoms", "tell class 10 that Friday's
+  exam starts at 10", "add ₹100 to rina@example.com's wallet". The AI
+  answers with a plan; tick the steps you want and press Run. Nothing changes
+  before that, and it can only post notices, message students, make, open or
+  close exams, add or take wallet money and run the jobs above.
+The AI parts need an AI key (Settings → AI key: Gemini or Claude).
+The jobs start when someone opens a page (at most every 5 minutes). To run
+them at night too, add a cron job: cPanel → Cron Jobs → "Once Per Five
+Minutes" (*/5 * * * *) with the command the AI Automation page shows, e.g.
+  php -q /home/youruser/public_html/cron.php
+
 AI replies to contact messages
 ------------------------------
 Website admin → Settings → AI replies (it uses the same Gemini / Claude key).
@@ -302,7 +391,8 @@ ADMIN (admin.html, the main admin leaves the email empty): the menu on the
   give a new password, email a "choose your password" link, or remove.
   Import: students, parents or teachers from a CSV file (Excel → Save as CSV).
   Permission: what each teacher role may use. Addons: turn the shop, study
-  library, notice board, parent portal or self-registration off and on.
+  library, notice board, parent portal or self-registration off and on, and
+  the wallet, online payment (Razorpay) and AI automation, which start off.
 TEACHERS (admin.html with their email): the teacher's panel – Online Exam,
   Student, Parents, Teacher, Subject, Message, Announcement, Report, Study
   Library (upload PDFs of books, notes and question banks), Certificates and

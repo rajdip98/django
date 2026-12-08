@@ -672,6 +672,24 @@ var SITE = {
       setTimeout(ask, 1500);
     }
 
+    // The AI's feedback on an exam result: shown as soon as it is written (for up to two minutes).
+    var fbWait = document.querySelector("[data-feedback-wait]");
+    if (fbWait && window.fetch) {
+      var fbTries = 0, fbId = fbWait.getAttribute("data-feedback-wait"), fbText = fbWait.querySelector("[data-feedback-text]");
+      var fbAsk = function () {
+        fbTries += 1;
+        fetch("exam.php?feedback=" + encodeURIComponent(fbId), { cache: "no-store", credentials: "same-origin" })
+          .then(function (r) { return r.json(); })
+          .then(function (d) {
+            if (d && d.ready) { fbText.textContent = d.body; fbWait.removeAttribute("data-feedback-wait"); }
+            else if (d && d.waiting && fbTries < 40) { setTimeout(fbAsk, 3000); }
+            else { fbWait.hidden = true; }
+          })
+          .catch(function () { if (fbTries < 40) { setTimeout(fbAsk, 4000); } else { fbWait.hidden = true; } });
+      };
+      setTimeout(fbAsk, 2500);
+    }
+
     var anyContact = SITE.email || SITE.phone || SITE.whatsapp;
     document.querySelectorAll("[data-if-no-contact]").forEach(function (el) { el.hidden = !!anyContact; });
     document.querySelectorAll("[data-if-contact]").forEach(function (el) { el.hidden = !anyContact; });

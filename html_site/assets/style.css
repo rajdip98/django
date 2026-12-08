@@ -817,3 +817,31 @@ body.has-install-bar { padding-bottom: 104px; }
   .install-text span { font-size: .8rem; }
 }
 @media print { .install-bar, .install-foot { display: none !important; } }
+
+/* The wallet and online payment (pay-store.php): the ways to pay on an order, the wallet in My account. */
+.pay-way { margin-bottom: 20px; }
+.pay-way h2 { margin-top: 0; }
+.pay-check { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
+.pay-or { font-size: 1.1rem; margin: 26px 0 12px; color: var(--muted); }
+.wallet-card .wallet-balance { display: flex; flex-direction: column; gap: 2px; margin: 0 0 10px; }
+.wallet-card .wallet-balance strong { font-size: 2rem; font-weight: 800; color: var(--brand-dark, #22248f); line-height: 1.2; }
+.wallet-add input[type=number] { max-width: 12em; }
+.wallet-in { color: #0e7a50; font-weight: 700; }
+.wallet-out { color: #b42318; font-weight: 700; }
+.admin-steps { padding-left: 1.2rem; display: grid; gap: 8px; }
+.admin-copy { user-select: all; word-break: break-all; background: var(--brand-soft, #eef0ff); padding: 1px 6px; border-radius: 6px; }
+
+/* The AI automation centre (admin-auto.php): job switches, the log, the assistant's plan. */
+.auto-jobs { display: grid; gap: 12px; }
+.auto-job { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: start; }
+.auto-job .field-check { margin: 0; }
+.auto-job p { margin: 4px 0 0; }
+.auto-log-ok { color: #0e7a50; }
+.auto-log-error { color: #b42318; }
+.auto-plan { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
+.auto-plan li { border: 1px solid var(--line, #dfe3ef); border-radius: 12px; padding: 10px 14px; }
+.auto-plan pre { white-space: pre-wrap; word-break: break-word; margin: 6px 0 0; font-size: .85rem; max-height: 260px; overflow: auto; }
+.feedback-card { border-color: #c9cdfa; background: #f8f8ff; }
+.feedback-card h2 { margin-top: 0; }
+.feedback-body { white-space: pre-line; }
+@media (max-width: 640px) { .auto-job { grid-template-columns: 1fr; } }

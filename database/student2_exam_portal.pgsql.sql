@@ -238,6 +238,13 @@ CREATE TABLE IF NOT EXISTS site_orders (
   shot_hash VARCHAR(64) NOT NULL DEFAULT '',
   decided_by VARCHAR(10) NOT NULL DEFAULT '',
   ai_checks VARCHAR(2000) NOT NULL DEFAULT '',
+  pay_method VARCHAR(10) NOT NULL DEFAULT '',
+  gw_link VARCHAR(40) NOT NULL DEFAULT '',
+  gw_url VARCHAR(255) NOT NULL DEFAULT '',
+  gw_until BIGINT NOT NULL DEFAULT 0,
+  gw_payment VARCHAR(40) NOT NULL DEFAULT '',
+  refunded_paise INTEGER NOT NULL DEFAULT 0,
+  reminded SMALLINT NOT NULL DEFAULT 0,
   PRIMARY KEY (id)
 );
 
@@ -246,6 +253,53 @@ CREATE INDEX IF NOT EXISTS site_orders_email ON site_orders (email);
 CREATE INDEX IF NOT EXISTS site_orders_utr ON site_orders (utr);
 
 CREATE INDEX IF NOT EXISTS site_orders_status ON site_orders (status);
+
+CREATE TABLE IF NOT EXISTS site_wallets (
+  email VARCHAR(191) NOT NULL,
+  balance_paise BIGINT NOT NULL,
+  updated_at TIMESTAMP(0) NOT NULL,
+  PRIMARY KEY (email)
+);
+
+CREATE TABLE IF NOT EXISTS site_wallet_tx (
+  id VARCHAR(40) NOT NULL,
+  email VARCHAR(191) NOT NULL,
+  amount_paise BIGINT NOT NULL,
+  balance_paise BIGINT NOT NULL,
+  kind VARCHAR(12) NOT NULL,
+  ref VARCHAR(40) NOT NULL,
+  note VARCHAR(300) NOT NULL,
+  created_by VARCHAR(191) NOT NULL,
+  created_at TIMESTAMP(0) NOT NULL,
+  PRIMARY KEY (id)
+);
+
+CREATE INDEX IF NOT EXISTS site_wallet_tx_email ON site_wallet_tx (email, created_at);
+
+CREATE TABLE IF NOT EXISTS site_auto_log (
+  id CHAR(20) NOT NULL,
+  created_at TIMESTAMP(0) NOT NULL,
+  job VARCHAR(20) NOT NULL,
+  status VARCHAR(10) NOT NULL,
+  title VARCHAR(255) NOT NULL,
+  detail TEXT NOT NULL,
+  ai_name VARCHAR(20) NOT NULL DEFAULT '',
+  PRIMARY KEY (id)
+);
+
+CREATE INDEX IF NOT EXISTS site_auto_log_time ON site_auto_log (created_at);
+
+CREATE TABLE IF NOT EXISTS site_feedback (
+  attempt_id CHAR(20) NOT NULL,
+  email VARCHAR(191) NOT NULL,
+  body TEXT NOT NULL,
+  ai_name VARCHAR(20) NOT NULL,
+  emailed SMALLINT NOT NULL,
+  created_at TIMESTAMP(0) NOT NULL,
+  PRIMARY KEY (attempt_id)
+);
+
+CREATE INDEX IF NOT EXISTS site_feedback_email ON site_feedback (email);
 
 CREATE TABLE IF NOT EXISTS site_payment_claims (
   claim VARCHAR(100) NOT NULL,

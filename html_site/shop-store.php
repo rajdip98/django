@@ -14,6 +14,8 @@
  *      the subject). The admin checks the UPI app, then approves or rejects the order (Admin → Shop).
  *   6. Only an approved order unlocks the file (download.php): nobody can download without paying.
  *
+ * Paying from the wallet and online (Razorpay) are in pay-store.php, loaded at the end of this file.
+ *
  * Used by shop.php, order.php, download.php and admin.php. Not a page of its own.
  */
 
@@ -30,7 +32,9 @@ const SHOP_SHOT_MAX = 5 * 1024 * 1024;           // a payment screenshot: up to 
 const SHOP_QR_MAX = 3 * 1024 * 1024;
 const SHOP_IMAGE_TYPES = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'];
 const SHOP_STATUSES = ['awaiting_payment' => 'Waiting for payment', 'submitted' => 'Payment sent – being checked',
-                       'approved' => 'Approved – ready to download', 'rejected' => 'Not approved'];
+                       'approved' => 'Approved – ready to download', 'rejected' => 'Not approved', 'refunded' => 'Refunded'];
+const SHOP_STATUS_CLASSES = ['awaiting_payment' => 'tag-orange', 'submitted' => '', 'approved' => 'tag-green', 'rejected' => 'tag-red', 'refunded' => ''];
+const SHOP_PAID_BY = ['' => 'UPI (UTR)', 'wallet' => 'Wallet', 'online' => 'Online (Razorpay)'];
 const SHOP_VERDICTS = ['ok' => 'Looks fine', 'suspicious' => 'Suspicious', 'fake' => 'Looks fake', 'unchecked' => 'Not checked by the AI'];
 const SHOP_AI_SECONDS = 40;
 const SHOP_MAX_UTR_TRIES = 8;                    // UTRs one buyer may send in an hour
@@ -327,7 +331,26 @@ function shop_order_from_row($r) {
         'ai_name' => (string) $r['ai_name'], 'admin_note' => (string) $r['admin_note'], 'decided_at' => (string) ($r['decided_at'] ?? ''),
         'downloads' => (int) $r['downloads'], 'created_at' => (string) $r['created_at'], 'admin_mail' => (string) ($r['admin_mail'] ?? ''),
         'shot_hash' => (string) ($r['shot_hash'] ?? ''), 'decided_by' => (string) ($r['decided_by'] ?? ''), 'ai_checks' => (string) ($r['ai_checks'] ?? ''),
+        'pay_method' => (string) ($r['pay_method'] ?? ''), 'gw_link' => (string) ($r['gw_link'] ?? ''), 'gw_url' => (string) ($r['gw_url'] ?? ''),
+        'gw_until' => (int) ($r['gw_until'] ?? 0), 'gw_payment' => (string) ($r['gw_payment'] ?? ''),
+        'refunded_paise' => (int) ($r['refunded_paise'] ?? 0), 'reminded' => (int) ($r['reminded'] ?? 0),
     ];
+}
+
+/* The colour of an order's status tag. */
+function shop_status_class($status) {
+    return SHOP_STATUS_CLASSES[$status] ?? '';
+}
+
+/* An order's status as the buyer reads it: "Approved – exam unlocked", "Added to your wallet", … */
+function shop_status_label($order) {
+    if ($order['status'] === 'approved' && shop_is_exam_order($order)) {
+        return 'Approved – exam unlocked';
+    }
+    if ($order['status'] === 'approved' && shop_is_topup_order($order)) {
+        return 'Added to your wallet';
+    }
+    return SHOP_STATUSES[$order['status']] ?? $order['status'];
 }
 
 /* An exam fee (exam-store.php: exam_fee_start) rather than an item of the shop: it unlocks one attempt of the exam. */
@@ -335,9 +358,9 @@ function shop_is_exam_order($order) {
     return strpos((string) ($order['product_id'] ?? ''), 'exam:') === 0;
 }
 
-/* What an approved order unlocks, for the texts: "the download" or "the exam". */
+/* What an approved order unlocks, for the texts: "the download", "the exam" or "your wallet top-up". */
 function shop_unlocks($order) {
-    return shop_is_exam_order($order) ? 'the exam' : 'the download';
+    return shop_is_exam_order($order) ? 'the exam' : (shop_is_topup_order($order) ? 'your wallet top-up' : 'the download');
 }
 
 /* The short code buyers and the admin see: "SC-7F3A9B21". */
@@ -859,12 +882,20 @@ function shop_submit_payment($settings, $order, $utrText, $paidFrom, $shotFile) 
     }
 
     $old = $order['screenshot'];
-    $row = [
+    $row = db_fit('site_orders', [
         'status' => 'submitted', 'utr' => $utr, 'paid_from' => form_one_line($paidFrom, 100), 'screenshot' => $shot,
         'submitted_at' => db_now(), 'ai_verdict' => $verdict, 'ai_notes' => implode("\n", $reasons), 'ai_name' => form_one_line($aiName, 20),
         'shot_hash' => $shotHash, 'ai_checks' => implode("\n", $checks), 'decided_by' => '',
-    ];
-    db_update('site_orders', $row, ['id' => $order['id']]);
+    ]);
+    $set = implode(', ', array_map(function ($c) { return "$c = ?"; }, array_keys($row)));
+    $saved = db_run("UPDATE site_orders SET $set WHERE id = ? AND status IN ('awaiting_payment', 'submitted')",
+                    array_merge(array_values($row), [$order['id']]))->rowCount();
+    if ($saved !== 1) {                                   // paid another way (wallet, online) while the AI was looking
+        if ($shot !== $old && ($newPath = shop_path('shots', $shot))) {
+            @unlink($newPath);
+        }
+        return [false, 'This order was paid another way a moment ago, so the UTR was not needed.'];
+    }
     if ($old !== '' && $old !== $shot && ($oldPath = shop_path('shots', $old))) {
         @unlink($oldPath);
     }
@@ -887,12 +918,18 @@ function shop_submit_payment($settings, $order, $utrText, $paidFrom, $shotFile) 
     if ($approve) {
         $done = ['status' => 'approved', 'decided_by' => 'ai', 'decided_at' => db_now(), 'admin_note' => '',
                  'ai_checks' => $order['ai_checks'] . "\n✓ Every check passed: approved by the AI"];
-        db_update('site_orders', $done, ['id' => $order['id']]);
-        $order = array_merge($order, $done);
+        $after = pay_set_status($order, $done, 'ai');    // a top-up's money goes into the wallet at the same time
+        $approve = (bool) $after;
+        if ($after) {
+            $order = $after;
+        }
+    }
+    if ($approve) {
         shop_mail_admin_approved($settings, $order);    // tells the admins, who can still lock it again
         shop_mail_buyer($settings, $order, 'approved');
         return [true, shop_is_exam_order($order) ? 'Your payment was checked and confirmed. You can start the exam now!'
-                                                 : 'Your payment was checked and confirmed. Your download is ready!'];
+                                                 : (shop_is_topup_order($order) ? 'Your payment was checked and confirmed: ' . shop_rupees($order['amount_paise']) . ' is in your wallet now.'
+                                                                                : 'Your payment was checked and confirmed. Your download is ready!')];
     }
     shop_mail_admin($settings, $order);                  // asks the admins to check the UTR
     shop_mail_buyer($settings, $order, 'submitted');
@@ -900,14 +937,28 @@ function shop_submit_payment($settings, $order, $utrText, $paidFrom, $shotFile) 
                   'as soon as ' . shop_unlocks($order) . ' is unlocked (usually within a few hours).'];
 }
 
-/* The admin approves or rejects a payment. Returns a message. */
+/*
+ * The admin approves or rejects a payment (or locks an approved order again). An order paid from the
+ * wallet or online is not "locked again": its money really came, so it is refunded instead (pay_refund).
+ * Returns a message.
+ */
 function shop_decide($settings, $id, $approve, $note) {
     $order = shop_order($id);
     if (!$order) {
         return 'That order was not found.';
     }
+    if (!$approve && $order['status'] === 'approved' && in_array($order['pay_method'], ['wallet', 'online'], true)) {
+        return 'Order ' . shop_order_code($id) . ' was paid ' . ($order['pay_method'] === 'wallet' ? 'from the wallet' : 'online') .
+               ', so its money really arrived: use “Refund” to give it back and lock ' . shop_unlocks($order) . '.';
+    }
+    if ($approve && $order['status'] === 'refunded') {
+        return 'Order ' . shop_order_code($id) . ' was refunded: the buyer can make a new order.';
+    }
     $row = ['status' => $approve ? 'approved' : 'rejected', 'admin_note' => form_one_line($note, 500), 'decided_at' => db_now(), 'decided_by' => 'admin'];
-    db_update('site_orders', $row, ['id' => $id]);
+    $after = pay_set_status($order, $row, 'admin');        // a top-up's money goes into (or back out of) the wallet at the same time
+    if (!$after) {
+        return 'Order ' . shop_order_code($id) . ' changed a moment ago (it may have been paid online). Please look at it again.';
+    }
     if ($approve) {                                       // a UTR or picture the admin accepted cannot unlock another order by itself
         if ($order['utr'] !== '') {
             shop_claim('utr:' . $order['utr'], $id);
@@ -916,11 +967,14 @@ function shop_decide($settings, $id, $approve, $note) {
             shop_claim('shot:' . $order['shot_hash'], $id);
         }
     }
-    $order = array_merge($order, $row);
+    $wasApproved = $order['status'] === 'approved';
+    $order = $after;
     $sent = shop_mail_buyer($settings, $order, $approve ? 'approved' : 'rejected');
     return ($approve ? 'Approved: ' . $order['name'] . (shop_is_exam_order($order) ? ' can now take the exam (“' . $order['product_title'] . '”).'
-                                                                    : ' can now download “' . $order['product_title'] . '”.')
-                     : 'Rejected: the order of ' . $order['name'] . ' stays locked.') .
+                                                                    : (shop_is_topup_order($order) ? '’s wallet got ' . shop_rupees($order['amount_paise']) . '.'
+                                                                                                   : ' can now download “' . $order['product_title'] . '”.'))
+                     : 'Rejected: the order of ' . $order['name'] . ' stays locked.' .
+                       (shop_is_topup_order($order) && $wasApproved ? ' The ' . shop_rupees($order['amount_paise']) . ' it had put into the wallet was taken back.' : '')) .
            ($sent ? ' An email was sent to ' . $order['email'] . '.' : ' (The email to the buyer could not be sent.)');
 }
 
@@ -1032,6 +1086,13 @@ function shop_mail_admin_new($settings, $order) {
     return form_mail($settings, $to, $subject, $body);
 }
 
+/* "checked and approved", "paid from your wallet", "paid online"… for the buyer's email. */
+function shop_paid_how($order) {
+    $by = (string) ($order['decided_by'] ?? '');
+    return $by === 'wallet' ? 'paid from your wallet' : ($by === 'online' ? 'received online (Razorpay)'
+         : 'checked and approved' . ($by === 'ai' ? ' automatically' : ''));
+}
+
 function shop_mail_buyer($settings, $order, $what) {
     $code = shop_order_code($order['id']);
     $link = shop_site_url('order.php?id=' . $order['id']);
@@ -1043,18 +1104,22 @@ function shop_mail_buyer($settings, $order, $what) {
                 shop_rupees($order['amount_paise']) . ").\n\n" .
                 "We received your UTR {$order['utr']}. We check every payment in our UPI app before unlocking " . shop_unlocks($order) . "; " .
                 "you will get another email when it is ready (usually within a few hours).\n\nYour order: $link\n";
+    } elseif ($what === 'approved' && shop_is_topup_order($order)) {
+        $subject = shop_rupees($order['amount_paise']) . ' was added to your wallet';
+        $body = $hello . 'Your payment of ' . shop_rupees($order['amount_paise']) . ' was ' . shop_paid_how($order) . ". Thank you!\n\n" .
+                shop_rupees($order['amount_paise']) . " is in your Student Cart Online wallet now" .
+                (function_exists('wallet_balance') ? ' (it has ' . shop_rupees(wallet_balance($order['email'])) . ')' : '') . ".\n" .
+                "Pay exam fees and shop items from it in one tap: " . shop_site_url('student.php#wallet') . "\n";
     } elseif ($what === 'approved' && $exam) {
         $subject = "Your exam is unlocked – {$order['product_title']}";
-        $body = $hello . "Your payment for “{$order['product_title']}” was checked and approved" .
-                (($order['decided_by'] ?? '') === 'ai' ? ' automatically' : '') . ". Thank you!\n\n" .
+        $body = $hello . "Your payment for “{$order['product_title']}” was " . shop_paid_how($order) . ". Thank you!\n\n" .
                 "Start the exam here (log in with your Student Cart Online account): " .
                 shop_site_url('exam.php?id=' . preg_replace('/\D/', '', $order['product_id'])) . "\n" .
                 "The fee is for one attempt; the timer starts when you press Start.\n" .
                 ($order['admin_note'] !== '' ? "\nNote from us: {$order['admin_note']}\n" : '');
     } elseif ($what === 'approved') {
         $subject = "Your download is ready – {$order['product_title']}";
-        $body = $hello . "Your payment for “{$order['product_title']}” was checked and approved" .
-                (($order['decided_by'] ?? '') === 'ai' ? ' automatically' : '') . ". Thank you!\n\n" .
+        $body = $hello . "Your payment for “{$order['product_title']}” was " . shop_paid_how($order) . ". Thank you!\n\n" .
                 "Download it here (log in with your Student Cart Online account): $link\n" .
                 "You can download it again any time from My account → My purchases.\n" .
                 ($order['admin_note'] !== '' ? "\nNote from us: {$order['admin_note']}\n" : '');
@@ -1122,3 +1187,5 @@ function shop_stream_file($path, $downloadName, $inline = false) {
     fclose($fp);
     exit;
 }
+
+require_once __DIR__ . '/pay-store.php';   // the wallet and online payment (add-ons)

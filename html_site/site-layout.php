@@ -14,6 +14,7 @@ require_once __DIR__ . '/exam-store.php';
 require_once __DIR__ . '/cert-store.php';
 require_once __DIR__ . '/shop-store.php';
 require_once __DIR__ . '/portal-store.php';   // notices, messages, groups, grades, parents, the study library
+require_once __DIR__ . '/auto-store.php';     // the AI automation (an add-on): its jobs start after a page is sent
 
 const STUDENT_IDLE_SECONDS = 4 * 3600;
 
@@ -178,7 +179,7 @@ function page_start($title, $active = '', $bodyClass = '', $description = '') {
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-title" content="Student Cart">
-  <link rel="stylesheet" href="assets/style.css?v=20270104">
+  <link rel="stylesheet" href="assets/style.css?v=20270108">
 </head>
 <body<?= $bodyClass ? ' class="' . h($bodyClass) . '"' : '' ?>>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -218,10 +219,11 @@ function page_end() {
       </div>
     </div>
   </footer>
-  <script src="assets/site.js?v=20270104"></script>
+  <script src="assets/site.js?v=20270108"></script>
 </body>
 </html>
 <?php
+    auto_maybe_tick();                        // the AI automation's jobs, when due (after this page is sent)
 }
 
 function fmt_num($n) {

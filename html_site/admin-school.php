@@ -22,7 +22,7 @@ function admin_view_section($view) {
         'overview' => '', 'exams' => 'exams', 'exam' => 'exams', 'results' => 'results', 'result' => 'results',
         'reports' => 'reports', 'certificates' => 'certificates', 'shop' => 'shop', 'messages' => 'messages',
         'registrations' => 'students', 'school' => 'students', 'notices' => 'notices', 'inbox' => 'inbox',
-        'teachers' => 'directory',
+        'teachers' => 'directory', 'wallet' => 'shop',
     ][$view] ?? admin_portal_view_section($view);
 }
 
@@ -44,7 +44,7 @@ function admin_action_section($action, $post) {
             $map[$a] = 'messages';
         }
         foreach (['shop_chunk', 'shop_product_save', 'shop_product_remove', 'shop_product_sale', 'shop_test_mail', 'shop_resend',
-                  'shop_approve', 'shop_reject', 'shop_payment'] as $a) {
+                  'shop_approve', 'shop_reject', 'shop_payment', 'wallet_adjust', 'gw_sync'] as $a) {
             $map[$a] = 'shop';
         }
         foreach (['student_password', 'school_item_add', 'school_item_delete', 'student_class', 'group_save', 'group_delete', 'group_add',
@@ -60,6 +60,9 @@ function admin_action_section($action, $post) {
     }
     if ($action === 'delete') {
         return ($post['kind'] ?? '') === 'messages' ? 'messages' : 'students';
+    }
+    if ($action === 'shop_refund') {                 // money back into the wallet: Shop; to the bank (real money leaves): the owner
+        return ($post['to'] ?? '') === 'wallet' ? 'shop' : 'owner';
     }
     return $map[$action] ?? admin_portal_action_section($action) ?? 'owner';
 }

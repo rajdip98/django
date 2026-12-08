@@ -68,16 +68,20 @@ function db_export_notes() {
             'kind' => 'ebook, notes or questionbank', 'price_paise' => 'Price in paise (4900 = ₹49)', 'file_name' => 'Name the buyer\'s download gets',
             'file_path' => 'Stored file in contact-messages/shop/files (outside public_html)', 'file_size' => 'Bytes',
             'published' => '1 = on sale', 'sort_order' => 'Smaller first in the shop']],
-        'site_orders' => ['Shop orders. The download opens only when the payment is approved (by the admin, or by the AI when every check passed).', [
+        'site_orders' => ['Shop orders and exam fees. The download or exam opens only when the payment is approved (by the admin, by the AI when every check passed, from the wallet, or online when Razorpay confirms it).', [
             'id' => 'Order id (order.php?id=…; shown as SC-XXXXXXXX)', 'product_id' => 'site_products.id (exam:N = the fee of exam N)', 'amount_paise' => 'Amount in paise',
-            'status' => 'awaiting_payment, submitted, approved or rejected', 'utr' => 'The 12-digit UPI reference number the buyer sent',
+            'status' => 'awaiting_payment, submitted, approved, rejected or refunded', 'utr' => 'The 12-digit UPI reference number the buyer sent',
             'paid_from' => 'Buyer\'s UPI ID or bank name (optional)', 'screenshot' => 'Payment screenshot in contact-messages/shop/shots',
             'ai_verdict' => 'ok, suspicious, fake or unchecked (the AI\'s look at the screenshot)', 'ai_notes' => 'What the AI and the UTR rules found',
             'admin_note' => 'Note or reason sent to the buyer', 'downloads' => 'Times downloaded',
             'admin_mail' => 'The email asking the admins to check the UTR: sent, failed or none',
             'shot_hash' => 'SHA-256 of the screenshot (the same picture cannot pay for two orders)',
-            'decided_by' => 'admin or ai (approved by the AI when every check passed)',
-            'ai_checks' => 'The checks for approval by the AI, one per line (✓ passed, ✗ failed)']],
+            'decided_by' => 'admin, ai (approved by the AI when every check passed), wallet or online (paid through the payment gateway)',
+            'ai_checks' => 'The checks for approval by the AI, one per line (✓ passed, ✗ failed)',
+            'pay_method' => 'How it was paid: empty = UPI with the UTR, wallet, or online (Razorpay)',
+            'gw_link' => 'The Razorpay payment link (plink_…) made for this order', 'gw_url' => 'The page the buyer pays on',
+            'gw_until' => 'When that payment link expires (Unix time)', 'gw_payment' => 'The Razorpay payment (pay_…) that paid the order',
+            'refunded_paise' => 'Money given back, in paise (to the wallet or the bank)', 'reminded' => '1 = the AI automation reminded the buyer to pay']],
         'site_payment_claims' => ['UTRs and screenshots that paid for an order: each can pay for one order only.', [
             'claim' => 'utr:<12 digits> or shot:<SHA-256 of the screenshot>', 'order_id' => 'site_orders.id']],
         'site_school_items' => ['The lists in Admin → School: classes, sections and subjects.', [
@@ -102,6 +106,18 @@ function db_export_notes() {
             'to_kind' => 'all, class, group or student', 'to_value' => 'The class ("9" or "9|A"), the group id or the student\'s email',
             'emailed' => 'How many students it was emailed to']],
         'site_inbox_read' => ['Which student has opened which message.', ['message_id' => 'site_inbox.id', 'email' => 'site_students.email']],
+        'site_wallets' => ['The wallet (Admin → Wallet): what each student has in it.', [
+            'email' => 'site_students.email', 'balance_paise' => 'Money in the wallet, in paise (10000 = ₹100)']],
+        'site_wallet_tx' => ['Every change to a wallet: money added, spent, given back or changed by the admin.', [
+            'id' => 'The time it was made (microseconds, in hex) and random letters, so the ids sort oldest to newest',
+            'amount_paise' => 'Paise added (+) or taken (−)', 'balance_paise' => 'What the wallet had after it',
+            'kind' => 'topup, purchase, refund, reversal, bonus or adjust', 'ref' => 'The order (site_orders.id), if any',
+            'created_by' => 'student, admin, ai, online, or the email of the teacher who did it']],
+        'site_auto_log' => ['What the AI automation did by itself (Admin → AI Automation → Activity).', [
+            'job' => 'payments, close_exams, feedback, reminders, replies, digest, cleanup or assistant', 'status' => 'ok, error or info',
+            'title' => 'What happened, in one line', 'detail' => 'More about it', 'ai_name' => 'Gemini or Claude when an AI was asked']],
+        'site_feedback' => ['The AI\'s feedback for a student on a finished exam (shown with the result).', [
+            'attempt_id' => 'site_attempts.id', 'body' => 'The feedback', 'emailed' => '1 = emailed to the student']],
     ];
 }
 

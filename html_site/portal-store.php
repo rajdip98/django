@@ -12,19 +12,7 @@ require_once __DIR__ . '/shop-store.php';     // the private files folder and fi
 const LIBRARY_KINDS = ['book' => 'Book', 'notes' => 'Notes', 'qbank' => 'Question bank'];
 const LIBRARY_MAX_BYTES = 1073741824;          // 1 GB a PDF
 
-/* Parts of the website the admin can turn off (Administrator → Add-ons). */
-const ADDONS = [
-    'shop' => ['Shop', 'E-books, notes and question banks for sale, paid by UPI (shop.php).'],
-    'library' => ['Study library', 'Free PDFs (books, notes, question banks) the teachers upload, for signed-in students.'],
-    'notices' => ['Notice board', 'The public Notices page (notices.php) and the notices in My account.'],
-    'parents' => ['Parent portal', 'Parents sign in to see their children’s results, marksheets and certificates (parent.php).'],
-    'register' => ['Student registration', 'New students can make their own account (register.html). Off: only the admin adds students.'],
-];
-
-function site_addon($key, $settings = null) {
-    $settings = $settings ?? contact_settings();
-    return (string) ($settings['addon_' . $key] ?? '1') !== '0';
-}
+/* The add-ons (ADDONS, site_addon) are in contact-storage.php: every page may ask whether one is on. */
 
 /* ------------------------------------------------------------ password links ---- */
 

@@ -1,12 +1,18 @@
 <?php
 /*
  * One order of the shop (shop-store.php), for the student who made it:
- *   waiting for payment   the UPI QR code, UPI ID and amount; then the form for the UTR and a screenshot
+ *   waiting for payment   the ways to pay that are open (pay-store.php: pay_methods):
+ *                           the wallet   one tap, when it holds enough
+ *                           online       Razorpay's payment page (order.php?id=…&pay=online&t=…); Razorpay
+ *                                        sends the buyer back here and the payment is checked with its API
+ *                           UPI          the QR code, UPI ID and amount; then the form for the UTR and a screenshot
  *   payment sent          "being checked" (the UTR can still be corrected until the admin decides)
  *   approved              the download (order.php?id=…&download=1), as often as needed
  *   not approved          the reason, and how to reach us
+ *   refunded              how much was given back, and where to
  * order.php?qr=<order id> sends the UPI QR code picture.
- * An exam fee (exam-store.php) is an order too: once approved it unlocks one attempt of the exam.
+ * An exam fee (exam-store.php) is an order too: once approved it unlocks one attempt of the exam. A
+ * wallet top-up is one as well: once approved its money is in the wallet.
  */
 
 require __DIR__ . '/site-layout.php';
@@ -15,6 +21,41 @@ require_once __DIR__ . '/shop-store.php';
 $settings = contact_settings();
 $student = student_current();
 $id = (string) ($_POST['id'] ?? $_GET['id'] ?? $_GET['qr'] ?? '');
+
+/* Asking Razorpay about an order's payment: at most every GW_CHECK_SECONDS for one visitor. */
+function order_may_check($orderId) {
+    $key = 'gw_checked_' . $orderId;
+    if (time() - (int) ($_SESSION[$key] ?? 0) < GW_CHECK_SECONDS) {
+        return false;
+    }
+    $_SESSION[$key] = time();
+    return true;
+}
+
+/* The link of the "Pay online" button: it only works in this visitor's own session. */
+function order_pay_token($orderId) {
+    student_session_start();
+    return substr(hash_hmac('sha256', 'pay-online|' . $orderId, (string) $_SESSION['csrf']), 0, 32);
+}
+
+// Back from Razorpay's payment page: Razorpay adds the payment's details, signed with the Key Secret.
+// The order is unlocked only by what Razorpay's API says (gw_check_link); this address is only the hint.
+if (isset($_GET['razorpay_payment_link_id']) && preg_match('/^[a-f0-9]{24}$/', $id)) {
+    try {
+        $back = shop_order($id);
+        $linkId = (string) $_GET['razorpay_payment_link_id'];
+        $mine = $back && $student && $back['email'] === strtolower($student['email']);
+        $signed = gw_callback_signature_ok($settings, $_GET) === true;
+        if ($back && gw_on($settings) && ($signed || ($mine && $linkId === $back['gw_link'] && order_may_check($back['id'])))) {
+            list($state, $message) = gw_check_link($settings, $back, $linkId);
+            if ($mine) {
+                site_flash(($state === 'paid' ? '✓ ' : '') . $message);
+            }
+        }
+    } catch (DbUnavailable | PDOException $e) {
+    }
+    site_redirect('order.php?id=' . $id);                  // the plain address (when signed out: the log in page, then back here)
+}
 
 if (!$student) {
     if (isset($_GET['qr'])) {
@@ -68,12 +109,34 @@ try {
         shop_stream_file($file, shop_clean_file_name($product['file_name']));
     }
 
+    // "Pay online": a link (not a form), so the browser may go on to Razorpay's page.
+    if (isset($_GET['pay']) && $_GET['pay'] === 'online') {
+        if (!hash_equals(order_pay_token($order['id']), (string) ($_GET['t'] ?? ''))) {
+            site_flash('That link had expired. Please press “Pay online” again.');
+        } elseif (!pay_methods($settings, $order)['online']) {
+            site_flash('Online payment is not open right now. Please choose another way to pay.');
+        } else {
+            list($url, $problem) = gw_link_for($settings, $order);
+            if ($url === 'paid') {
+                site_flash('✓ This order is paid already.');
+            } elseif ($url !== '') {
+                header('Location: ' . $url, true, 302);
+                exit;
+            } else {
+                site_flash($problem);
+            }
+        }
+        site_redirect('order.php?id=' . $order['id']);
+    }
+
     if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
+        $action = (string) ($_POST['action'] ?? '');
+        $methods = pay_methods($settings, $order);
         if (!student_csrf_ok()) {
             site_flash('That page had expired. Please send it again.');
-        } elseif (($_POST['action'] ?? '') === 'utr') {
-            if (!shop_can_pay($settings)) {
-                site_flash('Payments are not open right now. Please try again later.');
+        } elseif ($action === 'utr') {
+            if (!$methods['upi']) {
+                site_flash('Payment by UPI and UTR is not open right now. Please choose another way to pay.');
             } else {
                 list($ok, $message) = shop_submit_payment($settings, $order, $_POST['utr'] ?? '', $_POST['paid_from'] ?? '', $_FILES['screenshot'] ?? null);
                 site_flash(($ok ? '✓ ' : '') . $message);
@@ -81,11 +144,28 @@ try {
                     $_SESSION['utr_typed'] = form_one_line($_POST['utr'] ?? '', 40);
                 }
             }
+        } elseif ($action === 'wallet') {
+            list($ok, $message) = $methods['wallet'] ? wallet_pay_order($settings, $order) : [false, 'Paying from the wallet is not open right now.'];
+            site_flash(($ok ? '✓ ' : '') . $message);
+        } elseif ($action === 'check') {
+            if ($order['gw_link'] === '') {
+                site_flash('No online payment was started for this order.');
+            } elseif (!gw_on($settings)) {
+                site_flash('Online payment is turned off just now, so it cannot be checked. Please contact us with the order number.');
+            } elseif (!order_may_check($order['id'])) {
+                site_flash('We asked a moment ago. Please wait ' . GW_CHECK_SECONDS . ' seconds and press it again.');
+            } else {
+                list($state, $message) = gw_check_link($settings, $order);
+                site_flash(($state === 'paid' ? '✓ ' : '') . $message);
+            }
         }
         site_redirect('order.php?id=' . $order['id']);
     }
     $isExam = shop_is_exam_order($order);
-    $product = $isExam ? null : shop_product($order['product_id']);
+    $isTopup = shop_is_topup_order($order);
+    $product = $isExam || $isTopup ? null : shop_product($order['product_id']);
+    $methods = pay_methods($settings, $order);
+    $balance = $methods['wallet'] ? wallet_balance($order['email']) : 0;
     $exam = $isExam ? exam_get(exam_fee_exam_id($order)) : null;
     $usedBy = $isExam ? db_one('SELECT id, status FROM site_attempts WHERE order_id = ?', [$order['id']]) : null;
 } catch (DbUnavailable | PDOException $e) {
@@ -105,7 +185,8 @@ $upi = shop_upi($settings);
 $code = shop_order_code($order['id']);
 $amount = shop_rupees($order['amount_paise']);
 $upiLink = shop_upi_link($settings, $order);
-$statusTag = ['awaiting_payment' => 'tag-orange', 'submitted' => '', 'approved' => 'tag-green', 'rejected' => 'tag-red'][$order['status']];
+$paidHow = ['wallet' => 'Paid from your wallet', 'online' => 'Paid online'][$order['pay_method']] ?? '';
+$wOpt = wallet_options($settings);
 
 function order_utr_form($order, $upi, $typed, $again) { ?>
         <form method="post" action="order.php" enctype="multipart/form-data" class="shop-utr">
@@ -130,18 +211,53 @@ function order_utr_form($order, $upi, $typed, $again) { ?>
         </form>
 <?php }
 
-page_start('Order ' . $code, $isExam ? 'exams' : 'shop'); ?>
+page_start('Order ' . $code, $isExam ? 'exams' : ($isTopup ? 'account' : 'shop')); ?>
     <section class="page-head"><div class="container">
-      <p><?php if ($isExam): ?><a class="page-head-back" href="<?= $exam ? 'exam.php?id=' . (int) $exam['id'] : 'exams.html' ?>">← The exam</a><?php else: ?><a class="page-head-back" href="shop.php">← Shop</a><?php endif; ?></p>
+      <p><?php if ($isExam): ?><a class="page-head-back" href="<?= $exam ? 'exam.php?id=' . (int) $exam['id'] : 'exams.html' ?>">← The exam</a><?php elseif ($isTopup): ?><a class="page-head-back" href="student.php#wallet">← My wallet</a><?php else: ?><a class="page-head-back" href="shop.php">← Shop</a><?php endif; ?></p>
       <h1><?= h($order['product_title']) ?></h1>
-      <p>Order <?= h($code) ?> · <?= h($amount) ?> · <span class="tag <?= $statusTag ?>"><?= h($isExam && $order['status'] === 'approved' ? 'Approved – exam unlocked' : SHOP_STATUSES[$order['status']]) ?></span></p>
+      <p>Order <?= h($code) ?> · <?= h($amount) ?> · <span class="tag <?= shop_status_class($order['status']) ?>"><?= h(shop_status_label($order)) ?></span></p>
     </div></section>
     <section class="section"><div class="container narrow">
       <?php if ($flash): ?><p class="notice <?= strpos($flash, '✓') === 0 ? 'notice-info' : 'admin-error' ?>" role="status"><?= h(preg_replace('/^✓ /u', '', $flash)) ?></p><?php endif; ?>
 
 <?php if ($order['status'] === 'awaiting_payment'): ?>
-      <?php if ($isExam): ?><p class="notice notice-info">💳 The fee of this exam is <strong><?= h($amount) ?></strong> for one attempt. Pay it by UPI,
-        send the UTR number, and the exam opens as soon as the payment is confirmed.</p><?php endif; ?>
+      <?php if ($isExam): ?><p class="notice notice-info">💳 The fee of this exam is <strong><?= h($amount) ?></strong> for one attempt. The exam opens as soon as the payment is confirmed.</p><?php endif; ?>
+      <?php if ($isTopup): ?><p class="notice notice-info">👛 You are adding <strong><?= h($amount) ?></strong> to your wallet. The money is in your wallet as soon as the payment is confirmed.
+        <a href="student.php#wallet">Change the amount</a>.</p><?php endif; ?>
+      <?php if (!$methods['wallet'] && !$methods['online'] && !$methods['upi']): ?>
+      <div class="card"><p class="notice admin-error">Payments are not open right now. Please try again later.</p></div>
+      <?php endif; ?>
+
+      <?php if ($methods['wallet']): ?>
+      <div class="card pay-way" id="pay-wallet">
+        <h2>👛 Pay from your wallet</h2>
+        <p>Your wallet has <strong><?= h(shop_rupees($balance)) ?></strong>.</p>
+        <?php if ($balance >= $order['amount_paise']): ?>
+        <form method="post" action="order.php"><?= site_csrf_field() ?><input type="hidden" name="action" value="wallet"><input type="hidden" name="id" value="<?= h($order['id']) ?>">
+          <button class="btn btn-primary" type="submit" data-busy="Paying…">Pay <?= h($amount) ?> from my wallet</button></form>
+        <p class="small muted">It is taken from your wallet at once and <?= h(shop_unlocks($order)) ?> opens straight away.</p>
+        <?php else: ?>
+        <p class="small muted">That is not enough for <?= h($amount) ?>.<?php if ($wOpt['topup'] && ($methods['online'] || $methods['upi'])): ?> <a href="student.php?add=<?= h(rtrim(rtrim(number_format(max($wOpt['min'], $order['amount_paise'] - $balance) / 100, 2, '.', ''), '0'), '.')) ?>#wallet">Add money to your wallet</a>, or pay another way below.<?php else: ?> Please pay another way below.<?php endif; ?></p>
+        <?php endif; ?>
+      </div>
+      <?php endif; ?>
+
+      <?php if ($methods['online']): ?>
+      <div class="card pay-way" id="pay-online">
+        <h2>💳 Pay online</h2>
+        <p>Pay with <strong>UPI, a debit or credit card, net banking or a wallet app</strong> on Razorpay’s secure page. You come back here when you have paid,
+          and <?= h(shop_unlocks($order)) ?> opens at once: there is no UTR to type.</p>
+        <p><a class="btn btn-primary" href="order.php?id=<?= h($order['id']) ?>&amp;pay=online&amp;t=<?= h(order_pay_token($order['id'])) ?>" data-busy="Opening the payment page…">Pay <?= h($amount) ?> online</a></p>
+        <?php if (gw_mode($settings) === 'test'): ?><p class="small muted">Test mode: no real money is taken.</p><?php endif; ?>
+        <?php if ($order['gw_link'] !== ''): ?>
+        <form method="post" action="order.php" class="pay-check"><?= site_csrf_field() ?><input type="hidden" name="action" value="check"><input type="hidden" name="id" value="<?= h($order['id']) ?>">
+          <span class="small muted">Paid online but this page did not change?</span> <button class="btn btn-ghost btn-sm" type="submit" data-busy="Asking Razorpay…">Check my payment</button></form>
+        <?php endif; ?>
+      </div>
+      <?php endif; ?>
+
+      <?php if ($methods['upi']): ?>
+      <?php if ($methods['wallet'] || $methods['online']): ?><h2 class="pay-or">Or pay by UPI and send the UTR</h2><?php endif; ?>
       <div class="card shop-pay">
         <h2>Step 1 · Pay <?= h($amount) ?> by UPI</h2>
         <?php if (!shop_can_pay($settings)): ?>
@@ -172,18 +288,28 @@ page_start('Order ' . $code, $isExam ? 'exams' : 'shop'); ?>
         <h2>Step 2 · Send the UTR</h2>
         <?php order_utr_form($order, $upi, $typed, false); ?>
       </div>
+      <?php endif; ?>
 
 <?php elseif ($order['status'] === 'submitted'): ?>
       <div class="card">
         <h2>⏳ We are checking your payment</h2>
         <p>Thank you! We received UTR <strong><?= h($order['utr']) ?></strong> on <?= h($order['submitted_at']) ?>.
           We check every payment in our UPI account. You get an email at <strong><?= h($order['email']) ?></strong>
-          as soon as <?= $isExam ? 'the exam' : 'the download' ?> is unlocked (usually within a few hours).</p>
-        <p class="small muted"><?= $isExam ? 'The Start button will appear here and on the exam’s page.' : 'The download will appear here and in <a href="student.php#purchases">My account → My purchases</a>.' ?></p>
+          as soon as <?= h(shop_unlocks($order)) ?> is unlocked (usually within a few hours).</p>
+        <p class="small muted"><?= $isExam ? 'The Start button will appear here and on the exam’s page.' : ($isTopup ? 'The money will appear in <a href="student.php#wallet">My account → Wallet</a>.' : 'The download will appear here and in <a href="student.php#purchases">My account → My purchases</a>.') ?></p>
         <details class="shop-again">
           <summary>Typed a wrong UTR or sent the wrong screenshot? Correct it</summary>
           <?php order_utr_form($order, $upi, $typed, true); ?>
         </details>
+      </div>
+
+<?php elseif ($order['status'] === 'approved' && $isTopup): ?>
+      <div class="card shop-ready">
+        <h2>✅ <?= h($amount) ?> was added to your wallet</h2>
+        <p>Thank you! Your wallet now has <strong><?= h(shop_rupees(wallet_balance($order['email']))) ?></strong>. Use it for exam fees and the shop in one tap.</p>
+        <?php if ($order['admin_note'] !== ''): ?><p class="notice notice-info"><?= h($order['admin_note']) ?></p><?php endif; ?>
+        <p class="btn-row"><a class="btn btn-primary" href="student.php#wallet">My wallet</a><a class="btn btn-ghost" href="exams.html">Exams</a><?php if (site_addon('shop', $settings)): ?><a class="btn btn-ghost" href="shop.php">Shop</a><?php endif; ?></p>
+        <?php if ($paidHow !== ''): ?><p class="small muted"><?= h($paidHow) ?> on <?= h(substr($order['decided_at'], 0, 16)) ?>.</p><?php endif; ?>
       </div>
 
 <?php elseif ($order['status'] === 'approved' && $isExam): ?>
@@ -195,7 +321,7 @@ page_start('Order ' . $code, $isExam ? 'exams' : 'shop'); ?>
           <?php if ($exam): ?><a class="btn btn-ghost" href="exam.php?id=<?= (int) $exam['id'] ?>">The exam’s page (retest)</a><?php endif; ?></p>
         <?php else: ?>
         <h2>✅ Your exam is unlocked</h2>
-        <p>Your payment was approved. Thank you! You can take <strong><?= h($exam ? $exam['title'] : $order['product_title']) ?></strong> once with this fee.</p>
+        <p><?= h($paidHow !== '' ? $paidHow . '.' : 'Your payment was approved.') ?> Thank you! You can take <strong><?= h($exam ? $exam['title'] : $order['product_title']) ?></strong> once with this fee.</p>
         <?php if ($order['admin_note'] !== ''): ?><p class="notice notice-info"><?= h($order['admin_note']) ?></p><?php endif; ?>
         <?php if ($exam && $exam['published']): ?>
         <form method="post" action="exam.php"><?= site_csrf_field() ?><input type="hidden" name="exam" value="<?= (int) $exam['id'] ?>">
@@ -210,7 +336,7 @@ page_start('Order ' . $code, $isExam ? 'exams' : 'shop'); ?>
 <?php elseif ($order['status'] === 'approved'): ?>
       <div class="card shop-ready">
         <h2>✅ Your download is ready</h2>
-        <p>Your payment was approved. Thank you for buying <strong><?= h($order['product_title']) ?></strong>!</p>
+        <p><?= h($paidHow !== '' ? $paidHow . '.' : 'Your payment was approved.') ?> Thank you for buying <strong><?= h($order['product_title']) ?></strong>!</p>
         <?php if ($order['admin_note'] !== ''): ?><p class="notice notice-info"><?= h($order['admin_note']) ?></p><?php endif; ?>
         <?php if ($product && shop_path('files', $product['file_path'])): ?>
         <p><a class="btn btn-primary" href="order.php?id=<?= h($order['id']) ?>&amp;download=1">⬇ Download (<?= h(shop_size_text($product['file_size'])) ?>)</a></p>
@@ -221,13 +347,32 @@ page_start('Order ' . $code, $isExam ? 'exams' : 'shop'); ?>
         <?php endif; ?>
       </div>
 
+<?php elseif ($order['status'] === 'refunded'): ?>
+      <div class="card">
+        <h2>↩ This order was refunded</h2>
+        <p>We gave back <strong><?= h(shop_rupees($order['refunded_paise'] ?: $order['amount_paise'])) ?></strong><?= $order['decided_at'] !== '' ? ' on ' . h(substr($order['decided_at'], 0, 10)) : '' ?>
+          <?= pay_refunded_to($order) === 'bank' ? 'to the account you paid from (banks take 5–7 working days).' : 'into your <a href="student.php#wallet">wallet</a>.' ?>
+          <?= $isTopup ? '' : h(ucfirst(shop_unlocks($order))) . ' is locked again.' ?></p>
+        <?php if ($order['admin_note'] !== ''): ?><p class="notice notice-info"><?= h($order['admin_note']) ?></p><?php endif; ?>
+        <p>Questions? Please <a href="contact.html">contact us</a> with the order number <strong><?= h($code) ?></strong>.</p>
+        <?php if ($isExam && $exam && $exam['published']): ?>
+        <form method="post" action="exam.php"><?= site_csrf_field() ?><input type="hidden" name="exam" value="<?= (int) $exam['id'] ?>">
+          <button class="btn btn-ghost btn-sm" name="action" value="start">Pay the fee again</button></form>
+        <?php elseif ($product && $product['published']): ?>
+        <form method="post" action="shop.php"><?= site_csrf_field() ?><input type="hidden" name="action" value="buy"><input type="hidden" name="id" value="<?= h($product['id']) ?>">
+          <button class="btn btn-ghost btn-sm" type="submit">Make a new order</button></form>
+        <?php endif; ?>
+      </div>
+
 <?php else: ?>
       <div class="card">
         <h2>We could not confirm this payment</h2>
-        <p>We could not find your payment of <?= h($amount) ?><?= $order['utr'] !== '' ? ' with UTR <strong>' . h($order['utr']) . '</strong>' : '' ?>, so <?= $isExam ? 'the exam' : 'the download' ?> stays locked.</p>
+        <p>We could not find your payment of <?= h($amount) ?><?= $order['utr'] !== '' ? ' with UTR <strong>' . h($order['utr']) . '</strong>' : '' ?>, so <?= $isTopup ? 'nothing was added to your wallet' : h(shop_unlocks($order)) . ' stays locked' ?>.</p>
         <?php if ($order['admin_note'] !== ''): ?><p class="notice admin-error">Reason: <?= h($order['admin_note']) ?></p><?php endif; ?>
         <p>If you did pay, please <a href="contact.html">contact us</a> with the order number <strong><?= h($code) ?></strong> and the screenshot of the payment, and we will look again.</p>
-        <?php if ($isExam && $exam && $exam['published']): ?>
+        <?php if ($isTopup && wallet_on($settings)): ?>
+        <p><a class="btn btn-ghost btn-sm" href="student.php#wallet">Add money again</a></p>
+        <?php elseif ($isExam && $exam && $exam['published']): ?>
         <form method="post" action="exam.php"><?= site_csrf_field() ?><input type="hidden" name="exam" value="<?= (int) $exam['id'] ?>">
           <button class="btn btn-ghost btn-sm" name="action" value="start">Pay again</button></form>
         <?php elseif ($product && $product['published']): ?>

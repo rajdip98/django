@@ -1,7 +1,7 @@
 <?php
 /*
- * Student accounts on the website: log in, log out, "My account" (results and exams),
- * change password, and "forgot password" (a link by email, valid for one hour).
+ * Student accounts on the website: log in, log out, "My account" (results and exams, and the wallet
+ * when that add-on is on), change password, and "forgot password" (a link by email, valid for one hour).
  * Accounts are created by register.php.
  */
 
@@ -123,6 +123,28 @@ if ($method === 'POST' && $action === 'login') {
         site_flash('Your answer could not be sent. Please try again.');
     }
     site_redirect('student.php#inbox');
+} elseif ($method === 'POST' && $action === 'wallet_add') {
+    // Add money to the wallet: a top-up order for the amount, paid on its order page (pay-store.php).
+    $student = student_current();
+    if (!$student || !student_csrf_ok()) {
+        site_redirect('login.html');
+    }
+    $settings = contact_settings();
+    $rupees = trim(str_replace([',', '₹', ' '], '', (string) ($_POST['amount'] ?? '')));
+    if (!preg_match('/^\d{1,7}(\.\d{1,2})?$/', $rupees)) {
+        site_flash('Type the amount to add in rupees, for example 200.');
+        site_redirect('student.php#wallet');
+    }
+    try {
+        list($order, $problem) = wallet_topup_start($settings, $student, (int) round((float) $rupees * 100));
+    } catch (DbUnavailable | PDOException $e) {
+        list($order, $problem) = [null, 'The wallet cannot be used right now. Please try again in a few minutes.'];
+    }
+    if (!$order) {
+        site_flash($problem);
+        site_redirect('student.php?add=' . rawurlencode($rupees) . '#wallet');
+    }
+    site_redirect('order.php?id=' . $order['id']);
 } elseif ($method === 'POST' && $action === 'password') {
     $student = student_current();
     if (!$student || !student_csrf_ok()) {
@@ -238,6 +260,16 @@ try {
     $purchases = shop_orders_of($student['email']);
 } catch (DbUnavailable | PDOException $e) {
 }
+$wallet = null;                                     // the wallet add-on (pay-store.php): balance, latest changes, what may be added
+try {
+    if (wallet_on($settings)) {
+        $wOpt = wallet_options($settings);
+        $wallet = ['balance' => wallet_balance($student['email']), 'tx' => wallet_tx_of($student['email'], 20), 'opt' => $wOpt,
+                   'can_add' => $wOpt['topup'] && (shop_can_pay($settings) || gw_on($settings))];
+    }
+} catch (DbUnavailable | PDOException $e) {
+}
+$addRupees = preg_match('/^\d{1,7}(\.\d{1,2})?$/', (string) ($_GET['add'] ?? '')) ? (string) $_GET['add'] : '';
 $taken = [];
 foreach ($results as $r) {
     $taken[(int) $r['Exam ID']] = true;
@@ -250,6 +282,7 @@ page_start('My account', 'account'); ?>
         <span class="tag tag-id">ID <?= h(student_id_code($student['email'])) ?></span>
         <a class="btn btn-ghost btn-sm" href="marksheet.php">📄 My marksheet</a>
         <?php if (site_addon('library', $settings)): ?><a class="btn btn-ghost btn-sm" href="library.php">📚 Study library</a><?php endif; ?>
+        <?php if ($wallet): ?><a class="btn btn-ghost btn-sm" href="#wallet">👛 Wallet <?= h(shop_rupees($wallet['balance'])) ?></a><?php endif; ?>
         <a class="btn btn-ghost btn-sm" href="#password">🔑 Change password</a>
         <?php if ($unread): ?><a class="btn btn-accent btn-sm" href="#inbox">✉️ <?= $unread ?> new message<?= $unread > 1 ? 's' : '' ?> from your teachers</a><?php endif; ?>
       </p>
@@ -364,6 +397,47 @@ page_start('My account', 'account'); ?>
       </div>
       <?php endif; ?>
 
+      <?php if ($wallet): ?>
+      <div class="admin-section" id="wallet">
+        <div class="admin-head"><h2>My wallet</h2></div>
+        <div class="grid grid-2">
+          <div class="card wallet-card">
+            <p class="wallet-balance"><span class="small muted">Money in your wallet</span><strong><?= h(shop_rupees($wallet['balance'])) ?></strong></p>
+            <p class="small muted">Pay exam fees<?= site_addon('shop', $settings) ? ' and shop items' : '' ?> from it in one tap: choose “Pay from your wallet” on the payment page.</p>
+            <?php if ($wallet['can_add']): ?>
+            <form method="post" action="student.php" class="wallet-add">
+              <?= site_csrf_field() ?><input type="hidden" name="action" value="wallet_add">
+              <div class="field"><label for="w-amount">Add money (₹)</label>
+                <input id="w-amount" name="amount" type="number" inputmode="decimal" required step="1"
+                       min="<?= h(rtrim(rtrim(number_format($wallet['opt']['min'] / 100, 2, '.', ''), '0'), '.')) ?>"
+                       max="<?= h(rtrim(rtrim(number_format($wallet['opt']['max'] / 100, 2, '.', ''), '0'), '.')) ?>"
+                       value="<?= h($addRupees) ?>" placeholder="e.g. 200">
+                <span class="small muted">From <?= h(shop_rupees($wallet['opt']['min'])) ?> to <?= h(shop_rupees($wallet['opt']['max'])) ?> at a time; a wallet holds up to <?= h(shop_rupees($wallet['opt']['cap'])) ?>.</span></div>
+              <button class="btn btn-primary" type="submit">Add money</button>
+            </form>
+            <?php else: ?>
+            <p class="small">To add money, please pay at the school office: they add it to your wallet.</p>
+            <?php endif; ?>
+          </div>
+          <div>
+            <?php if (!$wallet['tx']): ?><p class="muted">No money has gone in or out yet.</p><?php else: ?>
+            <div class="admin-table" tabindex="0"><table>
+              <thead><tr><th>Date</th><th>What</th><th>Amount</th><th>Balance</th></tr></thead>
+              <tbody>
+              <?php foreach ($wallet['tx'] as $t): ?>
+                <tr><td class="nowrap"><?= h(substr($t['created_at'], 0, 10)) ?></td>
+                  <td><?= h(WALLET_KINDS[$t['kind']] ?? $t['kind']) ?><?= $t['note'] !== '' ? '<br><span class="small muted">' . h($t['note']) . '</span>' : '' ?></td>
+                  <td class="nowrap <?= $t['amount_paise'] < 0 ? 'wallet-out' : 'wallet-in' ?>"><?= $t['amount_paise'] < 0 ? '−' . h(shop_rupees(-$t['amount_paise'])) : '+' . h(shop_rupees($t['amount_paise'])) ?></td>
+                  <td class="nowrap"><?= h(shop_rupees($t['balance_paise'])) ?></td></tr>
+              <?php endforeach; ?>
+              </tbody>
+            </table></div>
+            <?php endif; ?>
+          </div>
+        </div>
+      </div>
+      <?php endif; ?>
+
       <?php if (site_addon('shop', $settings) || $purchases): ?>
       <div class="admin-section" id="purchases">
         <div class="admin-head"><h2>My purchases &amp; exam fees</h2><?php if (site_addon('shop', $settings)): ?><a href="shop.php">Shop →</a><?php endif; ?></div>
@@ -374,8 +448,8 @@ page_start('My account', 'account'); ?>
           <?php foreach ($purchases as $o): ?>
             <tr><td class="nowrap"><?= h(substr($o['created_at'], 0, 10)) ?></td><td><?= h($o['product_title']) ?></td>
               <td class="nowrap"><?= h(shop_rupees($o['amount_paise'])) ?></td>
-              <td><span class="tag <?= ['awaiting_payment' => 'tag-orange', 'submitted' => '', 'approved' => 'tag-green', 'rejected' => 'tag-red'][$o['status']] ?>"><?= h(SHOP_STATUSES[$o['status']]) ?></span></td>
-              <td class="admin-actions"><?php if ($o['status'] === 'approved' && shop_is_exam_order($o)): ?><a class="btn btn-ghost btn-sm" href="order.php?id=<?= h($o['id']) ?>">Open</a>
+              <td><span class="tag <?= shop_status_class($o['status']) ?>"><?= h(shop_status_label($o)) ?></span></td>
+              <td class="admin-actions"><?php if ($o['status'] === 'approved' && (shop_is_exam_order($o) || shop_is_topup_order($o))): ?><a class="btn btn-ghost btn-sm" href="order.php?id=<?= h($o['id']) ?>">Open</a>
                 <?php elseif ($o['status'] === 'approved'): ?><a class="btn btn-primary btn-sm" href="order.php?id=<?= h($o['id']) ?>&amp;download=1">⬇ Download</a>
                 <?php elseif ($o['status'] === 'awaiting_payment'): ?><a class="btn btn-primary btn-sm" href="order.php?id=<?= h($o['id']) ?>">Pay now</a>
                 <?php else: ?><a class="btn btn-ghost btn-sm" href="order.php?id=<?= h($o['id']) ?>">Open</a><?php endif; ?></td></tr>

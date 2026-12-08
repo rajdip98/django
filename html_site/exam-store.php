@@ -52,6 +52,12 @@ if (!defined('GEMINI_UPLOAD_SECONDS')) {
 
 function store_id($bytes = 10) { return bin2hex(random_bytes($bytes)); }
 
+/* A 20-letter id that sorts in the order the ids were made (the time in microseconds, then random letters):
+ * lists shown newest first stay in order even when two rows were made in the same second. */
+function store_seq_id() {
+    return substr(sprintf('%013x', (int) floor(microtime(true) * 1000000)) . store_id(4), 0, 20);
+}
+
 function text_cut($value, $max) {
     $value = trim((string) $value);
     return function_exists('mb_substr') ? mb_substr($value, 0, $max) : substr($value, 0, $max);
@@ -404,8 +410,8 @@ function exam_fee_start($exam, $student, $settings) {
         }
         return [$order, ''];
     }
-    if (!shop_can_pay($settings)) {
-        return [null, 'Payments are not open right now (the school has not added its UPI QR code yet). Please try again later.'];
+    if (!shop_pay_open($settings)) {                   // UPI, online (Razorpay) or the wallet (pay-store.php)
+        return [null, 'Payments are not open right now (the school has not set up payments yet). Please try again later.'];
     }
     $id = store_id(12);
     $done = count(results_for($email, $exam['id']));
@@ -984,7 +990,8 @@ function attempt_finish($attempt, $posted = null, $note = '') {
 
 /*
  * Once, when an exam has just ended: the student's certificate is made (and emailed after the page
- * is sent) when Certificates → Design says so. A problem there never stops the result being saved.
+ * is sent) when Certificates → Design says so, and the AI automation (auto-store.php) writes the
+ * student's feedback after the page is sent. A problem there never stops the result being saved.
  */
 function attempt_after_finish($attempt) {
     try {
@@ -996,6 +1003,13 @@ function attempt_after_finish($attempt) {
         }
     } catch (Throwable $e) {
         error_log('Certificate after the exam failed: ' . $e->getMessage());
+    }
+    try {
+        if (function_exists('auto_after_exam')) {
+            auto_after_exam($attempt);
+        }
+    } catch (Throwable $e) {
+        error_log('Feedback after the exam failed: ' . $e->getMessage());
     }
 }
 
