@@ -16,6 +16,152 @@
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-title" content="Student Cart">
   <link rel="stylesheet" href="assets/style.css?v=20270109">
+  <style>
+    /* Home page design (only this page). The menu and footer keep the site's own style. */
+    .hx { --ink2:#0f1235; --ind:#22248f; --ind2:#3b3fd8; --sun2:#ffc94d; --org:#ff8a1f; --soft:#f4f5ff; --r:22px; }
+    .hx h1, .hx h2, .hx h3 { letter-spacing:-.02em; }
+    .hx-wrap { width:min(1180px, 100% - 40px); margin-inline:auto; }
+    .hx-tag { display:inline-flex; align-items:center; gap:.5rem; font-size:.8rem; font-weight:700; text-transform:uppercase; letter-spacing:.08em; color:var(--ind2); background:#eef0ff; padding:.4rem .85rem; border-radius:999px; }
+    .hx-tag::before { content:""; width:.5rem; height:.5rem; border-radius:50%; background:var(--org); }
+    .hx-h2 { font-size:clamp(1.7rem, 1.1rem + 2.2vw, 2.6rem); line-height:1.15; margin:.8rem 0 .6rem; color:var(--ink2); }
+    .hx-sub { color:#5f6480; font-size:1.06rem; max-width:640px; margin:0 0 2.2rem; }
+    .hx-center { text-align:center; } .hx-center .hx-sub { margin-inline:auto; }
+    .hx-sec { padding:clamp(56px, 8vw, 100px) 0; }
+    .hx-alt { background:var(--soft); }
+
+    /* hero */
+    .hx-hero { position:relative; overflow:hidden; color:#fff; background:radial-gradient(1100px 520px at 85% -10%, #5458f0 0%, transparent 60%), radial-gradient(700px 420px at -10% 110%, #ff8a1f55 0%, transparent 60%), linear-gradient(135deg, #14166b 0%, #22248f 55%, #2e31b8 100%); padding:clamp(48px, 7vw, 96px) 0 clamp(80px, 10vw, 130px); }
+    .hx-hero::after { content:""; position:absolute; inset:0; background-image:radial-gradient(#ffffff22 1px, transparent 1px); background-size:22px 22px; mask-image:linear-gradient(180deg, #000 0%, transparent 80%); pointer-events:none; }
+    .hx-hero-grid { position:relative; z-index:1; display:grid; grid-template-columns:1.05fr .95fr; gap:clamp(28px, 5vw, 64px); align-items:center; }
+    .hx-hero-grid > * { min-width:0; }
+    .hx-badge { display:inline-flex; align-items:center; gap:.55rem; background:#ffffff1a; border:1px solid #ffffff33; backdrop-filter:blur(6px); padding:.45rem .95rem; border-radius:999px; font-size:.88rem; font-weight:600; }
+    .hx-badge b { background:var(--sun2); color:#14166b; border-radius:999px; padding:.1rem .55rem; font-size:.75rem; }
+    .hx-hero h1 { font-size:clamp(2.3rem, 1.2rem + 4.2vw, 4.1rem); line-height:1.04; margin:1.1rem 0 1rem; font-weight:800; }
+    .hx-hero h1 em { font-style:normal; background:linear-gradient(90deg, #ffc94d, #ff9a3d); -webkit-background-clip:text; background-clip:text; color:transparent; }
+    .hx-lead { font-size:clamp(1.05rem, 1rem + .4vw, 1.25rem); color:#dfe1ff; max-width:540px; margin:0 0 .5rem; }
+    .hx-bn { color:#c3c6ff; margin:0 0 1.8rem; }
+    .hx-btns { display:flex; flex-wrap:wrap; gap:.8rem; }
+    .hx-btn { display:inline-flex; align-items:center; gap:.5rem; padding:.95rem 1.5rem; border-radius:14px; font-weight:700; text-decoration:none; transition:transform .15s ease, box-shadow .15s ease, background .15s; }
+    .hx-btn:hover { transform:translateY(-2px); text-decoration:none; }
+    .hx-btn-sun { background:var(--sun2); color:#14166b; box-shadow:0 10px 30px #ffc94d55; }
+    .hx-btn-sun:hover { color:#14166b; box-shadow:0 14px 36px #ffc94d77; }
+    .hx-btn-glass { background:#ffffff14; color:#fff; border:1.5px solid #ffffff55; }
+    .hx-btn-glass:hover { background:#ffffff26; color:#fff; }
+    .hx-btn-ind { background:var(--ind); color:#fff; } .hx-btn-ind:hover { color:#fff; background:#14166b; }
+    .hx-btn-org { background:#b85600; color:#fff; } .hx-btn-org:hover { color:#fff; background:#a84e00; }
+    .hx-checks { display:flex; flex-wrap:wrap; gap:.4rem 1.3rem; list-style:none; padding:0; margin:1.6rem 0 0; color:#dfe1ff; font-size:.95rem; }
+    .hx-checks li::before { content:"✓"; display:inline-grid; place-items:center; width:1.25rem; height:1.25rem; margin-right:.45rem; border-radius:50%; background:#14a06a; color:#fff; font-size:.72rem; font-weight:800; }
+    .hx-art { position:relative; }
+    .hx-photo { position:relative; border-radius:28px; overflow:hidden; background:#fff; box-shadow:0 30px 80px #0a0c4080; border:6px solid #ffffff22; aspect-ratio:4/3; }
+    .hx-photo img, .hx-photo svg { display:block; width:100%; height:100%; object-fit:cover; }
+    .hx-art::before { content:""; position:absolute; width:62%; aspect-ratio:1; right:-8%; top:-10%; border-radius:50%; background:radial-gradient(circle, #ffc94d66, transparent 65%); z-index:-1; }
+    .hx-float { position:absolute; display:flex; align-items:center; gap:.7rem; background:#fff; color:#1d2033; padding:.7rem 1rem; border-radius:16px; box-shadow:0 16px 40px #0a0c4040; font-size:.85rem; line-height:1.2; animation:hxbob 5s ease-in-out infinite; }
+    .hx-float strong { display:block; font-size:1rem; color:#0f1235; }
+    .hx-float small { color:#5f6480; }
+    .hx-float .i { display:grid; place-items:center; width:2.4rem; height:2.4rem; border-radius:12px; font-size:1.2rem; }
+    .hx-f1 { left:-6%; bottom:10%; } .hx-f1 .i { background:#e3f8ee; }
+    .hx-f2 { right:-4%; top:8%; animation-delay:-2.5s; } .hx-f2 .i { background:#fff3d6; }
+    @keyframes hxbob { 50% { transform:translateY(-8px); } }
+
+    /* stats strip */
+    .hx-stats { position:relative; z-index:2; margin-top:clamp(-70px, -6vw, -48px); }
+    .hx-stats-row { display:grid; grid-template-columns:repeat(4, 1fr); background:#fff; border-radius:var(--r); box-shadow:0 20px 60px #14184622; border:1px solid #e3e6f2; overflow:hidden; }
+    .hx-stat { display:flex; gap:.9rem; align-items:center; padding:1.4rem 1.5rem; border-right:1px solid #eef0f7; }
+    .hx-stat:last-child { border-right:0; }
+    .hx-stat .i { flex:none; display:grid; place-items:center; width:3rem; height:3rem; border-radius:14px; font-size:1.4rem; }
+    .hx-stat strong { display:block; color:#0f1235; font-size:1.02rem; }
+    .hx-stat small { color:#5f6480; font-size:.86rem; }
+    .c-blue { background:#eef0ff; } .c-green { background:#e3f8ee; } .c-sun { background:#fff3d6; } .c-org { background:#ffeedd; } .c-pink { background:#ffe8f0; } .c-purple { background:#f1eaff; }
+
+    /* chips */
+    .hx-chips { display:flex; flex-wrap:wrap; gap:.6rem; justify-content:center; list-style:none; padding:0; margin:0 0 2.6rem; }
+    .hx-chips li { background:#fff; border:1px solid #e3e6f2; padding:.55rem 1rem; border-radius:999px; font-weight:600; color:#1d2033; box-shadow:0 2px 8px #1418460a; }
+
+    /* problem cards */
+    .hx-grid { display:grid; grid-template-columns:repeat(3, 1fr); gap:1.2rem; }
+    .hx-grid > * { min-width:0; }
+    .hx-card { background:#fff; border:1px solid #e3e6f2; border-radius:var(--r); padding:1.6rem; transition:transform .2s ease, box-shadow .2s ease, border-color .2s; }
+    .hx-card:hover { transform:translateY(-4px); box-shadow:0 18px 44px #1418461a; border-color:#c9cdf5; }
+    .hx-card .i { display:grid; place-items:center; width:3.2rem; height:3.2rem; border-radius:16px; font-size:1.5rem; margin-bottom:1rem; }
+    .hx-card h3 { font-size:1.12rem; margin:0 0 .45rem; color:#0f1235; }
+    .hx-card p { margin:0; color:#5f6480; }
+
+    /* steps */
+    .hx-steps { display:grid; grid-template-columns:repeat(4, 1fr); gap:1.2rem; list-style:none; padding:0; margin:0; counter-reset:s; position:relative; }
+    .hx-steps::before { content:""; position:absolute; top:2rem; left:12%; right:12%; border-top:2px dashed #c9cdf5; }
+    .hx-steps li { position:relative; text-align:center; padding:0 .4rem; }
+    .hx-steps li::before { counter-increment:s; content:counter(s); position:relative; display:grid; place-items:center; width:4rem; height:4rem; margin:0 auto 1rem; border-radius:50%; background:linear-gradient(135deg, #3b3fd8, #22248f); color:#fff; font-size:1.4rem; font-weight:800; box-shadow:0 0 0 8px #f4f5ff, 0 12px 28px #3b3fd855; }
+    .hx-steps h3 { font-size:1.1rem; margin:0 0 .35rem; color:#0f1235; }
+    .hx-steps p { margin:0; color:#5f6480; }
+
+    /* fair exam band */
+    .hx-fair { display:grid; grid-template-columns:auto 1fr auto; gap:2rem; align-items:center; background:linear-gradient(135deg, #14166b, #2e31b8); color:#fff; border-radius:28px; padding:clamp(28px, 4vw, 48px); position:relative; overflow:hidden; }
+    .hx-fair > * { min-width:0; }
+    .hx-fair::after { content:""; position:absolute; right:-80px; bottom:-120px; width:320px; height:320px; border-radius:50%; background:#ffc94d22; }
+    .hx-fair svg { width:92px; height:92px; }
+    .hx-fair h2 { font-size:clamp(1.4rem, 1rem + 1.5vw, 2rem); margin:0 0 .5rem; color:#fff; }
+    .hx-fair h2 em { font-style:normal; color:var(--sun2); }
+    .hx-fair p { margin:0; color:#dfe1ff; }
+    .hx-fair ul { list-style:none; margin:0; padding:0; display:grid; gap:.55rem; position:relative; z-index:1; }
+    .hx-fair li { background:#ffffff14; border:1px solid #ffffff2a; border-radius:12px; padding:.6rem .9rem; font-weight:600; white-space:nowrap; }
+    .hx-fair li::before { content:"🔒 "; }
+
+    /* duo */
+    .hx-duo { display:grid; grid-template-columns:1fr 1fr; gap:1.4rem; }
+    .hx-duo > * { min-width:0; }
+    .hx-duo-card { border-radius:28px; padding:clamp(26px, 3.5vw, 40px); position:relative; overflow:hidden; }
+    .hx-duo-card .big { display:grid; place-items:center; width:4.2rem; height:4.2rem; border-radius:18px; background:#ffffffb3; font-size:2.3rem; margin-bottom:1rem; box-shadow:0 8px 20px #1418461a; }
+    .hx-duo-card h3 { font-size:1.55rem; margin:0 0 .4rem; color:#0f1235; }
+    .hx-duo-card p { color:#4a4f6b; margin:0 0 1rem; }
+    .hx-duo-card ul { list-style:none; padding:0; margin:0 0 1.6rem; display:grid; gap:.5rem; }
+    .hx-duo-card li { padding-left:1.7rem; position:relative; color:#1d2033; }
+    .hx-duo-card li::before { content:"✓"; position:absolute; left:0; top:.1rem; display:grid; place-items:center; width:1.2rem; height:1.2rem; border-radius:50%; background:#14a06a; color:#fff; font-size:.7rem; font-weight:800; }
+    .hx-shop { background:linear-gradient(160deg, #fff7e8, #ffe6c7); border:1px solid #ffdcae; }
+    .hx-cert { background:linear-gradient(160deg, #eef0ff, #dfe2ff); border:1px solid #cfd3ff; }
+
+    /* payment ways */
+    .hx-pay { display:flex; flex-wrap:wrap; justify-content:center; gap:.8rem; list-style:none; padding:0; margin:0; }
+    .hx-pay li { display:flex; align-items:center; gap:.6rem; background:#fff; border:1px solid #e3e6f2; border-radius:16px; padding:.8rem 1.15rem; font-weight:700; color:#0f1235; box-shadow:0 4px 14px #1418460d; }
+    .hx-pay .i { display:grid; place-items:center; width:2.2rem; height:2.2rem; border-radius:10px; font-size:1.1rem; }
+    .hx-note { text-align:center; color:#5f6480; margin:1.4rem 0 0; font-size:.95rem; }
+
+    /* features */
+    .hx-feat { display:grid; grid-template-columns:repeat(3, 1fr); gap:1.2rem; }
+    .hx-feat > * { min-width:0; }
+    .hx-feat .hx-card { display:grid; grid-template-columns:auto 1fr; gap:0 1rem; align-items:start; }
+    .hx-feat .hx-card .i { grid-row:span 2; margin:0; }
+
+    /* cta */
+    .hx-cta { position:relative; overflow:hidden; border-radius:32px; padding:clamp(36px, 5vw, 64px); background:radial-gradient(600px 300px at 100% 0%, #ff8a1f55, transparent 60%), linear-gradient(135deg, #22248f, #3b3fd8); color:#fff; display:grid; grid-template-columns:1.3fr auto; gap:2rem; align-items:center; }
+    .hx-cta > * { min-width:0; }
+    .hx-cta blockquote { margin:0 0 .6rem; font-size:clamp(1.4rem, 1rem + 1.6vw, 2.1rem); font-weight:800; line-height:1.2; }
+    .hx-cta p { margin:0; color:#dfe1ff; }
+
+    .hx a:focus-visible { outline:3px solid #ffc94d; outline-offset:3px; }
+    @media (max-width: 960px) {
+      .hx-hero-grid { grid-template-columns:1fr; }
+      .hx-art { max-width:560px; margin-inline:auto; width:100%; }
+      .hx-stats-row { grid-template-columns:1fr 1fr; }
+      .hx-stat:nth-child(2) { border-right:0; }
+      .hx-stat:nth-child(-n+2) { border-bottom:1px solid #eef0f7; }
+      .hx-grid, .hx-feat { grid-template-columns:1fr 1fr; }
+      .hx-steps { grid-template-columns:1fr 1fr; row-gap:2rem; }
+      .hx-steps::before { display:none; }
+      .hx-fair { grid-template-columns:1fr; text-align:left; }
+      .hx-cta { grid-template-columns:1fr; }
+    }
+    @media (max-width: 620px) {
+      .hx-wrap { width:calc(100% - 28px); }
+      .hx-stats-row, .hx-grid, .hx-feat, .hx-duo { grid-template-columns:1fr; }
+      .hx-stat { border-right:0; border-bottom:1px solid #eef0f7; }
+      .hx-stat:last-child { border-bottom:0; }
+      .hx-float { font-size:.78rem; padding:.55rem .75rem; }
+      .hx-f1 { left:2%; bottom:4%; } .hx-f2 { right:2%; top:4%; }
+      .hx-btn { width:100%; justify-content:center; }
+      .hx-fair li { white-space:normal; }
+    }
+    @media (prefers-reduced-motion: reduce) { .hx-float { animation:none; } .hx-card, .hx-btn { transition:none; } }
+  </style>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -37,26 +183,27 @@
     </div>
   </header>
 
-  <main id="main">
-    <section class="hero">
-      <div class="container hero-grid">
+  <main id="main" class="hx">
+    <section class="hx-hero">
+      <div class="hx-wrap hx-hero-grid">
         <div>
-          <span class="pill">Study help and online exams for every student</span>
-          <h1>Practise today. <span>Score better <mark>tomorrow.</mark></span></h1>
-          <p class="lead">Timed practice exams, instant results, certificates and study material – all in one place, on any phone.</p>
-          <p class="bn" lang="bn">অনুশীলন করুন, পরীক্ষা দিন, এগিয়ে চলুন।</p>
-          <div class="btn-row">
-            <a class="btn btn-primary btn-lg" href="exams.html">Start a free exam</a>
-            <a class="btn btn-accent-line btn-lg" href="shop.php">Visit the shop</a>
+          <span class="hx-badge"><b>NEW</b> Online exams, results &amp; study material</span>
+          <h1>Practise today.<br><em>Score better tomorrow.</em></h1>
+          <p class="hx-lead">Timed practice exams, instant results, certificates and study material – all in one place, on any phone.</p>
+          <p class="hx-bn" lang="bn">অনুশীলন করুন, পরীক্ষা দিন, এগিয়ে চলুন।</p>
+          <div class="hx-btns">
+            <a class="hx-btn hx-btn-sun" href="exams.html">Start a free exam →</a>
+            <a class="hx-btn hx-btn-glass" href="shop.php">Visit the shop</a>
           </div>
-          <ul class="hero-checks">
+          <ul class="hx-checks">
             <li>Free account</li>
             <li>Free app for phone &amp; computer</li>
             <li>Result in seconds</li>
           </ul>
         </div>
-        <div class="hero-art">
-          <svg viewBox="30 30 480 370" role="img" aria-labelledby="hero-art-title">
+        <div class="hx-art">
+          <div class="hx-photo">
+          <svg viewBox="30 30 480 370" preserveAspectRatio="xMidYMid meet" style="background:linear-gradient(160deg,#f4f5ff,#fff7e8)" role="img" aria-labelledby="hero-art-title">
             <title id="hero-art-title">A student studying at a laptop with books and a checked test paper</title>
             <defs>
               <filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="8" stdDeviation="9" flood-color="#141846" flood-opacity=".16"/></filter>
@@ -133,27 +280,28 @@
               <path d="M216 147.4l6 2.6-6 2.6z" fill="#2b1d16"/>
             </g>
           </svg>
-          <div class="float-card fc-score" aria-hidden="true"><span class="fc-ico i-green">🎯</span><span><strong>18 / 20</strong><small>Passed · 90%</small></span></div>
-          <div class="float-card fc-cert" aria-hidden="true"><span class="fc-ico i-yellow">🏅</span><span><strong>Certificate</strong><small>Ready to download</small></span></div>
+          </div>
+          <div class="hx-float hx-f1" aria-hidden="true"><span class="i">🎯</span><span><strong>18 / 20</strong><small>Passed · 90%</small></span></div>
+          <div class="hx-float hx-f2" aria-hidden="true"><span class="i">🏅</span><span><strong>Certificate</strong><small>Ready to download</small></span></div>
         </div>
       </div>
     </section>
 
-    <section class="trust" aria-label="What you get">
-      <div class="container trust-row">
-        <div class="trust-item"><span class="t-ico i-blue" aria-hidden="true">⏱️</span><span>Timed exams<small>Just like the exam hall</small></span></div>
-        <div class="trust-item"><span class="t-ico i-green" aria-hidden="true">⚡</span><span>Instant results<small>Right and wrong answers</small></span></div>
-        <div class="trust-item"><span class="t-ico i-yellow" aria-hidden="true">🏅</span><span>Certificates<small>Anyone can check they are real</small></span></div>
-        <div class="trust-item"><span class="t-ico i-orange" aria-hidden="true">📚</span><span>Study material<small>Pay easily by UPI</small></span></div>
+    <section class="hx-stats" aria-label="What you get">
+      <div class="hx-wrap hx-stats-row">
+        <div class="hx-stat"><span class="i c-blue" aria-hidden="true">⏱️</span><span><strong>Timed exams</strong><small>Just like the exam hall</small></span></div>
+        <div class="hx-stat"><span class="i c-green" aria-hidden="true">⚡</span><span><strong>Instant results</strong><small>Right and wrong answers</small></span></div>
+        <div class="hx-stat"><span class="i c-sun" aria-hidden="true">🏅</span><span><strong>Certificates</strong><small>Anyone can check they are real</small></span></div>
+        <div class="hx-stat"><span class="i c-org" aria-hidden="true">📚</span><span><strong>Study material</strong><small>Pay easily by UPI</small></span></div>
       </div>
     </section>
 
-    <section class="section">
-      <div class="container">
-        <span class="eyebrow">How we help</span>
-        <h2 class="section-title">Study problems we solve</h2>
-        <p class="section-sub">Every student gets stuck sometimes. Here is how Student Cart Online helps you get unstuck.</p>
-        <ul class="chips" aria-label="Practice for">
+    <section class="hx-sec">
+      <div class="hx-wrap hx-center">
+        <span class="hx-tag">How we help</span>
+        <h2 class="hx-h2">Study problems we solve</h2>
+        <p class="hx-sub">Every student gets stuck sometimes. Here is how Student Cart Online helps you get unstuck.</p>
+        <ul class="hx-chips" aria-label="Practice for">
           <li>🏫 School, Class 6–12</li>
           <li>📘 Board exams</li>
           <li>🏆 Competitive &amp; job exams</li>
@@ -161,40 +309,40 @@
           <li>🌏 GK &amp; quizzes</li>
           <li>💻 Computers</li>
         </ul>
-        <div class="grid grid-3">
-          <div class="card problem"><div class="icon i-blue" aria-hidden="true">🤔</div><h3>“I study, but am I ready?”</h3><p>Take a practice exam and see your score the moment you finish.</p></div>
-          <div class="card problem"><div class="icon i-pink" aria-hidden="true">❌</div><h3>“Where did I go wrong?”</h3><p>Your result shows every right and wrong answer, so you know exactly what to revise.</p></div>
-          <div class="card problem"><div class="icon i-purple" aria-hidden="true">😰</div><h3>“I get nervous in exams.”</h3><p>Timed, full-screen exams feel like the real exam hall, so exam day feels familiar.</p></div>
-          <div class="card problem"><div class="icon i-green" aria-hidden="true">🏠</div><h3>“No coaching near me.”</h3><p>Everything works online on a phone or laptop. All you need is the internet.</p></div>
-          <div class="card problem"><div class="icon i-orange" aria-hidden="true">📒</div><h3>“I can't find good notes.”</h3><p>Get notes and study material from our shop and pay with any UPI app.</p></div>
-          <div class="card problem"><div class="icon i-yellow" aria-hidden="true">🏅</div><h3>“I want proof of my hard work.”</h3><p>Pass an exam and download a certificate you can print and share.</p></div>
+        <div class="hx-grid" style="text-align:left">
+          <div class="hx-card"><div class="i c-blue" aria-hidden="true">🤔</div><h3>“I study, but am I ready?”</h3><p>Take a practice exam and see your score the moment you finish.</p></div>
+          <div class="hx-card"><div class="i c-pink" aria-hidden="true">❌</div><h3>“Where did I go wrong?”</h3><p>Your result shows every right and wrong answer, so you know exactly what to revise.</p></div>
+          <div class="hx-card"><div class="i c-purple" aria-hidden="true">😰</div><h3>“I get nervous in exams.”</h3><p>Timed, full-screen exams feel like the real exam hall, so exam day feels familiar.</p></div>
+          <div class="hx-card"><div class="i c-green" aria-hidden="true">🏠</div><h3>“No coaching near me.”</h3><p>Everything works online on a phone or laptop. All you need is the internet.</p></div>
+          <div class="hx-card"><div class="i c-org" aria-hidden="true">📒</div><h3>“I can't find good notes.”</h3><p>Get notes, books and video courses from our shop and pay the way you like.</p></div>
+          <div class="hx-card"><div class="i c-sun" aria-hidden="true">🏅</div><h3>“I want proof of my hard work.”</h3><p>Pass an exam and download a certificate you can print and share.</p></div>
         </div>
       </div>
     </section>
 
-    <section class="section section-alt">
-      <div class="container">
-        <span class="eyebrow">Simple steps</span>
-        <h2 class="section-title">How it works</h2>
-        <p class="section-sub">From sign-up to certificate in four easy steps.</p>
-        <ol class="flow">
-          <li class="flow-step"><span class="flow-num">1</span><h3>Register free</h3><p>Sign up with your name, email and a password.</p></li>
-          <li class="flow-step"><span class="flow-num">2</span><h3>Pick an exam</h3><p>Choose a test for your class, subject or goal.</p></li>
-          <li class="flow-step"><span class="flow-num">3</span><h3>Take the exam</h3><p>Answer in full screen. When time is up, it sends itself.</p></li>
-          <li class="flow-step"><span class="flow-num">4</span><h3>See your result</h3><p>Score, answer review and your certificate.</p></li>
+    <section class="hx-sec hx-alt">
+      <div class="hx-wrap hx-center">
+        <span class="hx-tag">Simple steps</span>
+        <h2 class="hx-h2">How it works</h2>
+        <p class="hx-sub">From sign-up to certificate in four easy steps.</p>
+        <ol class="hx-steps">
+          <li><h3>Register free</h3><p>Sign up with your name, email and a password.</p></li>
+          <li><h3>Pick an exam</h3><p>Choose a test for your class, subject or goal.</p></li>
+          <li><h3>Take the exam</h3><p>Answer in full screen. Go back with ◀ Previous to change an answer.</p></li>
+          <li><h3>See your result</h3><p>Score, answer review and your certificate.</p></li>
         </ol>
       </div>
     </section>
 
-    <section class="section">
-      <div class="container">
-        <div class="fair">
+    <section class="hx-sec">
+      <div class="hx-wrap">
+        <div class="hx-fair">
           <svg viewBox="0 0 96 96" aria-hidden="true"><path d="M48 6 14 19v25c0 22 14 38 34 46 20-8 34-24 34-46V19z" fill="#ffc94d"/><path d="M48 14 22 24v20c0 17 10 30 26 37 16-7 26-20 26-37V24z" fill="#fff" opacity=".35"/><path d="m33 48 10 10 21-22" fill="none" stroke="#22248f" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg>
           <div>
-            <h2>Full-screen exams <mark>keep every result honest.</mark></h2>
+            <h2>Full-screen exams <em>keep every result honest.</em></h2>
             <p>Questions show only in full screen. If a student leaves the exam, it is counted, and after too many times the exam is sent by itself. So a good score really means good work.</p>
           </div>
-          <ul class="fair-list">
+          <ul>
             <li>Copying and right-click blocked</li>
             <li>Every time out counted</li>
             <li>The timer runs on our server</li>
@@ -203,21 +351,21 @@
       </div>
     </section>
 
-    <section class="section" style="padding-top:0">
-      <div class="container duo">
-        <div class="duo-card duo-shop">
-          <span class="big-ico" aria-hidden="true">📚</span>
+    <section class="hx-sec" style="padding-top:0">
+      <div class="hx-wrap hx-duo">
+        <div class="hx-duo-card hx-shop">
+          <span class="big" aria-hidden="true">📚</span>
           <h3>Study material shop</h3>
-          <p>Notes, question banks and guides to help you prepare.</p>
+          <p>Notes, question banks, e-books and video courses to help you prepare.</p>
           <ul>
-            <li>Pay with Google Pay, PhonePe, Paytm or any UPI app</li>
+            <li>Choose how to pay: UPI, Google Pay, PhonePe or card</li>
             <li>Every payment is checked carefully</li>
-            <li>Download from your account once it is approved</li>
+            <li>Download or watch from your account once it is approved</li>
           </ul>
-          <a class="btn btn-accent" href="shop.php">Visit the shop</a>
+          <a class="hx-btn hx-btn-org" href="shop.php">Visit the shop →</a>
         </div>
-        <div class="duo-card duo-cert">
-          <span class="big-ico" aria-hidden="true">🎓</span>
+        <div class="hx-duo-card hx-cert">
+          <span class="big" aria-hidden="true">🎓</span>
           <h3>Certificates you can trust</h3>
           <p>Pass an exam and download your certificate as a PDF.</p>
           <ul>
@@ -225,53 +373,72 @@
             <li>A unique code on each one</li>
             <li>Schools and parents can check it is real</li>
           </ul>
-          <a class="btn btn-primary" href="certificate.php">Check a certificate</a>
+          <a class="hx-btn hx-btn-ind" href="certificate.php">Check a certificate →</a>
         </div>
       </div>
     </section>
 
-    <section class="section section-alt">
-      <div class="container">
-        <span class="eyebrow">For parents and teachers</span>
-        <h2 class="section-title">See real progress, not just study hours</h2>
-        <p class="section-sub">Short, regular tests show what a student really knows.</p>
-        <div class="parents">
-          <div class="card"><div class="icon i-blue" aria-hidden="true">📊</div><h3>Clear results</h3><p>Marks, percentage and pass or fail for every exam, with each answer checked.</p></div>
-          <div class="card"><div class="icon i-green" aria-hidden="true">🛡️</div><h3>Fair and safe</h3><p>Full-screen exams, private accounts and passwords stored safely.</p></div>
-          <div class="card"><div class="icon i-orange" aria-hidden="true">💬</div><h3>Real help</h3><p>Questions about an exam or a payment? <a href="contact.html">Send us a message</a> and we reply.</p></div>
+    <section class="hx-sec hx-alt">
+      <div class="hx-wrap hx-center">
+        <span class="hx-tag">Pay your way</span>
+        <h2 class="hx-h2">Choose how you want to pay</h2>
+        <p class="hx-sub">At checkout you pick the way that suits you. Only the ways switched on by the school are shown.</p>
+        <ul class="hx-pay">
+          <li><span class="i c-blue" aria-hidden="true">📷</span>UPI QR code</li>
+          <li><span class="i c-purple" aria-hidden="true">🔢</span>UPI ID / number</li>
+          <li><span class="i c-green" aria-hidden="true">🟢</span>Google Pay</li>
+          <li><span class="i c-pink" aria-hidden="true">📱</span>PhonePe</li>
+          <li><span class="i c-org" aria-hidden="true">💳</span>Instamojo (card, net banking)</li>
+          <li><span class="i c-sun" aria-hidden="true">👛</span>Wallet</li>
+        </ul>
+        <p class="hx-note">Questions about a payment? <a href="contact.html">Send us a message</a> and we reply.</p>
+      </div>
+    </section>
+
+    <section class="hx-sec">
+      <div class="hx-wrap hx-center">
+        <span class="hx-tag">For parents and teachers</span>
+        <h2 class="hx-h2">See real progress, not just study hours</h2>
+        <p class="hx-sub">Short, regular tests show what a student really knows.</p>
+        <div class="hx-grid" style="text-align:left">
+          <div class="hx-card"><div class="i c-blue" aria-hidden="true">📊</div><h3>Clear results</h3><p>Marks, percentage and pass or fail for every exam, with each answer checked.</p></div>
+          <div class="hx-card"><div class="i c-green" aria-hidden="true">🛡️</div><h3>Fair and safe</h3><p>Full-screen exams, private accounts and passwords stored safely.</p></div>
+          <div class="hx-card"><div class="i c-org" aria-hidden="true">💬</div><h3>Real help</h3><p>Questions about an exam or a payment? <a href="contact.html">Send us a message</a> and we reply.</p></div>
         </div>
       </div>
     </section>
 
-    <section class="section" id="features">
-      <div class="container">
-        <span class="eyebrow">Everything in one place</span>
-        <h2 class="section-title">Features for students, teachers and schools</h2>
-        <p class="section-sub">Student Cart Online runs your whole online exam work, from the first question to the last report.</p>
-        <div class="grid grid-3 features">
-          <div class="card"><div class="icon i-blue" aria-hidden="true">📝</div><h3>Online exams</h3><p>Timed, full-screen exams with instructions, a fair random set of questions and the score the moment you finish.</p></div>
-          <div class="card"><div class="icon i-purple" aria-hidden="true">⚖️</div><h3>Smart marking</h3><p>Marks for each question, Easy / Medium / Hard levels, marks taken off for wrong answers and a grade for every result.</p></div>
-          <div class="card"><div class="icon i-orange" aria-hidden="true">📥</div><h3>Import questions</h3><p>Teachers type questions, paste a question paper, or upload a PDF and let the AI copy every question and answer.</p></div>
-          <div class="card"><div class="icon i-green" aria-hidden="true">🏫</div><h3>Classes, sections &amp; groups</h3><p>Students sorted by class, section and subject; exams can be given to one group of students only.</p></div>
-          <div class="card"><div class="icon i-pink" aria-hidden="true">✉️</div><h3>Messages</h3><p>Teachers write to a class, a group or one student. It shows in My account and comes by email, and students can answer.</p></div>
-          <div class="card"><div class="icon i-yellow" aria-hidden="true">📌</div><h3>Notices &amp; events</h3><p>A <a href="notices.php">notice board</a> for news, events, holidays and exam dates, with what is coming up next.</p></div>
-          <div class="card"><div class="icon i-blue" aria-hidden="true">📈</div><h3>Reports</h3><p>Six reports with charts: by exam, student, class, question, group and day. Print them or download them for Excel.</p></div>
-          <div class="card"><div class="icon i-purple" aria-hidden="true">👩‍🏫</div><h3>Teachers &amp; parents</h3><p>Teacher sign-ins with the parts each may use, and results emailed to parents.</p></div>
-          <div class="card"><div class="icon i-green" aria-hidden="true">🏅</div><h3>Certificates &amp; backup</h3><p>Certificates made and emailed by themselves, designs to choose from, and a one-click backup of all data.</p></div>
+    <section class="hx-sec hx-alt" id="features">
+      <div class="hx-wrap">
+        <div class="hx-center">
+          <span class="hx-tag">Everything in one place</span>
+          <h2 class="hx-h2">Features for students, teachers and schools</h2>
+          <p class="hx-sub">Student Cart Online runs your whole online exam work, from the first question to the last report.</p>
+        </div>
+        <div class="hx-feat">
+          <div class="hx-card"><div class="i c-blue" aria-hidden="true">📝</div><h3>Online exams</h3><p>Timed, full-screen exams with instructions, a fair random set of questions and the score the moment you finish.</p></div>
+          <div class="hx-card"><div class="i c-purple" aria-hidden="true">⚖️</div><h3>Smart marking</h3><p>Marks for each question, Easy / Medium / Hard levels, marks taken off for wrong answers and a grade for every result.</p></div>
+          <div class="hx-card"><div class="i c-org" aria-hidden="true">📥</div><h3>Import questions</h3><p>Teachers type questions, paste a question paper, or upload a PDF and let the AI copy every question and answer.</p></div>
+          <div class="hx-card"><div class="i c-green" aria-hidden="true">🏫</div><h3>Classes, sections &amp; groups</h3><p>Students sorted by class, section and subject; exams can be given to one group of students only.</p></div>
+          <div class="hx-card"><div class="i c-pink" aria-hidden="true">✉️</div><h3>Messages</h3><p>Teachers write to a class, a group or one student. It shows in My account and comes by email, and students can answer.</p></div>
+          <div class="hx-card"><div class="i c-sun" aria-hidden="true">📌</div><h3>Notices &amp; events</h3><p>A <a href="notices.php">notice board</a> for news, events, holidays and exam dates, with what is coming up next.</p></div>
+          <div class="hx-card"><div class="i c-blue" aria-hidden="true">📈</div><h3>Reports</h3><p>Six reports with charts: by exam, student, class, question, group and day. Print them or download them for Excel.</p></div>
+          <div class="hx-card"><div class="i c-purple" aria-hidden="true">👩‍🏫</div><h3>Teachers &amp; parents</h3><p>Teacher sign-ins with the parts each may use, and results emailed to parents.</p></div>
+          <div class="hx-card"><div class="i c-green" aria-hidden="true">🏅</div><h3>Certificates &amp; backup</h3><p>Certificates made and emailed by themselves, designs to choose from, and a one-click backup of all data.</p></div>
         </div>
       </div>
     </section>
 
-    <section class="section">
-      <div class="container">
-        <div class="motto">
+    <section class="hx-sec">
+      <div class="hx-wrap">
+        <div class="hx-cta">
           <div>
             <blockquote>Every mistake you see today is a mark you earn tomorrow.</blockquote>
             <p>Create a free account and start practising today.</p>
           </div>
-          <div class="btn-row">
-            <a class="btn btn-accent btn-lg" href="register.html">Register free</a>
-            <a class="btn btn-ghost btn-lg" href="contact.html">Ask a question</a>
+          <div class="hx-btns">
+            <a class="hx-btn hx-btn-sun" href="register.html">Register free →</a>
+            <a class="hx-btn hx-btn-glass" href="contact.html">Ask a question</a>
           </div>
         </div>
       </div>
