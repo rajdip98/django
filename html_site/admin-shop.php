@@ -225,7 +225,7 @@ function admin_shop_post($action, $settings) {
             $to = ($_POST['to'] ?? '') === 'bank' ? 'bank' : 'wallet';
             list(, $message) = pay_refund($settings, shop_order((string) ($_POST['id'] ?? '')), $to, (string) ($_POST['note'] ?? ''), admin_sender_name($settings));
             admin_flash($message);
-            admin_redirect(['view' => 'shop', 'show' => (string) ($_POST['show'] ?? ''), 'q' => (string) ($_POST['q'] ?? ''), '#' => 'orders']);
+            admin_redirect(['view' => 'shop', 'show' => (string) ($_POST['show'] ?? ''), 'q' => form_one_line($_POST['q'] ?? '', 200), '#' => 'orders']);
             return;
 
         case 'shop_payment':

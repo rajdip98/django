@@ -174,7 +174,7 @@ function form_reply($status, $ok, $message, $extra = []) {
 }
 
 function form_one_line($value, $max) {
-    $value = preg_replace('/[\r\n\t]+/', ' ', (string) $value);
+    $value = preg_replace('/[\r\n\t]+/', ' ', is_array($value) ? '' : (string) $value);
     return trim(function_exists('mb_substr') ? mb_substr($value, 0, $max) : substr($value, 0, $max));
 }
 
