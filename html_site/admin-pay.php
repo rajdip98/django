@@ -40,7 +40,7 @@ function admin_pay_rupees_field($paise) {
 function admin_pay_post($action, $settings) {
     switch ($action) {
         case 'addon_switch':                      // an add-on turned on (or off) from its own page
-            $key = (string) ($_POST['addon'] ?? '');
+            $key = is_string($_POST['addon'] ?? null) ? $_POST['addon'] : '';
             if (isset(ADMIN_PAY_ADDONS[$key])) {
                 $settings['addon_' . $key] = empty($_POST['on']) ? '0' : '1';
                 admin_flash(tools_save_settings($settings) ? ADDONS[$key][0] . (empty($_POST['on']) ? ' is off.' : ' is on.')
