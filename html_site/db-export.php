@@ -68,7 +68,7 @@ function db_export_notes() {
             'kind' => 'ebook, notes or questionbank', 'price_paise' => 'Price in paise (4900 = ₹49)', 'file_name' => 'Name the buyer\'s download gets',
             'file_path' => 'Stored file in contact-messages/shop/files (outside public_html)', 'file_size' => 'Bytes',
             'published' => '1 = on sale', 'sort_order' => 'Smaller first in the shop']],
-        'site_orders' => ['Shop orders and exam fees. The download or exam opens only when the payment is approved (by the admin, by the AI when every check passed, from the wallet, or online when Razorpay confirms it).', [
+        'site_orders' => ['Shop orders and exam fees. The download or exam opens only when the payment is approved (by the admin, by the AI when every check passed, from the wallet, or online when Instamojo confirms it).', [
             'id' => 'Order id (order.php?id=…; shown as SC-XXXXXXXX)', 'product_id' => 'site_products.id (exam:N = the fee of exam N)', 'amount_paise' => 'Amount in paise',
             'status' => 'awaiting_payment, submitted, approved, rejected or refunded', 'utr' => 'The 12-digit UPI reference number the buyer sent',
             'paid_from' => 'Buyer\'s UPI ID or bank name (optional)', 'screenshot' => 'Payment screenshot in contact-messages/shop/shots',
@@ -78,9 +78,9 @@ function db_export_notes() {
             'shot_hash' => 'SHA-256 of the screenshot (the same picture cannot pay for two orders)',
             'decided_by' => 'admin, ai (approved by the AI when every check passed), wallet or online (paid through the payment gateway)',
             'ai_checks' => 'The checks for approval by the AI, one per line (✓ passed, ✗ failed)',
-            'pay_method' => 'How it was paid: empty = UPI with the UTR, wallet, or online (Razorpay)',
-            'gw_link' => 'The Razorpay payment link (plink_…) made for this order', 'gw_url' => 'The page the buyer pays on',
-            'gw_until' => 'When that payment link expires (Unix time)', 'gw_payment' => 'The Razorpay payment (pay_…) that paid the order',
+            'pay_method' => 'How it was paid: empty = UPI with the UTR, wallet, or online (Instamojo)',
+            'gw_link' => 'The Instamojo payment request made for this order', 'gw_url' => 'The page the buyer pays on',
+            'gw_until' => 'When that payment request expires (Unix time)', 'gw_payment' => 'The Instamojo payment (its payment ID) that paid the order',
             'refunded_paise' => 'Money given back, in paise (to the wallet or the bank)', 'reminded' => '1 = the AI automation reminded the buyer to pay']],
         'site_payment_claims' => ['UTRs and screenshots that paid for an order: each can pay for one order only.', [
             'claim' => 'utr:<12 digits> or shot:<SHA-256 of the screenshot>', 'order_id' => 'site_orders.id']],

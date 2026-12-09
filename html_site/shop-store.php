@@ -14,7 +14,7 @@
  *      the subject). The admin checks the UPI app, then approves or rejects the order (Admin → Shop).
  *   6. Only an approved order unlocks the file (download.php): nobody can download without paying.
  *
- * Paying from the wallet and online (Razorpay) are in pay-store.php, loaded at the end of this file.
+ * Paying from the wallet and online (Instamojo) are in pay-store.php, loaded at the end of this file.
  *
  * Used by shop.php, order.php, download.php and admin.php. Not a page of its own.
  */
@@ -34,7 +34,7 @@ const SHOP_IMAGE_TYPES = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/we
 const SHOP_STATUSES = ['awaiting_payment' => 'Waiting for payment', 'submitted' => 'Payment sent – being checked',
                        'approved' => 'Approved – ready to download', 'rejected' => 'Not approved', 'refunded' => 'Refunded'];
 const SHOP_STATUS_CLASSES = ['awaiting_payment' => 'tag-orange', 'submitted' => '', 'approved' => 'tag-green', 'rejected' => 'tag-red', 'refunded' => ''];
-const SHOP_PAID_BY = ['' => 'UPI (UTR)', 'wallet' => 'Wallet', 'online' => 'Online (Razorpay)'];
+const SHOP_PAID_BY = ['' => 'UPI (UTR)', 'wallet' => 'Wallet', 'online' => 'Online (Instamojo)'];
 const SHOP_VERDICTS = ['ok' => 'Looks fine', 'suspicious' => 'Suspicious', 'fake' => 'Looks fake', 'unchecked' => 'Not checked by the AI'];
 const SHOP_AI_SECONDS = 40;
 const SHOP_MAX_UTR_TRIES = 8;                    // UTRs one buyer may send in an hour
@@ -1089,7 +1089,7 @@ function shop_mail_admin_new($settings, $order) {
 /* "checked and approved", "paid from your wallet", "paid online"… for the buyer's email. */
 function shop_paid_how($order) {
     $by = (string) ($order['decided_by'] ?? '');
-    return $by === 'wallet' ? 'paid from your wallet' : ($by === 'online' ? 'received online (Razorpay)'
+    return $by === 'wallet' ? 'paid from your wallet' : ($by === 'online' ? 'received online (Instamojo)'
          : 'checked and approved' . ($by === 'ai' ? ' automatically' : ''));
 }
 

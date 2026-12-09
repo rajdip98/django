@@ -27,7 +27,7 @@ if (basename($_SERVER['SCRIPT_FILENAME'] ?? '') === basename(__FILE__)) {
 require_once __DIR__ . '/contact-storage.php';
 
 const DB_NAME = 'student2_exam_portal';
-const DB_SCHEMA_VERSION = '12';   // 2: site_certificates and site_replies; 3: chapters, and certificate details from the AI; 4: the shop; 5: admin emails of orders; 6: payments approved by the AI; 7: full-screen exams; 8: classes, groups, teachers, notices, messages to students, question levels; 9: parent accounts, password links for teachers, the study library; 10: board, fee and one question at a time for exams, the subject and chapter a student studies, paid attempts and retests; 11: the wallet, online payment (Razorpay), the AI automation log and the AI's feedback on exams; 12: the admin's sign-in history and trusted browsers (two-step sign-in)
+const DB_SCHEMA_VERSION = '12';   // 2: site_certificates and site_replies; 3: chapters, and certificate details from the AI; 4: the shop; 5: admin emails of orders; 6: payments approved by the AI; 7: full-screen exams; 8: classes, groups, teachers, notices, messages to students, question levels; 9: parent accounts, password links for teachers, the study library; 10: board, fee and one question at a time for exams, the subject and chapter a student studies, paid attempts and retests; 11: the wallet, online payment, the AI automation log and the AI's feedback on exams; 12: the admin's sign-in history and trusted browsers (two-step sign-in)
 const DB_DRIVERS = ['mysql' => 'MySQL / MariaDB', 'pgsql' => 'PostgreSQL', 'sqlite' => 'Database file (SQLite)'];
 
 /* Where the database cannot be used: the pages show a short "try again later" instead of an error. */

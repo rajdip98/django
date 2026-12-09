@@ -1,6 +1,8 @@
 """About, contact, FAQ and policy pages in the portal, and the plain-HTML website in html_site/."""
 import os
 import json
+import hashlib
+import hmac
 import re
 import shutil
 import subprocess
@@ -148,8 +150,9 @@ class HtmlSiteTests(TestCase):
         self.assertIn("When the payment page shows <strong>Pay online</strong>", faq)
         for policy in ("refund.html", "terms.html", "privacy.html"):
             text = (HTML_SITE / policy).read_text(encoding="utf-8")
-            self.assertIn("Razorpay", text, policy)
-            self.assertIn("Last updated: 8 December 2026", text, policy)
+            self.assertIn("Instamojo", text, policy)
+            self.assertNotIn("Razorpay", text, policy)
+            self.assertIn("Last updated: 9 December 2026", text, policy)
             self.assertNotIn("taken from your wallet when you start", text, policy)   # exam fees are paid before the exam
         self.assertTrue((HTML_SITE / "marksheet.php").is_file())        # the marksheet the FAQ speaks of is there now
         css = (HTML_SITE / "assets" / "style.css").read_text(encoding="utf-8")
@@ -285,7 +288,7 @@ class HtmlSiteTests(TestCase):
                      "security-store.php", "admin-security.php", "security.key", "security.lock", "security-limits.json",
                      "student2_exam_portal-2026-12-05-101500.sql"):
             self.assertRegex(name, denied)
-        for name in ("payment-webhook.php", "cron.php", "order.php", "student.php"):    # Razorpay and the hosting's cron call these
+        for name in ("payment-webhook.php", "cron.php", "order.php", "student.php"):    # Instamojo and the hosting's cron call these
             self.assertNotRegex(name, denied)
         # robots.txt does not name the admin (that would tell everyone where it is): its pages say "noindex".
         self.assertNotIn("admin", (HTML_SITE / "robots.txt").read_text())
@@ -1295,8 +1298,8 @@ echo json_encode($out);
         self.assertIn("automation", addons)
         for key in ["level_marks", "grade_scale"] + ["addon_" + a for a in addons]:
             self.assertIn("'" + key + "'", keep, key)
-        # The wallet, Razorpay and automation choices are kept too (the secrets are kept when their boxes are left empty).
-        for key in ("wallet_min", "wallet_max", "wallet_cap", "wallet_topup", "gw_key_id", "gw_key_secret", "gw_webhook_secret",
+        # The wallet, Instamojo and automation choices are kept too (the secrets are kept when their boxes are left empty).
+        for key in ("wallet_min", "wallet_max", "wallet_cap", "wallet_topup", "gw_client_id", "gw_client_secret", "gw_salt", "gw_mode",
                     "gw_only", "auto_off", "auto_key", "auto_feedback_mail", "auto_digest_to"):
             self.assertIn("'" + key + "'", keep, key)
 
@@ -1589,8 +1592,8 @@ echo json_encode($out, JSON_UNESCAPED_UNICODE);
 
     @skipUnless(shutil.which("php"), "PHP is not installed")
     def test_wallet_online_payment_and_automation_addons(self):
-        """The wallet, online payment (Razorpay) and the AI automation start switched off. Money leaves a
-        wallet only when the wallet has it, and every change is written down. Razorpay's signatures are
+        """The wallet, online payment (Instamojo) and the AI automation start switched off. Money leaves a
+        wallet only when the wallet has it, and every change is written down. Instamojo's webhook mac is
         checked as its documents say, and a webhook about a payment that is not this website's changes
         nothing. The assistant can only do the steps the website knows, and refuses unclear ones."""
         check = subprocess.run(["php", "-r", "exit(class_exists('PDO') && in_array('sqlite', PDO::getAvailableDrivers()) ? 0 : 1);"])
@@ -1606,24 +1609,25 @@ echo json_encode($out, JSON_UNESCAPED_UNICODE);
         $out['ready_off'] = gw_ready($off);
         $on = $off + ['addon_wallet' => '1', 'addon_gateway' => '1', 'addon_automation' => '1'];
         $out['ready_nokeys'] = gw_ready($on);
-        $keys = $on + ['gw_key_id' => 'rzp_test_AbC123xyz', 'gw_key_secret' => 'EnLs21M47BllR3X8PSFtjtbd', 'gw_webhook_secret' => 'whsec-test-123'];
+        $keys = $on + ['gw_client_id' => 'AbC123xyzAbC123xyz0123', 'gw_client_secret' => 'EnLs21M47BllR3X8PSFtjtbd', 'gw_salt' => 'salt-test-123'];
         $out['ready'] = gw_ready($keys);
-        $out['mode'] = [gw_mode($keys), gw_mode(['gw_key_id' => 'rzp_live_AbC123xyz'])];
-        $out['key_ids'] = array_map('gw_valid_key_id', ['rzp_test_AbC123xyz', 'rzp_live_ABCDEF', 'rzp_test_abc', 'rzp_demo_AbC123xyz', 'rzp_test_AbC 123', '']);
-        // The callback signature, with the example in Razorpay's documents.
-        $q = ['razorpay_payment_link_id' => 'plink_IH3cNucfVEgV68', 'razorpay_payment_link_reference_id' => 'TSsd1989',
-              'razorpay_payment_link_status' => 'paid', 'razorpay_payment_id' => 'pay_IH3d0ara9bSsjQ',
-              'razorpay_signature' => '07ae18789e35093e51d0a491eb9922646f3f82773547e5b0f67ee3f2d3bf7d5b'];
-        $out['callback'] = [gw_callback_signature_ok($keys, $q), gw_callback_signature_ok($keys, ['razorpay_payment_link_status' => 'cancelled'] + $q),
-                            gw_callback_signature_ok($keys, array_diff_key($q, ['razorpay_signature' => 1])), gw_callback_signature_ok($off, $q)];
-        // Webhooks: signed with the webhook secret; a link that is not one of this website's orders changes nothing.
-        $sign = function ($body) { return hash_hmac('sha256', $body, 'whsec-test-123'); };
-        $other = '{"event":"payment_link.paid","payload":{"payment_link":{"entity":{"id":"plink_x","reference_id":"TSsd1989"}}}}';
-        $gone = '{"event":"payment_link.paid","payload":{"payment_link":{"entity":{"id":"plink_y","reference_id":"aaaaaaaaaaaaaaaaaaaaaaaa-abc"}}}}';
-        $out['webhook'] = [gw_webhook($off, $other, $sign($other)), gw_webhook($keys, $other, 'bad'), gw_webhook($keys, 'not json', $sign('not json')),
-                           gw_webhook($keys, '{"event":"payment.captured"}', $sign('{"event":"payment.captured"}')),
-                           gw_webhook($keys, $other, $sign($other)), gw_webhook($keys, $gone, $sign($gone))];
-        $out['reference'] = [preg_match('/^[a-f0-9]{24}-[a-f0-9]{6}$/', gw_reference(['id' => str_repeat('ab', 12)])), gw_order_of_reference('TSsd1989')];
+        $out['mode'] = [gw_mode($keys), gw_mode(['gw_mode' => 'live']), gw_mode(['gw_mode' => 'nonsense']),
+                        gw_base($keys), gw_base(['gw_mode' => 'live'])];
+        $out['key_ids'] = array_map('gw_valid_key_id', ['AbC123xyzAbC123xyz0123', 'tZ7kQnD2b9Lw', 'short', 'AbC 123xyzAbC', 'abc_def-ghijkl', '']);
+        // The webhook's mac: HMAC-SHA1 with the Private Salt, of the other values sorted by name (ignoring case), joined with "|".
+        $fields = ['payment_id' => 'MOJO5a06005J21512197', 'status' => 'Credit', 'amount' => '100.00', 'Buyer' => 'mitu@example.test',
+                   'payment_request_id' => 'd66cb29dd059482e8072999f995c4eef', 'currency' => 'INR'];
+        $out['mac'] = gw_webhook_mac($fields + ['mac' => 'ignored'], 'salt-test-123');
+        // Webhooks: signed with the Private Salt; a payment request that is not one of this website's orders changes nothing.
+        $signed = $fields + ['mac' => gw_webhook_mac($fields, 'salt-test-123')];
+        $out['webhook'] = [gw_webhook($off, $signed), gw_webhook($keys, ['mac' => 'bad'] + $fields),
+                           gw_webhook($keys, array_diff_key($signed, ['mac' => 1])),
+                           gw_webhook($keys, ['status' => 'Credit', 'mac' => gw_webhook_mac(['status' => 'Credit'], 'salt-test-123')])];
+        $out['ids'] = [gw_valid_request_id('d66cb29dd059482e8072999f995c4eef'), gw_valid_request_id('x/../y'), gw_valid_payment_id('MOJO5a06005J21512197'),
+                       gw_id_of('https://api.instamojo.com/v2/payments/MOJO5a06005J21512197/'), gw_id_of('MOJO5a06005J21512197'), gw_id_of('../../etc')];
+        $out['paise'] = [gw_paise('100.00'), gw_paise(25), gw_paise('9.5'), gw_paise('lots')];
+        $out['owner'] = [gw_order_of_request(['redirect_url' => 'https://example.test/order.php?id=' . str_repeat('ab', 12)]),
+                         gw_order_of_request(['redirect_url' => 'https://example.test/order.php?id=nope'])];
         // The wallet: money is taken only when the wallet has it; every change is written down.
         student_create(['email' => 'Mitu@Example.test', 'first_name' => 'Mitu', 'last_name' => 'Roy', 'learner_type' => 'school',
                         'board' => 'CBSE', 'class_level' => '10', 'subject' => 'Mathematics', 'chapter' => 'Real Numbers'], 'secret-pass-1');
@@ -1662,21 +1666,22 @@ echo json_encode($out, JSON_UNESCAPED_UNICODE);
         data = json.loads(result.stdout)
         self.assertEqual(data["off"], [False, False, False, True])           # the three add-ons start off; the shop stays on
         self.assertEqual(data["ready_off"], [False, "Online payment is turned off (Administrator → Add-ons)."])
-        self.assertIn("Key Secret are not set", data["ready_nokeys"][1])
+        self.assertIn("Client ID and Client Secret are not set", data["ready_nokeys"][1])
         self.assertEqual(data["ready"][0], data["curl"])                     # online payment needs PHP's curl
-        self.assertEqual(data["mode"], ["test", "live"])
+        self.assertEqual(data["mode"], ["test", "live", "test", "https://test.instamojo.com", "https://api.instamojo.com"])
         self.assertEqual(data["key_ids"], [True, True, False, False, False, False])
-        self.assertEqual(data["callback"], [True, False, None, None])         # Razorpay's own example signature passes
-        self.assertEqual(data["reference"], [1, None])
+        values = ["100.00", "mitu@example.test", "INR", "MOJO5a06005J21512197", "d66cb29dd059482e8072999f995c4eef", "Credit"]   # A-Z by name, case ignored
+        self.assertEqual(data["mac"], hmac.new(b"salt-test-123", "|".join(values).encode(), hashlib.sha1).hexdigest())
         if data["curl"]:
             self.assertEqual(data["webhook"], [
                 [503, "Online payment is turned off."],
-                [400, "The signature does not match the webhook secret."],
-                [400, "Not JSON."],
-                [200, "Nothing to do for payment.captured."],
-                [200, "Not an order of this website."],
-                [200, "Not an order of this website."],
+                [400, "The mac does not match the Private Salt."],
+                [400, "The mac does not match the Private Salt."],                # with the salt set, a message without a mac is refused
+                [200, "Nothing to do: no payment request named."],
             ])
+        self.assertEqual(data["ids"], [True, False, True, "MOJO5a06005J21512197", "MOJO5a06005J21512197", ""])
+        self.assertEqual(data["paise"], [10000, 2500, 950, -1])
+        self.assertEqual(data["owner"], [None, None])                                  # no such order (the first) or no order named
         self.assertEqual(data["opt"], [
             {"min": 1000, "max": 500000, "cap": 2000000, "topup": True},    # ₹10 to ₹5,000 at a time, ₹20,000 at most
             {"min": 2000, "max": 15000, "cap": 20000, "topup": False},
@@ -1715,17 +1720,17 @@ echo json_encode($out, JSON_UNESCAPED_UNICODE);
         self.assertEqual(data["questions"], [1, 2, 1])
 
     def test_payment_webhook_and_cron_are_guarded(self):
-        """payment-webhook.php takes only POSTs, checks Razorpay's signature before anything else, and
-        unlocks an order only after asking Razorpay's API. cron.php needs the secret key on the web."""
+        """payment-webhook.php takes only POSTs, checks Instamojo's mac before anything else, and
+        unlocks an order only after asking Instamojo's API. cron.php needs the secret key on the web."""
         hook = (HTML_SITE / "payment-webhook.php").read_text(encoding="utf-8")
         self.assertLess(hook.index("'POST'"), hook.index("gw_webhook("))
-        self.assertIn("hash_equals(hash_hmac('sha256', $raw, $secret), $signature)", hook)
+        self.assertIn("hash_equals(gw_webhook_mac($fields, $salt), (string) $fields['mac'])", hook)
         self.assertIn("form_rate_limited($dir, 'payment-webhook'", hook)
         store = (HTML_SITE / "pay-store.php").read_text(encoding="utf-8")
         start = store.index("function gw_webhook(")
         webhook = store[start:store.index("\n}\n", start)]
         self.assertLess(webhook.index("hash_equals("), webhook.index("gw_check_link("))
-        self.assertIn("gw_order_of_reference(", webhook)
+        self.assertIn("gw_order_of_request(", webhook)
         cron = (HTML_SITE / "cron.php").read_text(encoding="utf-8")
         self.assertIn("hash_equals(", cron)
         self.assertIn("PHP_SAPI === 'cli'", cron)

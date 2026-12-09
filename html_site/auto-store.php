@@ -3,7 +3,7 @@
  * The AI automation, an add-on (Administrator → Add-ons → AI automation). With it on, the website
  * does its routine work by itself, a few minutes apart; each job can be switched off on its own
  * (Admin → AI Automation):
- *   payments      asks Razorpay about online payments whose buyer did not come back (pay-store.php)
+ *   payments      asks Instamojo about online payments whose buyer did not come back (pay-store.php)
  *   close_exams   finishes exams whose time ran out while the student was away, so results are ready
  *   feedback      the AI writes each student a short note after an exam: what went well, what to revise
  *   reminders     one friendly email to a buyer whose order has waited a day for payment
@@ -33,7 +33,7 @@ const AUTO_TICK_SECONDS = 300;            // pages start the jobs at most this o
 const AUTO_RUN_SECONDS = 60;              // one round stops starting new jobs after this long
 const AUTO_JOBS = [
     // job => [title, what it does, how often it looks (seconds)]
-    'payments' => ['Check online payments', 'Asks Razorpay about orders whose buyer went to pay online but did not come back to the website, and unlocks the ones that were paid.', 300],
+    'payments' => ['Check online payments', 'Asks Instamojo about orders whose buyer went to pay online but did not come back to the website, and unlocks the ones that were paid.', 300],
     'close_exams' => ['Finish exams left open', 'An exam whose time ran out while the student was away (phone off, tab closed) is marked and saved, so the result, certificate and feedback are ready.', 600],
     'feedback' => ['Feedback after each exam', 'The AI writes each student a short, kind note on their exam: what went well, which topics to revise and one tip for each. It shows with the result.', 600],
     'reminders' => ['Remind unpaid orders', 'One friendly email to a student whose exam fee or shop order has waited a day for payment, with the link to pay.', 3600],
@@ -448,11 +448,11 @@ function auto_job_cleanup($settings) {
         $order = shop_order_from_row($r);
         if ($order['gw_link'] !== '') {
             if (!gw_on($settings)) {
-                continue;                                  // cannot ask Razorpay: kept
+                continue;                                  // cannot ask Instamojo: kept
             }
             list($state) = gw_check_link($settings, $order);
             if ($state !== 'open') {
-                continue;                                  // paid after all, or Razorpay could not say
+                continue;                                  // paid after all, or Instamojo could not say
             }
         }
         $removed += db_run("DELETE FROM site_orders WHERE id = ? AND status = 'awaiting_payment'", [$order['id']])->rowCount();

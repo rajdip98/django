@@ -3,7 +3,7 @@
  * Used by admin.php: the wallet and online payment add-ons (pay-store.php).
  *   Wallet           every student's balance, the money in all wallets, every change; add or take money
  *                    (cash paid at the office, a prize, a correction); the wallet's settings
- *   Online payment   the Razorpay keys and webhook, "online only", a test of the keys, the payments made
+ *   Online payment   the Instamojo keys and Private Salt, "online only", a test of the keys, the payments made
  *                    online and those still open
  * Refunds are on the orders, in Shop (admin-shop.php: shop_refund). Not a page of its own.
  */
@@ -21,7 +21,7 @@ const ADMIN_PAY_ADDONS = ['wallet' => 'wallet', 'gateway' => 'gateway', 'automat
 function admin_pay_titles() {
     return [
         'wallet' => ['Wallet', 'Students add money once and pay exam fees and shop items from it in one tap. Add or take money here: cash paid at the office, a prize, a correction.'],
-        'gateway' => ['Online payment', 'Razorpay: buyers pay by UPI, card, net banking or a wallet app on Razorpay’s page, and the exam or download unlocks by itself as soon as the money arrives.'],
+        'gateway' => ['Online payment', 'Instamojo: buyers pay by UPI, card, net banking or a wallet app on Instamojo’s page, and the exam or download unlocks by itself as soon as the money arrives.'],
     ];
 }
 
@@ -79,37 +79,39 @@ function admin_pay_post($action, $settings) {
             return;
 
         case 'gw_save':
-            $id = trim((string) ($_POST['gw_key_id'] ?? ''));
+            $id = trim((string) ($_POST['gw_client_id'] ?? ''));
             if ($id !== '' && !gw_valid_key_id($id)) {
-                admin_flash('The Key ID does not look right: it starts with rzp_test_ or rzp_live_ (Razorpay Dashboard → Account & Settings → API Keys). Nothing was saved.');
+                admin_flash('The Client ID does not look right: copy it from Instamojo dashboard → API & Plugins → Generate credentials. Nothing was saved.');
                 admin_redirect(['view' => 'gateway', '#' => 'keys']);
             }
-            $secret = trim((string) ($_POST['gw_key_secret'] ?? ''));
-            $hook = trim((string) ($_POST['gw_webhook_secret'] ?? ''));
-            if (preg_match('/\s/', $secret . $hook) || strlen($secret) > 100 || strlen($hook) > 100) {
-                admin_flash('A secret has no spaces and is at most 100 letters long. Nothing was saved.');
+            $secret = trim((string) ($_POST['gw_client_secret'] ?? ''));
+            $salt = trim((string) ($_POST['gw_salt'] ?? ''));
+            if (preg_match('/\s/', $secret . $salt) || strlen($secret) > 200 || strlen($salt) > 100) {
+                admin_flash('A secret or salt has no spaces and is at most 200 letters long. Nothing was saved.');
                 admin_redirect(['view' => 'gateway', '#' => 'keys']);
             }
-            $changedKey = $id !== ($settings['gw_key_id'] ?? '');
-            $settings['gw_key_id'] = $id;
+            $mode = ($_POST['gw_mode'] ?? '') === 'live' ? 'live' : 'test';
+            $changedKey = $id !== ($settings['gw_client_id'] ?? '') || $mode !== gw_mode($settings);
+            $settings['gw_client_id'] = $id;
+            $settings['gw_mode'] = $mode;
             if ($secret !== '' || $id === '' || !empty($_POST['gw_secret_clear'])) {
-                $settings['gw_key_secret'] = $id === '' || !empty($_POST['gw_secret_clear']) ? '' : $secret;
-            } elseif ($changedKey) {
-                admin_flash('You changed the Key ID: paste its Key Secret too (each Key ID has its own). Nothing was saved.');
+                $settings['gw_client_secret'] = $id === '' || !empty($_POST['gw_secret_clear']) ? '' : $secret;
+            } elseif ($changedKey && ($settings['gw_client_secret'] ?? '') !== '') {
+                admin_flash('You changed the Client ID or the mode: paste the Client Secret that goes with it too (test and live have their own). Nothing was saved.');
                 admin_redirect(['view' => 'gateway', '#' => 'keys']);
             }
-            if ($hook !== '' || !empty($_POST['gw_hook_clear'])) {
-                $settings['gw_webhook_secret'] = !empty($_POST['gw_hook_clear']) ? '' : $hook;
+            if ($salt !== '' || !empty($_POST['gw_salt_clear'])) {
+                $settings['gw_salt'] = !empty($_POST['gw_salt_clear']) ? '' : $salt;
             }
             $settings['gw_only'] = empty($_POST['gw_only']) ? '0' : '1';
             $settings['gw_mail'] = empty($_POST['gw_mail']) ? '0' : '1';
             if (!tools_save_settings($settings)) {
                 admin_flash('contact-settings.php could not be saved: check its permissions in cPanel → File Manager.');
-            } elseif ($settings['gw_key_id'] !== '' && ($settings['gw_key_secret'] ?? '') !== '' && function_exists('curl_init')) {
+            } elseif ($settings['gw_client_id'] !== '' && ($settings['gw_client_secret'] ?? '') !== '' && function_exists('curl_init')) {
                 list($ok, $message) = gw_test($settings);
                 admin_flash('Saved. ' . ($ok ? '✓ ' : '⚠ ') . $message);
             } else {
-                admin_flash('Saved.' . ($settings['gw_key_id'] === '' ? ' Without keys, buyers cannot pay online.' : ''));
+                admin_flash('Saved.' . ($settings['gw_client_id'] === '' ? ' Without keys, buyers cannot pay online.' : ''));
             }
             admin_redirect(['view' => 'gateway', '#' => 'keys']);
             return;
@@ -126,7 +128,7 @@ function admin_pay_post($action, $settings) {
             } else {
                 $open = (int) db_value("SELECT COUNT(*) FROM site_orders WHERE status IN ('awaiting_payment', 'submitted') AND gw_link <> '' AND gw_until > ?", [time() - 86400]);
                 $paid = gw_sync_open($settings, 30);
-                admin_flash('Asked Razorpay about ' . min($open, 30) . ' open online payment(s): ' . ($paid ? $paid . ' were paid and are unlocked now.' : 'none was paid yet.'));
+                admin_flash('Asked Instamojo about ' . min($open, 30) . ' open online payment(s): ' . ($paid ? $paid . ' were paid and are unlocked now.' : 'none was paid yet.'));
             }
             admin_redirect(['view' => 'gateway', '#' => 'open']);
             return;
@@ -249,7 +251,7 @@ function admin_pay_page_wallet($csrf, $settings, $q, $page) {
                   <?= $t['ref'] !== '' ? '<br><a class="small" href="admin.php?view=shop&amp;q=' . h(rawurlencode(shop_order_code($t['ref']))) . '#orders">' . h(shop_order_code($t['ref'])) . '</a>' : '' ?></td>
                 <td class="nowrap <?= $t['amount_paise'] < 0 ? 'wallet-out' : 'wallet-in' ?>"><?= $t['amount_paise'] < 0 ? '−' . h(shop_rupees(-$t['amount_paise'])) : '+' . h(shop_rupees($t['amount_paise'])) ?></td>
                 <td class="nowrap"><?= h(shop_rupees($t['balance_paise'])) ?></td>
-                <td class="small"><?= h(['student' => 'The student', 'ai' => 'The AI', 'online' => 'Razorpay', 'admin' => 'Admin'][$t['created_by']] ?? $t['created_by']) ?></td></tr>
+                <td class="small"><?= h(['student' => 'The student', 'ai' => 'The AI', 'online' => 'Instamojo', 'admin' => 'Admin'][$t['created_by']] ?? $t['created_by']) ?></td></tr>
             <?php endforeach; ?>
             </tbody>
           </table></div>
@@ -276,17 +278,19 @@ function admin_pay_page_gateway($csrf, $settings) {
 
         <div class="grid grid-2 admin-section">
           <div class="card" id="keys">
-            <h2>Razorpay keys</h2>
+            <h2>Instamojo keys</h2>
             <form method="post" action="admin.php" autocomplete="off">
               <input type="hidden" name="csrf" value="<?= h($csrf) ?>">
-              <div class="field"><label for="g-id">Key ID</label>
-                <input id="g-id" name="gw_key_id" type="text" maxlength="60" value="<?= h($k['id']) ?>" placeholder="rzp_test_xxxxxxxxxxxxxx" spellcheck="false"></div>
-              <div class="field"><label for="g-secret">Key Secret</label>
-                <input id="g-secret" name="gw_key_secret" type="password" maxlength="100" placeholder="<?= $k['secret'] !== '' ? '(saved – leave empty to keep it)' : 'Shown once by Razorpay when you make the key' ?>" autocomplete="new-password">
-                <?php if ($k['secret'] !== ''): ?><label class="field-check small"><input type="checkbox" name="gw_secret_clear" value="1"> Remove the saved Key Secret</label><?php endif; ?></div>
-              <div class="field"><label for="g-hook">Webhook secret (recommended)</label>
-                <input id="g-hook" name="gw_webhook_secret" type="password" maxlength="100" placeholder="<?= $k['webhook'] !== '' ? '(saved – leave empty to keep it)' : 'The secret you type when you add the webhook' ?>" autocomplete="new-password">
-                <?php if ($k['webhook'] !== ''): ?><label class="field-check small"><input type="checkbox" name="gw_hook_clear" value="1"> Remove the saved webhook secret</label><?php endif; ?></div>
+              <div class="field field-check"><label><input type="radio" name="gw_mode" value="test"<?= $mode === 'test' ? ' checked' : '' ?>> Test mode (test.instamojo.com account: no real money)</label></div>
+              <div class="field field-check"><label><input type="radio" name="gw_mode" value="live"<?= $mode === 'live' ? ' checked' : '' ?>> Live mode (instamojo.com account: real payments)</label></div>
+              <div class="field"><label for="g-id">Client ID</label>
+                <input id="g-id" name="gw_client_id" type="text" maxlength="80" value="<?= h($k['id']) ?>" placeholder="From API &amp; Plugins → Generate credentials" spellcheck="false"></div>
+              <div class="field"><label for="g-secret">Client Secret</label>
+                <input id="g-secret" name="gw_client_secret" type="password" maxlength="200" placeholder="<?= $k['secret'] !== '' ? '(saved – leave empty to keep it)' : 'Shown with the Client ID' ?>" autocomplete="new-password">
+                <?php if ($k['secret'] !== ''): ?><label class="field-check small"><input type="checkbox" name="gw_secret_clear" value="1"> Remove the saved Client Secret</label><?php endif; ?></div>
+              <div class="field"><label for="g-hook">Private Salt (recommended)</label>
+                <input id="g-hook" name="gw_salt" type="password" maxlength="100" placeholder="<?= $k['webhook'] !== '' ? '(saved – leave empty to keep it)' : 'API & Plugins → Private Salt: it signs Instamojo’s webhook' ?>" autocomplete="new-password">
+                <?php if ($k['webhook'] !== ''): ?><label class="field-check small"><input type="checkbox" name="gw_salt_clear" value="1"> Remove the saved Private Salt</label><?php endif; ?></div>
               <div class="field field-check"><label><input type="checkbox" name="gw_only" value="1"<?= ($settings['gw_only'] ?? '0') === '1' ? ' checked' : '' ?>> Online only: hide “pay by UPI and send the UTR” while online payment works</label></div>
               <div class="field field-check"><label><input type="checkbox" name="gw_mail" value="1"<?= ($settings['gw_mail'] ?? '1') !== '0' ? ' checked' : '' ?>> Email the admins about each online payment (<?= h(shop_admin_emails($settings) ?: 'no admin email set') ?>)</label></div>
               <button class="btn btn-primary" name="action" value="gw_save">Save<?= function_exists('curl_init') ? ' and test the keys' : '' ?></button>
@@ -295,29 +299,27 @@ function admin_pay_page_gateway($csrf, $settings) {
             <form method="post" action="admin.php" style="margin-top:10px"><input type="hidden" name="csrf" value="<?= h($csrf) ?>">
               <button class="btn btn-ghost btn-sm" name="action" value="gw_test">Test the keys again</button></form>
             <?php endif; ?>
-            <p class="small muted" style="margin-top:12px">The keys stay in the private settings file, never on the website. The Key Secret is never shown again here.</p>
+            <p class="small muted" style="margin-top:12px">The keys stay in the private settings file, never on the website. The Client Secret and Private Salt are never shown again here.</p>
           </div>
           <div class="card">
             <h2>Set it up (10 minutes)</h2>
             <ol class="small admin-steps">
-              <li>Make a free account at <strong>razorpay.com</strong>. Test mode works at once; for real payments Razorpay first checks your business (KYC).</li>
-              <li>Razorpay Dashboard → <strong>Account &amp; Settings → API Keys</strong> → Generate key. Paste the <strong>Key ID</strong> and <strong>Key Secret</strong> here and press Save: the page says whether they work.</li>
-              <li>Recommended: Dashboard → <strong>Account &amp; Settings → Webhooks</strong> → Add new webhook:
-                <br>URL: <code class="admin-copy"><?= h($hookUrl) ?></code>
-                <br>Secret: make up a long password, and paste the same here as the webhook secret.
-                <br>Events: <strong>payment_link.paid</strong> (and payment_link.expired, payment_link.cancelled).
-                <br>Then a payment is unlocked even if the buyer closes the page before coming back.</li>
-              <li>Test: turn the add-on on, open an exam with a fee or a shop item as a student, and press <strong>Pay online</strong>. On Razorpay’s test page use a test card or the test UPI ID <code>success@razorpay</code> (Razorpay docs: “Test Card Details”).</li>
-              <li>Going live: after Razorpay approves your account, make <strong>Live</strong> keys (rzp_live_…) and paste them here. Make a live webhook too: test and live have their own.</li>
+              <li>Make a free account at <strong>instamojo.com</strong>. To try it first without real money, make a separate account at <strong>test.instamojo.com</strong>; for real payments Instamojo first checks your business (KYC).</li>
+              <li>Instamojo dashboard → <strong>API &amp; Plugins</strong> → Generate credentials (choose a platform such as “Website”). Paste the <strong>Client ID</strong> and <strong>Client Secret</strong> here, pick Test or Live to match the account, and press Save: the page says whether they work.</li>
+              <li>Recommended: from the same page copy the <strong>Private Salt</strong> and paste it here. Instamojo then signs its messages to
+                <br><code class="admin-copy"><?= h($hookUrl) ?></code>
+                <br>(each payment tells Instamojo this address by itself: there is nothing to set up there), so a payment is unlocked even if the buyer closes the page before coming back.</li>
+              <li>Test: turn the add-on on, open an exam with a fee or a shop item as a student, and press <strong>Pay online</strong>. On Instamojo’s test page use the test card or test details Instamojo’s documentation gives for test.instamojo.com.</li>
+              <li>Going live: after Instamojo approves your account, make credentials on the live dashboard, paste them here and choose <strong>Live</strong>.</li>
             </ol>
-            <p class="small muted">Each payment makes a Razorpay <strong>payment link</strong> for the order. The order is unlocked only after the website asks Razorpay’s API that the link was paid in full; what a browser sends back is never trusted on its own. Razorpay charges its fee per payment (see razorpay.com/pricing).</p>
+            <p class="small muted">Each payment makes an Instamojo <strong>payment request</strong> for the order (the buyer can pay it for 2 days). The order is unlocked only after the website asks Instamojo’s API that it was paid in full; what a browser sends back is never trusted on its own. Instamojo charges its fee per payment (see instamojo.com/pricing).</p>
           </div>
         </div>
 
         <div class="admin-section" id="open">
           <div class="admin-head"><h2>Started, not paid yet</h2>
-            <?php if ($open && $ready): ?><form method="post" action="admin.php"><input type="hidden" name="csrf" value="<?= h($csrf) ?>"><button class="btn btn-ghost btn-sm" name="action" value="gw_sync" data-busy="Asking Razorpay…">Ask Razorpay about them now</button></form><?php endif; ?></div>
-          <?php if (!$open): ?><p class="muted">None. When a buyer goes to Razorpay’s page and has not paid yet, the order shows here.</p><?php else: ?>
+            <?php if ($open && $ready): ?><form method="post" action="admin.php"><input type="hidden" name="csrf" value="<?= h($csrf) ?>"><button class="btn btn-ghost btn-sm" name="action" value="gw_sync" data-busy="Asking Instamojo…">Ask Instamojo about them now</button></form><?php endif; ?></div>
+          <?php if (!$open): ?><p class="muted">None. When a buyer goes to Instamojo’s page and has not paid yet, the order shows here.</p><?php else: ?>
           <div class="admin-table" tabindex="0"><table>
             <thead><tr><th>Order made</th><th>Order</th><th>Buyer</th><th>Item</th><th>Amount</th><th>Payment page until</th></tr></thead>
             <tbody>
@@ -329,7 +331,7 @@ function admin_pay_page_gateway($csrf, $settings) {
             <?php endforeach; ?>
             </tbody>
           </table></div>
-          <p class="small muted"><?= site_addon('automation', $settings) ? 'The AI automation asks Razorpay about these every few minutes.' : 'Turn on the AI automation (Administrator → Add-ons) to have these checked every few minutes.' ?></p>
+          <p class="small muted"><?= site_addon('automation', $settings) ? 'The AI automation asks Instamojo about these every few minutes.' : 'Turn on the AI automation (Administrator → Add-ons) to have these checked every few minutes.' ?></p>
           <?php endif; ?>
         </div>
 
@@ -337,7 +339,7 @@ function admin_pay_page_gateway($csrf, $settings) {
           <div class="admin-head"><h2>Paid online</h2><a href="admin.php?view=reports&amp;report=payments">Payment report →</a></div>
           <?php if (!$paid): ?><p class="muted">No online payments yet.</p><?php else: ?>
           <div class="admin-table" tabindex="0"><table>
-            <thead><tr><th>Paid</th><th>Order</th><th>Buyer</th><th>Item</th><th>Amount</th><th>Razorpay</th><th>Status</th></tr></thead>
+            <thead><tr><th>Paid</th><th>Order</th><th>Buyer</th><th>Item</th><th>Amount</th><th>Instamojo</th><th>Status</th></tr></thead>
             <tbody>
             <?php foreach ($paid as $o): ?>
               <tr><td class="nowrap"><?= h(substr($o['decided_at'], 0, 16)) ?></td><td class="nowrap"><a href="admin.php?view=shop&amp;q=<?= h(rawurlencode(shop_order_code($o['id']))) ?>#orders"><?= h(shop_order_code($o['id'])) ?></a></td>
@@ -348,7 +350,7 @@ function admin_pay_page_gateway($csrf, $settings) {
             <?php endforeach; ?>
             </tbody>
           </table></div>
-          <p class="small muted">To give money back, open the order in Shop → All orders and press “Refund to bank” (Razorpay sends it back in 5–7 working days) or “Refund to wallet”.</p>
+          <p class="small muted">To give money back, open the order in Shop → All orders and press “Refund to bank” (Instamojo sends it back to the buyer’s account; banks take 5–7 working days) or “Refund to wallet”.</p>
           <?php endif; ?>
         </div>
 <?php

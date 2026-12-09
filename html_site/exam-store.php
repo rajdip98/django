@@ -410,7 +410,7 @@ function exam_fee_start($exam, $student, $settings) {
         }
         return [$order, ''];
     }
-    if (!shop_pay_open($settings)) {                   // UPI, online (Razorpay) or the wallet (pay-store.php)
+    if (!shop_pay_open($settings)) {                   // UPI, online (Instamojo) or the wallet (pay-store.php)
         return [null, 'Payments are not open right now (the school has not set up payments yet). Please try again later.'];
     }
     $id = store_id(12);

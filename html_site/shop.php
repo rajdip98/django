@@ -140,7 +140,7 @@ if ($product) {
         <ol>
           <li>Press <strong>Buy</strong> (log in first).</li>
           <?php if ($payMethods['online'] || $payMethods['wallet']): ?>
-          <li><?= $payMethods['online'] ? 'Pay online on Razorpay’s secure page (UPI, card or net banking)' : '' ?><?= $payMethods['online'] && $payMethods['wallet'] ? ', or ' : '' ?><?= $payMethods['wallet'] ? ($payMethods['online'] ? 'from' : 'Pay from') . ' your wallet in one tap' : '' ?>: the download opens at once.</li>
+          <li><?= $payMethods['online'] ? 'Pay online on Instamojo’s secure page (UPI, card or net banking)' : '' ?><?= $payMethods['online'] && $payMethods['wallet'] ? ', or ' : '' ?><?= $payMethods['wallet'] ? ($payMethods['online'] ? 'from' : 'Pay from') . ' your wallet in one tap' : '' ?>: the download opens at once.</li>
           <?php endif; ?>
           <?php if ($payMethods['upi']): ?>
           <li><?= $payMethods['online'] || $payMethods['wallet'] ? 'Or scan' : 'Scan' ?> the QR code with your UPI app, pay the exact amount, then type the 12-digit <strong>UTR</strong> (UPI reference number) and add a screenshot of the payment.</li>

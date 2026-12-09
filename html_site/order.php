@@ -3,7 +3,7 @@
  * One order of the shop (shop-store.php), for the student who made it:
  *   waiting for payment   the ways to pay that are open (pay-store.php: pay_methods):
  *                           the wallet   one tap, when it holds enough
- *                           online       Razorpay's payment page (order.php?id=…&pay=online&t=…); Razorpay
+ *                           online       Instamojo's payment page (order.php?id=…&pay=online&t=…); Instamojo
  *                                        sends the buyer back here and the payment is checked with its API
  *                           UPI          the QR code, UPI ID and amount; then the form for the UTR and a screenshot
  *   payment sent          "being checked" (the UTR can still be corrected until the admin decides)
@@ -22,7 +22,7 @@ $settings = contact_settings();
 $student = student_current();
 $id = (string) ($_POST['id'] ?? $_GET['id'] ?? $_GET['qr'] ?? '');
 
-/* Asking Razorpay about an order's payment: at most every GW_CHECK_SECONDS for one visitor. */
+/* Asking Instamojo about an order's payment: at most every GW_CHECK_SECONDS for one visitor. */
 function order_may_check($orderId) {
     $key = 'gw_checked_' . $orderId;
     if (time() - (int) ($_SESSION[$key] ?? 0) < GW_CHECK_SECONDS) {
@@ -38,16 +38,16 @@ function order_pay_token($orderId) {
     return substr(hash_hmac('sha256', 'pay-online|' . $orderId, (string) $_SESSION['csrf']), 0, 32);
 }
 
-// Back from Razorpay's payment page: Razorpay adds the payment's details, signed with the Key Secret.
-// The order is unlocked only by what Razorpay's API says (gw_check_link); this address is only the hint.
-if (isset($_GET['razorpay_payment_link_id']) && preg_match('/^[a-f0-9]{24}$/', $id)) {
+// Back from Instamojo's payment page: Instamojo adds payment_id, payment_status and payment_request_id.
+// The order is unlocked only by what Instamojo's API says (gw_check_link); this address is only the hint,
+// so a visitor may make the website ask at most every GW_CHECK_SECONDS.
+if (isset($_GET['payment_request_id']) && preg_match('/^[a-f0-9]{24}$/', $id)) {
     try {
         $back = shop_order($id);
-        $linkId = (string) $_GET['razorpay_payment_link_id'];
+        $requestId = (string) $_GET['payment_request_id'];
         $mine = $back && $student && $back['email'] === strtolower($student['email']);
-        $signed = gw_callback_signature_ok($settings, $_GET) === true;
-        if ($back && gw_on($settings) && ($signed || ($mine && $linkId === $back['gw_link'] && order_may_check($back['id'])))) {
-            list($state, $message) = gw_check_link($settings, $back, $linkId);
+        if ($back && gw_on($settings) && gw_valid_request_id($requestId) && order_may_check($back['id'])) {
+            list($state, $message) = gw_check_link($settings, $back, $requestId);
             if ($mine) {
                 site_flash(($state === 'paid' ? '✓ ' : '') . $message);
             }
@@ -109,7 +109,7 @@ try {
         shop_stream_file($file, shop_clean_file_name($product['file_name']));
     }
 
-    // "Pay online": a link (not a form), so the browser may go on to Razorpay's page.
+    // "Pay online": a link (not a form), so the browser may go on to Instamojo's page.
     if (isset($_GET['pay']) && $_GET['pay'] === 'online') {
         if (!hash_equals(order_pay_token($order['id']), (string) ($_GET['t'] ?? ''))) {
             site_flash('That link had expired. Please press “Pay online” again.');
@@ -245,13 +245,13 @@ page_start('Order ' . $code, $isExam ? 'exams' : ($isTopup ? 'account' : 'shop')
       <?php if ($methods['online']): ?>
       <div class="card pay-way" id="pay-online">
         <h2>💳 Pay online</h2>
-        <p>Pay with <strong>UPI, a debit or credit card, net banking or a wallet app</strong> on Razorpay’s secure page. You come back here when you have paid,
+        <p>Pay with <strong>UPI, a debit or credit card, net banking or a wallet app</strong> on Instamojo’s secure page. You come back here when you have paid,
           and <?= h(shop_unlocks($order)) ?> opens at once: there is no UTR to type.</p>
         <p><a class="btn btn-primary" href="order.php?id=<?= h($order['id']) ?>&amp;pay=online&amp;t=<?= h(order_pay_token($order['id'])) ?>" data-busy="Opening the payment page…">Pay <?= h($amount) ?> online</a></p>
         <?php if (gw_mode($settings) === 'test'): ?><p class="small muted">Test mode: no real money is taken.</p><?php endif; ?>
         <?php if ($order['gw_link'] !== ''): ?>
         <form method="post" action="order.php" class="pay-check"><?= site_csrf_field() ?><input type="hidden" name="action" value="check"><input type="hidden" name="id" value="<?= h($order['id']) ?>">
-          <span class="small muted">Paid online but this page did not change?</span> <button class="btn btn-ghost btn-sm" type="submit" data-busy="Asking Razorpay…">Check my payment</button></form>
+          <span class="small muted">Paid online but this page did not change?</span> <button class="btn btn-ghost btn-sm" type="submit" data-busy="Asking Instamojo…">Check my payment</button></form>
         <?php endif; ?>
       </div>
       <?php endif; ?>

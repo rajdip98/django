@@ -27,7 +27,7 @@
 --   site_certificates    Certificates (Admin → Certificates). Anyone can check one at certificate.php with its code.
 --   site_replies         Replies to contact messages: the AI's drafts and the emails sent.
 --   site_products        Shop items: e-books, notes and question banks (Admin → Shop).
---   site_orders          Shop orders and exam fees. The download or exam opens only when the payment is approved (by the admin, by the AI when every check passed, from the wallet, or online when Razorpay confirms it).
+--   site_orders          Shop orders and exam fees. The download or exam opens only when the payment is approved (by the admin, by the AI when every check passed, from the wallet, or online when Instamojo confirms it).
 --   site_wallets         The wallet (Admin → Wallet): what each student has in it.
 --   site_wallet_tx       Every change to a wallet: money added, spent, given back or changed by the admin.
 --   site_auto_log        What the AI automation did by itself (Admin → AI Automation → Activity).
@@ -288,7 +288,7 @@ CREATE TABLE IF NOT EXISTS `site_products` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Shop items: e-books, notes and question banks (Admin → Shop).';
 
 -- -------------------------------------------------------------------------------------
--- site_orders: Shop orders and exam fees. The download or exam opens only when the payment is approved (by the admin, by the AI when every check passed, from the wallet, or online when Razorpay confirms it).
+-- site_orders: Shop orders and exam fees. The download or exam opens only when the payment is approved (by the admin, by the AI when every check passed, from the wallet, or online when Instamojo confirms it).
 -- -------------------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS `site_orders` (
   `id` VARCHAR(24) NOT NULL COMMENT 'Order id (order.php?id=…; shown as SC-XXXXXXXX)',
@@ -313,18 +313,18 @@ CREATE TABLE IF NOT EXISTS `site_orders` (
   `shot_hash` VARCHAR(64) NOT NULL DEFAULT '' COMMENT 'SHA-256 of the screenshot (the same picture cannot pay for two orders)',
   `decided_by` VARCHAR(10) NOT NULL DEFAULT '' COMMENT 'admin, ai (approved by the AI when every check passed), wallet or online (paid through the payment gateway)',
   `ai_checks` VARCHAR(2000) NOT NULL DEFAULT '' COMMENT 'The checks for approval by the AI, one per line (✓ passed, ✗ failed)',
-  `pay_method` VARCHAR(10) NOT NULL DEFAULT '' COMMENT 'How it was paid: empty = UPI with the UTR, wallet, or online (Razorpay)',
-  `gw_link` VARCHAR(40) NOT NULL DEFAULT '' COMMENT 'The Razorpay payment link (plink_…) made for this order',
+  `pay_method` VARCHAR(10) NOT NULL DEFAULT '' COMMENT 'How it was paid: empty = UPI with the UTR, wallet, or online (Instamojo)',
+  `gw_link` VARCHAR(40) NOT NULL DEFAULT '' COMMENT 'The Instamojo payment request made for this order',
   `gw_url` VARCHAR(255) NOT NULL DEFAULT '' COMMENT 'The page the buyer pays on',
-  `gw_until` BIGINT NOT NULL DEFAULT 0 COMMENT 'When that payment link expires (Unix time)',
-  `gw_payment` VARCHAR(40) NOT NULL DEFAULT '' COMMENT 'The Razorpay payment (pay_…) that paid the order',
+  `gw_until` BIGINT NOT NULL DEFAULT 0 COMMENT 'When that payment request expires (Unix time)',
+  `gw_payment` VARCHAR(40) NOT NULL DEFAULT '' COMMENT 'The Instamojo payment (its payment ID) that paid the order',
   `refunded_paise` INTEGER NOT NULL DEFAULT 0 COMMENT 'Money given back, in paise (to the wallet or the bank)',
   `reminded` SMALLINT NOT NULL DEFAULT 0 COMMENT '1 = the AI automation reminded the buyer to pay',
   PRIMARY KEY (`id`),
   KEY `site_orders_email` (`email`),
   KEY `site_orders_utr` (`utr`),
   KEY `site_orders_status` (`status`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Shop orders and exam fees. The download or exam opens only when the payment is approved (by the admin, by the AI when every check passed, from the wallet, or online when Razorpay confirms it).';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Shop orders and exam fees. The download or exam opens only when the payment is approved (by the admin, by the AI when every check passed, from the wallet, or online when Instamojo confirms it).';
 
 -- -------------------------------------------------------------------------------------
 -- site_wallets: The wallet (Admin → Wallet): what each student has in it.

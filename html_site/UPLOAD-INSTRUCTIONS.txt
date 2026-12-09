@@ -53,8 +53,8 @@ Pages
   order.php       An order or an exam fee: pay by UPI QR code, send the UTR;
                   once the admin has approved the payment, download the item
                   or start the exam. With the add-ons on: "Pay online"
-                  (Razorpay) and "Pay from your wallet"
-  payment-webhook.php   Razorpay tells the website here that a payment was
+                  (Instamojo) and "Pay from your wallet"
+  payment-webhook.php   Instamojo tells the website here that a payment was
                   made (only with the online payment add-on; see below)
   cron.php        Starts the AI automation's jobs from cPanel → Cron Jobs
                   (only with the AI automation add-on; see below)
@@ -275,38 +275,37 @@ Wallet (add-on, off at first)
      money back into the wallet at once (an online payment can also go
      "Refund to bank").
 
-Online payment with Razorpay (add-on, off at first)
----------------------------------------------------
-Buyers pay by UPI, card or net banking on Razorpay's page, and the exam or
-download opens by itself as soon as Razorpay confirms the money: nobody has
-to check a UTR. (Razorpay keeps a fee per payment: razorpay.com/pricing.)
-  1. Make an account at razorpay.com. Test mode works at once; for real money
-     Razorpay first checks your business (KYC).
-  2. Razorpay Dashboard → Account & Settings → API Keys → Generate key
-     (in Test mode first: the Key ID starts rzp_test_).
+Online payment with Instamojo (add-on, off at first)
+----------------------------------------------------
+Buyers pay by UPI, card or net banking on Instamojo's page, and the exam or
+download opens by itself as soon as Instamojo confirms the money: nobody has
+to check a UTR. (Instamojo keeps a fee per payment: instamojo.com/pricing.)
+  1. Make an account at instamojo.com; for real money Instamojo first checks
+     your business (KYC). To try it without real money, also make a test
+     account at test.instamojo.com (it has its own keys).
+  2. Instamojo dashboard → API & Plugins → Generate credentials (platform:
+     Website). You get a Client ID and a Client Secret. The same page shows
+     the Private Salt.
   3. Website admin → Administrator → Addons → Online payment → On.
-     Admin → Shop → Online payment: paste the Key ID and Key Secret → Save.
-     The page says at once whether the keys work. They are kept in the
-     private settings file, never on the website.
-  4. Webhook (recommended): Razorpay Dashboard → Account & Settings →
-     Webhooks → Add new webhook:
-       URL:    https://studentcartonline.in/payment-webhook.php
-       Secret: make up a long password; type the same in Admin → Shop →
-               Online payment → "Webhook secret"
-       Events: payment_link.paid (and payment_link.expired,
-               payment_link.cancelled)
-     Then a payment opens the order even when the buyer closes the page
-     before coming back to the website.
-  5. Test: as a student, open a shop item or an exam with a fee → "Pay
-     online". On Razorpay's test page use the test UPI ID success@razorpay
-     or a test card (Razorpay docs: "Test Card Details").
-  6. Going live: when Razorpay approves your account, make Live keys
-     (rzp_live_...) and paste them in step 3, and add a live webhook too.
+     Admin → Shop → Online payment: choose Test or Live (the account the
+     keys come from), paste the Client ID, the Client Secret and the
+     Private Salt → Save. The page says at once whether the keys work.
+     They are kept in the private settings file, never on the website.
+  4. Webhook: nothing to set up. Each payment tells Instamojo the address
+       https://studentcartonline.in/payment-webhook.php
+     and Instamojo calls it when the payment is made, signed with the
+     Private Salt. Then a payment opens the order even when the buyer
+     closes the page before coming back to the website.
+  5. Test: with the test account's keys and Test mode, as a student open a
+     shop item or an exam with a fee → "Pay online", and pay on Instamojo's
+     test page with the test details Instamojo's documentation gives.
+  6. Going live: make credentials on the live instamojo.com dashboard,
+     paste them in step 3 and choose Live.
   "Online only" (same page) hides the UPI QR code, so every buyer pays
-  through Razorpay. An order is opened only after the website asked
-  Razorpay's own API that it was paid in full: what a browser sends back is
-  never trusted by itself. Refunds: Admin → Shop → All orders → "Refund to
-  bank" (through Razorpay) or "Refund to wallet" on the order.
+  through Instamojo. An order is opened only after the website asked
+  Instamojo's own API that it was paid in full: what a browser sends back
+  is never trusted by itself. Refunds: Admin → Shop → All orders → "Refund
+  to bank" (through Instamojo) or "Refund to wallet" on the order.
   Needs PHP's curl extension (cPanel → Select PHP Version → Extensions);
   almost every hosting has it on.
 
@@ -315,7 +314,7 @@ AI automation (add-on, off at first)
 Website admin → Administrator → Addons → AI automation → On. Then the website
 does its routine work by itself, and Admin → AI Automation shows each job
 with a switch, "Run now" and "What the AI did" (a log of everything):
-  Check online payments     asks Razorpay about buyers who paid online but
+  Check online payments     asks Instamojo about buyers who paid online but
                             did not come back to the website
   Finish exams left open    marks exams whose time ran out while the
                             student was away, so results are ready
@@ -415,7 +414,7 @@ ADMIN (admin.html, the main admin leaves the email empty): the menu on the
   Import: students, parents or teachers from a CSV file (Excel → Save as CSV).
   Permission: what each teacher role may use. Addons: turn the shop, study
   library, notice board, parent portal or self-registration off and on, and
-  the wallet, online payment (Razorpay) and AI automation, which start off.
+  the wallet, online payment (Instamojo) and AI automation, which start off.
 TEACHERS (admin.html with their email): the teacher's panel – Online Exam,
   Student, Parents, Teacher, Subject, Message, Announcement, Report, Study
   Library (upload PDFs of books, notes and question banks), Certificates and
