@@ -1,6 +1,6 @@
 -- =====================================================================================
 -- Student Cart Online (studentcartonline.in) – the website's database "student2_exam_portal"
--- MySQL / MariaDB, schema version 13, no data yet.
+-- MySQL / MariaDB, schema version 14, no data yet.
 -- =====================================================================================
 -- Made by html_site/db-export.php from html_site/site-db.php; write it again after changing the tables.
 --
@@ -26,7 +26,7 @@
 --   site_registrations   Every registration form sent (a copy, kept even if the account is removed).
 --   site_certificates    Certificates (Admin → Certificates). Anyone can check one at certificate.php with its code.
 --   site_replies         Replies to contact messages: the AI's drafts and the emails sent.
---   site_products        Shop items: e-books, notes and question banks (Admin → Shop).
+--   site_products        Shop items: e-books, notes, question banks and video courses (Admin → Shop, Admin → Video courses).
 --   site_orders          Shop orders and exam fees. The download or exam opens only when the payment is approved (by the admin, by the AI when every check passed, from the wallet, or online when Instamojo confirms it).
 --   site_wallets         The wallet (Admin → Wallet): what each student has in it.
 --   site_wallet_tx       Every change to a wallet: money added, spent, given back or changed by the admin.
@@ -62,7 +62,7 @@ CREATE TABLE IF NOT EXISTS `site_meta` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='The database''s own notes: its version (schema), when it was made, the next exam number.';
 
 INSERT IGNORE INTO `site_meta` (`name`, `value`) VALUES
-('schema', '13');
+('schema', '14');
 
 -- -------------------------------------------------------------------------------------
 -- site_students: Student accounts (register.php). Students log in with their email and password.
@@ -267,11 +267,11 @@ CREATE TABLE IF NOT EXISTS `site_replies` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Replies to contact messages: the AI''s drafts and the emails sent.';
 
 -- -------------------------------------------------------------------------------------
--- site_products: Shop items: e-books, notes and question banks (Admin → Shop).
+-- site_products: Shop items: e-books, notes, question banks and video courses (Admin → Shop, Admin → Video courses).
 -- -------------------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS `site_products` (
   `id` VARCHAR(20) NOT NULL,
-  `kind` VARCHAR(20) NOT NULL COMMENT 'ebook, notes or questionbank',
+  `kind` VARCHAR(20) NOT NULL COMMENT 'ebook, notes, questionbank or video',
   `title` VARCHAR(200) NOT NULL,
   `description` TEXT NOT NULL,
   `class_level` VARCHAR(40) NOT NULL DEFAULT '',
@@ -282,11 +282,13 @@ CREATE TABLE IF NOT EXISTS `site_products` (
   `file_size` BIGINT NOT NULL COMMENT 'Bytes',
   `pages` VARCHAR(20) NOT NULL DEFAULT '',
   `published` SMALLINT NOT NULL COMMENT '1 = on sale',
+  `cover` VARCHAR(64) NOT NULL DEFAULT '' COMMENT 'Cover photo in contact-messages/shop/covers ('''' = none)',
+  `duration_minutes` INTEGER NOT NULL DEFAULT 0 COMMENT 'Running time of a video course, in minutes (30–180)',
   `sort_order` INTEGER NOT NULL COMMENT 'Smaller first in the shop',
   `created_at` DATETIME NOT NULL,
   `updated_at` DATETIME NOT NULL,
   PRIMARY KEY (`id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Shop items: e-books, notes and question banks (Admin → Shop).';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Shop items: e-books, notes, question banks and video courses (Admin → Shop, Admin → Video courses).';
 
 -- -------------------------------------------------------------------------------------
 -- site_orders: Shop orders and exam fees. The download or exam opens only when the payment is approved (by the admin, by the AI when every check passed, from the wallet, or online when Instamojo confirms it).

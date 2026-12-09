@@ -1,6 +1,7 @@
 <?php
 /*
- * The shop: e-books, notes and question banks (shop-store.php). Anyone can look; buying needs an
+ * The shop: e-books, notes, question banks and video courses (shop-store.php). shop.php?cover=<id> sends
+ * an item's cover photo. A video course plays only on the order page of a paid order (order.php). Anyone can look; buying needs an
  * account. "Buy" makes an order and opens its payment page (order.php): nothing is downloaded
  * before the admin has approved the payment.
  */
@@ -19,6 +20,11 @@ if (!site_addon('shop', $settings)) {
 }
 
 try {
+    if (isset($_GET['cover'])) {                         // an item's cover photo (items on sale, and items someone bought)
+        $p = shop_product((string) $_GET['cover']);
+        $shown = $p && ($p['published'] || db_value("SELECT COUNT(*) FROM site_orders WHERE product_id = ? AND status = 'approved'", [$p['id']]));
+        shop_send_image($shown ? shop_path('covers', $p['cover']) : null);
+    }
     if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') === 'buy') {
         $id = (string) ($_POST['id'] ?? '');
         if (!preg_match('/^[a-f0-9]{16}$/', $id)) {       // not an item of the shop: back to the list (never into an address)
@@ -88,7 +94,7 @@ function shop_button($p, $mine, $big = false) {
     $o = $mine[$p['id']] ?? null;
     $size = $big ? '' : ' btn-sm';
     if ($o && $o['status'] === 'approved') {
-        return '<a class="btn btn-primary' . $size . '" href="order.php?id=' . h($o['id']) . '">⬇ Download</a>';
+        return '<a class="btn btn-primary' . $size . '" href="order.php?id=' . h($o['id']) . '">' . (shop_is_video($p) ? '▶ Watch' : '⬇ Download') . '</a>';
     }
     if ($o && $o['status'] === 'submitted') {
         return '<a class="btn btn-ghost' . $size . '" href="order.php?id=' . h($o['id']) . '">Payment being checked</a>';
@@ -99,6 +105,14 @@ function shop_button($p, $mine, $big = false) {
     return '<form method="post" action="shop.php" class="inline-form">' . site_csrf_field() .
            '<input type="hidden" name="action" value="buy"><input type="hidden" name="id" value="' . h($p['id']) . '">' .
            '<button class="btn btn-primary' . $size . '" type="submit">Buy for ' . h(shop_rupees($p['price_paise'])) . '</button></form>';
+}
+
+/* An item's cover photo (or, for a video course without one, a plain play sign). */
+function shop_cover($p, $class = 'shop-cover') {
+    if ($p['cover'] !== '') {
+        return '<img class="' . $class . '" src="shop.php?cover=' . h($p['id']) . '" alt="" loading="lazy" width="640" height="360">';
+    }
+    return shop_is_video($p) ? '<div class="' . $class . ' shop-cover-none" aria-hidden="true">▶</div>' : '';
 }
 
 function shop_tags($p) {
@@ -123,14 +137,25 @@ if ($product) {
     <section class="section"><div class="container narrow">
       <?php if ($flash): ?><p class="notice notice-info" role="status"><?= h($flash) ?></p><?php endif; ?>
       <div class="card shop-detail">
+        <?php $isVideo = shop_is_video($product); $bought = ($mine[$product['id']]['status'] ?? '') === 'approved'; ?>
+        <?php if ($isVideo): ?>
+        <div class="course-locked-player"><?= shop_cover($product, 'shop-cover shop-cover-big') ?>
+          <?php if ($bought): ?><a class="course-play" href="order.php?id=<?= h($mine[$product['id']]['id']) ?>" aria-label="Watch the course">▶</a>
+          <?php else: ?><span class="course-lock">🔒 Buy the course to watch it</span><?php endif; ?></div>
+        <?php else: ?><?= shop_cover($product, 'shop-cover shop-cover-big') ?><?php endif; ?>
         <div><?= shop_tags($product) ?></div>
         <p class="shop-price"><?= h(shop_rupees($product['price_paise'])) ?></p>
         <?php if ($product['description'] !== ''): ?><p><?= nl2br(h($product['description'])) ?></p><?php endif; ?>
         <ul class="shop-facts">
+          <?php if ($isVideo): ?>
+          <li>🎬 Video course: <?= h(shop_duration_text($product['duration_minutes'])) ?> of video</li>
+          <li>📺 Watch on this website, on a phone or a computer, as often as you like</li>
+          <?php else: ?>
           <li>📄 File: <?= h(strtoupper(pathinfo($product['file_name'], PATHINFO_EXTENSION)) ?: 'file') ?>, <?= h(shop_size_text($product['file_size'])) ?></li>
-          <?php if ($product['pages'] !== ''): ?><li>📑 <?= h($product['pages']) ?> pages</li><?php endif; ?>
+          <?php endif; ?>
+          <?php if ($product['pages'] !== '' && !$isVideo): ?><li>📑 <?= h($product['pages']) ?> pages</li><?php endif; ?>
           <?php if ($payWays !== ''): ?><li>💳 <?= h($payWays) ?></li><?php endif; ?>
-          <li>✅ <?= pay_online_on($settings) || wallet_on($settings) ? 'The download opens as soon as your payment is confirmed' : 'The download opens after we check your payment' ?></li>
+          <li>✅ <?= ($isVideo ? 'The course' : 'The download') . (pay_online_on($settings) || wallet_on($settings) ? ' opens as soon as your payment is confirmed' : ' opens after we check your payment') ?></li>
         </ul>
         <?= shop_button($product, $mine, true) ?>
         <?php if (!$student): ?><p class="small muted" style="margin-top:12px">You need a free account to buy: <a href="student.php?action=login&amp;next=<?= h(rawurlencode('shop.php?id=' . $product['id'])) ?>">log in</a> or <a href="register.html">register</a>.</p><?php endif; ?>
@@ -141,11 +166,11 @@ if ($product) {
           <li>Press <strong>Buy</strong> (log in first).</li>
           <?php $gateways = array_keys(array_filter(['Instamojo' => $payMethods['online'], 'PhonePe' => $payMethods['phonepe']])); $online = (bool) $gateways; ?>
           <?php if ($online || $payMethods['wallet']): ?>
-          <li><?= $online ? 'Pay online on ' . h(implode(' or ', $gateways)) . '’s secure page (UPI, card or net banking)' : '' ?><?= $online && $payMethods['wallet'] ? ', or ' : '' ?><?= $payMethods['wallet'] ? ($online ? 'from' : 'Pay from') . ' your wallet in one tap' : '' ?>: the download opens at once.</li>
+          <li><?= $online ? 'Pay online on ' . h(implode(' or ', $gateways)) . '’s secure page (UPI, card or net banking)' : '' ?><?= $online && $payMethods['wallet'] ? ', or ' : '' ?><?= $payMethods['wallet'] ? ($online ? 'from' : 'Pay from') . ' your wallet in one tap' : '' ?>: it opens at once.</li>
           <?php endif; ?>
           <?php if ($payMethods['upi']): ?>
           <li><?= $online || $payMethods['wallet'] ? 'Or scan' : 'Scan' ?> the QR code with your UPI app, pay the exact amount, then type the 12-digit <strong>UTR</strong> (UPI reference number) and add a screenshot of the payment.</li>
-          <li>We check a UPI payment. When it is approved you get an email, and the download opens in <strong>My account</strong>.</li>
+          <li>We check a UPI payment. When it is approved you get an email, and it opens in <strong>My account</strong>.</li>
           <?php endif; ?>
         </ol>
         <p class="small muted">Questions about a payment? <a href="contact.html">Contact us</a>. If a download does not work, press “The download does not work” on your order and your money comes back (see our <a href="refund.html">refund policy</a>).</p>
@@ -156,12 +181,12 @@ if ($product) {
     exit;
 }
 
-$kindWords = ['ebook' => 'E-books', 'notes' => 'Notes', 'questionbank' => 'Question banks'];
+$kindWords = ['ebook' => 'E-books', 'notes' => 'Notes', 'questionbank' => 'Question banks', 'video' => 'Video courses'];
 page_start('Shop', 'shop', '', isset($kindWords[$kind])
     ? $kindWords[$kind] . ' for your class and subject from Student Cart Online: pay securely and download at once.' : ''); ?>
     <section class="page-head"><div class="container">
-      <h1>E-books, notes &amp; question banks</h1>
-      <p>Study material for your exams. Pay securely<?= pay_online_on($settings) ? ' online' : ' with UPI' ?>; your download opens as soon as the payment is confirmed.</p>
+      <h1><?= $kind === 'video' ? 'Video courses' : 'E-books, notes, question banks &amp; video courses' ?></h1>
+      <p><?= $kind === 'video' ? 'Long video lessons, from 30 minutes to 3 hours. ' : 'Study material for your exams. ' ?>Pay securely<?= pay_online_on($settings) ? ' online' : ' with UPI' ?><?= wallet_on($settings) ? ' or from your wallet' : '' ?>; it opens as soon as the payment is confirmed.</p>
     </div></section>
     <section class="section"><div class="container">
       <?php if ($flash): ?><p class="notice notice-info" role="status"><?= h($flash) ?></p><?php endif; ?>
@@ -176,21 +201,22 @@ page_start('Shop', 'shop', '', isset($kindWords[$kind])
         <button class="btn btn-ghost btn-sm" type="submit">Search</button>
       </form>
       <?php if (!$products): ?>
-        <div class="card"><p class="muted" style="margin:0"><?= $q !== '' || $kind !== '' ? 'Nothing matches. Try another search.' : 'New e-books, notes and question banks are coming soon. Please check again later.' ?></p></div>
+        <div class="card"><p class="muted" style="margin:0"><?= $q !== '' || $kind !== '' ? 'Nothing matches. Try another search.' : ($kind === 'video' ? 'New video courses are coming soon. Please check again later.' : 'New e-books, notes, question banks and video courses are coming soon. Please check again later.') ?></p></div>
       <?php else: ?>
       <div class="grid grid-3">
         <?php foreach ($products as $p): ?>
         <div class="card exam shop-item">
+          <?php if ($p['cover'] !== '' || shop_is_video($p)): ?><a href="shop.php?id=<?= h($p['id']) ?>" tabindex="-1"><?= shop_cover($p) ?></a><?php endif; ?>
           <div><?= shop_tags($p) ?></div>
           <h3><a href="shop.php?id=<?= h($p['id']) ?>"><?= h($p['title']) ?></a></h3>
           <?php if ($p['description'] !== ''): ?><p class="muted small"><?= h(text_cut($p['description'], 140)) ?></p><?php endif; ?>
-          <div class="meta"><span class="shop-price-sm"><?= h(shop_rupees($p['price_paise'])) ?></span><span>📄 <?= h(shop_size_text($p['file_size'])) ?></span><?php if ($p['pages'] !== ''): ?><span><?= h($p['pages']) ?> pages</span><?php endif; ?></div>
+          <div class="meta"><span class="shop-price-sm"><?= h(shop_rupees($p['price_paise'])) ?></span><?php if (shop_is_video($p)): ?><span>🎬 <?= h(shop_duration_text($p['duration_minutes'])) ?></span><?php else: ?><span>📄 <?= h(shop_size_text($p['file_size'])) ?></span><?php endif; ?><?php if ($p['pages'] !== '' && !shop_is_video($p)): ?><span><?= h($p['pages']) ?> pages</span><?php endif; ?></div>
           <div class="shop-buttons"><a class="btn btn-ghost btn-sm" href="shop.php?id=<?= h($p['id']) ?>">Details</a><?= shop_button($p, $mine) ?></div>
         </div>
         <?php endforeach; ?>
       </div>
       <?php endif; ?>
-      <p class="small muted" style="margin-top:24px"><?= $payWays !== '' ? h($payWays) . '. ' : '' ?>Every payment is checked before the download opens. <a href="refund.html">Refund policy</a>.</p>
+      <p class="small muted" style="margin-top:24px"><?= $payWays !== '' ? h($payWays) . '. ' : '' ?>Every payment is checked before the download or course opens. <a href="refund.html">Refund policy</a>.</p>
     </div></section>
 <?php
 page_end();

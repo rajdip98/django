@@ -4,7 +4,7 @@
  *   Payments to check   each payment a buyer sent: the UTR, the screenshot, the AI's verdict; Approve / Reject
  *   Orders              every order and what it is at, how it was paid (UPI, the wallet, online); Refund
  *                       (to the wallet, or to the bank for an online payment: pay-store.php)
- *   Items               e-books, notes and question banks: title, price, the file (any type, 0 bytes to 3 GB,
+ *   Items               e-books, notes, question banks and video courses: title, price, the file (any type, 0 bytes to 3 GB,
  *                       uploaded in parts by assets/admin-shop.js, so the hosting's upload limit does not matter)
  *   Payment             the UPI ID, the name, the QR code picture buyers scan, a note for buyers
  * Not a page of its own.
@@ -21,7 +21,8 @@ const ADMIN_SHOP_VIEWS = ['shop'];
 
 function admin_shop_titles() {
     return [
-        'shop' => ['Shop', 'Sell e-books, notes and question banks. Buyers pay by UPI and send the UTR (the AI checks it and emails you), or online or from their wallet when those add-ons are on.'],
+        'courses' => ['Video courses', 'Sell long video courses (30 minutes to 3 hours): upload the video, its cover photo and its price. Students must buy a course before it plays; they pay from the wallet, by UPI QR code, or online with Instamojo or PhonePe.'],
+        'shop' => ['Shop', 'Sell e-books, notes, question banks and video courses. Buyers pay by UPI and send the UTR (the AI checks it and emails you), or online or from their wallet when those add-ons are on.'],
     ];
 }
 
@@ -53,8 +54,8 @@ function admin_shop_chunk() {
     $total = (int) ($_POST['total'] ?? -1);
     $offset = (int) ($_POST['offset'] ?? -1);
     $upload = (string) ($_POST['upload'] ?? '');
-    if ($total < 0 || $total > SHOP_MAX_BYTES) {
-        admin_json(400, ['ok' => false, 'message' => 'Files up to 3 GB can be uploaded.']);
+    if ($total < 0 || $total > SHOP_VIDEO_MAX_BYTES) {
+        admin_json(400, ['ok' => false, 'message' => 'Files up to 10 GB (a video course) can be uploaded.']);
     }
     if ($upload === '') {
         if ($offset !== 0) {
@@ -135,13 +136,26 @@ function admin_shop_post($action, $settings) {
         case 'shop_product_save':
             $id = (string) ($_POST['id'] ?? '');
             $old = $id !== '' ? shop_product($id) : null;
+            $back = ($_POST['back'] ?? '') === 'courses' ? 'courses' : 'shop';
+            $anchor = $back === 'courses' ? 'course' : 'item';
             $p = [
                 'id' => $old ? $old['id'] : '', 'kind' => $_POST['kind'] ?? '', 'title' => $_POST['title'] ?? '',
                 'description' => $_POST['description'] ?? '', 'class_level' => $_POST['class_level'] ?? '', 'subject' => $_POST['subject'] ?? '',
                 'price_paise' => shop_paise_from($_POST['price'] ?? ''), 'pages' => $_POST['pages'] ?? '',
                 'published' => !empty($_POST['published']), 'sort_order' => (int) ($_POST['sort_order'] ?? 0),
-                'file_path' => $old ? $old['file_path'] : '',
+                'file_path' => $old ? $old['file_path'] : '', 'duration_minutes' => (int) ($_POST['duration_minutes'] ?? 0),
+                'cover' => $old && empty($_POST['cover_remove']) ? $old['cover'] : '',
             ];
+            list($newCover, $problem) = shop_keep_image($_FILES['cover'] ?? null, 'covers', SHOP_COVER_MAX);
+            if ($problem !== '') {
+                admin_flash('The cover photo was not saved: ' . $problem . ' Nothing was saved.');
+                $_SESSION['shop_form'] = $_POST;
+                unset($_SESSION['shop_form']['upload']);
+                admin_redirect(['view' => $back, 'edit' => $id, '#' => $anchor]);
+            }
+            if ($newCover !== '') {
+                $p['cover'] = $newCover;
+            }
             $upload = (string) ($_POST['upload'] ?? '');
             $newFile = '';
             if ($upload !== '') {
@@ -149,7 +163,7 @@ function admin_shop_post($action, $settings) {
                 if ($problem !== '') {
                     admin_flash($problem);
                     $_SESSION['shop_form'] = $_POST;
-                    admin_redirect(['view' => 'shop', 'edit' => $id, '#' => 'item']);
+                    admin_redirect(['view' => $back, 'edit' => $id, '#' => $anchor]);
                 }
                 $p['file_name'] = shop_clean_file_name($_POST['upload_name'] ?? 'download');
                 $p['file_path'] = $newFile;
@@ -157,24 +171,30 @@ function admin_shop_post($action, $settings) {
             }
             list($savedId, $problem) = shop_product_save($p);
             if ($problem !== '') {
-                if ($newFile !== '' && ($path = shop_path('files', $newFile))) {
-                    @unlink($path);                      // not kept: the admin uploads it again with the fixed form
+                foreach ([$newFile !== '' ? shop_path('files', $newFile) : null, $newCover !== '' ? shop_path('covers', $newCover) : null] as $path) {
+                    if ($path) {
+                        @unlink($path);                  // not kept: the admin uploads it again with the fixed form
+                    }
                 }
                 admin_flash($problem);
                 $_SESSION['shop_form'] = $_POST;
                 unset($_SESSION['shop_form']['upload']);
-                admin_redirect(['view' => 'shop', 'edit' => $id, '#' => 'item']);
+                admin_redirect(['view' => $back, 'edit' => $id, '#' => $anchor]);
             }
             if ($newFile !== '' && $old && $old['file_path'] !== '' && ($path = shop_path('files', $old['file_path']))) {
                 @unlink($path);                          // the file it replaced (buyers now get the new one)
             }
-            admin_flash(($old ? 'Saved.' : 'The item was added.') . (!empty($_POST['published']) ? ' It is on sale in the shop.' : ' It is not on sale yet (tick “On sale” to show it in the shop).'));
-            admin_redirect(['view' => 'shop', '#' => 'items']);
+            if ($old && $old['cover'] !== '' && $old['cover'] !== $p['cover'] && ($path = shop_path('covers', $old['cover']))) {
+                @unlink($path);                          // the cover photo it replaced
+            }
+            $what = $p['kind'] === 'video' ? 'video course' : 'item';
+            admin_flash(($old ? 'Saved.' : 'The ' . $what . ' was added.') . (!empty($_POST['published']) ? ' It is on sale in the shop.' : ' It is not on sale yet (tick “On sale” to show it in the shop).'));
+            admin_redirect(['view' => $back, '#' => $back === 'courses' ? 'courses' : 'items']);
             return;
 
         case 'shop_product_remove':
             admin_flash(shop_product_remove((string) ($_POST['id'] ?? '')));
-            admin_redirect(['view' => 'shop', '#' => 'items']);
+            admin_redirect(($_POST['back'] ?? '') === 'courses' ? ['view' => 'courses', '#' => 'courses'] : ['view' => 'shop', '#' => 'items']);
             return;
 
         case 'shop_product_sale':
@@ -188,7 +208,7 @@ function admin_shop_post($action, $settings) {
                     admin_flash('“' . $p['title'] . '” is ' . ($on ? 'on sale.' : 'no longer on sale.'));
                 }
             }
-            admin_redirect(['view' => 'shop', '#' => 'items']);
+            admin_redirect(($_POST['back'] ?? '') === 'courses' ? ['view' => 'courses', '#' => 'courses'] : ['view' => 'shop', '#' => 'items']);
             return;
 
         case 'shop_test_mail':
@@ -287,6 +307,10 @@ function admin_shop_get($settings) {
     if (isset($_GET['qr'])) {
         shop_send_image(shop_path('qr', $settings['upi_qr'] ?? ''));
     }
+    if (isset($_GET['cover'])) {
+        $p = shop_product((string) $_GET['cover']);
+        shop_send_image($p ? shop_path('covers', $p['cover']) : null);
+    }
     if (isset($_GET['file'])) {
         $p = shop_product((string) $_GET['file']);
         $path = $p ? shop_path('files', $p['file_path']) : null;
@@ -373,6 +397,143 @@ function admin_shop_decide_forms($o, $csrf, $show) {
                 </form>
               </div>
 <?php }
+
+/* The cover photo field of an item's form (with the photo it has now). */
+function admin_shop_cover_field($edit, $prefix) {
+    ob_start(); ?>
+              <div class="field"><label for="<?= $prefix ?>-cover">Cover photo (optional)</label>
+                <?php if ($edit && $edit['cover'] !== '' && shop_path('covers', $edit['cover'])): ?>
+                <p><img class="admin-thumb" src="admin.php?view=shop&amp;cover=<?= h($edit['id']) ?>" alt="The cover photo now"> <label class="field-check small"><input type="checkbox" name="cover_remove" value="1"> Remove it</label></p>
+                <?php endif; ?>
+                <input id="<?= $prefix ?>-cover" name="cover" type="file" accept="image/jpeg,image/png,image/webp">
+                <span class="small muted">JPG, PNG or WebP up to 5 MB, best 1280 × 720 (16:9). Shown in the shop<?= $prefix === 'c' ? ' and before the video plays' : '' ?>.</span></div>
+<?php
+    return ob_get_clean();
+}
+
+/* Admin → Shop → Video courses: the courses, and the form to add one (video, cover photo, price, running time). */
+function admin_courses_render($csrf, $settings) {
+    $courses = array_values(array_filter(shop_products(), 'shop_is_video'));
+    $orders = shop_orders_all();
+    $edit = isset($_GET['edit']) ? shop_product((string) $_GET['edit']) : null;
+    $edit = $edit && shop_is_video($edit) ? $edit : null;
+    $form = $_SESSION['shop_form'] ?? [];
+    unset($_SESSION['shop_form']);
+    $f = function ($k, $default = '') use ($form, $edit) {
+        if (array_key_exists($k, $form)) {
+            return (string) $form[$k];
+        }
+        if ($edit) {
+            return $k === 'price' ? number_format($edit['price_paise'] / 100, $edit['price_paise'] % 100 ? 2 : 0, '.', '') : (string) ($edit[$k] ?? $default);
+        }
+        return $default;
+    };
+    $ids = array_column($courses, 'id');
+    $sold = 0;
+    $earned = 0;
+    foreach ($orders as $o) {
+        if (in_array($o['product_id'], $ids, true) && $o['status'] === 'approved') {
+            $sold++;
+            $earned += $o['amount_paise'];
+        }
+    }
+    $hidden = '<input type="hidden" name="csrf" value="' . h($csrf) . '"><input type="hidden" name="back" value="courses">';
+    $ways = array_keys(array_filter(['Wallet' => wallet_on($settings), 'UPI QR code' => shop_can_pay($settings), 'Instamojo' => gw_on($settings), 'PhonePe' => pp_on($settings)])); ?>
+        <?php if (!site_addon('shop', $settings)): ?>
+        <p class="notice admin-error admin-alert"><strong>The shop is turned off</strong> (Administrator → Addons), so students cannot see or buy the courses.</p>
+        <?php endif; ?>
+        <?php if (!shop_pay_open($settings)): ?>
+        <p class="notice admin-error admin-alert"><strong>Students cannot pay yet.</strong> Set up a way to pay: <a href="admin.php?view=shop#payment">UPI QR code</a>, <a href="admin.php?view=wallet">wallet</a>, <a href="admin.php?view=gateway">Instamojo</a> or <a href="admin.php?view=phonepe">PhonePe</a>.</p>
+        <?php endif; ?>
+        <div class="grid grid-4 admin-stats">
+          <div class="card stat"><span class="admin-num"><?= count($courses) ?></span>Video courses</div>
+          <div class="card stat"><span class="admin-num"><?= count(array_filter($courses, function ($c) { return $c['published']; })) ?></span>On sale</div>
+          <a class="card stat" href="admin.php?view=shop&amp;show=approved#orders"><span class="admin-num"><?= $sold ?></span>Sold</a>
+          <div class="card stat"><span class="admin-num"><?= h(shop_rupees($earned)) ?></span>Earned</div>
+        </div>
+        <p class="small muted">Students pay with: <?= $ways ? h(implode(', ', $ways)) : '<strong>nothing is set up yet</strong>' ?>.
+          <a href="admin.php?view=shop#payment">UPI QR code</a> · <a href="admin.php?view=wallet">Wallet</a> · <a href="admin.php?view=gateway">Instamojo</a> · <a href="admin.php?view=phonepe">PhonePe</a> · Orders and refunds: <a href="admin.php?view=shop#orders">Shop</a>.</p>
+
+        <div class="admin-section" id="courses">
+          <div class="admin-head"><h2>Video courses</h2><a class="btn btn-primary btn-sm" href="admin.php?view=courses#course">+ Add a video course</a></div>
+          <?php if (!$courses): ?><p class="muted">No video courses yet. Add the first one below: its video, a cover photo and the price.</p><?php else: ?>
+          <div class="admin-table" tabindex="0"><table>
+            <thead><tr><th>Cover</th><th>Course</th><th>Length</th><th>Price</th><th>Video</th><th>Sold</th><th>Shop</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
+            <tbody>
+            <?php foreach ($courses as $c):
+                $n = count(array_filter($orders, function ($o) use ($c) { return $o['product_id'] === $c['id'] && $o['status'] === 'approved'; }));
+                $path = shop_path('files', $c['file_path']); ?>
+              <tr><td><?= $c['cover'] !== '' && shop_path('covers', $c['cover']) ? '<img class="admin-thumb" src="admin.php?view=shop&amp;cover=' . h($c['id']) . '" alt="">' : '<span class="tag">No photo</span>' ?></td>
+                <td><strong><?= h($c['title']) ?></strong><?= $c['subject'] !== '' || $c['class_level'] !== '' ? '<br><span class="small muted">' . h(trim($c['subject'] . ($c['class_level'] !== '' ? ' · Class ' . $c['class_level'] : ''), ' ·')) . '</span>' : '' ?></td>
+                <td class="nowrap"><?= h(shop_duration_text($c['duration_minutes'])) ?></td>
+                <td class="nowrap"><?= h(shop_rupees($c['price_paise'])) ?></td>
+                <td><?= $path ? '<a href="admin.php?view=shop&amp;file=' . h($c['id']) . '">' . h($c['file_name']) . '</a><br><span class="small muted">' . h(shop_size_text($c['file_size'])) . (shop_video_type($path) ? '' : ' · ⚠ not MP4/WebM') . '</span>' : '<span class="tag tag-red">No video</span>' ?></td>
+                <td><?= $n ?></td>
+                <td><?= $c['published'] ? '<span class="tag tag-green">On sale</span>' : '<span class="tag">Hidden</span>' ?></td>
+                <td class="admin-actions">
+                  <a class="btn btn-ghost btn-sm" href="admin.php?view=courses&amp;edit=<?= h($c['id']) ?>#course">Edit</a>
+                  <?php if ($c['published']): ?><a class="btn btn-ghost btn-sm" href="shop.php?id=<?= h($c['id']) ?>" target="_blank" rel="noopener">View</a><?php endif; ?>
+                  <form method="post" action="admin.php"><?= $hidden ?><input type="hidden" name="id" value="<?= h($c['id']) ?>"><input type="hidden" name="on" value="<?= $c['published'] ? '' : '1' ?>"><button class="btn btn-ghost btn-sm" name="action" value="shop_product_sale"><?= $c['published'] ? 'Hide' : 'Put on sale' ?></button></form>
+                  <form method="post" action="admin.php" data-confirm="Remove “<?= h($c['title']) ?>”? (A course someone paid for is only hidden; its buyers can still watch it.)"><?= $hidden ?><input type="hidden" name="id" value="<?= h($c['id']) ?>"><button class="btn btn-ghost btn-sm" name="action" value="shop_product_remove">Remove</button></form>
+                </td></tr>
+            <?php endforeach; ?>
+            </tbody>
+          </table></div>
+          <?php endif; ?>
+        </div>
+
+        <div class="grid grid-2 admin-section">
+          <div class="card" id="course" data-shop-upload data-max-bytes="<?= SHOP_VIDEO_MAX_BYTES ?>" data-chunk-bytes="<?= admin_chunk_bytes() ?>">
+            <h2><?= $edit ? 'Edit “' . h($edit['title']) . '”' : 'Add a video course' ?></h2>
+            <form method="post" action="admin.php" enctype="multipart/form-data">
+              <?= $hidden ?><input type="hidden" name="action" value="shop_product_save"><input type="hidden" name="kind" value="video">
+              <input type="hidden" name="id" value="<?= h($edit['id'] ?? '') ?>">
+              <input type="hidden" name="upload" value="" data-upload-id><input type="hidden" name="upload_name" value="" data-upload-name>
+              <div class="field"><label for="c-title">Course title</label>
+                <input type="text" id="c-title" name="title" required maxlength="200" value="<?= h($f('title')) ?>" placeholder="Class 10 Maths – Real Numbers, full chapter"></div>
+              <div class="grid grid-2">
+                <div class="field"><label for="c-price">Price (₹)</label>
+                  <input type="text" id="c-price" name="price" required inputmode="decimal" maxlength="10" value="<?= h($f('price')) ?>" placeholder="199"></div>
+                <div class="field"><label for="c-minutes">Running time (minutes)</label>
+                  <input type="number" id="c-minutes" name="duration_minutes" required min="<?= SHOP_VIDEO_MINUTES[0] ?>" max="<?= SHOP_VIDEO_MINUTES[1] ?>" value="<?= h($f('duration_minutes', '')) ?>" placeholder="90">
+                  <span class="small muted">30 minutes to 3 hours (180).</span></div>
+              </div>
+              <div class="field"><label for="c-desc">What the course teaches (optional)</label>
+                <textarea id="c-desc" name="description" rows="4" maxlength="3000" placeholder="Topics, who it is for, what to keep ready…"><?= h($f('description')) ?></textarea></div>
+              <div class="grid grid-2">
+                <div class="field"><label for="c-class">Class (optional)</label><input type="text" id="c-class" name="class_level" maxlength="40" value="<?= h($f('class_level')) ?>" placeholder="10"></div>
+                <div class="field"><label for="c-subject">Subject (optional)</label><input type="text" id="c-subject" name="subject" maxlength="100" value="<?= h($f('subject')) ?>" placeholder="Mathematics"></div>
+                <div class="field"><label for="c-order">Order in the shop</label><input id="c-order" name="sort_order" type="number" min="-999" max="999" value="<?= h($f('sort_order', '0')) ?>"><span class="small muted">Smaller numbers come first.</span></div>
+              </div>
+              <?= admin_shop_cover_field($edit, 'c') ?>
+              <div class="field">
+                <label for="c-file"><?= $edit && shop_path('files', $edit['file_path']) ? 'Replace the video (optional)' : 'The video' ?></label>
+                <input id="c-file" type="file" accept="video/mp4,video/webm,.mp4,.m4v,.webm" data-upload-file>
+                <span class="small muted">MP4 (H.264 and AAC, which every phone and browser plays) or WebM, up to 10 GB. It is sent in parts:
+                  keep this page open until it says “Uploaded”. The video is kept outside the website and plays only for students who bought the course.
+                  <?php if ($edit && shop_path('files', $edit['file_path'])): ?><br>Now: <?= h($edit['file_name']) ?> (<?= h(shop_size_text($edit['file_size'])) ?>)<?php endif; ?></span>
+                <div class="shop-progress" hidden data-upload-bar><div></div></div>
+                <p class="small" role="status" aria-live="polite" data-upload-status></p>
+              </div>
+              <div class="field field-check"><label><input type="checkbox" name="published" value="1"<?= ($form ? !empty($form['published']) : ($edit ? $edit['published'] : true)) ? ' checked' : '' ?>> On sale (shown in the shop)</label></div>
+              <button class="btn btn-primary" type="submit" data-upload-submit><?= $edit ? 'Save' : 'Add the video course' ?></button>
+              <?php if ($edit): ?><a class="btn btn-ghost" href="admin.php?view=courses#courses">Cancel</a><?php endif; ?>
+            </form>
+          </div>
+          <div class="card">
+            <h2>How selling a course works</h2>
+            <ol class="small admin-steps">
+              <li>Add the course: title, price, running time, a cover photo and the video. Big videos are sent in parts, so the hosting’s upload limit does not matter.</li>
+              <li>Students see it in the <a href="shop.php?kind=video" target="_blank" rel="noopener">shop</a> with its photo, length and price. The video stays locked.</li>
+              <li>They press <strong>Buy</strong> and pay from their wallet, by UPI QR code (with the UTR), or online with Instamojo or PhonePe – whichever you turned on.</li>
+              <li>As soon as the payment is confirmed the course plays on their order page and in My account → My purchases, as often as they like.</li>
+              <li>If a video does not play, they can ask for a refund (Shop → Refunds &amp; returns).</li>
+            </ol>
+            <p class="small muted">Tip: export the video as MP4 with “fast start” (web optimised), so it starts playing at once. A 3-hour lesson at 720p is about 1.5–3 GB.</p>
+          </div>
+        </div>
+<?php
+}
 
 function admin_shop_render($csrf, $settings, $q, $page) {
     $upi = shop_upi($settings);
@@ -554,9 +715,10 @@ function admin_shop_render($csrf, $settings, $q, $page) {
         </div>
 
         <div class="grid grid-2 admin-section">
-          <div class="card" id="item" data-shop-upload data-max-bytes="<?= SHOP_MAX_BYTES ?>" data-chunk-bytes="<?= admin_chunk_bytes() ?>">
+          <div class="card" id="item" data-shop-upload data-max-bytes="<?= SHOP_VIDEO_MAX_BYTES ?>" data-chunk-bytes="<?= admin_chunk_bytes() ?>">
             <h2><?= $edit ? 'Edit “' . h($edit['title']) . '”' : 'Add an item' ?></h2>
-            <form method="post" action="admin.php">
+            <p class="small muted">A video course is easier to add in <a href="admin.php?view=courses">Shop → Video courses</a>.</p>
+            <form method="post" action="admin.php" enctype="multipart/form-data">
               <input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="action" value="shop_product_save">
               <input type="hidden" name="id" value="<?= h($edit['id'] ?? '') ?>">
               <input type="hidden" name="upload" value="" data-upload-id><input type="hidden" name="upload_name" value="" data-upload-name>
@@ -574,16 +736,18 @@ function admin_shop_render($csrf, $settings, $q, $page) {
                 <div class="field"><label for="p-class">Class (optional)</label><input type="text" id="p-class" name="class_level" maxlength="40" value="<?= h($f('class_level')) ?>" placeholder="10"></div>
                 <div class="field"><label for="p-subject">Subject (optional)</label><input type="text" id="p-subject" name="subject" maxlength="100" value="<?= h($f('subject')) ?>" placeholder="Science"></div>
                 <div class="field"><label for="p-pages">Pages (optional)</label><input type="text" id="p-pages" name="pages" maxlength="20" value="<?= h($f('pages')) ?>" placeholder="120"></div>
+                <div class="field"><label for="p-minutes">Running time, minutes (video course only)</label><input type="number" id="p-minutes" name="duration_minutes" min="0" max="<?= SHOP_VIDEO_MINUTES[1] ?>" value="<?= h($f('duration_minutes', '')) ?>" placeholder="90"></div>
                 <div class="field"><label for="p-order">Order in the shop</label><input id="p-order" name="sort_order" type="number" min="-999" max="999" value="<?= h($f('sort_order', '0')) ?>"><span class="small muted">Smaller numbers come first.</span></div>
               </div>
               <div class="field">
                 <label for="p-file"><?= $edit && shop_path('files', $edit['file_path']) ? 'Replace the file (optional)' : 'The file' ?></label>
                 <input id="p-file" type="file" data-upload-file>
-                <span class="small muted">Any file: PDF, ZIP, EPUB, DOCX, video… from 0 KB up to 3 GB. A big file is sent in parts; keep this page open until it says “Uploaded”.
+                <span class="small muted">Any file: PDF, ZIP, EPUB, DOCX… from 0 KB up to 3 GB (a video course: MP4 or WebM up to 10 GB). A big file is sent in parts; keep this page open until it says “Uploaded”.
                   <?php if ($edit && shop_path('files', $edit['file_path'])): ?><br>Now: <?= h($edit['file_name']) ?> (<?= h(shop_size_text($edit['file_size'])) ?>)<?php endif; ?></span>
                 <div class="shop-progress" hidden data-upload-bar><div></div></div>
                 <p class="small" role="status" aria-live="polite" data-upload-status></p>
               </div>
+              <?= admin_shop_cover_field($edit, 'p') ?>
               <div class="field field-check"><label><input type="checkbox" name="published" value="1"<?= ($form ? !empty($form['published']) : ($edit ? $edit['published'] : true)) ? ' checked' : '' ?>> On sale (shown in the shop)</label></div>
               <button class="btn btn-primary" type="submit" data-upload-submit><?= $edit ? 'Save' : 'Add the item' ?></button>
               <?php if ($edit): ?><a class="btn btn-ghost" href="admin.php?view=shop#items">Cancel</a><?php endif; ?>

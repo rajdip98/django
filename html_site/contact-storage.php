@@ -259,7 +259,7 @@ function form_mail_html($settings, $to, $subject, $text, $html) {
  * on until the admin chooses]. The wallet, online payment (Instamojo, PhonePe) and the AI automation start off.
  */
 const ADDONS = [
-    'shop' => ['Shop', 'E-books, notes and question banks for sale, paid by UPI (shop.php).', true],
+    'shop' => ['Shop', 'E-books, notes, question banks and video courses for sale (shop.php).', true],
     'library' => ['Study library', 'Free PDFs (books, notes, question banks) the teachers upload, for signed-in students.', true],
     'notices' => ['Notice board', 'The public Notices page (notices.php) and the notices in My account.', true],
     'parents' => ['Parent portal', 'Parents sign in to see their children’s results, marksheets and certificates (parent.php).', true],

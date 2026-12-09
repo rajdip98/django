@@ -230,8 +230,8 @@ file for you.)
      percentage; the AI (Gemini) writes the wording.
 
 
-Shop: e-books, notes and question banks (paid by UPI)
------------------------------------------------------
+Shop: e-books, notes, question banks and video courses (paid by UPI)
+--------------------------------------------------------------------
   1. Admin → Shop → Payment: upload your UPI QR code picture (from Google Pay,
      PhonePe, Paytm…: "My QR code"), type your UPI ID and name, and under
      "Email these admins to check each UTR" the admins' email addresses
@@ -257,6 +257,30 @@ Shop: e-books, notes and question banks (paid by UPI)
      Admin). Anything else waits for you. You get a "✅ AI approved" email:
      check the UTR in your UPI app; if it is not there, Admin → Shop →
      Approved by the AI → "Lock again". A screenshot is not proof of payment.
+
+
+Video courses (30 minutes to 3 hours)
+-------------------------------------
+  1. Admin → Shop → Video courses → Add a video course: the title, the price,
+     the running time in minutes (30 to 180), what it teaches, class and
+     subject, a cover photo (JPG, PNG or WebP up to 5 MB, best 1280 × 720) and
+     the video (MP4 with H.264 + AAC, or WebM, up to 10 GB). Export the video
+     as MP4 "web optimised / fast start" so it starts playing at once. The
+     video is sent in parts: keep the page open until it says "Uploaded".
+  2. The course shows in the shop (Shop → Video courses) with its photo,
+     length and price. The video stays locked: it is kept in the private
+     contact-messages folder and plays only for students who bought it.
+  3. Students press Buy and pay any way you turned on: from their wallet,
+     by UPI QR code (with the UTR, which you or the AI approve), online with
+     Instamojo, or with PhonePe. As soon as the payment is confirmed the
+     course plays on its order page and in My account → My purchases, as
+     often as they like. It cannot be downloaded from the website.
+  4. Edit a course to change its price, photo or video; "Hide" takes it off
+     sale; "Remove" deletes a course nobody bought (a bought course is only
+     hidden, so its buyers can still watch it). If a video does not play,
+     the student can ask for a refund (Shop → Refunds & returns).
+  Hosting: a 3-hour lesson at 720p is about 1.5–3 GB, so check the disk
+  space of your hosting plan.
 
 
 Wallet (add-on, off at first)

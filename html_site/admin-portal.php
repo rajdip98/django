@@ -123,6 +123,7 @@ function admin_menu() {
         ['Certificates', '🏅', ['view' => 'certificates'], 'certificates', [], false],
         ['Shop', '🛒', null, null, [
             $i('Shop', ['view' => 'shop'], 'shop'),
+            $i('Video courses', ['view' => 'courses'], 'shop'),
             $i('Wallet', ['view' => 'wallet'], site_addon('wallet') ? 'shop' : 'owner'),
             $i('Online payment (Instamojo)', ['view' => 'gateway'], 'owner'),
             $i('PhonePe payment', ['view' => 'phonepe'], 'owner'),

@@ -241,7 +241,7 @@ function wallet_pay_order($settings, $order) {
     $order = shop_order($order['id']);
     shop_mail_buyer($settings, $order, 'approved');
     return [true, 'Paid ' . shop_rupees($order['amount_paise']) . ' from your wallet. ' .
-                  (shop_is_exam_order($order) ? 'You can start the exam now!' : 'Your download is ready!')];
+                  (shop_is_exam_order($order) ? 'You can start the exam now!' : (shop_unlocks($order) === 'the video course' ? 'Your video course is open: press ▶ to watch it.' : 'Your download is ready!'))];
 }
 
 /*
@@ -445,7 +445,7 @@ function pay_online_paid($settings, $order, $via, $link, $paymentId, $paid) {
         refund_cancelled_order($settings, $after);
     }
     return ['paid', shop_is_topup_order($after) ? 'Paid online: ' . shop_rupees($after['amount_paise']) . ' was added to your wallet.'
-                    : (shop_is_exam_order($after) ? 'Paid online. You can start the exam now!' : 'Paid online. Your download is ready!')];
+                    : (shop_is_exam_order($after) ? 'Paid online. You can start the exam now!' : (shop_unlocks($after) === 'the video course' ? 'Paid online. Your video course is open: press ▶ to watch it.' : 'Paid online. Your download is ready!'))];
 }
 
 /* Gives (part of) an online payment back to the buyer's bank, through the gateway that took it. Returns [ok, refund id or problem]. */

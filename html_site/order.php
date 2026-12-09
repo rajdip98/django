@@ -8,7 +8,8 @@
  *                                        payment is checked with its API
  *                           UPI          the QR code, UPI ID and amount; then the form for the UTR and a screenshot
  *   payment sent          "being checked" (the UTR can still be corrected until the admin decides)
- *   approved              the download (order.php?id=…&download=1), as often as needed; and “The download
+ *   approved              the download (order.php?id=…&download=1), as often as needed; a video course plays
+ *                         on the page instead (order.php?id=…&watch=1 streams it, only to its buyer); and “The download
  *                         does not work”: a refund request (refund-store.php: refund_request)
  *   not approved          the reason, and how to reach us
  *   refunded              how much was given back, and where to
@@ -112,6 +113,9 @@ try {
     // The file of an approved order.
     if (isset($_GET['download']) && !shop_is_exam_order($order)) {
         $product = shop_product($order['product_id']);
+        if ($product && shop_is_video($product)) {
+            site_redirect('order.php?id=' . $order['id'] . '#course-video');   // a video course plays on the page; it is not downloaded
+        }
         $file = $product ? shop_path('files', $product['file_path']) : null;
         if ($order['status'] !== 'approved') {
             site_flash('The download opens after your payment is approved.');
@@ -126,6 +130,22 @@ try {
         }
         session_write_close();                             // other pages keep working during a long download
         shop_stream_file($file, shop_clean_file_name($product['file_name']));
+    }
+
+    // A video course: the video, streamed to the player on this page (only to its buyer, only once paid).
+    if (isset($_GET['watch']) && !shop_is_exam_order($order)) {
+        $product = shop_product($order['product_id']);
+        $file = $product && shop_is_video($product) ? shop_path('files', $product['file_path']) : null;
+        $type = $file ? shop_video_type($file) : '';
+        if ($order['status'] !== 'approved' || $type === '') {
+            http_response_code($order['status'] !== 'approved' ? 403 : 404);
+            exit;
+        }
+        if (!isset($_SERVER['HTTP_RANGE']) || preg_match('/^bytes=0-/', (string) $_SERVER['HTTP_RANGE'])) {
+            db_run('UPDATE site_orders SET downloads = downloads + 1 WHERE id = ?', [$order['id']]);
+        }
+        session_write_close();
+        shop_stream_file($file, shop_clean_file_name($product['file_name']), true, $type);
     }
 
     // "Pay online": a link (not a form), so the browser may go on to Instamojo's (or PhonePe's) page.
@@ -239,7 +259,7 @@ function order_utr_form($order, $upi, $typed, $again) { ?>
 <?php }
 
 /* Under the download: what happened to a refund request, or the form to say the download does not work. */
-function order_refund_part($order, $refund, $mayAsk, $fileMissing) {
+function order_refund_part($order, $refund, $mayAsk, $fileMissing, $video = false) {
     if ($refund && in_array($refund['status'], ['requested', 'waiting', 'manual'], true)) { ?>
         <p class="notice notice-info" id="refund">↩ You told us the download does not work (<?= h(substr($refund['created_at'], 0, 16)) ?>).
           <?= $refund['status'] === 'waiting' ? 'We are putting the file back; if it is not back in time, your money is given back by itself.' : 'We are looking at it and will email you.' ?></p>
@@ -252,7 +272,7 @@ function order_refund_part($order, $refund, $mayAsk, $fileMissing) {
         return;
     } ?>
         <details class="shop-again" id="refund"<?= $fileMissing ? ' open' : '' ?>>
-          <summary>The download does not work?</summary>
+          <summary><?= $video ? 'The video does not play?' : 'The download does not work?' ?></summary>
           <form method="post" action="order.php"><?= site_csrf_field() ?><input type="hidden" name="action" value="refund_ask"><input type="hidden" name="id" value="<?= h($order['id']) ?>">
             <div class="field"><label for="rf-msg">What goes wrong? (optional)</label>
               <input id="rf-msg" name="message" type="text" maxlength="500" placeholder="For example: the file does not open, or the download stops"></div>
@@ -277,6 +297,9 @@ page_start('Order ' . $code, $isExam ? 'exams' : ($isTopup ? 'account' : 'shop')
       <?php if ($isExam): ?><p class="notice notice-info">💳 The fee of this exam is <strong><?= h($amount) ?></strong> for one attempt. The exam opens as soon as the payment is confirmed.</p><?php endif; ?>
       <?php if ($isTopup): ?><p class="notice notice-info">👛 You are adding <strong><?= h($amount) ?></strong> to your wallet. The money is in your wallet as soon as the payment is confirmed.
         <a href="student.php#wallet">Change the amount</a>.</p><?php endif; ?>
+      <?php if ($product && shop_is_video($product)): ?><div class="notice notice-info course-locked"><?php if ($product['cover'] !== ''): ?><img src="shop.php?cover=<?= h($product['id']) ?>" alt="" width="160" height="90"><?php endif; ?>
+        <p>🔒 <strong>Buy this video course to watch it.</strong> <?= h(shop_duration_text($product['duration_minutes'])) ?> of video for <strong><?= h($amount) ?></strong>.
+          It plays on this page as soon as the payment is confirmed. Pay from your wallet, online (Instamojo or PhonePe) or by UPI QR code below.</p></div><?php endif; ?>
       <?php if (!$methods['wallet'] && !$methods['online'] && !$methods['phonepe'] && !$methods['upi']): ?>
       <div class="card"><p class="notice admin-error">Payments are not open right now. Please try again later.</p></div>
       <?php endif; ?>
@@ -363,7 +386,7 @@ page_start('Order ' . $code, $isExam ? 'exams' : ($isTopup ? 'account' : 'shop')
         <p>Thank you! We received UTR <strong><?= h($order['utr']) ?></strong> on <?= h($order['submitted_at']) ?>.
           We check every payment in our UPI account. You get an email at <strong><?= h($order['email']) ?></strong>
           as soon as <?= h(shop_unlocks($order)) ?> is unlocked (usually within a few hours).</p>
-        <p class="small muted"><?= $isExam ? 'The Start button will appear here and on the exam’s page.' : ($isTopup ? 'The money will appear in <a href="student.php#wallet">My account → Wallet</a>.' : 'The download will appear here and in <a href="student.php#purchases">My account → My purchases</a>.') ?></p>
+        <p class="small muted"><?= $isExam ? 'The Start button will appear here and on the exam’s page.' : ($isTopup ? 'The money will appear in <a href="student.php#wallet">My account → Wallet</a>.' : (shop_unlocks($order) === 'the video course' ? 'The video will play here and in <a href="student.php#purchases">My account → My purchases</a>.' : 'The download will appear here and in <a href="student.php#purchases">My account → My purchases</a>.')) ?></p>
         <details class="shop-again">
           <summary>Typed a wrong UTR or sent the wrong screenshot? Correct it</summary>
           <?php order_utr_form($order, $upi, $typed, true); ?>
@@ -402,17 +425,30 @@ page_start('Order ' . $code, $isExam ? 'exams' : ($isTopup ? 'account' : 'shop')
 
 <?php elseif ($order['status'] === 'approved'): ?>
       <div class="card shop-ready">
+        <?php if ($product && shop_is_video($product)): ?>
+        <h2>▶ Your video course is open</h2>
+        <p><?= h($paidHow !== '' ? $paidHow . '.' : 'Your payment was approved.') ?> Thank you for buying <strong><?= h($order['product_title']) ?></strong>!</p>
+        <?php if ($order['admin_note'] !== ''): ?><p class="notice notice-info"><?= h($order['admin_note']) ?></p><?php endif; ?>
+        <?php if (shop_video_type(shop_path('files', $product['file_path']))): ?>
+        <div class="course-player"><video id="course-video" controls controlsList="nodownload" disablePictureInPicture preload="metadata" playsinline
+          <?= $product['cover'] !== '' ? 'poster="shop.php?cover=' . h($product['id']) . '"' : '' ?> src="order.php?id=<?= h($order['id']) ?>&amp;watch=1"></video></div>
+        <p class="small muted"><?= h(shop_duration_text($product['duration_minutes'])) ?> · Watch it here as often as you like, from any device you sign in on
+          (My account → My purchases). If it stops, press play again: it goes on where it was.</p>
+        <?php else: ?>
+        <p class="notice admin-error">This video is not available right now. Press “The video does not play?” below: we put it back, or give your money back.</p>
+        <?php endif; ?>
+        <?php elseif ($product && shop_path('files', $product['file_path'])): ?>
         <h2>✅ Your download is ready</h2>
         <p><?= h($paidHow !== '' ? $paidHow . '.' : 'Your payment was approved.') ?> Thank you for buying <strong><?= h($order['product_title']) ?></strong>!</p>
         <?php if ($order['admin_note'] !== ''): ?><p class="notice notice-info"><?= h($order['admin_note']) ?></p><?php endif; ?>
-        <?php if ($product && shop_path('files', $product['file_path'])): ?>
         <p><a class="btn btn-primary" href="order.php?id=<?= h($order['id']) ?>&amp;download=1">⬇ Download (<?= h(shop_size_text($product['file_size'])) ?>)</a></p>
         <p class="small muted">File: <?= h(shop_clean_file_name($product['file_name'])) ?>. You can download it again any time from My account → My purchases.
           A big file can take a while: if the download stops, press the button again.</p>
         <?php else: ?>
+        <h2>✅ Your payment was approved</h2>
         <p class="notice admin-error">This file is not available right now. Press “The download does not work” below: we put it back, or give your money back.</p>
         <?php endif; ?>
-        <?php order_refund_part($order, $refund, $mayAsk, $fileMissing); ?>
+        <?php order_refund_part($order, $refund, $mayAsk, $fileMissing, $product && shop_is_video($product)); ?>
       </div>
 
 <?php elseif ($order['status'] === 'refunded'): ?>

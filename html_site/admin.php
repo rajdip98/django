@@ -27,7 +27,7 @@ require __DIR__ . '/db-export.php';
 const ADMIN_IDLE_SECONDS = 7200;      // signed out after 2 hours without a click
 const ADMIN_MAX_WRONG = 10;           // wrong passwords per hour, per visitor
 const ADMIN_PER_PAGE = 50;
-const ADMIN_VIEWS = ['overview', 'exams', 'exam', 'results', 'result', 'certificates', 'shop', 'messages', 'registrations', 'check', 'settings',
+const ADMIN_VIEWS = ['overview', 'exams', 'exam', 'results', 'result', 'certificates', 'shop', 'courses', 'messages', 'registrations', 'check', 'settings',
                      'school', 'teachers', 'notices', 'inbox', 'reports'];
 
 header('Cache-Control: no-store');
@@ -383,7 +383,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     }
 }
 
-if ($signedIn && $view === 'shop') {
+if ($signedIn && ($view === 'shop' || $view === 'courses')) {
     admin_shop_get($settings);                // payment screenshots, the QR code, an item's file
 }
 if ($signedIn) {
@@ -547,7 +547,7 @@ $titles = admin_exam_titles() + admin_extra_titles() + admin_shop_titles() + adm
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-title" content="Student Cart">
-  <link rel="stylesheet" href="assets/style.css?v=20270108">
+  <link rel="stylesheet" href="assets/style.css?v=20270109">
 </head>
 <body class="admin<?= $signedIn ? ' admin-signed-in' : '' ?>">
   <a class="skip-link" href="#main">Skip to content</a>
@@ -752,6 +752,9 @@ $titles = admin_exam_titles() + admin_extra_titles() + admin_shop_titles() + adm
 
 <?php elseif ($view === 'shop'): ?>
 <?php admin_shop_render($csrf, $settings, $q, $page); ?>
+
+<?php elseif ($view === 'courses'): ?>
+<?php admin_courses_render($csrf, $settings); ?>
 
 <?php elseif ($view === 'check'): ?>
         <?php if (!$check['problems'] && !$check['notes']): ?>
@@ -1058,12 +1061,12 @@ $titles = admin_exam_titles() + admin_extra_titles() + admin_shop_titles() + adm
       </div>
     </div>
   </footer>
-  <script src="assets/site.js?v=20270108"></script>
+  <script src="assets/site.js?v=20270109"></script>
 <?php if ($signedIn && $view === 'exam'): ?>
-  <script src="assets/admin-exams.js?v=20270108"></script>
+  <script src="assets/admin-exams.js?v=20270109"></script>
 <?php endif; ?>
-<?php if ($signedIn && in_array($view, ['shop', 'library'], true)): ?>
-  <script src="assets/admin-shop.js?v=20270108"></script>
+<?php if ($signedIn && in_array($view, ['shop', 'courses', 'library'], true)): ?>
+  <script src="assets/admin-shop.js?v=20270109"></script>
 <?php endif; ?>
 </body>
 </html>

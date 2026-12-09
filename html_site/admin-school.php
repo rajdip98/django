@@ -21,7 +21,7 @@ const ADMIN_SCHOOL_VIEWS = ['school', 'teachers', 'notices', 'inbox', 'reports']
 function admin_view_section($view) {
     return [
         'overview' => '', 'exams' => 'exams', 'exam' => 'exams', 'results' => 'results', 'result' => 'results',
-        'reports' => 'reports', 'certificates' => 'certificates', 'shop' => 'shop', 'messages' => 'messages',
+        'reports' => 'reports', 'certificates' => 'certificates', 'shop' => 'shop', 'courses' => 'shop', 'messages' => 'messages',
         'registrations' => 'students', 'school' => 'students', 'notices' => 'notices', 'inbox' => 'inbox',
         'teachers' => 'directory', 'wallet' => 'shop', 'security' => 'main',
     ][$view] ?? admin_portal_view_section($view);

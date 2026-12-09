@@ -135,7 +135,7 @@ function site_flash($text = null) {
 const SITE_DESCRIPTIONS = [
     'exams' => 'Take online exams for your board, class, subject and chapter, see your result and download your certificate at Student Cart Online.',
     'notices' => 'Notices, events, holidays and exam dates from the teachers of Student Cart Online.',
-    'shop' => 'E-books, notes and question banks for your class and subject, from Student Cart Online.',
+    'shop' => 'E-books, notes, question banks and video courses for your class and subject, from Student Cart Online.',
     'login' => 'Log in to your Student Cart Online account to take exams, see your results and use the study library.',
     'account' => 'Your Student Cart Online account: exams, results, certificates and the study library.',
     'parent' => 'The Student Cart Online parent portal: see your child\'s exams, results and notices.',
@@ -179,7 +179,7 @@ function page_start($title, $active = '', $bodyClass = '', $description = '') {
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-title" content="Student Cart">
-  <link rel="stylesheet" href="assets/style.css?v=20270108">
+  <link rel="stylesheet" href="assets/style.css?v=20270109">
 </head>
 <body<?= $bodyClass ? ' class="' . h($bodyClass) . '"' : '' ?>>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -219,7 +219,7 @@ function page_end() {
       </div>
     </div>
   </footer>
-  <script src="assets/site.js?v=20270108"></script>
+  <script src="assets/site.js?v=20270109"></script>
 </body>
 </html>
 <?php

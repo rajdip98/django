@@ -847,3 +847,29 @@ body.has-install-bar { padding-bottom: 104px; }
 .feedback-card h2 { margin-top: 0; }
 .feedback-body { white-space: pre-line; }
 @media (max-width: 640px) { .auto-job { grid-template-columns: 1fr; } }
+
+/* Video courses: cover photos, the locked preview and the player */
+.shop-cover { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 10px; margin-bottom: 12px; background: #e9eef7; }
+.shop-cover-none { display: flex; align-items: center; justify-content: center; font-size: 2.4rem; color: #fff; background: linear-gradient(135deg, var(--brand), #1f2a44); }
+.shop-cover-big { margin-bottom: 0; }
+.course-locked-player { position: relative; margin-bottom: 16px; border-radius: 10px; overflow: hidden; }
+.course-locked-player .shop-cover { filter: brightness(.7); }
+.course-lock, .course-play { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); color: #fff; font-weight: 700; text-align: center;
+  background: rgba(0, 0, 0, .55); padding: 10px 16px; border-radius: 999px; text-decoration: none; }
+.course-play { font-size: 1.8rem; width: 64px; height: 64px; padding: 0; display: flex; align-items: center; justify-content: center; }
+.course-player { margin: 12px 0; background: #000; border-radius: 10px; overflow: hidden; }
+.course-player video { display: block; width: 100%; max-height: 70vh; background: #000; }
+.course-locked { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+.course-locked img { border-radius: 8px; object-fit: cover; }
+.course-locked p { margin: 0; flex: 1 1 240px; }
+.admin-thumb { width: 96px; height: 54px; object-fit: cover; border-radius: 6px; vertical-align: middle; background: #e9eef7; }
+
+/* Phones: a grid's card never grows wider than the screen (its tables scroll inside it), and the
+   14-day bar chart's labels shrink to fit. */
+.grid > * { min-width: 0; }
+.admin-col-label { max-width: 100%; overflow: hidden; text-overflow: clip; }
+@media (max-width: 600px) {
+  .admin-columns { gap: 2px; }
+  .admin-col-label { font-size: .58rem; }
+  .admin-head { flex-wrap: wrap; }
+}

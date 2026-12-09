@@ -441,7 +441,7 @@ page_start('My account', 'account'); ?>
       <?php if (site_addon('shop', $settings) || $purchases): ?>
       <div class="admin-section" id="purchases">
         <div class="admin-head"><h2>My purchases &amp; exam fees</h2><?php if (site_addon('shop', $settings)): ?><a href="shop.php">Shop →</a><?php endif; ?></div>
-        <?php if (!$purchases): ?><p class="muted">You have not bought anything yet. See our <a href="shop.php">e-books, notes and question banks</a>.</p><?php else: ?>
+        <?php if (!$purchases): ?><p class="muted">You have not bought anything yet. See our <a href="shop.php">e-books, notes, question banks and video courses</a>.</p><?php else: ?>
         <div class="admin-table" tabindex="0"><table>
           <thead><tr><th>Date</th><th>Item</th><th>Price</th><th>Status</th><th><span class="visually-hidden">Open</span></th></tr></thead>
           <tbody>
@@ -450,6 +450,7 @@ page_start('My account', 'account'); ?>
               <td class="nowrap"><?= h(shop_rupees($o['amount_paise'])) ?></td>
               <td><span class="tag <?= shop_status_class($o['status']) ?>"><?= h(shop_status_label($o)) ?></span></td>
               <td class="admin-actions"><?php if ($o['status'] === 'approved' && (shop_is_exam_order($o) || shop_is_topup_order($o))): ?><a class="btn btn-ghost btn-sm" href="order.php?id=<?= h($o['id']) ?>">Open</a>
+                <?php elseif ($o['status'] === 'approved' && shop_unlocks($o) === 'the video course'): ?><a class="btn btn-primary btn-sm" href="order.php?id=<?= h($o['id']) ?>#course-video">▶ Watch</a>
                 <?php elseif ($o['status'] === 'approved'): ?><a class="btn btn-primary btn-sm" href="order.php?id=<?= h($o['id']) ?>&amp;download=1">⬇ Download</a>
                 <?php elseif ($o['status'] === 'awaiting_payment'): ?><a class="btn btn-primary btn-sm" href="order.php?id=<?= h($o['id']) ?>">Pay now</a>
                 <?php else: ?><a class="btn btn-ghost btn-sm" href="order.php?id=<?= h($o['id']) ?>">Open</a><?php endif; ?></td></tr>

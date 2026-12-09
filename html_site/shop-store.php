@@ -26,7 +26,11 @@ if (basename($_SERVER['SCRIPT_FILENAME'] ?? '') === basename(__FILE__)) {
 
 require_once __DIR__ . '/exam-store.php';
 
-const SHOP_KINDS = ['ebook' => 'E-book', 'notes' => 'Notes', 'questionbank' => 'Question bank'];
+const SHOP_KINDS = ['ebook' => 'E-book', 'notes' => 'Notes', 'questionbank' => 'Question bank', 'video' => 'Video course'];
+const SHOP_VIDEO_MAX_BYTES = 10 * 1024 * 1024 * 1024;   // a video course: up to 10 GB (3 hours in HD)
+const SHOP_VIDEO_MINUTES = [30, 180];                  // a video course runs from 30 minutes to 3 hours
+const SHOP_VIDEO_TYPES = ['mp4' => 'video/mp4', 'm4v' => 'video/mp4', 'webm' => 'video/webm', 'mov' => 'video/mp4'];
+const SHOP_COVER_MAX = 5 * 1024 * 1024;                // a cover photo: up to 5 MB
 const SHOP_MAX_BYTES = 3 * 1024 * 1024 * 1024;   // 3 GB
 const SHOP_SHOT_MAX = 5 * 1024 * 1024;           // a payment screenshot: up to 5 MB
 const SHOP_QR_MAX = 3 * 1024 * 1024;
@@ -48,10 +52,10 @@ const SHOP_PHONE_TZ = 'Asia/Kolkata';            // the time printed on Indian U
 
 /* ------------------------------------------------------------------ folders ---- */
 
-/* A private folder for the shop: files/ (the items), shots/ (payment screenshots), qr/ (the UPI QR code). */
+/* A private folder for the shop: files/ (the items), shots/ (payment screenshots), qr/ (the UPI QR code), covers/ (items' cover photos). */
 function shop_dir($sub) {
     $base = contact_storage_dir();
-    if (!$base || !in_array($sub, ['files', 'shots', 'qr', 'parts'], true)) {
+    if (!$base || !in_array($sub, ['files', 'shots', 'qr', 'parts', 'covers'], true)) {
         return null;
     }
     $dir = "$base/shop/$sub";
@@ -235,6 +239,7 @@ function shop_product_from_row($r) {
         'subject' => (string) ($r['subject'] ?? ''), 'price_paise' => (int) $r['price_paise'],
         'file_name' => (string) $r['file_name'], 'file_path' => (string) $r['file_path'], 'file_size' => (int) $r['file_size'],
         'pages' => (string) ($r['pages'] ?? ''), 'published' => (bool) $r['published'], 'sort_order' => (int) $r['sort_order'],
+        'cover' => (string) ($r['cover'] ?? ''), 'duration_minutes' => (int) ($r['duration_minutes'] ?? 0),
         'created_at' => (string) $r['created_at'], 'updated_at' => (string) $r['updated_at'],
     ];
 }
@@ -265,15 +270,30 @@ function shop_product_save($p) {
         return ['', 'Please give a price of at least ₹1 (for example 49 or 49.50).'];
     }
     if (!empty($p['published']) && (string) ($p['file_path'] ?? '') === '') {
-        return ['', 'Upload the file before putting the item on sale.'];
+        return ['', $p['kind'] === 'video' ? 'Upload the video before putting the course on sale.' : 'Upload the file before putting the item on sale.'];
+    }
+    $minutes = (int) ($p['duration_minutes'] ?? 0);
+    if ($p['kind'] === 'video') {
+        if ($minutes < SHOP_VIDEO_MINUTES[0] || $minutes > SHOP_VIDEO_MINUTES[1]) {
+            return ['', 'Give the running time of the video course: ' . SHOP_VIDEO_MINUTES[0] . ' to ' . SHOP_VIDEO_MINUTES[1] . ' minutes (30 minutes to 3 hours).'];
+        }
+        if ((string) ($p['file_path'] ?? '') !== '' && !shop_video_type(shop_path('files', $p['file_path']))) {
+            return ['', 'The video must be an MP4 (H.264) or WebM file, which every browser can play.'];
+        }
+    } else {
+        $minutes = 0;
+        if ((int) ($p['file_size'] ?? 0) > SHOP_MAX_BYTES) {
+            return ['', 'Files up to 3 GB can be sold as e-books, notes or question banks (videos up to 10 GB as a video course).'];
+        }
     }
     $row = [
         'kind' => $p['kind'], 'title' => $p['title'], 'description' => text_cut(str_replace("\r", '', (string) ($p['description'] ?? '')), 3000),
         'class_level' => form_one_line($p['class_level'] ?? '', 40), 'subject' => form_one_line($p['subject'] ?? '', 100),
         'price_paise' => (int) $p['price_paise'], 'pages' => form_one_line($p['pages'] ?? '', 20),
         'published' => empty($p['published']) ? 0 : 1, 'sort_order' => (int) ($p['sort_order'] ?? 0), 'updated_at' => db_now(),
+        'duration_minutes' => $minutes,
     ];
-    foreach (['file_name', 'file_path', 'file_size'] as $k) {
+    foreach (['file_name', 'file_path', 'file_size', 'cover'] as $k) {
         if (array_key_exists($k, $p)) {
             $row[$k] = $p[$k];
         }
@@ -285,7 +305,7 @@ function shop_product_save($p) {
     }
     $id = store_id(8);
     db_insert('site_products', $row + ['id' => $id, 'created_at' => db_now(), 'file_name' => $row['file_name'] ?? '',
-                                       'file_path' => $row['file_path'] ?? '', 'file_size' => (int) ($row['file_size'] ?? 0)]);
+                                       'file_path' => $row['file_path'] ?? '', 'file_size' => (int) ($row['file_size'] ?? 0), 'cover' => $row['cover'] ?? '']);
     return [$id, ''];
 }
 
@@ -305,11 +325,42 @@ function shop_product_remove($id) {
     }
     db_run('DELETE FROM site_products WHERE id = ?', [$id]);
     db_run("DELETE FROM site_orders WHERE product_id = ? AND status = 'awaiting_payment'", [$id]);
-    $file = shop_path('files', $p['file_path']);
-    if ($file) {
-        @unlink($file);
+    foreach ([shop_path('files', $p['file_path']), shop_path('covers', $p['cover'])] as $file) {
+        if ($file) {
+            @unlink($file);
+        }
     }
     return "“{$p['title']}” was removed.";
+}
+
+/* The browser type of a video course's file (MP4 or WebM, by its content), or ''. */
+function shop_video_type($path) {
+    if (!$path || !is_file($path)) {
+        return '';
+    }
+    $head = (string) @file_get_contents($path, false, null, 0, 12);
+    if (strlen($head) >= 12 && substr($head, 4, 4) === 'ftyp') {
+        return 'video/mp4';
+    }
+    if (strncmp($head, "\x1A\x45\xDF\xA3", 4) === 0) {
+        return 'video/webm';
+    }
+    return '';
+}
+
+/* A video course's running time in words: 95 → "1 h 35 min", 30 → "30 min". */
+function shop_duration_text($minutes) {
+    $minutes = (int) $minutes;
+    if ($minutes <= 0) {
+        return '';
+    }
+    $h = intdiv($minutes, 60);
+    $m = $minutes % 60;
+    return ($h ? $h . ' h' : '') . ($h && $m ? ' ' : '') . ($m ? $m . ' min' : '');
+}
+
+function shop_is_video($product) {
+    return ($product['kind'] ?? '') === 'video';
 }
 
 /* A file name a browser can save: letters, digits, spaces, . - _ ( ) only. */
@@ -361,7 +412,18 @@ function shop_is_exam_order($order) {
 
 /* What an approved order unlocks, for the texts: "the download", "the exam" or "your wallet top-up". */
 function shop_unlocks($order) {
-    return shop_is_exam_order($order) ? 'the exam' : (shop_is_topup_order($order) ? 'your wallet top-up' : 'the download');
+    static $videos = [];
+    if (shop_is_exam_order($order)) {
+        return 'the exam';
+    }
+    if (shop_is_topup_order($order)) {
+        return 'your wallet top-up';
+    }
+    $pid = (string) ($order['product_id'] ?? '');
+    if (!array_key_exists($pid, $videos)) {
+        $videos[$pid] = (string) db_value('SELECT kind FROM site_products WHERE id = ?', [$pid]) === 'video';
+    }
+    return $videos[$pid] ? 'the video course' : 'the download';
 }
 
 /* The short code buyers and the admin see: "SC-7F3A9B21". */
@@ -930,7 +992,7 @@ function shop_submit_payment($settings, $order, $utrText, $paidFrom, $shotFile) 
         shop_mail_buyer($settings, $order, 'approved');
         return [true, shop_is_exam_order($order) ? 'Your payment was checked and confirmed. You can start the exam now!'
                                                  : (shop_is_topup_order($order) ? 'Your payment was checked and confirmed: ' . shop_rupees($order['amount_paise']) . ' is in your wallet now.'
-                                                                                : 'Your payment was checked and confirmed. Your download is ready!')];
+                                                                                : 'Your payment was checked and confirmed. ' . (shop_unlocks($order) === 'the video course' ? 'Your video course is open: press ▶ to watch it.' : 'Your download is ready!'))];
     }
     shop_mail_admin($settings, $order);                  // asks the admins to check the UTR
     shop_mail_buyer($settings, $order, 'submitted');
@@ -973,7 +1035,7 @@ function shop_decide($settings, $id, $approve, $note) {
     $sent = shop_mail_buyer($settings, $order, $approve ? 'approved' : 'rejected');
     return ($approve ? 'Approved: ' . $order['name'] . (shop_is_exam_order($order) ? ' can now take the exam (“' . $order['product_title'] . '”).'
                                                                     : (shop_is_topup_order($order) ? '’s wallet got ' . shop_rupees($order['amount_paise']) . '.'
-                                                                                                   : ' can now download “' . $order['product_title'] . '”.'))
+                                                                                                   : ' can now ' . (shop_unlocks($order) === 'the video course' ? 'watch' : 'download') . ' “' . $order['product_title'] . '”.'))
                      : 'Rejected: the order of ' . $order['name'] . ' stays locked.' .
                        (shop_is_topup_order($order) && $wasApproved ? ' The ' . shop_rupees($order['amount_paise']) . ' it had put into the wallet was taken back.' : '')) .
            ($sent ? ' An email was sent to ' . $order['email'] . '.' : ' (The email to the buyer could not be sent.)');
@@ -1118,6 +1180,12 @@ function shop_mail_buyer($settings, $order, $what) {
                 shop_site_url('exam.php?id=' . preg_replace('/\D/', '', $order['product_id'])) . "\n" .
                 "The fee is for one attempt; the timer starts when you press Start.\n" .
                 ($order['admin_note'] !== '' ? "\nNote from us: {$order['admin_note']}\n" : '');
+    } elseif ($what === 'approved' && shop_unlocks($order) === 'the video course') {
+        $subject = "Your video course is open – {$order['product_title']}";
+        $body = $hello . "Your payment for “{$order['product_title']}” was " . shop_paid_how($order) . ". Thank you!\n\n" .
+                "Watch it here (log in with your Student Cart Online account): $link\n" .
+                "You can watch it again, as often as you like, from My account → My purchases.\n" .
+                ($order['admin_note'] !== '' ? "\nNote from us: {$order['admin_note']}\n" : '');
     } elseif ($what === 'approved') {
         $subject = "Your download is ready – {$order['product_title']}";
         $body = $hello . "Your payment for “{$order['product_title']}” was " . shop_paid_how($order) . ". Thank you!\n\n" .
@@ -1143,7 +1211,7 @@ function shop_mail_buyer($settings, $order, $what) {
  * Sends the file of an approved order, in parts when the browser asks for a range (a download that
  * stopped goes on where it was). Works for files of any size.
  */
-function shop_stream_file($path, $downloadName, $inline = false) {
+function shop_stream_file($path, $downloadName, $inline = false, $type = '') {
     @set_time_limit(0);
     while (ob_get_level() > 0) {
         ob_end_clean();
@@ -1168,7 +1236,7 @@ function shop_stream_file($path, $downloadName, $inline = false) {
         header("Content-Range: bytes $start-$end/$size");
     }
     $ascii = preg_replace('/[^\x20-\x7e]|["\\\\]/', '_', $downloadName);
-    header('Content-Type: ' . ($inline ? 'application/pdf' : 'application/octet-stream'));
+    header('Content-Type: ' . ($type !== '' ? $type : ($inline ? 'application/pdf' : 'application/octet-stream')));
     header('Content-Disposition: ' . ($inline ? 'inline' : 'attachment') . '; filename="' . $ascii . '"; filename*=UTF-8\'\'' . rawurlencode($downloadName));
     header('Content-Length: ' . ($end - $start + 1));
     header('X-Content-Type-Options: nosniff');

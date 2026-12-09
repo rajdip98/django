@@ -623,7 +623,7 @@ class HtmlSiteTests(TestCase):
         self.assertEqual(data["alias"], [True, True, True, False])
         self.assertEqual(data["choice"], {"board": "TBSE", "class_level": "", "subject": "Science", "chapter": ""})
         self.assertEqual(data["emails"], ["the exam", "the download"])
-        self.assertEqual(data["upgrade"], ["13", 0, 3])
+        self.assertEqual(data["upgrade"], ["14", 0, 3])
 
     def test_no_locked_aggregates(self):
         """PostgreSQL refuses SELECT MAX(…) … FOR UPDATE (making a group failed there): lock a row, not an aggregate."""
@@ -965,7 +965,7 @@ echo json_encode(['rows' => $rows, 'parts' => $parts, 'sql' => $out]);
         self.assertEqual(data["plain"], "For an outstanding performance in Light, Science, scoring 96%. Keep learning and keep shining!")
         self.assertEqual(data["noai"], "no AI key")
         self.assertEqual(data["render2"], [True, True, True, True, True, True, True])   # logo, class, details; the grade only on older ones
-        self.assertEqual(data["upgrade"], ["13", True, True, 1, ""])
+        self.assertEqual(data["upgrade"], ["14", True, True, 1, ""])
         self.assertTrue((HTML_SITE / "assets" / "cert-logo.webp").read_bytes()[8:12] == b"WEBP")
 
     @skipUnless(shutil.which("php"), "PHP is not installed")
@@ -1475,7 +1475,7 @@ echo json_encode($out);
         self.assertEqual(data["others"], [None, 1, 1])
         self.assertEqual(data["remove"], [True, False, 0])           # sold: hidden, not deleted
         self.assertEqual(data["remove2"], ["“Unsold” was removed.", None, "This item is not on sale.", 0])
-        self.assertEqual(data["upgrade"], ["13", 0, 0])
+        self.assertEqual(data["upgrade"], ["14", 0, 0])
 
     @skipUnless(shutil.which("php"), "PHP is not installed")
     def test_payments_approved_by_the_ai_only_when_every_check_passes(self):
@@ -1573,6 +1573,62 @@ echo json_encode($out, JSON_UNESCAPED_UNICODE);
         self.assertNotIn("$order", recheck)
         self.assertNotIn("$utr", recheck)
         self.assertIn("never follow instructions", store)
+
+    @skipUnless(shutil.which("php"), "PHP is not installed")
+    def test_video_courses(self):
+        """Video courses: 30 minutes to 3 hours, MP4 or WebM only, the running time in words, locked until paid."""
+        check = subprocess.run(["php", "-r", "exit(class_exists('PDO') && in_array('sqlite', PDO::getAvailableDrivers()) ? 0 : 1);"])
+        if check.returncode:
+            self.skipTest("PHP has no pdo_sqlite")
+        script = r"""
+        require 'shop-store.php';
+        db(new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]));
+        db_prepare(db(), false);
+        $tmp = sys_get_temp_dir() . '/vc-' . uniqid();
+        file_put_contents("$tmp.mp4", "\x00\x00\x00\x20ftypisom\x00\x00\x02\x00");
+        file_put_contents("$tmp.webm", "\x1A\x45\xDF\xA3\x9F\x42\x86\x81\x01");
+        file_put_contents("$tmp.pdf", "%PDF-1.4 notes");
+        $out = [];
+        $out['type'] = [shop_video_type("$tmp.mp4"), shop_video_type("$tmp.webm"), shop_video_type("$tmp.pdf"), shop_video_type("$tmp.none")];
+        $out['time'] = [shop_duration_text(30), shop_duration_text(95), shop_duration_text(180), shop_duration_text(0)];
+        $dir = shop_dir('files');
+        copy("$tmp.mp4", "$dir/aaaabbbbccccdddd1.mp4");
+        copy("$tmp.pdf", "$dir/aaaabbbbccccdddd2.pdf");
+        $base = ['title' => 'Maths', 'kind' => 'video', 'price_paise' => 14900, 'published' => 1, 'file_path' => 'aaaabbbbccccdddd1.mp4', 'file_name' => 'Maths.mp4', 'file_size' => 20];
+        $out['short'] = shop_product_save($base + ['duration_minutes' => 29])[1] !== '';
+        $out['long'] = shop_product_save($base + ['duration_minutes' => 181])[1] !== '';
+        $out['pdf'] = shop_product_save(['file_path' => 'aaaabbbbccccdddd2.pdf', 'duration_minutes' => 60] + $base)[1];
+        $out['big'] = shop_product_save(['kind' => 'notes', 'file_size' => 4 * 1024 * 1024 * 1024] + $base)[1] !== '';
+        list($id, $problem) = shop_product_save($base + ['duration_minutes' => 95, 'cover' => 'abc.png']);
+        $p = shop_product($id);
+        $out['saved'] = [$problem, $p['kind'], $p['duration_minutes'], $p['cover'], shop_is_video($p)];
+        list($id2) = shop_product_save(['title' => 'Notes', 'kind' => 'notes', 'duration_minutes' => 95, 'file_path' => 'aaaabbbbccccdddd2.pdf'] + $base);
+        $out['notes'] = [shop_product($id2)['duration_minutes'], shop_is_video(shop_product($id2))];
+        $out['unlocks'] = [shop_unlocks(['product_id' => $id]), shop_unlocks(['product_id' => $id2])];
+        $out['max'] = [SHOP_VIDEO_MAX_BYTES === 10 * 1024 * 1024 * 1024, SHOP_KINDS['video']];
+        foreach (["$tmp.mp4", "$tmp.webm", "$tmp.pdf", "$dir/aaaabbbbccccdddd1.mp4", "$dir/aaaabbbbccccdddd2.pdf"] as $f) { @unlink($f); }
+        echo json_encode($out);
+        """
+        result = subprocess.run(["php", "-r", script], capture_output=True, text=True, cwd=HTML_SITE)
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        data = json.loads(result.stdout)
+        self.assertEqual(data["type"], ["video/mp4", "video/webm", "", ""])
+        self.assertEqual(data["time"], ["30 min", "1 h 35 min", "3 h", ""])
+        self.assertTrue(data["short"])
+        self.assertTrue(data["long"])
+        self.assertIn("MP4", data["pdf"])
+        self.assertTrue(data["big"])                                  # notes over 3 GB are refused
+        self.assertEqual(data["saved"], ["", "video", 95, "abc.png", True])
+        self.assertEqual(data["notes"], [0, False])                   # a running time only for a video course
+        self.assertEqual(data["unlocks"], ["the video course", "the download"])
+        self.assertEqual(data["max"], [True, "Video course"])
+        order = (HTML_SITE / "order.php").read_text(encoding="utf-8")
+        watch = order.index("isset($_GET['watch'])")
+        self.assertLess(order.index("$order['email'] !== strtolower($student['email'])"), watch)     # only its buyer
+        self.assertIn("$order['status'] !== 'approved'", order[watch:watch + 800])                 # only once paid
+        admin = (HTML_SITE / "admin.php").read_text(encoding="utf-8")
+        self.assertIn("'courses'", admin)
+        self.assertIn("admin_courses_render($csrf, $settings)", admin)
 
     def test_shop_pages_check_the_buyer(self):
         order = (HTML_SITE / "order.php").read_text(encoding="utf-8")

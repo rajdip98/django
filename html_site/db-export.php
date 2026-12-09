@@ -64,8 +64,9 @@ function db_export_notes() {
             'message_id' => 'site_messages.id', 'status' => 'draft, sent or failed', 'source' => 'ai or admin',
             'category' => 'exam, account, payment, complaint…', 'need' => 'What the person needs, in one line (by the AI)',
             'needs_human' => '1 = the AI said a person must answer']],
-        'site_products' => ['Shop items: e-books, notes and question banks (Admin → Shop).', [
-            'kind' => 'ebook, notes or questionbank', 'price_paise' => 'Price in paise (4900 = ₹49)', 'file_name' => 'Name the buyer\'s download gets',
+        'site_products' => ['Shop items: e-books, notes, question banks and video courses (Admin → Shop, Admin → Video courses).', [
+            'kind' => 'ebook, notes, questionbank or video', 'cover' => 'Cover photo in contact-messages/shop/covers (\'\' = none)',
+            'duration_minutes' => 'Running time of a video course, in minutes (30–180)', 'price_paise' => 'Price in paise (4900 = ₹49)', 'file_name' => 'Name the buyer\'s download gets',
             'file_path' => 'Stored file in contact-messages/shop/files (outside public_html)', 'file_size' => 'Bytes',
             'published' => '1 = on sale', 'sort_order' => 'Smaller first in the shop']],
         'site_orders' => ['Shop orders and exam fees. The download or exam opens only when the payment is approved (by the admin, by the AI when every check passed, from the wallet, or online when Instamojo confirms it).', [

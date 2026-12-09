@@ -209,6 +209,8 @@ CREATE TABLE IF NOT EXISTS site_products (
   file_size BIGINT NOT NULL,
   pages VARCHAR(20) NOT NULL DEFAULT '',
   published SMALLINT NOT NULL,
+  cover VARCHAR(64) NOT NULL DEFAULT '',
+  duration_minutes INTEGER NOT NULL DEFAULT 0,
   sort_order INTEGER NOT NULL,
   created_at TIMESTAMP(0) NOT NULL,
   updated_at TIMESTAMP(0) NOT NULL,

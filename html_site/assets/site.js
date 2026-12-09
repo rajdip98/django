@@ -989,4 +989,7 @@ var SITE = {
     footer();
     if (!closedRecently()) setTimeout(show, 1500);
   }
+    // A bought video course: no right-click “Save video as…” on the player.
+    var courseVideo = document.getElementById("course-video");
+    if (courseVideo) courseVideo.addEventListener("contextmenu", function (e) { e.preventDefault(); });
 })();
