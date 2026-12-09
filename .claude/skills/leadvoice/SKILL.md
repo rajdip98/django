@@ -53,6 +53,14 @@ Platform hints:
 
 Then add the site's origin (e.g. `https://www.example.com,https://example.com`) to `ALLOWED_ORIGINS` in `/opt/leadvoice/.env` and run `systemctl restart leadvoice`. Otherwise other origins get 403 errors when ALLOWED_ORIGINS is set.
 
+### Student Cart Online (https://studentcartonline.in)
+
+- The site is static HTML on LiteSpeed shared hosting. Its source is `html_site/` on branch `ccr-6ab11cc7-fhi4ex` (PR #5). LeadVoice can't run on that hosting, so it runs on a separate VPS at `chat.studentcartonline.in` (DNS A record → VPS IP; install with `DOMAIN=chat.studentcartonline.in`).
+- Widget tag in `html_site/index.html`, just before `</body>`, after `assets/site.js`:
+  `<script src="https://chat.studentcartonline.in/widget.js" data-position="bottom-right" data-label="Ask us" data-color="#3b3fd8" defer></script>`
+  Use `bottom-right` because the site's own "Install the app" bar sits at bottom-center. Keep the widget off the exam pages (`exams.html` and the exam portal), where full-screen anti-cheating rules apply.
+- Server settings preset: `leadvoice/examples/studentcartonline.env` (business info, greeting, `en-IN`, brand colour, allowed origins, multilingual voice).
+
 ## 3. Common changes (edit `/opt/leadvoice/.env`, then `systemctl restart leadvoice`)
 
 | Want | Setting |
