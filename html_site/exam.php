@@ -79,11 +79,12 @@ function exam_step_html($attempt) {
           <div class="exam-progress" aria-hidden="true"><span style="width:<?= round($pos / max(1, $count) * 100, 1) ?>%"></span></div>
           <?= exam_question_html($q, $pos, $count, $answers[$q['id']] ?? null) ?>
           <div class="exam-step-nav">
+            <?php if ($pos > 0): ?><button class="btn btn-ghost" type="submit" name="go" value="back" formaction="exam.php?step=1" data-step="back">◀ Previous</button><?php endif; ?>
             <button class="btn btn-primary" type="submit" name="go" value="save" formaction="exam.php?step=1" data-step="save"><?= $last ? 'Save &amp; finish' : 'Save &amp; next ➜' ?></button>
             <button class="btn btn-ghost" type="submit" name="go" value="skip" formaction="exam.php?step=1" data-step="skip"><?= $last ? 'Skip &amp; finish' : 'Skip ➜' ?></button>
           </div>
           <p class="small muted center" data-step-note>Answer the question and press <strong>Save &amp; next</strong>, or press <strong>Skip</strong>.
-            You cannot go back to a question once you leave it.</p>
+            Pressed by mistake? <strong>◀ Previous</strong> takes you back to change an answer.</p>
         </div>
     <?php else: $answered = count(array_filter($attempt['questions'], function ($x) use ($answers) { return array_key_exists($x['id'], $answers); })); ?>
         <div data-step-q data-pos="<?= $count ?>" data-before="<?= $answered ?>">
@@ -91,7 +92,8 @@ function exam_step_html($attempt) {
           <div class="card exam-submit exam-end">
             <h2>You have seen every question</h2>
             <p>You answered <strong><?= $answered ?> of <?= $count ?></strong> question<?= $count == 1 ? '' : 's' ?>. Submit the exam to see your result.</p>
-            <button class="btn btn-primary btn-lg" type="submit">Submit exam</button>
+            <p class="btn-row"><button class="btn btn-ghost" type="submit" name="go" value="back" formaction="exam.php?step=1" data-step="back">◀ Back to the last question</button>
+              <button class="btn btn-primary btn-lg" type="submit">Submit exam</button></p>
           </div>
         </div>
     <?php endif;
@@ -116,7 +118,7 @@ if ($method === 'POST') {
         if ($attempt) {
             $attempt = attempt_finish_if_expired($attempt);
             $go = (string) ($_POST['go'] ?? '');
-            list(, $attempt) = attempt_step($attempt, (array) ($_POST['q'] ?? []), in_array($go, ['save', 'skip'], true), $go === 'skip');
+            list(, $attempt) = attempt_step($attempt, (array) ($_POST['q'] ?? []), in_array($go, ['save', 'skip'], true), $go === 'skip', $go === 'back');
         }
         if (!$ajax) {
             site_redirect($attempt ? 'exam.php?attempt=' . $attempt['id'] : 'student.php');
@@ -422,7 +424,7 @@ page_start($exam['title'], 'exams', '', ($exam['description'] ?? '') !== '' ? $e
           <li>🔁 <?= $exam['attempts'] > 0 ? 'Attempts allowed: ' . (int) $exam['attempts'] : 'You can take it as often as you like' ?>.
             A retest has the same questions in a new order (the first question goes to the end).</li>
           <li>💳 <?= $fee > 0 ? 'Fee: <strong>' . h(shop_rupees($fee)) . '</strong> for each attempt' . (($ways = pay_ways_text(contact_settings())) !== '' ? '. ' . h($ways) : '') : 'Free' ?></li>
-          <?php if ($exam['one_by_one']): ?><li>📝 One question at a time: answer it and press <strong>Save &amp; next</strong>, or <strong>Skip</strong>. You cannot go back.</li><?php endif; ?>
+          <?php if ($exam['one_by_one']): ?><li>📝 One question at a time: answer it and press <strong>Save &amp; next</strong>, or <strong>Skip</strong>. <strong>◀ Previous</strong> goes back to change an answer.</li><?php endif; ?>
         </ul>
         <h2>Before you start</h2>
         <ul class="muted">

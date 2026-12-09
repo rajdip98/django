@@ -235,6 +235,55 @@ $upiLink = shop_upi_link($settings, $order);
 $paidHow = ['wallet' => 'Paid from your wallet', 'online' => 'Paid online (' . pay_via_name($order) . ')'][$order['pay_method']] ?? '';
 $wOpt = wallet_options($settings);
 
+/*
+ * The ways to pay this order, for the buyer to choose from first. The UPI ones (QR code, UPI ID, Google Pay,
+ * the PhonePe app) end with the UTR form; the wallet, Instamojo and the PhonePe gateway open the order at once.
+ */
+$ways = [];
+if ($order['status'] === 'awaiting_payment') {
+    $upiOk = $methods['upi'] && shop_can_pay($settings);
+    if ($methods['wallet']) {
+        $ways['wallet'] = ['👛', 'Wallet', 'Your balance: ' . shop_rupees($balance) . '. Pays in one tap.'];
+    }
+    if ($upiOk && $upi['qr'] !== '') {
+        $ways['qr'] = ['📷', 'UPI QR code', 'Scan the QR code with any UPI app, then send the UTR.'];
+    }
+    if ($upiOk && $upi['id'] !== '') {
+        $ways['upiid'] = ['🔢', 'UPI ID / number', 'Pay to our UPI ID from any UPI app, then send the UTR.'];
+        $ways['gpay'] = ['🟢', 'Google Pay', 'Opens Google Pay with the amount filled in, then send the UTR.'];
+    }
+    if ($methods['phonepe']) {
+        $ways['phonepe'] = ['📱', 'PhonePe', 'UPI, card or net banking on PhonePe’s page. Opens at once, no UTR.'];
+    } elseif ($upiOk && $upi['id'] !== '') {
+        $ways['phonepe-app'] = ['📱', 'PhonePe', 'Opens the PhonePe app with the amount filled in, then send the UTR.'];
+    }
+    if ($methods['online']) {
+        $ways['instamojo'] = ['💳', 'Instamojo', 'UPI, card, net banking or wallets on Instamojo’s page. Opens at once, no UTR.'];
+    }
+}
+$chosen = (array) ($_SESSION['pay_way'] ?? []);
+$asked = (string) ($_GET['way'] ?? '');
+if ($asked === 'choose') {
+    unset($chosen[$order['id']]);
+} elseif (isset($ways[$asked])) {
+    $chosen = array_slice([$order['id'] => $asked] + $chosen, 0, 20, true);   // remembered for this order (back from a payment page, a wrong UTR…)
+}
+$_SESSION['pay_way'] = $chosen;
+$way = $chosen[$order['id']] ?? '';
+if (!isset($ways[$way])) {
+    $way = '';
+    if (count($ways) === 1) {
+        $way = (string) key($ways);
+    } elseif ($order['gw_link'] !== '' && isset($ways[$order['gw_via'] === 'phonepe' ? 'phonepe' : 'instamojo'])) {
+        $way = $order['gw_via'] === 'phonepe' ? 'phonepe' : 'instamojo';    // a payment page was opened already
+    } elseif ($typed !== '') {
+        $way = isset($ways['qr']) ? 'qr' : (isset($ways['upiid']) ? 'upiid' : '');
+    }
+}
+$upiQuery = $upiLink !== '' ? substr($upiLink, strlen('upi://pay?')) : '';
+$gpayLink = $upiQuery !== '' ? 'intent://pay?' . $upiQuery . '#Intent;scheme=upi;package=com.google.android.apps.nbu.paisa.user;end' : '';
+$phonepeLink = $upiQuery !== '' ? 'phonepe://pay?' . $upiQuery : '';
+
 function order_utr_form($order, $upi, $typed, $again) { ?>
         <form method="post" action="order.php" enctype="multipart/form-data" class="shop-utr">
           <?= site_csrf_field() ?><input type="hidden" name="action" value="utr"><input type="hidden" name="id" value="<?= h($order['id']) ?>">
@@ -299,12 +348,28 @@ page_start('Order ' . $code, $isExam ? 'exams' : ($isTopup ? 'account' : 'shop')
         <a href="student.php#wallet">Change the amount</a>.</p><?php endif; ?>
       <?php if ($product && shop_is_video($product)): ?><div class="notice notice-info course-locked"><?php if ($product['cover'] !== ''): ?><img src="shop.php?cover=<?= h($product['id']) ?>" alt="" width="160" height="90"><?php endif; ?>
         <p>🔒 <strong>Buy this video course to watch it.</strong> <?= h(shop_duration_text($product['duration_minutes'])) ?> of video for <strong><?= h($amount) ?></strong>.
-          It plays on this page as soon as the payment is confirmed. Pay from your wallet, online (Instamojo or PhonePe) or by UPI QR code below.</p></div><?php endif; ?>
-      <?php if (!$methods['wallet'] && !$methods['online'] && !$methods['phonepe'] && !$methods['upi']): ?>
+          It plays on this page as soon as the payment is confirmed. Choose how to pay below: wallet, UPI QR code, UPI ID, Google Pay, PhonePe or Instamojo.</p></div><?php endif; ?>
+      <?php if (!$ways): ?>
       <div class="card"><p class="notice admin-error">Payments are not open right now. Please try again later.</p></div>
       <?php endif; ?>
 
-      <?php if ($methods['wallet']): ?>
+      <?php if ($ways && $way === ''): ?>
+      <div class="card pay-choose" id="pay">
+        <h2>Choose how you want to pay</h2>
+        <p class="small muted">Pick one: you can change it before you pay.</p>
+        <div class="pay-tiles" id="pay-ways">
+          <?php foreach ($ways as $k => $w): ?>
+          <a class="pay-tile" data-way="<?= h($k) ?>" href="order.php?id=<?= h($order['id']) ?>&amp;way=<?= h($k) ?>#pay"><span class="pay-tile-icon" aria-hidden="true"><?= $w[0] ?></span>
+            <strong><?= h($w[1]) ?></strong><span class="small muted"><?= h($w[2]) ?></span></a>
+          <?php endforeach; ?>
+        </div>
+      </div>
+      <?php elseif ($ways): ?>
+      <p class="pay-chosen" id="pay">Paying with <strong><?= $ways[$way][0] ?> <?= h($ways[$way][1]) ?></strong>
+        <?php if (count($ways) > 1): ?>· <a href="order.php?id=<?= h($order['id']) ?>&amp;way=choose#pay" data-way-change>Change payment method</a><?php endif; ?></p>
+      <?php endif; ?>
+
+      <?php if ($way === 'wallet'): ?>
       <div class="card pay-way" id="pay-wallet">
         <h2>👛 Pay from your wallet</h2>
         <p>Your wallet has <strong><?= h(shop_rupees($balance)) ?></strong>.</p>
@@ -313,12 +378,12 @@ page_start('Order ' . $code, $isExam ? 'exams' : ($isTopup ? 'account' : 'shop')
           <button class="btn btn-primary" type="submit" data-busy="Paying…">Pay <?= h($amount) ?> from my wallet</button></form>
         <p class="small muted">It is taken from your wallet at once and <?= h(shop_unlocks($order)) ?> opens straight away.</p>
         <?php else: ?>
-        <p class="small muted">That is not enough for <?= h($amount) ?>.<?php if ($wOpt['topup'] && ($methods['online'] || $methods['upi'])): ?> <a href="student.php?add=<?= h(rtrim(rtrim(number_format(max($wOpt['min'], $order['amount_paise'] - $balance) / 100, 2, '.', ''), '0'), '.')) ?>#wallet">Add money to your wallet</a>, or pay another way below.<?php else: ?> Please pay another way below.<?php endif; ?></p>
+        <p class="small muted">That is not enough for <?= h($amount) ?>.<?php if ($wOpt['topup'] && ($methods['online'] || $methods['upi'])): ?> <a href="student.php?add=<?= h(rtrim(rtrim(number_format(max($wOpt['min'], $order['amount_paise'] - $balance) / 100, 2, '.', ''), '0'), '.')) ?>#wallet">Add money to your wallet</a>, or <a href="order.php?id=<?= h($order['id']) ?>&amp;way=choose#pay">pay another way</a>.<?php else: ?> Please <a href="order.php?id=<?= h($order['id']) ?>&amp;way=choose#pay">pay another way</a>.<?php endif; ?></p>
         <?php endif; ?>
       </div>
       <?php endif; ?>
 
-      <?php if ($methods['online']): ?>
+      <?php if ($way === 'instamojo'): ?>
       <div class="card pay-way" id="pay-online">
         <h2>💳 Pay online</h2>
         <p>Pay with <strong>UPI, a debit or credit card, net banking or a wallet app</strong> on Instamojo’s secure page. You come back here when you have paid,
@@ -332,7 +397,7 @@ page_start('Order ' . $code, $isExam ? 'exams' : ($isTopup ? 'account' : 'shop')
       </div>
       <?php endif; ?>
 
-      <?php if ($methods['phonepe']): ?>
+      <?php if ($way === 'phonepe' && $methods['phonepe']): ?>
       <div class="card pay-way" id="pay-phonepe">
         <h2>📱 Pay with PhonePe</h2>
         <p>Pay with <strong>UPI (any UPI app), a debit or credit card, or net banking</strong> on PhonePe’s secure page. You come back here when you have paid,
@@ -346,25 +411,30 @@ page_start('Order ' . $code, $isExam ? 'exams' : ($isTopup ? 'account' : 'shop')
       </div>
       <?php endif; ?>
 
-      <?php if ($methods['upi']): ?>
-      <?php if ($methods['wallet'] || $methods['online'] || $methods['phonepe']): ?><h2 class="pay-or">Or pay by UPI and send the UTR</h2><?php endif; ?>
-      <div class="card shop-pay">
-        <h2>Step 1 · Pay <?= h($amount) ?> by UPI</h2>
-        <?php if (!shop_can_pay($settings)): ?>
-          <p class="notice admin-error">Payments are not open right now. Please try again later.</p>
-        <?php else: ?>
+      <?php if (in_array($way, ['qr', 'upiid', 'gpay', 'phonepe-app'], true)): ?>
+      <div class="card shop-pay" id="pay-upi">
+        <h2>Step 1 · Pay <?= h($amount) ?> <?= h(['qr' => 'by scanning the UPI QR code', 'upiid' => 'to our UPI ID', 'gpay' => 'with Google Pay', 'phonepe-app' => 'with the PhonePe app'][$way]) ?></h2>
         <div class="shop-pay-grid">
-          <?php if ($upi['qr'] !== ''): ?>
+          <?php if ($way === 'qr' && $upi['qr'] !== ''): ?>
           <figure class="shop-qr"><img src="order.php?qr=<?= h($order['id']) ?>" alt="UPI QR code to pay Student Cart Online" width="260" height="260">
             <figcaption>Scan with Google Pay, PhonePe, Paytm, BHIM or any UPI app</figcaption></figure>
           <?php endif; ?>
           <div>
             <p class="shop-price"><?= h($amount) ?></p>
+            <?php if ($way === 'gpay'): ?>
+            <p><a class="btn btn-primary shop-upi-app" href="<?= h($gpayLink) ?>">Open Google Pay</a></p>
+            <p class="small muted">On a phone with Google Pay this opens it with the amount filled in. On a computer or iPhone, open Google Pay and pay to the UPI ID below.</p>
+            <?php elseif ($way === 'phonepe-app'): ?>
+            <p><a class="btn btn-primary shop-upi-app" href="<?= h($phonepeLink) ?>">Open PhonePe</a></p>
+            <p class="small muted">On a phone with PhonePe this opens it with the amount filled in. Otherwise open PhonePe and pay to the UPI ID below.</p>
+            <?php endif; ?>
             <?php if ($upi['id'] !== ''): ?>
-            <p>UPI ID: <strong class="shop-upi-id"><?= h($upi['id']) ?></strong><?= $upi['name'] !== '' ? '<br>Name: <strong>' . h($upi['name']) . '</strong>' : '' ?></p>
-            <p><a class="btn btn-ghost btn-sm shop-upi-app" href="<?= h($upiLink) ?>">Open my UPI app (on a phone)</a></p>
+            <p>UPI ID: <strong class="shop-upi-id" id="upi-id"><?= h($upi['id']) ?></strong>
+              <button class="btn btn-ghost btn-sm" type="button" data-copy="<?= h($upi['id']) ?>">Copy</button><?= $upi['name'] !== '' ? '<br>Name: <strong>' . h($upi['name']) . '</strong>' : '' ?></p>
+            <?php if ($way === 'qr' || $way === 'upiid'): ?><p><a class="btn btn-ghost btn-sm shop-upi-app" href="<?= h($upiLink) ?>">Open my UPI app (on a phone)</a></p><?php endif; ?>
             <?php endif; ?>
             <ul class="small muted">
+              <?php if ($way === 'upiid'): ?><li>In any UPI app choose <strong>Pay to UPI ID / number</strong> and type the UPI ID above.</li><?php endif; ?>
               <li>Pay exactly <strong><?= h($amount) ?></strong>.</li>
               <li>If your app asks for a note, write <strong><?= h($code) ?></strong>.</li>
               <li>Keep the payment screen open: you need the UTR and a screenshot.</li>
@@ -372,7 +442,6 @@ page_start('Order ' . $code, $isExam ? 'exams' : ($isTopup ? 'account' : 'shop')
             <?php if (trim($upi['note']) !== ''): ?><p class="small"><?= nl2br(h($upi['note'])) ?></p><?php endif; ?>
           </div>
         </div>
-        <?php endif; ?>
       </div>
       <div class="card">
         <h2>Step 2 · Send the UTR</h2>

@@ -564,6 +564,10 @@ class HtmlSiteTests(TestCase):
         list(, $a) = attempt_step($a, [$q[0]['id'] => '1', $q[1]['id'] => '0'], true, true);    // Skip: Q1 cannot change, Q2 stays empty
         list(, $a) = attempt_step($a, [$q[2]['id'] => ' 7 '], true);
         $out['steps'] = [(array) $a['answers'], $a['position']];
+        list(, $a) = attempt_step($a, [$q[3]['id'] => '0'], false, false, true);                  // ◀ Previous from Q4: Q4 kept, back to Q3
+        $out['back'] = [$a['position'], isset($a['answers'][$q[3]['id']]), $a['answers'][$q[2]['id']] ?? null];
+        list(, $a) = attempt_step($a, [], true);                                                   // Save & next, nothing changed: Q3 stays
+        $out['back2'] = [$a['position'], $a['answers'][$q[2]['id']] ?? null];
         $done = attempt_finish($a, [$q[0]['id'] => '1', $q[3]['id'] => '0']);                     // Q4 is the one they are on
         $out['marks'] = [$done['correct'], $done['wrong'], $done['unanswered'], $done['score']];
 
@@ -613,6 +617,9 @@ class HtmlSiteTests(TestCase):
         self.assertEqual(len(data["saved"][0]), 1)
         self.assertEqual(data["saved"][1], 0)
         self.assertEqual(list(data["steps"][0].values()), [0, "7"])
+        self.assertEqual(data["back"][:2], [2, True])                       # Previous: one question back, the answer kept
+        self.assertIsNotNone(data["back"][2])
+        self.assertEqual(data["back2"], [3, data["back"][2]])
         self.assertEqual(data["steps"][1], 3)
         self.assertEqual(data["marks"], [3, 0, 1, 3.0])  # Q1, Q3, Q4 right; Q2 skipped; Q1 could not be changed at the end
         self.assertEqual(data["retest_unpaid"], "pay")

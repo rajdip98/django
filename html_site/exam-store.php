@@ -878,11 +878,12 @@ function attempt_save_answers($attempt, $posted) {
  * "Skip" ($next and $skip) leaves it unanswered. A question left behind cannot be seen or
  * changed again; answers to other questions are ignored. Returns [saved, the attempt as it is now].
  */
-function attempt_step($attempt, $posted, $next, $skip = false) {
+/* $back: saves the question the student is on and goes back one (from the end page: to the last question). */
+function attempt_step($attempt, $posted, $next, $skip = false, $back = false) {
     if ($attempt['status'] !== 'open' || time() > $attempt['deadline'] + EXAM_GRACE_SECONDS) {
         return [false, $attempt];
     }
-    $result = db_tx(function ($pdo) use ($attempt, $posted, $next, $skip) {
+    $result = db_tx(function ($pdo) use ($attempt, $posted, $next, $skip, $back) {
         $a = attempt_get($attempt['id'], $pdo, true);
         if (!$a || $a['status'] !== 'open') {
             return [false, $a ?: $attempt];
@@ -901,7 +902,9 @@ function attempt_step($attempt, $posted, $next, $skip = false) {
             }
         }
         $a['answers'] = $answers;
-        if ($next && $q) {
+        if ($back && $pos > 0) {
+            $a['position'] = min($pos, count($a['questions'])) - 1;
+        } elseif ($next && $q) {
             $a['position'] = $pos + 1;
         }
         db_update('site_attempts', ['answers' => json_encode((object) $answers, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),

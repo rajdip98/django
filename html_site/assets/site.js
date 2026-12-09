@@ -398,7 +398,7 @@ var SITE = {
             .catch(function () {
               stepping = false;
               countAnswered();
-              examForm.querySelectorAll('[data-step="skip"]').forEach(function (b) { b.disabled = false; });
+              examForm.querySelectorAll('[data-step="skip"], [data-step="back"]').forEach(function (b) { b.disabled = false; });
               if (stepNote) stepNote.textContent = "This could not reach the server. Please check your internet and press the button again.";
             });
         };
@@ -992,4 +992,12 @@ var SITE = {
     // A bought video course: no right-click “Save video as…” on the player.
     var courseVideo = document.getElementById("course-video");
     if (courseVideo) courseVideo.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+    // The order page: “Copy” next to the UPI ID.
+    document.querySelectorAll("[data-copy]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var text = b.getAttribute("data-copy"), done = function () { b.textContent = "Copied ✓"; setTimeout(function () { b.textContent = "Copy"; }, 2000); };
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, function () {});
+        else { var t = document.createElement("textarea"); t.value = text; document.body.appendChild(t); t.select(); try { document.execCommand("copy"); done(); } catch (e) {} t.remove(); }
+      });
+    });
 })();
