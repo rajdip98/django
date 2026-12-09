@@ -301,6 +301,35 @@ CREATE TABLE IF NOT EXISTS site_feedback (
 
 CREATE INDEX IF NOT EXISTS site_feedback_email ON site_feedback (email);
 
+CREATE TABLE IF NOT EXISTS site_signins (
+  id CHAR(20) NOT NULL,
+  created_at TIMESTAMP(0) NOT NULL,
+  who VARCHAR(191) NOT NULL,
+  event VARCHAR(20) NOT NULL,
+  ok SMALLINT NOT NULL,
+  ip VARCHAR(45) NOT NULL DEFAULT '',
+  agent VARCHAR(255) NOT NULL DEFAULT '',
+  detail VARCHAR(255) NOT NULL DEFAULT '',
+  PRIMARY KEY (id)
+);
+
+CREATE INDEX IF NOT EXISTS site_signins_who ON site_signins (who, created_at);
+
+CREATE TABLE IF NOT EXISTS site_trusted (
+  id CHAR(20) NOT NULL,
+  token_hash CHAR(64) NOT NULL,
+  who VARCHAR(191) NOT NULL,
+  pw_tag VARCHAR(64) NOT NULL,
+  created_at TIMESTAMP(0) NOT NULL,
+  expires_at TIMESTAMP(0) NOT NULL,
+  last_used TIMESTAMP(0) NOT NULL,
+  ip VARCHAR(45) NOT NULL DEFAULT '',
+  agent VARCHAR(255) NOT NULL DEFAULT '',
+  PRIMARY KEY (id)
+);
+
+CREATE INDEX IF NOT EXISTS site_trusted_who ON site_trusted (who);
+
 CREATE TABLE IF NOT EXISTS site_payment_claims (
   claim VARCHAR(100) NOT NULL,
   order_id VARCHAR(24) NOT NULL,

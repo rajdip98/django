@@ -62,7 +62,8 @@ Pages
   site-layout.php, site-db.php, cert-store.php, reply-store.php,
   admin-shop.php, shop-store.php, db-export.php, school-store.php,
   admin-school.php, portal-store.php, admin-portal.php, pay-store.php,
-  admin-pay.php, auto-store.php, admin-auto.php
+  admin-pay.php, auto-store.php, admin-auto.php, security-store.php,
+  admin-security.php
                   Used by the pages above (visitors cannot open them).
                   site-db.php is the database: its tables are in the project's
                   database/ folder as SQL files
@@ -339,6 +340,28 @@ The jobs start when someone opens a page (at most every 5 minutes). To run
 them at night too, add a cron job: cPanel → Cron Jobs → "Once Per Five
 Minutes" (*/5 * * * *) with the command the AI Automation page shows, e.g.
   php -q /home/youruser/public_html/cron.php
+
+Admin security: two-step sign-in with your email (recommended)
+---------------------------------------------------------------
+Website admin → Settings → Security. Type the address the codes should go to
+and your admin password, click "Email me a code to turn it on" and type the
+6-digit code from that email (this proves the emails arrive, so you cannot lock
+yourself out). Then write down or print the 10 BACKUP CODES shown once.
+From then on, signing in needs the password AND a 6-digit code emailed to you:
+someone who learns the password still cannot get in.
+- A code works once, for 10 minutes; 5 wrong codes and the password is asked
+  again; at most 10 code emails an hour. Wrong passwords: 10 an hour per computer.
+- "Trust this browser for 30 days" (tick it only on your own computer or phone):
+  there the password is enough. A new password ends every trusted browser.
+- Options: codes for system admins and teachers too (sent to their own email),
+  allow or forbid trusted browsers, and sign-in alert emails.
+- "Sign out everyone now" ends every other sign-in at once. Changing a password
+  also ends every sign-in made with the old one. Every sign-in ends after 12 hours.
+- The sign-in history lists sign-ins, wrong passwords and codes, and changes.
+- Security is for the main admin only: system admins and teachers cannot open it.
+LOCKED OUT? Type a backup code instead of the emailed code. No backup codes
+either: in cPanel → File Manager, open contact-settings.php and change
+'tfa_owner' => '1' to 'tfa_owner' => '0'; the password alone then signs in.
 
 AI replies to contact messages
 ------------------------------

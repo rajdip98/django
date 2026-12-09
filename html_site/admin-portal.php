@@ -144,6 +144,7 @@ function admin_menu() {
             $i('Payment Settings', ['view' => 'shop', '#' => 'payment'], 'owner'),
             $i('Online Payment Settings', ['view' => 'gateway', '#' => 'keys'], 'owner'),
             $i('Email Settings', ['view' => 'settings', '#' => 'email-settings'], 'owner'),
+            $i('Security (two-step sign-in)', ['view' => 'security'], 'main'),
         ], false],
         ['My Password', '🔑', ['view' => 'me'], '', [], false],
     ];
@@ -297,6 +298,9 @@ function admin_portal_post($action, $settings) {
             } else {
                 staff_set_password($staff['email'], $new);
                 session_regenerate_id(true);
+                if ($fresh = staff_get($staff['email'])) {
+                    sec_password_changed($settings, $fresh);   // this sign-in goes on; the others end
+                }
                 admin_flash('Your password was changed. Use the new one next time you sign in.');
             }
             admin_redirect(['view' => 'me']);
@@ -1578,6 +1582,7 @@ function admin_portal_page_me($csrf, $settings, $form) {
             <?php endif; ?>
           </div>
         </div>
+<?php admin_security_me($csrf, $settings); ?>
 <?php
 }
 
@@ -1638,11 +1643,7 @@ function admin_reset_post() {
         admin_flash('Your password was saved, but your sign-in is turned off. Please ask the admin.');
         admin_redirect();
     }
-    session_regenerate_id(true);
-    $_SESSION['admin'] = true;
-    $_SESSION['staff'] = $s['email'];
-    $_SESSION['seen'] = time();
-    $_SESSION['csrf'] = bin2hex(random_bytes(32));
     $_SESSION['flash'] = 'Your password was saved. Welcome!';
+    sec_sign_in(contact_settings(), $s, 'link');    // the emailed link proved the email, so no code is asked for here
     admin_redirect();
 }

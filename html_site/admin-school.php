@@ -11,6 +11,7 @@
 
 require_once __DIR__ . '/portal-store.php';    // school-store.php and the portals' data
 require_once __DIR__ . '/admin-portal.php';    // the side menu and its pages
+require_once __DIR__ . '/admin-security.php';  // Security (two-step sign-in): the main admin only
 
 const ADMIN_SCHOOL_VIEWS = ['school', 'teachers', 'notices', 'inbox', 'reports'];
 
@@ -22,7 +23,7 @@ function admin_view_section($view) {
         'overview' => '', 'exams' => 'exams', 'exam' => 'exams', 'results' => 'results', 'result' => 'results',
         'reports' => 'reports', 'certificates' => 'certificates', 'shop' => 'shop', 'messages' => 'messages',
         'registrations' => 'students', 'school' => 'students', 'notices' => 'notices', 'inbox' => 'inbox',
-        'teachers' => 'directory', 'wallet' => 'shop',
+        'teachers' => 'directory', 'wallet' => 'shop', 'security' => 'main',
     ][$view] ?? admin_portal_view_section($view);
 }
 
@@ -57,6 +58,10 @@ function admin_action_section($action, $post) {
         foreach (['inbox_send', 'inbox_delete'] as $a) {
             $map[$a] = 'inbox';
         }
+        foreach (ADMIN_SECURITY_ACTIONS as $a) {
+            $map[$a] = 'main';                       // Security: the main admin only, not even a System admin
+        }
+        $map['me_forget'] = '';                      // anyone may forget their own trusted browsers
     }
     if ($action === 'delete') {
         return ($post['kind'] ?? '') === 'messages' ? 'messages' : 'students';
@@ -72,6 +77,9 @@ function admin_can($section) {
     $staff = $GLOBALS['admin_staff'] ?? null;
     if (!$staff) {
         return true;
+    }
+    if ($section === 'main') {
+        return false;                       // the main admin's own security settings
     }
     if ($staff['role'] === 'admin') {
         return true;                        // a System admin may do everything, like the owner

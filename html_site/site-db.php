@@ -27,7 +27,7 @@ if (basename($_SERVER['SCRIPT_FILENAME'] ?? '') === basename(__FILE__)) {
 require_once __DIR__ . '/contact-storage.php';
 
 const DB_NAME = 'student2_exam_portal';
-const DB_SCHEMA_VERSION = '11';   // 2: site_certificates and site_replies; 3: chapters, and certificate details from the AI; 4: the shop; 5: admin emails of orders; 6: payments approved by the AI; 7: full-screen exams; 8: classes, groups, teachers, notices, messages to students, question levels; 9: parent accounts, password links for teachers, the study library; 10: board, fee and one question at a time for exams, the subject and chapter a student studies, paid attempts and retests; 11: the wallet, online payment (Razorpay), the AI automation log and the AI's feedback on exams
+const DB_SCHEMA_VERSION = '12';   // 2: site_certificates and site_replies; 3: chapters, and certificate details from the AI; 4: the shop; 5: admin emails of orders; 6: payments approved by the AI; 7: full-screen exams; 8: classes, groups, teachers, notices, messages to students, question levels; 9: parent accounts, password links for teachers, the study library; 10: board, fee and one question at a time for exams, the subject and chapter a student studies, paid attempts and retests; 11: the wallet, online payment (Razorpay), the AI automation log and the AI's feedback on exams; 12: the admin's sign-in history and trusted browsers (two-step sign-in)
 const DB_DRIVERS = ['mysql' => 'MySQL / MariaDB', 'pgsql' => 'PostgreSQL', 'sqlite' => 'Database file (SQLite)'];
 
 /* Where the database cannot be used: the pages show a short "try again later" instead of an error. */
@@ -336,6 +336,37 @@ function db_tables() {
             'primary' => 'attempt_id',
             'keys' => ['site_feedback_email' => 'email'],
         ],
+        // The admin's sign-ins: passwords, emailed codes, trusted browsers and security changes (Settings → Security).
+        'site_signins' => [
+            'columns' => [
+                'id' => 'CHAR(20) NOT NULL',
+                'created_at' => '{DATETIME} NOT NULL',
+                'who' => 'VARCHAR(191) NOT NULL',
+                'event' => 'VARCHAR(20) NOT NULL',
+                'ok' => 'SMALLINT NOT NULL',
+                'ip' => "VARCHAR(45) NOT NULL DEFAULT ''",
+                'agent' => "VARCHAR(255) NOT NULL DEFAULT ''",
+                'detail' => "VARCHAR(255) NOT NULL DEFAULT ''",
+            ],
+            'primary' => 'id',
+            'keys' => ['site_signins_who' => 'who, created_at'],
+        ],
+        // Browsers an admin trusted for 30 days (only a hash of the browser's secret is kept).
+        'site_trusted' => [
+            'columns' => [
+                'id' => 'CHAR(20) NOT NULL',
+                'token_hash' => 'CHAR(64) NOT NULL',
+                'who' => 'VARCHAR(191) NOT NULL',
+                'pw_tag' => 'VARCHAR(64) NOT NULL',
+                'created_at' => '{DATETIME} NOT NULL',
+                'expires_at' => '{DATETIME} NOT NULL',
+                'last_used' => '{DATETIME} NOT NULL',
+                'ip' => "VARCHAR(45) NOT NULL DEFAULT ''",
+                'agent' => "VARCHAR(255) NOT NULL DEFAULT ''",
+            ],
+            'primary' => 'id',
+            'keys' => ['site_trusted_who' => 'who'],
+        ],
         // A UTR or a screenshot that paid for an order: the primary key lets only one order have it.
         'site_payment_claims' => [
             'columns' => [
@@ -470,7 +501,8 @@ function db_tables() {
 const DB_DATA_TABLES = ['site_students', 'site_exams', 'site_questions', 'site_attempts', 'site_messages', 'site_registrations',
                         'site_certificates', 'site_replies', 'site_products', 'site_orders', 'site_payment_claims',
                         'site_school_items', 'site_groups', 'site_group_members', 'site_staff', 'site_notices', 'site_inbox', 'site_inbox_read',
-                        'site_parents', 'site_library', 'site_wallets', 'site_wallet_tx', 'site_auto_log', 'site_feedback'];
+                        'site_parents', 'site_library', 'site_wallets', 'site_wallet_tx', 'site_auto_log', 'site_feedback',
+                        'site_signins', 'site_trusted'];
 
 /* The SQL that makes the tables, one statement per item. */
 function db_schema($driver) {

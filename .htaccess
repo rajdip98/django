@@ -12,7 +12,7 @@ ErrorDocument 404 /404.html
 ErrorDocument 403 /403.html
 
 # Never hand out the settings file, the database, code or notes.
-<FilesMatch "(^\.env.*|\.sqlite3.*|\.py|\.pyc|\.sh|\.bat|\.log|\.md|\.yml|\.yaml|\.toml|\.cfg|\.ini|\.example|requirements\.txt|INSTRUCTIONS\.txt|CPANEL-SETUP\.txt|\.zip|\.csv|\.json|contact-settings\.php|contact-storage\.php|admin-tools\.php|admin-exams\.php|admin-extras\.php|admin-shop\.php|cert-store\.php|reply-store\.php|shop-store\.php|school-store\.php|admin-school\.php|portal-store\.php|admin-portal\.php|pay-store\.php|auto-store\.php|admin-pay\.php|admin-auto\.php|db-export\.php|exam-store\.php|site-layout\.php|site-db\.php|\.sqlite|\.sqlite-journal|\.sql)$">
+<FilesMatch "(^\.env.*|\.sqlite3.*|\.py|\.pyc|\.sh|\.bat|\.log|\.md|\.yml|\.yaml|\.toml|\.cfg|\.ini|\.example|requirements\.txt|INSTRUCTIONS\.txt|CPANEL-SETUP\.txt|\.zip|\.csv|\.json|contact-settings\.php|contact-storage\.php|admin-tools\.php|admin-exams\.php|admin-extras\.php|admin-shop\.php|cert-store\.php|reply-store\.php|shop-store\.php|school-store\.php|admin-school\.php|portal-store\.php|admin-portal\.php|pay-store\.php|auto-store\.php|admin-pay\.php|admin-auto\.php|security-store\.php|admin-security\.php|db-export\.php|exam-store\.php|site-layout\.php|site-db\.php|\.sqlite|\.sqlite-journal|\.sql|\.key|\.lock)$">
   Require all denied
 </FilesMatch>
 

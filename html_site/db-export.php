@@ -118,6 +118,12 @@ function db_export_notes() {
             'title' => 'What happened, in one line', 'detail' => 'More about it', 'ai_name' => 'Gemini or Claude when an AI was asked']],
         'site_feedback' => ['The AI\'s feedback for a student on a finished exam (shown with the result).', [
             'attempt_id' => 'site_attempts.id', 'body' => 'The feedback', 'emailed' => '1 = emailed to the student']],
+        'site_signins' => ['The admin\'s sign-in history: passwords, emailed codes, trusted browsers and security changes (Settings → Security).', [
+            'who' => 'owner (the main admin) or staff:email', 'event' => 'signed_in, password_wrong, code_sent, code_wrong, backup_used, trusted, tfa_on, …',
+            'ok' => '1 = it went through', 'ip' => 'The internet address', 'agent' => 'The browser']],
+        'site_trusted' => ['Browsers an admin trusted for 30 days after typing the emailed code.', [
+            'token_hash' => 'SHA-256 of the browser\'s secret (the secret itself is only in the browser\'s cookie)',
+            'who' => 'owner or staff:email', 'pw_tag' => 'A tag of the password at the time: a new password ends the trust']],
     ];
 }
 

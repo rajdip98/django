@@ -4,6 +4,7 @@ import json
 import re
 import shutil
 import subprocess
+import tempfile
 from html.parser import HTMLParser
 from pathlib import Path
 from unittest import skipUnless
@@ -281,6 +282,7 @@ class HtmlSiteTests(TestCase):
                      "cert-store.php", "reply-store.php", "shop-store.php", "admin-shop.php", "db-export.php",
                      "school-store.php", "admin-school.php", "portal-store.php", "admin-portal.php",
                      "pay-store.php", "admin-pay.php", "auto-store.php", "admin-auto.php", "auto-state.json",
+                     "security-store.php", "admin-security.php", "security.key", "security.lock", "security-limits.json",
                      "student2_exam_portal-2026-12-05-101500.sql"):
             self.assertRegex(name, denied)
         for name in ("payment-webhook.php", "cron.php", "order.php", "student.php"):    # Razorpay and the hosting's cron call these
@@ -617,7 +619,7 @@ class HtmlSiteTests(TestCase):
         self.assertEqual(data["alias"], [True, True, True, False])
         self.assertEqual(data["choice"], {"board": "TBSE", "class_level": "", "subject": "Science", "chapter": ""})
         self.assertEqual(data["emails"], ["the exam", "the download"])
-        self.assertEqual(data["upgrade"], ["11", 0, 3])
+        self.assertEqual(data["upgrade"], ["12", 0, 3])
 
     def test_no_locked_aggregates(self):
         """PostgreSQL refuses SELECT MAX(…) … FOR UPDATE (making a group failed there): lock a row, not an aggregate."""
@@ -959,7 +961,7 @@ echo json_encode(['rows' => $rows, 'parts' => $parts, 'sql' => $out]);
         self.assertEqual(data["plain"], "For an outstanding performance in Light, Science, scoring 96%. Keep learning and keep shining!")
         self.assertEqual(data["noai"], "no AI key")
         self.assertEqual(data["render2"], [True, True, True, True, True, True, True])   # logo, class, details; the grade only on older ones
-        self.assertEqual(data["upgrade"], ["11", True, True, 1, ""])
+        self.assertEqual(data["upgrade"], ["12", True, True, 1, ""])
         self.assertTrue((HTML_SITE / "assets" / "cert-logo.webp").read_bytes()[8:12] == b"WEBP")
 
     @skipUnless(shutil.which("php"), "PHP is not installed")
@@ -1464,7 +1466,7 @@ echo json_encode($out);
         self.assertEqual(data["others"], [None, 1, 1])
         self.assertEqual(data["remove"], [True, False, 0])           # sold: hidden, not deleted
         self.assertEqual(data["remove2"], ["“Unsold” was removed.", None, "This item is not on sale.", 0])
-        self.assertEqual(data["upgrade"], ["11", 0, 0])
+        self.assertEqual(data["upgrade"], ["12", 0, 0])
 
     @skipUnless(shutil.which("php"), "PHP is not installed")
     def test_payments_approved_by_the_ai_only_when_every_check_passes(self):
@@ -1734,6 +1736,197 @@ echo json_encode($out, JSON_UNESCAPED_UNICODE);
         self.assertLess(admin.index("admin_csrf_ok()"), admin.index("admin_auto_post($action, $settings)"))
         self.assertLess(admin.index("admin_csrf_ok()"), admin.index("admin_pay_post($action, $settings)"))
 
+    @skipUnless(shutil.which("php"), "PHP is not installed")
+    def test_admin_two_step_sign_in(self):
+        """After the right password, a 6-digit code is emailed (kept only as a hash), works once, for 10
+        minutes, with 5 tries; emails are limited per sign-in and per person per hour. Backup codes work
+        once each and are saved only as hashes. A session ends after 12 hours, after "Sign out everyone"
+        and when the password changes. A trusted browser needs its secret, the same password and a date
+        that has not passed. Runs on a copy of the website, so its private files stay out of the project."""
+        check = subprocess.run(["php", "-r", "exit(class_exists('PDO') && in_array('sqlite', PDO::getAvailableDrivers()) ? 0 : 1);"])
+        if check.returncode:
+            self.skipTest("PHP has no pdo_sqlite")
+        script = r'''<?php
+$_SERVER['REMOTE_ADDR'] = '203.0.113.7'; $_SERVER['HTTP_HOST'] = 'school.example'; $_SERVER['HTTP_USER_AGENT'] = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36';
+require 'site-layout.php';
+require 'admin-tools.php';
+require 'security-store.php';
+ini_set('session.save_path', sys_get_temp_dir());
+session_start();
+db(new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]));
+db_prepare(db(), false);
+$mailFile = getenv('MAIL_FILE');
+$lastCode = function () use ($mailFile) { preg_match_all('/^\s{4}(\d{6})\s*$/m', (string) @file_get_contents($mailFile), $m); return end($m[1]); };
+$out = [];
+$owner = ['to' => 'office@example.test, other@example.test', 'password' => 'owner-pass-1'];
+$on = $owner + ['tfa_owner' => '1', 'tfa_email' => 'head@example.test'];
+staff_save(['email' => 'tia@example.test', 'name' => 'Tia', 'role' => 'teacher'], 'teacher-pass-1');
+$tia = staff_get('tia@example.test');
+$out['needs'] = [sec_needs_code($owner, null), sec_needs_code($on, null), sec_needs_code($owner + ['tfa_staff' => '1'], $tia),
+                 sec_needs_code($on, $tia), sec_needs_code($on + ['tfa_staff' => '1'], $tia), sec_needs_code($on + ['tfa_owner' => '0'], null)];
+$out['email'] = [sec_owner_email($owner), sec_owner_email($on), sec_email_for($on, $tia), sec_owner_email(['to' => 'not an email'])];
+$out['mask'] = [sec_mask_email('rajesh.k@gmail.com'), sec_mask_email('x'), sec_browser($_SERVER['HTTP_USER_AGENT']),
+                sec_browser('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Version/17.0 Mobile/15E148 Safari/604.1')];
+
+// The code: emailed, hashed in the session, 5 tries, 10 minutes, once.
+$out['start'] = sec_pending_start($on, null);
+$code = $lastCode();
+$p = $_SESSION['tfa'];
+$out['stored'] = [strlen($code), $p['who'], strpos(json_encode($_SESSION), $code) === false, strlen($p['hash']), isset($_SESSION['admin'])];
+$out['mail_to'] = strpos(file_get_contents($mailFile), 'To: head@example.test') !== false;
+$wrong = $code === '000000' ? '111111' : '000000';
+$out['wrong'] = sec_pending_check($on, $wrong);
+$_SESSION['tfa']['expires'] = time() - 1;
+$out['expired'] = sec_pending_check($on, $code);
+$_SESSION['tfa']['expires'] = time() + 600;
+$out['right'] = sec_pending_check($on, substr($code, 0, 3) . '-' . substr($code, 3));
+// resend: a minute apart, 4 emails per sign-in
+$out['resend_soon'] = sec_pending_send($on, null);
+$sends = [];
+for ($i = 0; $i < 4; $i++) {
+    $_SESSION['tfa']['sent'] = array_map(function ($t) { return $t - 61; }, $_SESSION['tfa']['sent']);
+    $sends[] = sec_pending_send($on, null);
+}
+$out['resends'] = $sends;
+$out['old_code_dead'] = sec_pending_check($on, $code)[0] && $code !== $lastCode();
+// 5 wrong codes end the step
+sec_pending_start($on, null);
+$c = $lastCode();
+for ($i = 0; $i < 5; $i++) {
+    $r = sec_pending_check($on, $c === '000000' ? '111111' : '000000');
+}
+$out['five'] = [$r, isset($_SESSION['tfa'])];
+// 15 minutes for the whole step
+sec_pending_start($on, null);
+$_SESSION['tfa']['started'] = time() - 901;
+$out['pending_timeout'] = sec_pending() === null;
+// at most 10 emails an hour for one person, from any browser
+$n = 0;
+for ($i = 0; $i < 5; $i++) {
+    $n += sec_pending_start($on, null) === '' ? 1 : 0;
+}
+$out['hour_limit'] = [$n, sec_pending_start($on, null)];
+$out['staff_unaffected'] = sec_pending_start($on + ['tfa_staff' => '1'], $tia);
+
+// Backup codes: 10, shown once, kept as hashes, each works once.
+list($saved, $codes) = sec_backup_new($on);
+tools_save_settings($saved);
+$file = file_get_contents('contact-settings.php');
+$out['backup'] = [count(array_unique($codes)), preg_match('/^[a-z2-9]{4}-[a-z2-9]{4}$/', $codes[0]), strpos($file, $codes[0]) === false, sec_backup_left($saved)];
+$out['backup_use'] = [sec_backup_use($saved, strtoupper(str_replace('-', ' ', $codes[0]))), sec_backup_use($saved, $codes[0]),
+                      sec_backup_use($saved, 'abcd-efgh'), sec_backup_left(contact_settings_fresh())];
+// a backup code in the sign-in box (the main admin only)
+sec_pending_start(contact_settings_fresh(), null);
+$out['backup_signin'] = sec_pending_check(contact_settings_fresh(), $codes[1]);
+
+// Sessions: 12 hours, "sign out everyone", a new password.
+$s = contact_settings_fresh();
+sec_sign_in($s, null, 'code');
+$out['session_ok'] = [sec_session_problem($s, null), $_SESSION['admin'], $_SESSION['gen'], isset($_SESSION['tfa'])];
+$_SESSION['since'] = time() - 43201;
+$out['session_12h'] = sec_session_problem($s, null);
+$_SESSION['since'] = time();
+$out['session_gen'] = sec_session_problem(['sess_gen' => '1'] + $s, null);
+$s2 = $s; $s2['password'] = 'changed-pass-2';
+$out['session_pw'] = sec_session_problem($s2, null);
+$tag = sec_pw_tag($on, $tia);
+staff_set_password('tia@example.test', 'teacher-pass-2');
+$out['staff_tag'] = [$tag !== sec_pw_tag($on, staff_get('tia@example.test')), $tag !== substr(hash('sha256', 'teacher-pass-1'), 0, 32), strlen($tag)];
+
+// Trusted browsers: only a matching secret, the same person and password, and not expired.
+$token = str_repeat('ab', 32);
+foreach ([['aaaaaaaaaaaaaaaaaaaa', time() + 3600, sec_pw_tag($s, null)], ['bbbbbbbbbbbbbbbbbbbb', time() - 1, sec_pw_tag($s, null)],
+          ['cccccccccccccccccccc', time() + 3600, 'old-password-tag']] as list($id, $exp, $pt)) {
+    db_insert('site_trusted', ['id' => $id, 'token_hash' => hash('sha256', $token), 'who' => 'owner', 'pw_tag' => $pt, 'created_at' => db_now(),
+                               'expires_at' => db_now($exp), 'last_used' => db_now(), 'ip' => '', 'agent' => '']);
+}
+$try = function ($cookie, $settings) { $_COOKIE = [sec_trust_cookie('owner') => $cookie]; return sec_trust_ok($settings, null); };
+$out['trust'] = [$try('aaaaaaaaaaaaaaaaaaaa.' . $token, $s), $try('aaaaaaaaaaaaaaaaaaaa.' . str_repeat('cd', 32), $s), $try('bbbbbbbbbbbbbbbbbbbb.' . $token, $s),
+                 $try('cccccccccccccccccccc.' . $token, $s), $try('aaaaaaaaaaaaaaaaaaaa.' . $token, ['tfa_trust' => '0'] + $s),
+                 $try("aaaaaaaaaaaaaaaaaaaa.$token' OR 1=1", $s), $_COOKIE ? 1 : 0];
+$_COOKIE = [];
+$out['trust_list'] = count(sec_trusted_list('owner'));      // the expired one is removed
+$out['forget'] = [sec_trust_forget('aaaaaaaaaaaaaaaaaaaa', 'staff:tia@example.test'), sec_trust_forget('aaaaaaaaaaaaaaaaaaaa', 'owner'), sec_trust_forget(null)];
+
+// The history: newest first.
+$h = sec_history(3);
+$out['history'] = [count(sec_history(500)) > 10, $h[0]['event'], $h[0]['who'], in_array('code_wrong', array_column(sec_history(500), 'event'), true)];
+echo json_encode($out, JSON_UNESCAPED_UNICODE);
+'''
+        with tempfile.TemporaryDirectory() as tmp:
+            site = Path(tmp) / "public_html"
+            shutil.copytree(HTML_SITE, site, ignore=shutil.ignore_patterns("assets", "*.zip", "contact-settings.php", "contact-messages"))
+            (site / "contact-settings.php").write_text("<?php return [];")
+            (site / "t.php").write_text(script)
+            mail = Path(tmp) / "mail.txt"
+            sendmail = Path(tmp) / "sendmail.sh"
+            sendmail.write_text(f'#!/bin/sh\ncat >> "{mail}"\n')
+            sendmail.chmod(0o700)
+            result = subprocess.run(["php", "-d", f"sendmail_path={sendmail}", "-d", "error_reporting=-1", "t.php"], cwd=site,
+                                    capture_output=True, text=True, timeout=120, env={**os.environ, "MAIL_FILE": str(mail)})
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            self.assertNotIn("Warning", result.stdout + result.stderr)
+            data = json.loads(result.stdout)
+            self.assertTrue((Path(tmp) / "contact-messages" / "security.key").exists())    # the private folder, outside public_html
+        self.assertEqual(data["needs"], [False, True, False, False, True, True])          # staff need a code only when the owner's is on too
+        self.assertEqual(data["email"], ["office@example.test", "head@example.test", "tia@example.test", ""])
+        self.assertEqual(data["mask"], ["r•••@gmail.com", "", "Chrome on Windows", "Safari on iPhone / iPad"])
+        self.assertEqual(data["start"], "")
+        self.assertEqual(data["stored"], [6, "owner", True, 64, False])                    # the code is not in the session; not signed in yet
+        self.assertTrue(data["mail_to"])
+        self.assertEqual(data["wrong"], [False, "That code is not right. 4 tries left.", False])
+        self.assertIn("expired", data["expired"][1])
+        self.assertEqual(data["right"], [True, "", False])
+        self.assertIn("Please wait", data["resend_soon"])
+        self.assertEqual(data["resends"][:3], ["", "", ""])
+        self.assertIn("No more emails", data["resends"][3])
+        self.assertFalse(data["old_code_dead"])
+        self.assertEqual(data["five"], [[False, "Too many wrong codes. Please sign in again with your password.", False], False])
+        self.assertTrue(data["pending_timeout"])
+        self.assertEqual(data["hour_limit"][0], 4)                                         # 10 emails an hour in all
+        self.assertIn("Too many codes", data["hour_limit"][1])
+        self.assertEqual(data["staff_unaffected"], "")
+        self.assertEqual(data["backup"], [10, 1, True, 10])
+        self.assertEqual(data["backup_use"], [True, False, False, 9])
+        self.assertEqual(data["backup_signin"], [True, "", True])
+        self.assertEqual(data["session_ok"], ["", True, "0", False])
+        self.assertIn("12 hours", data["session_12h"])
+        self.assertIn("Everyone was signed out", data["session_gen"])
+        self.assertIn("password was changed", data["session_pw"])
+        self.assertEqual(data["staff_tag"], [True, True, 32])
+        self.assertEqual(data["trust"], [True, False, False, False, False, False, 1])
+        self.assertEqual(data["trust_list"], 2)
+        self.assertEqual(data["forget"], [0, 1, 1])                                       # a teacher cannot forget the owner's browser
+        self.assertEqual(data["history"], [True, "signed_in", "owner", True])
+
+    def test_two_step_sign_in_is_wired_in(self):
+        """The code step never marks the session as signed in; its forms check the token; Security is for
+        the main admin only (not System admins); every page checks the session first."""
+        admin = (HTML_SITE / "admin.php").read_text(encoding="utf-8")
+        login = admin[admin.index("if ($action === 'login')"):admin.index("} elseif ($action === 'staff_reset')")]
+        self.assertNotIn("$_SESSION['admin']", login)
+        self.assertIn("sec_pending_start(", login)
+        self.assertIn("sec_needs_code(", login)
+        self.assertLess(admin.index("sec_session_problem("), admin.index("$view = in_array("))
+        page = (HTML_SITE / "admin-security.php").read_text(encoding="utf-8")
+        post = page[page.index("function admin_tfa_post("):page.index("function admin_tfa_page(")]
+        self.assertLess(post.index("admin_csrf_ok()"), post.index("sec_pending_check("))
+        self.assertIn("form_rate_limited($dir, 'admin-code'", post)
+        school = (HTML_SITE / "admin-school.php").read_text(encoding="utf-8")
+        self.assertLess(school.index("$section === 'main'"), school.index("$staff['role'] === 'admin'"))
+        self.assertIn("'security' => 'main'", school)
+        store = (HTML_SITE / "security-store.php").read_text(encoding="utf-8")
+        self.assertIn("'samesite' => 'Strict'", store)
+        self.assertIn("'httponly' => true", store)
+        self.assertIn("random_int(0, 999999)", store)
+        portal = (HTML_SITE / "admin-portal.php").read_text(encoding="utf-8")
+        reset = portal[portal.index("function admin_reset_post("):]
+        self.assertNotIn("$_SESSION['admin'] = true", reset)
+        self.assertIn("sec_sign_in(", reset)
+        tools = (HTML_SITE / "admin-tools.php").read_text(encoding="utf-8")
+        for key in ("'tfa_owner'", "'tfa_email'", "'tfa_staff'", "'tfa_trust'", "'tfa_alert'", "'tfa_backup'", "'tfa_backup_salt'", "'sess_gen'"):
+            self.assertIn(key, tools)
+
 
 class ProjectHtaccessTests(TestCase):
     """The top-level .htaccess, for when the whole project was uploaded into public_html."""
@@ -1751,12 +1944,14 @@ class ProjectHtaccessTests(TestCase):
                                                     "admin-extras.php", "cert-store.php", "reply-store.php",
                                                     "admin-shop.php", "shop-store.php", "db-export.php",
                                                     "school-store.php", "admin-school.php", "portal-store.php", "admin-portal.php",
-                                                    "pay-store.php", "admin-pay.php", "auto-store.php", "admin-auto.php"}]
+                                                    "pay-store.php", "admin-pay.php", "auto-store.php", "admin-auto.php",
+                                                    "security-store.php", "admin-security.php"}]
         self.assertIn("index.html", public)
         for name in ("payment-webhook.php", "cron.php"):
             self.assertIn(name, public)
         denied = re.search(r'<FilesMatch "(.+)">', self.text).group(1)
-        for name in ("pay-store.php", "admin-pay.php", "auto-store.php", "admin-auto.php", "portal-store.php", "admin-portal.php"):
+        for name in ("pay-store.php", "admin-pay.php", "auto-store.php", "admin-auto.php", "portal-store.php", "admin-portal.php",
+                     "security-store.php", "admin-security.php", "security.key", "security.lock"):
             self.assertRegex(name, denied)
         for path in public:
             self.assertRegex(path, rf"^({pattern})$")

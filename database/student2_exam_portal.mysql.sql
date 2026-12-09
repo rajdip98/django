@@ -287,6 +287,33 @@ CREATE TABLE IF NOT EXISTS site_feedback (
   KEY site_feedback_email (email)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS site_signins (
+  id CHAR(20) NOT NULL,
+  created_at DATETIME NOT NULL,
+  who VARCHAR(191) NOT NULL,
+  event VARCHAR(20) NOT NULL,
+  ok SMALLINT NOT NULL,
+  ip VARCHAR(45) NOT NULL DEFAULT '',
+  agent VARCHAR(255) NOT NULL DEFAULT '',
+  detail VARCHAR(255) NOT NULL DEFAULT '',
+  PRIMARY KEY (id),
+  KEY site_signins_who (who, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS site_trusted (
+  id CHAR(20) NOT NULL,
+  token_hash CHAR(64) NOT NULL,
+  who VARCHAR(191) NOT NULL,
+  pw_tag VARCHAR(64) NOT NULL,
+  created_at DATETIME NOT NULL,
+  expires_at DATETIME NOT NULL,
+  last_used DATETIME NOT NULL,
+  ip VARCHAR(45) NOT NULL DEFAULT '',
+  agent VARCHAR(255) NOT NULL DEFAULT '',
+  PRIMARY KEY (id),
+  KEY site_trusted_who (who)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS site_payment_claims (
   claim VARCHAR(100) NOT NULL,
   order_id VARCHAR(24) NOT NULL,

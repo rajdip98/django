@@ -283,6 +283,8 @@ textarea { min-height: 140px; resize: vertical; }
 .nowrap { white-space: nowrap; }
 .admin-login { max-width: 460px; margin: 0 auto; }
 .admin-login h1 { font-size: 1.7rem; }
+.admin-codes { font-size: 1.15rem; letter-spacing: .08em; line-height: 1.9; background: #f4f5fb; border: 1px dashed #9aa0c8; border-radius: 10px; padding: 14px 20px; columns: 2; max-width: 360px; }
+@media print { body.admin .admin-side, body.admin .site-header, body.admin .site-footer { display: none !important; } }
 .admin-error { background: #fdecec; color: #8f1d1d; border-color: #f3c0c0; }
 .admin-stats .stat { display: block; text-decoration: none; color: var(--ink); }
 .admin-stats .stat:hover { box-shadow: 0 10px 30px rgba(20, 24, 70, .14); color: var(--ink); }

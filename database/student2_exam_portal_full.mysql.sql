@@ -1,6 +1,6 @@
 -- =====================================================================================
 -- Student Cart Online (studentcartonline.in) – the website's database "student2_exam_portal"
--- MySQL / MariaDB, schema version 11, no data yet.
+-- MySQL / MariaDB, schema version 12, no data yet.
 -- =====================================================================================
 -- Made by html_site/db-export.php from html_site/site-db.php; write it again after changing the tables.
 --
@@ -32,6 +32,8 @@
 --   site_wallet_tx       Every change to a wallet: money added, spent, given back or changed by the admin.
 --   site_auto_log        What the AI automation did by itself (Admin → AI Automation → Activity).
 --   site_feedback        The AI's feedback for a student on a finished exam (shown with the result).
+--   site_signins         The admin's sign-in history: passwords, emailed codes, trusted browsers and security changes (Settings → Security).
+--   site_trusted         Browsers an admin trusted for 30 days after typing the emailed code.
 --   site_payment_claims  UTRs and screenshots that paid for an order: each can pay for one order only.
 --   site_school_items    The lists in Admin → School: classes, sections and subjects.
 --   site_groups          Student groups (Admin → School → Groups); an exam can be given to some groups only.
@@ -59,7 +61,7 @@ CREATE TABLE IF NOT EXISTS `site_meta` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='The database''s own notes: its version (schema), when it was made, the next exam number.';
 
 INSERT IGNORE INTO `site_meta` (`name`, `value`) VALUES
-('schema', '11');
+('schema', '12');
 
 -- -------------------------------------------------------------------------------------
 -- site_students: Student accounts (register.php). Students log in with their email and password.
@@ -379,6 +381,39 @@ CREATE TABLE IF NOT EXISTS `site_feedback` (
   PRIMARY KEY (`attempt_id`),
   KEY `site_feedback_email` (`email`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='The AI''s feedback for a student on a finished exam (shown with the result).';
+
+-- -------------------------------------------------------------------------------------
+-- site_signins: The admin's sign-in history: passwords, emailed codes, trusted browsers and security changes (Settings → Security).
+-- -------------------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `site_signins` (
+  `id` CHAR(20) NOT NULL,
+  `created_at` DATETIME NOT NULL,
+  `who` VARCHAR(191) NOT NULL COMMENT 'owner (the main admin) or staff:email',
+  `event` VARCHAR(20) NOT NULL COMMENT 'signed_in, password_wrong, code_sent, code_wrong, backup_used, trusted, tfa_on, …',
+  `ok` SMALLINT NOT NULL COMMENT '1 = it went through',
+  `ip` VARCHAR(45) NOT NULL DEFAULT '' COMMENT 'The internet address',
+  `agent` VARCHAR(255) NOT NULL DEFAULT '' COMMENT 'The browser',
+  `detail` VARCHAR(255) NOT NULL DEFAULT '',
+  PRIMARY KEY (`id`),
+  KEY `site_signins_who` (`who`, `created_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='The admin''s sign-in history: passwords, emailed codes, trusted browsers and security changes (Settings → Security).';
+
+-- -------------------------------------------------------------------------------------
+-- site_trusted: Browsers an admin trusted for 30 days after typing the emailed code.
+-- -------------------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `site_trusted` (
+  `id` CHAR(20) NOT NULL,
+  `token_hash` CHAR(64) NOT NULL COMMENT 'SHA-256 of the browser''s secret (the secret itself is only in the browser''s cookie)',
+  `who` VARCHAR(191) NOT NULL COMMENT 'owner or staff:email',
+  `pw_tag` VARCHAR(64) NOT NULL COMMENT 'A tag of the password at the time: a new password ends the trust',
+  `created_at` DATETIME NOT NULL,
+  `expires_at` DATETIME NOT NULL,
+  `last_used` DATETIME NOT NULL,
+  `ip` VARCHAR(45) NOT NULL DEFAULT '',
+  `agent` VARCHAR(255) NOT NULL DEFAULT '',
+  PRIMARY KEY (`id`),
+  KEY `site_trusted_who` (`who`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Browsers an admin trusted for 30 days after typing the emailed code.';
 
 -- -------------------------------------------------------------------------------------
 -- site_payment_claims: UTRs and screenshots that paid for an order: each can pay for one order only.

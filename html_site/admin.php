@@ -21,6 +21,7 @@ require __DIR__ . '/admin-school.php';
 require_once __DIR__ . '/admin-portal.php';
 require __DIR__ . '/admin-pay.php';
 require __DIR__ . '/admin-auto.php';
+require_once __DIR__ . '/admin-security.php';
 require __DIR__ . '/db-export.php';
 
 const ADMIN_IDLE_SECONDS = 7200;      // signed out after 2 hours without a click
@@ -131,6 +132,18 @@ if ($signedIn && !empty($_SESSION['staff'])) {
     }
 }
 $staff = $GLOBALS['admin_staff'];
+if ($signedIn && ($why = sec_session_problem($settings, $staff)) !== '') {   // 12 hours, "Sign out everyone", or a new password
+    sec_log(sec_who($staff), 'session_end', true, $why);
+    $_SESSION = ['flash' => $why];
+    session_regenerate_id(true);
+    $_SESSION['csrf'] = bin2hex(random_bytes(32));
+    $signedIn = false;
+    $GLOBALS['admin_staff'] = $staff = null;
+}
+$pending = $signedIn ? null : sec_pending();    // the password was right; the emailed code is still to come
+if (!$pending) {
+    sec_pending_end();
+}
 
 /* A teacher's account (with $password: when it is right). Null when the database cannot be read. */
 function admin_staff_sign_in($email, $password) {
@@ -141,7 +154,7 @@ function admin_staff_sign_in($email, $password) {
     }
 }
 
-$view = in_array($_REQUEST['view'] ?? '', array_merge(ADMIN_VIEWS, ADMIN_PORTAL_VIEWS, ADMIN_PAY_VIEWS, ADMIN_AUTO_VIEWS), true) ? $_REQUEST['view'] : 'overview';
+$view = in_array($_REQUEST['view'] ?? '', array_merge(ADMIN_VIEWS, ADMIN_PORTAL_VIEWS, ADMIN_PAY_VIEWS, ADMIN_AUTO_VIEWS, ADMIN_SECURITY_VIEWS), true) ? $_REQUEST['view'] : 'overview';
 $resetError = '';
 $q = form_one_line($_REQUEST['q'] ?? '', 100);
 $status = in_array($_REQUEST['status'] ?? '', ['waiting', 'answered'], true) ? $_REQUEST['status'] : '';
@@ -166,20 +179,30 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         } elseif ($dir && form_rate_limited($dir, 'admin-login', ADMIN_MAX_WRONG, false)) {
             $error = 'Too many wrong passwords. Please wait an hour and try again.';
         } elseif ($staffEmail === '' ? contact_password_ok($settings, $given) : ($staffIn = admin_staff_sign_in($staffEmail, $given))) {
-            session_regenerate_id(true);
-            $_SESSION['admin'] = true;
-            $_SESSION['staff'] = $staffIn ? $staffIn['email'] : '';
-            $_SESSION['seen'] = time();
-            $_SESSION['csrf'] = bin2hex(random_bytes(32));
+            if (!sec_needs_code($settings, $staffIn)) {
+                sec_sign_in($settings, $staffIn, 'password');
+            } elseif (sec_trust_ok($settings, $staffIn)) {        // a browser they trusted: the password is enough here
+                sec_sign_in($settings, $staffIn, 'trusted');
+            } else {
+                $problem = sec_pending_start($settings, $staffIn);   // emails the code; nothing is signed in yet
+                if ($problem !== '') {
+                    $_SESSION['tfa_error'] = $problem;
+                }
+            }
             admin_redirect();
         } else {
             if ($dir) {
                 form_rate_limited($dir, 'admin-login', ADMIN_MAX_WRONG);
             }
+            if ($staffEmail === '' || filter_var($staffEmail, FILTER_VALIDATE_EMAIL)) {
+                sec_log($staffEmail === '' ? 'owner' : 'staff:' . $staffEmail, 'password_wrong', false, 'Wrong password');
+            }
             sleep(1);   // slows down guessing
             $error = $staffEmail === '' ? 'Wrong password. Please try again.' : 'Wrong email or password, or this sign-in is turned off. Please try again.';
         }
         http_response_code($error ? 400 : 200);
+    } elseif (in_array($action, ['tfa_code', 'tfa_resend', 'tfa_cancel'], true)) {   // the emailed code after the password
+        admin_tfa_post($action, $settings, $dir, $pending);
     } elseif ($action === 'staff_reset') {          // a teacher or system admin chooses a password with the emailed link
         try {
             $resetError = admin_reset_post();
@@ -197,6 +220,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         admin_flash('You may not do that. Please ask the website owner.');
         admin_redirect($back);
     } elseif ($action === 'logout') {
+        sec_log(sec_who($staff), 'signed_out', true);
         $_SESSION = [];
         session_regenerate_id(true);
         admin_flash('You are signed out.');
@@ -336,13 +360,15 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             unset($settings['password']);
             if (tools_save_settings($settings)) {
                 session_regenerate_id(true);
-                admin_flash('Your admin password was changed. Use the new one next time you sign in.');
+                sec_password_changed($settings, null);
+                admin_flash('Your admin password was changed. Use the new one next time you sign in. Every other sign-in and trusted browser was signed out.');
             } else {
                 admin_flash('contact-settings.php could not be saved: check its permissions in cPanel → File Manager.');
             }
         }
         admin_redirect(['view' => 'settings']);
     } else {
+        admin_security_post($action, $settings);  // Settings → Security (the main admin only)
         admin_pay_post($action, $settings);     // the wallet and online payment add-ons
         admin_auto_post($action, $settings);    // the AI automation
         admin_portal_post($action, $settings);  // the side menu's pages: question bank, people, library, administrator
@@ -497,7 +523,7 @@ function admin_registration_rows($rows, $csrf, $back, $actions = true) {
         echo '</tr>';
     }
 }
-$titles = admin_exam_titles() + admin_extra_titles() + admin_shop_titles() + admin_school_titles() + admin_portal_titles() + admin_pay_titles() + admin_auto_titles() + [
+$titles = admin_exam_titles() + admin_extra_titles() + admin_shop_titles() + admin_school_titles() + admin_portal_titles() + admin_pay_titles() + admin_auto_titles() + admin_security_titles() + [
     'overview' => [$staff ? 'Teacher’s panel' : 'Dashboard', $staff ? 'Everything you may use, in the menu on the left.' : 'Exams, results, students and everything sent through the website’s forms.'],
     'messages' => ['Contact messages', 'Sent with the form on the contact page. The AI can tell you what each person needs and write the reply; you check it and send it.'],
     'registrations' => ['Registrations', 'Everyone who registered on the website. “Account: Yes” means they can log in and take exams.'],
@@ -550,6 +576,12 @@ $titles = admin_exam_titles() + admin_extra_titles() + admin_shop_titles() + adm
 <?php admin_reset_page($csrf, $resetError); ?>
       </div>
     </section>
+<?php elseif (!$signedIn && $pending): ?>
+    <section class="section">
+      <div class="container narrow">
+<?php admin_tfa_page($csrf, $settings, $pending, $flash); ?>
+      </div>
+    </section>
 <?php elseif (!$signedIn): ?>
     <section class="section">
       <div class="container narrow">
@@ -597,6 +629,7 @@ $titles = admin_exam_titles() + admin_extra_titles() + admin_shop_titles() + adm
 <?php if (admin_can('results')) { admin_dashboard_panel($settings); } ?>
 
 <?php elseif ($view === 'overview'): ?>
+<?php admin_security_nudge($settings); ?>
         <?php if ($shopWaiting): ?>
         <div class="notice notice-info admin-alert"><strong><?= $shopWaiting ?> payment(s) to check in the shop.</strong>
           The buyers wait for you to approve their download. <a class="btn btn-primary btn-sm" href="admin.php?view=shop#check">Check payments</a></div>
@@ -705,6 +738,9 @@ $titles = admin_exam_titles() + admin_extra_titles() + admin_shop_titles() + adm
 
 <?php elseif (in_array($view, ADMIN_AUTO_VIEWS, true)): ?>
 <?php admin_auto_render($view, $csrf, $settings); ?>
+
+<?php elseif (in_array($view, ADMIN_SECURITY_VIEWS, true)): ?>
+<?php admin_security_render($view, $csrf, $settings); ?>
 
 <?php elseif (in_array($view, ADMIN_SCHOOL_VIEWS, true)): ?>
 <?php admin_school_render($view, $csrf, $settings); ?>
