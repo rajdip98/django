@@ -406,12 +406,29 @@ function admin_exams_post($action, $settings) {
                 $exam['published'] = $open;
                 return $exam;
             });
+            if ($open && !$why && refund_exam_cancelled($id)) {
+                refund_exam_uncancel($id);                 // open again: fees paid from now on are kept
+                $why = 'The exam is open again (it is no longer cancelled): students see it on the Exams page.';
+            }
             admin_flash($why ?: ($open ? 'The exam is open: students see it on the Exams page.' : 'The exam is closed: students no longer see it.'));
             admin_redirect($toExam);
         case 'exam_delete':
+            $paidFees = count(refund_exam_orders($id, false));
+            $refunded = '';
+            if ($paidFees && refund_options($settings)['exam_cancel']) {
+                $refunded = ' ' . refund_cancel_exam($settings, $id, 'The exam was removed.', false, admin_sender_name($settings));
+            } elseif ($paidFees) {
+                $refunded = ' ' . $paidFees . ' fee(s) were paid for it and not used: give them back in Shop → All orders (automatic refunds for deleted exams are off in Refunds & returns).';
+            }
             exam_delete($id);
-            admin_flash('The exam was deleted. Its results stay in Results.');
+            admin_flash('The exam was deleted. Its results stay in Results.' . $refunded);
             admin_redirect(['view' => 'exams']);
+        case 'exam_cancel':
+            if (!exam_get($id)) {
+                admin_redirect(['view' => 'exams']);
+            }
+            admin_flash(refund_cancel_exam($settings, $id, (string) ($_POST['reason'] ?? ''), !empty($_POST['taken']), admin_sender_name($settings)));
+            admin_redirect($toExam);
         case 'q_add':
         case 'q_save':
             $qid = (string) ($_POST['qid'] ?? '');
@@ -760,6 +777,24 @@ function admin_exams_render($view, $csrf, $settings, $q, $page) {
                 <?php if ($exam['published']): ?><a class="btn btn-ghost" href="exam.php?id=<?= $id ?>" target="_blank" rel="noopener">See it as a student</a><?php endif; ?>
               </form>
               <?php if ($exam['published']): ?><p class="small muted" style="margin:12px 0 0">Link for students: <code><?= h('https://' . form_site_host()[0] . '/exam.php?id=' . $id) ?></code></p><?php endif; ?>
+            </div>
+            <?php $cancelled = refund_exam_cancelled($id); $feesPaid = count(refund_exam_orders($id, false)); ?>
+            <div class="card" style="margin-top:24px" id="cancel">
+              <h2>Cancel the exam</h2>
+              <?php if ($cancelled): ?>
+              <p class="notice admin-error small">Cancelled on <?= h(substr((string) ($cancelled['at'] ?? ''), 0, 16)) ?><?= ($cancelled['reason'] ?? '') !== '' ? ': ' . h($cancelled['reason']) : '' ?>.
+                Every fee paid for it is given back by itself. Opening the exam again ends the cancellation.</p>
+              <?php elseif (admin_can('owner')): ?>
+              <p class="small muted">Closes the exam and gives back every fee paid for it and not used yet (<?= (int) $feesPaid ?> now), by itself: online payments to the bank,
+                others to the wallet (Shop → Refunds & returns says where). Fees paid later are given back too. Students are emailed.</p>
+              <form method="post" action="admin.php" data-confirm="Cancel “<?= h($exam['title']) ?>” and give back the fees paid for it? This cannot be undone.">
+                <input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="exam" value="<?= $id ?>">
+                <div class="field"><label for="ex-cancel-why">Why (the students read it)</label>
+                  <input id="ex-cancel-why" name="reason" type="text" maxlength="300" placeholder="For example: the exam is moved to next month"></div>
+                <div class="field field-check"><label><input type="checkbox" name="taken" value="1"> Also give back the fees of students who already took it</label></div>
+                <button class="btn btn-ghost admin-danger" name="action" value="exam_cancel">Cancel the exam and refund the fees</button>
+              </form>
+              <?php else: ?><p class="small muted">Only the website owner can cancel an exam with its fees.</p><?php endif; ?>
             </div>
             <div class="card" style="margin-top:24px">
               <h2>Delete</h2>

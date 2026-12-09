@@ -27,7 +27,7 @@ if (basename($_SERVER['SCRIPT_FILENAME'] ?? '') === basename(__FILE__)) {
 require_once __DIR__ . '/contact-storage.php';
 
 const DB_NAME = 'student2_exam_portal';
-const DB_SCHEMA_VERSION = '12';   // 2: site_certificates and site_replies; 3: chapters, and certificate details from the AI; 4: the shop; 5: admin emails of orders; 6: payments approved by the AI; 7: full-screen exams; 8: classes, groups, teachers, notices, messages to students, question levels; 9: parent accounts, password links for teachers, the study library; 10: board, fee and one question at a time for exams, the subject and chapter a student studies, paid attempts and retests; 11: the wallet, online payment, the AI automation log and the AI's feedback on exams; 12: the admin's sign-in history and trusted browsers (two-step sign-in)
+const DB_SCHEMA_VERSION = '13';   // 2: site_certificates and site_replies; 3: chapters, and certificate details from the AI; 4: the shop; 5: admin emails of orders; 6: payments approved by the AI; 7: full-screen exams; 8: classes, groups, teachers, notices, messages to students, question levels; 9: parent accounts, password links for teachers, the study library; 10: board, fee and one question at a time for exams, the subject and chapter a student studies, paid attempts and retests; 11: the wallet, online payment, the AI automation log and the AI's feedback on exams; 12: the admin's sign-in history and trusted browsers (two-step sign-in); 13: PhonePe beside Instamojo (which gateway an order was paid with), and refunds (site_refunds)
 const DB_DRIVERS = ['mysql' => 'MySQL / MariaDB', 'pgsql' => 'PostgreSQL', 'sqlite' => 'Database file (SQLite)'];
 
 /* Where the database cannot be used: the pages show a short "try again later" instead of an error. */
@@ -281,6 +281,7 @@ function db_tables() {
                 'gw_payment' => "VARCHAR(40) NOT NULL DEFAULT ''",
                 'refunded_paise' => 'INTEGER NOT NULL DEFAULT 0',
                 'reminded' => 'SMALLINT NOT NULL DEFAULT 0',
+                'gw_via' => "VARCHAR(12) NOT NULL DEFAULT ''",
             ],
             'primary' => 'id',
             'keys' => ['site_orders_email' => 'email', 'site_orders_utr' => 'utr', 'site_orders_status' => 'status'],
@@ -308,6 +309,30 @@ function db_tables() {
             ],
             'primary' => 'id',
             'keys' => ['site_wallet_tx_email' => 'email, created_at'],
+        ],
+        // Money given back for an order (Shop → Refunds & returns): asked by the student, done by the admin, or done by itself.
+        'site_refunds' => [
+            'columns' => [
+                'id' => 'CHAR(20) NOT NULL',
+                'order_id' => 'VARCHAR(24) NOT NULL',
+                'email' => 'VARCHAR(191) NOT NULL',
+                'amount_paise' => 'INTEGER NOT NULL',
+                'reason' => 'VARCHAR(20) NOT NULL',
+                'message' => 'VARCHAR(1000) NOT NULL',
+                'status' => 'VARCHAR(12) NOT NULL',
+                'refund_to' => "VARCHAR(10) NOT NULL DEFAULT ''",
+                'gw_via' => "VARCHAR(12) NOT NULL DEFAULT ''",
+                'gw_refund' => "VARCHAR(64) NOT NULL DEFAULT ''",
+                'gw_state' => "VARCHAR(12) NOT NULL DEFAULT ''",
+                'note' => "VARCHAR(500) NOT NULL DEFAULT ''",
+                'auto' => 'SMALLINT NOT NULL DEFAULT 0',
+                'created_at' => '{DATETIME} NOT NULL',
+                'decided_at' => '{DATETIME} NULL',
+                'decided_by' => "VARCHAR(191) NOT NULL DEFAULT ''",
+                'checked_at' => '{DATETIME} NULL',
+            ],
+            'primary' => 'id',
+            'keys' => ['site_refunds_order' => 'order_id', 'site_refunds_status' => 'status'],
         ],
         // What the AI automation did by itself (Admin → AI Automation → Activity).
         'site_auto_log' => [
@@ -502,7 +527,7 @@ const DB_DATA_TABLES = ['site_students', 'site_exams', 'site_questions', 'site_a
                         'site_certificates', 'site_replies', 'site_products', 'site_orders', 'site_payment_claims',
                         'site_school_items', 'site_groups', 'site_group_members', 'site_staff', 'site_notices', 'site_inbox', 'site_inbox_read',
                         'site_parents', 'site_library', 'site_wallets', 'site_wallet_tx', 'site_auto_log', 'site_feedback',
-                        'site_signins', 'site_trusted'];
+                        'site_signins', 'site_trusted', 'site_refunds'];
 
 /* The SQL that makes the tables, one statement per item. */
 function db_schema($driver) {

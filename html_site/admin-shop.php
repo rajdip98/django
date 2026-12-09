@@ -354,7 +354,7 @@ function admin_shop_refund_forms($o, $csrf, $show, $q, $settings) {
                   <form method="post" action="admin.php" data-confirm="Put <?= $amount ?> back into <?= h($o['email']) ?>’s wallet and lock <?= h(shop_unlocks($o)) ?> of order <?= $code ?>?"><?= $hidden ?><input type="hidden" name="to" value="wallet"><button class="btn btn-ghost btn-sm" name="action" value="shop_refund">↩ Refund to wallet</button></form>
 <?php }
     if ($o['pay_method'] === 'online' && $o['gw_payment'] !== '' && admin_can('owner')) { ?>
-                  <form method="post" action="admin.php" data-confirm="Refund <?= $amount ?> to <?= h($o['email']) ?>’s bank through Instamojo and lock order <?= $code ?>? This cannot be undone."><?= $hidden ?><input type="hidden" name="to" value="bank"><button class="btn btn-ghost btn-sm" name="action" value="shop_refund">↩ Refund to bank</button></form>
+                  <form method="post" action="admin.php" data-confirm="Refund <?= $amount ?> to <?= h($o['email']) ?>’s bank through <?= h(pay_via_name($o)) ?> and lock order <?= $code ?>? This cannot be undone."><?= $hidden ?><input type="hidden" name="to" value="bank"><button class="btn btn-ghost btn-sm" name="action" value="shop_refund">↩ Refund to bank</button></form>
 <?php }
 }
 
@@ -592,7 +592,8 @@ function admin_shop_render($csrf, $settings, $q, $page) {
 
           <div class="card" id="payment">
             <h2>Payment (UPI)</h2>
-            <p class="small"><a href="admin.php?view=gateway">Online payment (Instamojo)</a> <?= gw_on($settings) ? '<span class="tag tag-green">on</span>' : '<span class="tag">off</span>' ?> ·
+            <p class="small"><a href="admin.php?view=gateway">Instamojo</a> <?= gw_on($settings) ? '<span class="tag tag-green">on</span>' : '<span class="tag">off</span>' ?> ·
+              <a href="admin.php?view=phonepe">PhonePe</a> <?= pp_on($settings) ? '<span class="tag tag-green">on</span>' : '<span class="tag">off</span>' ?> ·
               <a href="admin.php?view=wallet">Wallet</a> <?= wallet_on($settings) ? '<span class="tag tag-green">on</span>' : '<span class="tag">off</span>' ?></p>
             <p class="muted small">Buyers scan this QR code with any UPI app, pay, then send the UTR. Use the QR code of your own UPI account
               (Google Pay, PhonePe, Paytm, BHIM or your bank’s app: “My QR code” → save or screenshot it).

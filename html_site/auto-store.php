@@ -3,7 +3,7 @@
  * The AI automation, an add-on (Administrator → Add-ons → AI automation). With it on, the website
  * does its routine work by itself, a few minutes apart; each job can be switched off on its own
  * (Admin → AI Automation):
- *   payments      asks Instamojo about online payments whose buyer did not come back (pay-store.php)
+ *   payments      asks Instamojo and PhonePe about online payments whose buyer did not come back (pay-store.php)
  *   close_exams   finishes exams whose time ran out while the student was away, so results are ready
  *   feedback      the AI writes each student a short note after an exam: what went well, what to revise
  *   reminders     one friendly email to a buyer whose order has waited a day for payment
@@ -33,7 +33,7 @@ const AUTO_TICK_SECONDS = 300;            // pages start the jobs at most this o
 const AUTO_RUN_SECONDS = 60;              // one round stops starting new jobs after this long
 const AUTO_JOBS = [
     // job => [title, what it does, how often it looks (seconds)]
-    'payments' => ['Check online payments', 'Asks Instamojo about orders whose buyer went to pay online but did not come back to the website, and unlocks the ones that were paid.', 300],
+    'payments' => ['Check online payments', 'Asks Instamojo and PhonePe about orders whose buyer went to pay online but did not come back to the website, and unlocks the ones that were paid (the automatic transaction check in Shop does this too, even with the AI automation off).', 300],
     'close_exams' => ['Finish exams left open', 'An exam whose time ran out while the student was away (phone off, tab closed) is marked and saved, so the result, certificate and feedback are ready.', 600],
     'feedback' => ['Feedback after each exam', 'The AI writes each student a short, kind note on their exam: what went well, which topics to revise and one tip for each. It shows with the result.', 600],
     'reminders' => ['Remind unpaid orders', 'One friendly email to a student whose exam fee or shop order has waited a day for payment, with the link to pay.', 3600],
@@ -246,10 +246,10 @@ function auto_run_job($settings, $job, $now = false) {
 /* ------------------------------------------------------------------ the jobs ---- */
 
 function auto_job_payments($settings) {
-    if (!gw_on($settings)) {
+    if (!pay_online_on($settings)) {
         return '';
     }
-    $paid = gw_sync_open($settings, 10);                  // each one unlocked is logged by gw_check_link
+    $paid = pay_online_sync_open($settings, 10);          // each one unlocked is logged by pay_online_paid
     return $paid ? $paid . ' online payment(s) unlocked.' : '';
 }
 
@@ -447,10 +447,11 @@ function auto_job_cleanup($settings) {
     foreach ($rows as $r) {
         $order = shop_order_from_row($r);
         if ($order['gw_link'] !== '') {
-            if (!gw_on($settings)) {
-                continue;                                  // cannot ask Instamojo: kept
+            if (!($order['gw_via'] === 'phonepe' ? pp_on($settings) : gw_on($settings))) {
+                continue;                                  // cannot ask the gateway: kept
             }
-            list($state) = gw_check_link($settings, $order);
+            list($state) = $order['gw_via'] === 'phonepe' ? pp_check($settings, $order) : gw_check_link($settings, $order);
+            $state = $state === 'failed' ? 'open' : $state;
             if ($state !== 'open') {
                 continue;                                  // paid after all, or Instamojo could not say
             }
@@ -663,7 +664,7 @@ function auto_facts($settings) {
                        ($e['published'] ? 'open' : 'closed');
         }
         $lines[] = "Exams (newest first):\n  " . ($exams ? implode("\n  ", $exams) : 'none yet');
-        $lines[] = 'Wallet add-on: ' . (wallet_on($settings) ? 'on' : 'off') . '; online payment: ' . (gw_on($settings) ? 'on' : 'off');
+        $lines[] = 'Wallet add-on: ' . (wallet_on($settings) ? 'on' : 'off') . '; online payment: ' . (gw_on($settings) ? 'Instamojo on' : 'Instamojo off') . ', ' . (pp_on($settings) ? 'PhonePe on' : 'PhonePe off');
         $lines[] = "Last 7 days:\n" . auto_numbers_text(auto_day_numbers(time() - 7 * 86400));
     } catch (Throwable $e) {
         $lines[] = '(Some facts could not be read: ' . $e->getMessage() . ')';

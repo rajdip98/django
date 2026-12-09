@@ -1,11 +1,12 @@
 <?php
 /*
- * Runs the AI automation's jobs (auto-store.php) from the hosting's cron, so they also run when nobody
- * opens the website. Admin → AI Automation → "Run it even when nobody visits" shows the exact command:
+ * Runs the automatic transaction check (refund-store.php: online payments, bank refunds, cancelled
+ * exams, missing downloads) and the AI automation's jobs (auto-store.php) from the hosting's cron, so
+ * they also run when nobody opens the website. Admin → AI Automation → "Run it even when nobody visits" shows the exact command:
  *   php -q /home/<user>/public_html/cron.php                      cPanel → Cron Jobs, every 5 minutes
  *   wget -q -O /dev/null "https://<domain>/cron.php?key=<key>"    when the cron cannot run PHP itself
  * Each job still runs only when it is on and due, and only one round runs at a time.
- * On the command line, --job=<job> runs that one job now, and --host=<domain> (with --http for a website
+ * On the command line, --job=<job> runs that one job now (--job=paycheck: the transaction check), and --host=<domain> (with --http for a website
  * without https) sets the website's address for the links in emails, until the admin is next opened.
  */
 require __DIR__ . '/site-layout.php';
@@ -38,8 +39,8 @@ if (!$cli) {
 
 $opts = $cli ? (getopt('', ['job:', 'host:', 'http']) ?: []) : [];
 $job = (string) ($opts['job'] ?? '');
-if ($job !== '' && !isset(AUTO_JOBS[$job])) {
-    $say('There is no job called "' . $job . '". The jobs are: ' . implode(', ', array_keys(AUTO_JOBS)) . '.');
+if ($job !== '' && $job !== 'paycheck' && !isset(AUTO_JOBS[$job])) {
+    $say('There is no job called "' . $job . '". The jobs are: paycheck, ' . implode(', ', array_keys(AUTO_JOBS)) . '.');
     exit(2);
 }
 if (isset($opts['host'])) {
@@ -54,8 +55,17 @@ if ($cli && (string) (auto_state()['site']['host'] ?? '') === '') {
          '(or add --host=yourdomain.in to this command), then run it again.');
     exit(1);
 }
+// The transaction check: every run when it is on (it is not part of the AI automation), or alone with --job=paycheck.
+$ac = ac_options($settings);
+if ($job === 'paycheck' || ($job === '' && $ac['on'] && time() - (int) (ac_state()['last'] ?? 0) >= $ac['every'] * 60 - 30)) {
+    $lines = ac_run($settings, $job === 'paycheck');
+    $say('Transaction check: ' . ($lines ? implode(' ', $lines) : 'nothing new.'));
+}
+if ($job === 'paycheck') {
+    exit(0);
+}
 if ($job === '' && !auto_on($settings)) {
-    $say('The AI automation is off (Admin → AI Automation). Nothing was run.');
+    $say('The AI automation is off (Admin → AI Automation): only the transaction check runs.');
     exit(0);
 }
 

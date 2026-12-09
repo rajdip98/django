@@ -3,11 +3,13 @@
  * One order of the shop (shop-store.php), for the student who made it:
  *   waiting for payment   the ways to pay that are open (pay-store.php: pay_methods):
  *                           the wallet   one tap, when it holds enough
- *                           online       Instamojo's payment page (order.php?id=…&pay=online&t=…); Instamojo
- *                                        sends the buyer back here and the payment is checked with its API
+ *                           online       Instamojo's payment page (order.php?id=…&pay=online&t=…), or PhonePe's
+ *                                        (…&pay=phonepe&t=…); the gateway sends the buyer back here and the
+ *                                        payment is checked with its API
  *                           UPI          the QR code, UPI ID and amount; then the form for the UTR and a screenshot
  *   payment sent          "being checked" (the UTR can still be corrected until the admin decides)
- *   approved              the download (order.php?id=…&download=1), as often as needed
+ *   approved              the download (order.php?id=…&download=1), as often as needed; and “The download
+ *                         does not work”: a refund request (refund-store.php: refund_request)
  *   not approved          the reason, and how to reach us
  *   refunded              how much was given back, and where to
  * order.php?qr=<order id> sends the UPI QR code picture.
@@ -57,6 +59,23 @@ if (isset($_GET['payment_request_id']) && preg_match('/^[a-f0-9]{24}$/', $id)) {
     site_redirect('order.php?id=' . $id);                  // the plain address (when signed out: the log in page, then back here)
 }
 
+// Back from PhonePe's payment page: the address names the PhonePe payment (…&pp=<merchant order id>). The same as above.
+if (isset($_GET['pp']) && preg_match('/^[a-f0-9]{24}$/', $id)) {
+    try {
+        $back = shop_order($id);
+        $merchantOrderId = (string) $_GET['pp'];
+        $mine = $back && $student && $back['email'] === strtolower($student['email']);
+        if ($back && pp_on($settings) && pp_valid_merchant_order_id($merchantOrderId) && order_may_check($back['id'])) {
+            list($state, $message) = pp_check($settings, $back, $merchantOrderId);
+            if ($mine) {
+                site_flash(($state === 'paid' ? '✓ ' : '') . $message);
+            }
+        }
+    } catch (DbUnavailable | PDOException $e) {
+    }
+    site_redirect('order.php?id=' . $id);
+}
+
 if (!$student) {
     if (isset($_GET['qr'])) {
         http_response_code(404);
@@ -99,8 +118,8 @@ try {
             site_redirect('order.php?id=' . $order['id']);
         }
         if (!$file) {
-            site_flash('Sorry, this file is not available right now. Please write to us from the Contact page and we will send it to you.');
-            site_redirect('order.php?id=' . $order['id']);
+            site_flash('Sorry, this file is not available right now. Press “The download does not work” below: we put it back, or give your money back.');
+            site_redirect('order.php?id=' . $order['id'] . '#refund');
         }
         if (!isset($_SERVER['HTTP_RANGE']) || preg_match('/^bytes=0-/', (string) $_SERVER['HTTP_RANGE'])) {
             db_run('UPDATE site_orders SET downloads = downloads + 1 WHERE id = ?', [$order['id']]);
@@ -109,14 +128,15 @@ try {
         shop_stream_file($file, shop_clean_file_name($product['file_name']));
     }
 
-    // "Pay online": a link (not a form), so the browser may go on to Instamojo's page.
-    if (isset($_GET['pay']) && $_GET['pay'] === 'online') {
+    // "Pay online": a link (not a form), so the browser may go on to Instamojo's (or PhonePe's) page.
+    if (isset($_GET['pay']) && in_array($_GET['pay'], ['online', 'phonepe'], true)) {
+        $way = $_GET['pay'];
         if (!hash_equals(order_pay_token($order['id']), (string) ($_GET['t'] ?? ''))) {
             site_flash('That link had expired. Please press “Pay online” again.');
-        } elseif (!pay_methods($settings, $order)['online']) {
+        } elseif (!pay_methods($settings, $order)[$way]) {
             site_flash('Online payment is not open right now. Please choose another way to pay.');
         } else {
-            list($url, $problem) = gw_link_for($settings, $order);
+            list($url, $problem) = $way === 'phonepe' ? pp_link_for($settings, $order) : gw_link_for($settings, $order);
             if ($url === 'paid') {
                 site_flash('✓ This order is paid already.');
             } elseif ($url !== '') {
@@ -148,16 +168,20 @@ try {
             list($ok, $message) = $methods['wallet'] ? wallet_pay_order($settings, $order) : [false, 'Paying from the wallet is not open right now.'];
             site_flash(($ok ? '✓ ' : '') . $message);
         } elseif ($action === 'check') {
+            $viaOn = $order['gw_via'] === 'phonepe' ? pp_on($settings) : gw_on($settings);
             if ($order['gw_link'] === '') {
                 site_flash('No online payment was started for this order.');
-            } elseif (!gw_on($settings)) {
+            } elseif (!$viaOn) {
                 site_flash('Online payment is turned off just now, so it cannot be checked. Please contact us with the order number.');
             } elseif (!order_may_check($order['id'])) {
                 site_flash('We asked a moment ago. Please wait ' . GW_CHECK_SECONDS . ' seconds and press it again.');
             } else {
-                list($state, $message) = gw_check_link($settings, $order);
+                list($state, $message) = $order['gw_via'] === 'phonepe' ? pp_check($settings, $order) : gw_check_link($settings, $order);
                 site_flash(($state === 'paid' ? '✓ ' : '') . $message);
             }
+        } elseif ($action === 'refund_ask') {
+            list($ok, $message) = refund_request($settings, $student, $order, (string) ($_POST['message'] ?? ''));
+            site_flash(($ok ? '✓ ' : '') . $message);
         }
         site_redirect('order.php?id=' . $order['id']);
     }
@@ -168,6 +192,9 @@ try {
     $balance = $methods['wallet'] ? wallet_balance($order['email']) : 0;
     $exam = $isExam ? exam_get(exam_fee_exam_id($order)) : null;
     $usedBy = $isExam ? db_one('SELECT id, status FROM site_attempts WHERE order_id = ?', [$order['id']]) : null;
+    $refund = refund_last_for($order['id']);
+    list($mayAsk) = refund_may_ask($settings, $order);
+    $fileMissing = !$isExam && !$isTopup && $order['status'] === 'approved' && refund_download_broken($order);
 } catch (DbUnavailable | PDOException $e) {
     page_start('Order', 'shop'); ?>
     <section class="section"><div class="container narrow"><div class="card">
@@ -185,7 +212,7 @@ $upi = shop_upi($settings);
 $code = shop_order_code($order['id']);
 $amount = shop_rupees($order['amount_paise']);
 $upiLink = shop_upi_link($settings, $order);
-$paidHow = ['wallet' => 'Paid from your wallet', 'online' => 'Paid online'][$order['pay_method']] ?? '';
+$paidHow = ['wallet' => 'Paid from your wallet', 'online' => 'Paid online (' . pay_via_name($order) . ')'][$order['pay_method']] ?? '';
 $wOpt = wallet_options($settings);
 
 function order_utr_form($order, $upi, $typed, $again) { ?>
@@ -211,6 +238,32 @@ function order_utr_form($order, $upi, $typed, $again) { ?>
         </form>
 <?php }
 
+/* Under the download: what happened to a refund request, or the form to say the download does not work. */
+function order_refund_part($order, $refund, $mayAsk, $fileMissing) {
+    if ($refund && in_array($refund['status'], ['requested', 'waiting', 'manual'], true)) { ?>
+        <p class="notice notice-info" id="refund">↩ You told us the download does not work (<?= h(substr($refund['created_at'], 0, 16)) ?>).
+          <?= $refund['status'] === 'waiting' ? 'We are putting the file back; if it is not back in time, your money is given back by itself.' : 'We are looking at it and will email you.' ?></p>
+<?php   return;
+    }
+    if ($refund && in_array($refund['status'], ['declined', 'fixed'], true)) { ?>
+        <p class="small muted" id="refund"><?= $refund['status'] === 'fixed' ? 'The file is back: please download it again.' : 'Your refund request was looked at' . ($refund['note'] !== '' ? ': ' . h($refund['note']) : '.') ?></p>
+<?php }
+    if (!$mayAsk) {
+        return;
+    } ?>
+        <details class="shop-again" id="refund"<?= $fileMissing ? ' open' : '' ?>>
+          <summary>The download does not work?</summary>
+          <form method="post" action="order.php"><?= site_csrf_field() ?><input type="hidden" name="action" value="refund_ask"><input type="hidden" name="id" value="<?= h($order['id']) ?>">
+            <div class="field"><label for="rf-msg">What goes wrong? (optional)</label>
+              <input id="rf-msg" name="message" type="text" maxlength="500" placeholder="For example: the file does not open, or the download stops"></div>
+            <button class="btn btn-ghost btn-sm" type="submit" data-busy="Sending…">Tell us and ask for a refund</button>
+            <p class="small muted"><?= $fileMissing ? 'The file is missing on our side: your money comes back by itself (or we put the file back first and tell you).'
+                                                   : 'We look at it and fix it, or give your money back. If you get your money back, the download is locked.' ?></p>
+          </form>
+        </details>
+<?php
+}
+
 page_start('Order ' . $code, $isExam ? 'exams' : ($isTopup ? 'account' : 'shop')); ?>
     <section class="page-head"><div class="container">
       <p><?php if ($isExam): ?><a class="page-head-back" href="<?= $exam ? 'exam.php?id=' . (int) $exam['id'] : 'exams.html' ?>">← The exam</a><?php elseif ($isTopup): ?><a class="page-head-back" href="student.php#wallet">← My wallet</a><?php else: ?><a class="page-head-back" href="shop.php">← Shop</a><?php endif; ?></p>
@@ -224,7 +277,7 @@ page_start('Order ' . $code, $isExam ? 'exams' : ($isTopup ? 'account' : 'shop')
       <?php if ($isExam): ?><p class="notice notice-info">💳 The fee of this exam is <strong><?= h($amount) ?></strong> for one attempt. The exam opens as soon as the payment is confirmed.</p><?php endif; ?>
       <?php if ($isTopup): ?><p class="notice notice-info">👛 You are adding <strong><?= h($amount) ?></strong> to your wallet. The money is in your wallet as soon as the payment is confirmed.
         <a href="student.php#wallet">Change the amount</a>.</p><?php endif; ?>
-      <?php if (!$methods['wallet'] && !$methods['online'] && !$methods['upi']): ?>
+      <?php if (!$methods['wallet'] && !$methods['online'] && !$methods['phonepe'] && !$methods['upi']): ?>
       <div class="card"><p class="notice admin-error">Payments are not open right now. Please try again later.</p></div>
       <?php endif; ?>
 
@@ -249,15 +302,29 @@ page_start('Order ' . $code, $isExam ? 'exams' : ($isTopup ? 'account' : 'shop')
           and <?= h(shop_unlocks($order)) ?> opens at once: there is no UTR to type.</p>
         <p><a class="btn btn-primary" href="order.php?id=<?= h($order['id']) ?>&amp;pay=online&amp;t=<?= h(order_pay_token($order['id'])) ?>" data-busy="Opening the payment page…">Pay <?= h($amount) ?> online</a></p>
         <?php if (gw_mode($settings) === 'test'): ?><p class="small muted">Test mode: no real money is taken.</p><?php endif; ?>
-        <?php if ($order['gw_link'] !== ''): ?>
+        <?php if ($order['gw_link'] !== '' && $order['gw_via'] === 'instamojo'): ?>
         <form method="post" action="order.php" class="pay-check"><?= site_csrf_field() ?><input type="hidden" name="action" value="check"><input type="hidden" name="id" value="<?= h($order['id']) ?>">
           <span class="small muted">Paid online but this page did not change?</span> <button class="btn btn-ghost btn-sm" type="submit" data-busy="Asking Instamojo…">Check my payment</button></form>
         <?php endif; ?>
       </div>
       <?php endif; ?>
 
+      <?php if ($methods['phonepe']): ?>
+      <div class="card pay-way" id="pay-phonepe">
+        <h2>📱 Pay with PhonePe</h2>
+        <p>Pay with <strong>UPI (any UPI app), a debit or credit card, or net banking</strong> on PhonePe’s secure page. You come back here when you have paid,
+          and <?= h(shop_unlocks($order)) ?> opens at once: there is no UTR to type.</p>
+        <p><a class="btn btn-primary" href="order.php?id=<?= h($order['id']) ?>&amp;pay=phonepe&amp;t=<?= h(order_pay_token($order['id'])) ?>" data-busy="Opening PhonePe…">Pay <?= h($amount) ?> with PhonePe</a></p>
+        <?php if (pp_mode($settings) === 'test'): ?><p class="small muted">Test mode: no real money is taken.</p><?php endif; ?>
+        <?php if ($order['gw_link'] !== '' && $order['gw_via'] === 'phonepe'): ?>
+        <form method="post" action="order.php" class="pay-check"><?= site_csrf_field() ?><input type="hidden" name="action" value="check"><input type="hidden" name="id" value="<?= h($order['id']) ?>">
+          <span class="small muted">Paid with PhonePe but this page did not change?</span> <button class="btn btn-ghost btn-sm" type="submit" data-busy="Asking PhonePe…">Check my payment</button></form>
+        <?php endif; ?>
+      </div>
+      <?php endif; ?>
+
       <?php if ($methods['upi']): ?>
-      <?php if ($methods['wallet'] || $methods['online']): ?><h2 class="pay-or">Or pay by UPI and send the UTR</h2><?php endif; ?>
+      <?php if ($methods['wallet'] || $methods['online'] || $methods['phonepe']): ?><h2 class="pay-or">Or pay by UPI and send the UTR</h2><?php endif; ?>
       <div class="card shop-pay">
         <h2>Step 1 · Pay <?= h($amount) ?> by UPI</h2>
         <?php if (!shop_can_pay($settings)): ?>
@@ -343,17 +410,20 @@ page_start('Order ' . $code, $isExam ? 'exams' : ($isTopup ? 'account' : 'shop')
         <p class="small muted">File: <?= h(shop_clean_file_name($product['file_name'])) ?>. You can download it again any time from My account → My purchases.
           A big file can take a while: if the download stops, press the button again.</p>
         <?php else: ?>
-        <p class="notice admin-error">This file is not available right now. Please write to us from the <a href="contact.html">Contact page</a> and we will send it to you.</p>
+        <p class="notice admin-error">This file is not available right now. Press “The download does not work” below: we put it back, or give your money back.</p>
         <?php endif; ?>
+        <?php order_refund_part($order, $refund, $mayAsk, $fileMissing); ?>
       </div>
 
 <?php elseif ($order['status'] === 'refunded'): ?>
       <div class="card">
         <h2>↩ This order was refunded</h2>
         <p>We gave back <strong><?= h(shop_rupees($order['refunded_paise'] ?: $order['amount_paise'])) ?></strong><?= $order['decided_at'] !== '' ? ' on ' . h(substr($order['decided_at'], 0, 10)) : '' ?>
-          <?= pay_refunded_to($order) === 'bank' ? 'to the account you paid from (banks take 5–7 working days).' : 'into your <a href="student.php#wallet">wallet</a>.' ?>
+          <?= $refund && $refund['refund_to'] === 'hand' ? 'to you directly.' : (pay_refunded_to($order) === 'bank' ? 'to the account you paid from (banks take 5–7 working days).' : 'into your <a href="student.php#wallet">wallet</a>.') ?>
           <?= $isTopup ? '' : h(ucfirst(shop_unlocks($order))) . ' is locked again.' ?></p>
         <?php if ($order['admin_note'] !== ''): ?><p class="notice notice-info"><?= h($order['admin_note']) ?></p><?php endif; ?>
+        <?php if ($refund && $refund['refund_to'] === 'bank' && $refund['status'] === 'refunded'): ?><p class="small muted">Refund at the bank:
+          <?= h(['pending' => 'on its way', 'done' => 'arrived', 'failed' => 'it did not go through – we are sorting it out and will email you'][$refund['gw_state']] ?? 'on its way') ?>.</p><?php endif; ?>
         <p>Questions? Please <a href="contact.html">contact us</a> with the order number <strong><?= h($code) ?></strong>.</p>
         <?php if ($isExam && $exam && $exam['published']): ?>
         <form method="post" action="exam.php"><?= site_csrf_field() ?><input type="hidden" name="exam" value="<?= (int) $exam['id'] ?>">

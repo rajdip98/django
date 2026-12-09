@@ -130,7 +130,7 @@ if ($product) {
           <li>📄 File: <?= h(strtoupper(pathinfo($product['file_name'], PATHINFO_EXTENSION)) ?: 'file') ?>, <?= h(shop_size_text($product['file_size'])) ?></li>
           <?php if ($product['pages'] !== ''): ?><li>📑 <?= h($product['pages']) ?> pages</li><?php endif; ?>
           <?php if ($payWays !== ''): ?><li>💳 <?= h($payWays) ?></li><?php endif; ?>
-          <li>✅ <?= gw_on($settings) || wallet_on($settings) ? 'The download opens as soon as your payment is confirmed' : 'The download opens after we check your payment' ?></li>
+          <li>✅ <?= pay_online_on($settings) || wallet_on($settings) ? 'The download opens as soon as your payment is confirmed' : 'The download opens after we check your payment' ?></li>
         </ul>
         <?= shop_button($product, $mine, true) ?>
         <?php if (!$student): ?><p class="small muted" style="margin-top:12px">You need a free account to buy: <a href="student.php?action=login&amp;next=<?= h(rawurlencode('shop.php?id=' . $product['id'])) ?>">log in</a> or <a href="register.html">register</a>.</p><?php endif; ?>
@@ -139,15 +139,16 @@ if ($product) {
         <h2>How buying works</h2>
         <ol>
           <li>Press <strong>Buy</strong> (log in first).</li>
-          <?php if ($payMethods['online'] || $payMethods['wallet']): ?>
-          <li><?= $payMethods['online'] ? 'Pay online on Instamojo’s secure page (UPI, card or net banking)' : '' ?><?= $payMethods['online'] && $payMethods['wallet'] ? ', or ' : '' ?><?= $payMethods['wallet'] ? ($payMethods['online'] ? 'from' : 'Pay from') . ' your wallet in one tap' : '' ?>: the download opens at once.</li>
+          <?php $gateways = array_keys(array_filter(['Instamojo' => $payMethods['online'], 'PhonePe' => $payMethods['phonepe']])); $online = (bool) $gateways; ?>
+          <?php if ($online || $payMethods['wallet']): ?>
+          <li><?= $online ? 'Pay online on ' . h(implode(' or ', $gateways)) . '’s secure page (UPI, card or net banking)' : '' ?><?= $online && $payMethods['wallet'] ? ', or ' : '' ?><?= $payMethods['wallet'] ? ($online ? 'from' : 'Pay from') . ' your wallet in one tap' : '' ?>: the download opens at once.</li>
           <?php endif; ?>
           <?php if ($payMethods['upi']): ?>
-          <li><?= $payMethods['online'] || $payMethods['wallet'] ? 'Or scan' : 'Scan' ?> the QR code with your UPI app, pay the exact amount, then type the 12-digit <strong>UTR</strong> (UPI reference number) and add a screenshot of the payment.</li>
+          <li><?= $online || $payMethods['wallet'] ? 'Or scan' : 'Scan' ?> the QR code with your UPI app, pay the exact amount, then type the 12-digit <strong>UTR</strong> (UPI reference number) and add a screenshot of the payment.</li>
           <li>We check a UPI payment. When it is approved you get an email, and the download opens in <strong>My account</strong>.</li>
           <?php endif; ?>
         </ol>
-        <p class="small muted">Questions about a payment? <a href="contact.html">Contact us</a>. See also our <a href="refund.html">refund policy</a>.</p>
+        <p class="small muted">Questions about a payment? <a href="contact.html">Contact us</a>. If a download does not work, press “The download does not work” on your order and your money comes back (see our <a href="refund.html">refund policy</a>).</p>
       </div>
     </div></section>
 <?php
@@ -160,7 +161,7 @@ page_start('Shop', 'shop', '', isset($kindWords[$kind])
     ? $kindWords[$kind] . ' for your class and subject from Student Cart Online: pay securely and download at once.' : ''); ?>
     <section class="page-head"><div class="container">
       <h1>E-books, notes &amp; question banks</h1>
-      <p>Study material for your exams. Pay securely<?= gw_on($settings) ? ' online' : ' with UPI' ?>; your download opens as soon as the payment is confirmed.</p>
+      <p>Study material for your exams. Pay securely<?= pay_online_on($settings) ? ' online' : ' with UPI' ?>; your download opens as soon as the payment is confirmed.</p>
     </div></section>
     <section class="section"><div class="container">
       <?php if ($flash): ?><p class="notice notice-info" role="status"><?= h($flash) ?></p><?php endif; ?>

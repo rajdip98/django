@@ -237,6 +237,7 @@ CREATE TABLE IF NOT EXISTS site_orders (
   gw_payment VARCHAR(40) NOT NULL DEFAULT '',
   refunded_paise INTEGER NOT NULL DEFAULT 0,
   reminded SMALLINT NOT NULL DEFAULT 0,
+  gw_via VARCHAR(12) NOT NULL DEFAULT '',
   PRIMARY KEY (id),
   KEY site_orders_email (email),
   KEY site_orders_utr (utr),
@@ -262,6 +263,29 @@ CREATE TABLE IF NOT EXISTS site_wallet_tx (
   created_at DATETIME NOT NULL,
   PRIMARY KEY (id),
   KEY site_wallet_tx_email (email, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS site_refunds (
+  id CHAR(20) NOT NULL,
+  order_id VARCHAR(24) NOT NULL,
+  email VARCHAR(191) NOT NULL,
+  amount_paise INTEGER NOT NULL,
+  reason VARCHAR(20) NOT NULL,
+  message VARCHAR(1000) NOT NULL,
+  status VARCHAR(12) NOT NULL,
+  refund_to VARCHAR(10) NOT NULL DEFAULT '',
+  gw_via VARCHAR(12) NOT NULL DEFAULT '',
+  gw_refund VARCHAR(64) NOT NULL DEFAULT '',
+  gw_state VARCHAR(12) NOT NULL DEFAULT '',
+  note VARCHAR(500) NOT NULL DEFAULT '',
+  auto SMALLINT NOT NULL DEFAULT 0,
+  created_at DATETIME NOT NULL,
+  decided_at DATETIME NULL,
+  decided_by VARCHAR(191) NOT NULL DEFAULT '',
+  checked_at DATETIME NULL,
+  PRIMARY KEY (id),
+  KEY site_refunds_order (order_id),
+  KEY site_refunds_status (status)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS site_auto_log (

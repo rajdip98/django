@@ -256,7 +256,7 @@ function form_mail_html($settings, $to, $subject, $text, $html) {
 
 /*
  * Parts of the website the admin can turn on or off (Administrator → Add-ons): [name, what it does,
- * on until the admin chooses]. The wallet, online payment and the AI automation start off.
+ * on until the admin chooses]. The wallet, online payment (Instamojo, PhonePe) and the AI automation start off.
  */
 const ADDONS = [
     'shop' => ['Shop', 'E-books, notes and question banks for sale, paid by UPI (shop.php).', true],
@@ -266,6 +266,7 @@ const ADDONS = [
     'register' => ['Student registration', 'New students can make their own account (register.html). Off: only the admin adds students.', true],
     'wallet' => ['Wallet', 'Each student has a wallet: they add money once (by UPI or online) and pay exam fees and shop items from it in one tap. You can add money (cash paid at the office), take it, and refund orders into it (Shop → Wallet).', false],
     'gateway' => ['Online payment (Instamojo)', 'Buyers pay by UPI, card, net banking or wallet on Instamojo’s page, and the exam or download unlocks by itself as soon as Instamojo confirms the money. Needs your Instamojo keys (Shop → Online payment).', false],
+    'phonepe' => ['Online payment (PhonePe)', 'Buyers pay by UPI, card or net banking on PhonePe’s secure page, and the exam or download unlocks by itself as soon as PhonePe confirms the money. Works beside Instamojo or on its own. Needs your PhonePe keys (Shop → PhonePe payment).', false],
     'automation' => ['AI automation', 'The AI does the routine work by itself: checks online payments, reminds buyers who did not pay, writes each student feedback after an exam, finishes exams left open, emails you a daily report, and does what you ask it in plain words (AI Automation).', false],
 ];
 

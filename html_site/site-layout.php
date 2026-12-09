@@ -224,6 +224,7 @@ function page_end() {
 </html>
 <?php
     auto_maybe_tick();                        // the AI automation's jobs, when due (after this page is sent)
+    ac_maybe_tick();                          // the automatic transaction check, when due (refund-store.php)
 }
 
 function fmt_num($n) {

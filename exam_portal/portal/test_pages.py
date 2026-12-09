@@ -285,6 +285,7 @@ class HtmlSiteTests(TestCase):
                      "cert-store.php", "reply-store.php", "shop-store.php", "admin-shop.php", "db-export.php",
                      "school-store.php", "admin-school.php", "portal-store.php", "admin-portal.php",
                      "pay-store.php", "admin-pay.php", "auto-store.php", "admin-auto.php", "auto-state.json",
+                     "phonepe-store.php", "refund-store.php", "phonepe-token.json", "paycheck-state.json", "paycheck.lock",
                      "security-store.php", "admin-security.php", "security.key", "security.lock", "security-limits.json",
                      "student2_exam_portal-2026-12-05-101500.sql"):
             self.assertRegex(name, denied)
@@ -622,7 +623,7 @@ class HtmlSiteTests(TestCase):
         self.assertEqual(data["alias"], [True, True, True, False])
         self.assertEqual(data["choice"], {"board": "TBSE", "class_level": "", "subject": "Science", "chapter": ""})
         self.assertEqual(data["emails"], ["the exam", "the download"])
-        self.assertEqual(data["upgrade"], ["12", 0, 3])
+        self.assertEqual(data["upgrade"], ["13", 0, 3])
 
     def test_no_locked_aggregates(self):
         """PostgreSQL refuses SELECT MAX(…) … FOR UPDATE (making a group failed there): lock a row, not an aggregate."""
@@ -964,7 +965,7 @@ echo json_encode(['rows' => $rows, 'parts' => $parts, 'sql' => $out]);
         self.assertEqual(data["plain"], "For an outstanding performance in Light, Science, scoring 96%. Keep learning and keep shining!")
         self.assertEqual(data["noai"], "no AI key")
         self.assertEqual(data["render2"], [True, True, True, True, True, True, True])   # logo, class, details; the grade only on older ones
-        self.assertEqual(data["upgrade"], ["12", True, True, 1, ""])
+        self.assertEqual(data["upgrade"], ["13", True, True, 1, ""])
         self.assertTrue((HTML_SITE / "assets" / "cert-logo.webp").read_bytes()[8:12] == b"WEBP")
 
     @skipUnless(shutil.which("php"), "PHP is not installed")
@@ -1300,8 +1301,13 @@ echo json_encode($out);
             self.assertIn("'" + key + "'", keep, key)
         # The wallet, Instamojo and automation choices are kept too (the secrets are kept when their boxes are left empty).
         for key in ("wallet_min", "wallet_max", "wallet_cap", "wallet_topup", "gw_client_id", "gw_client_secret", "gw_salt", "gw_mode",
-                    "gw_only", "auto_off", "auto_key", "auto_feedback_mail", "auto_digest_to"):
+                    "gw_only", "auto_off", "auto_key", "auto_feedback_mail", "auto_digest_to",
+                    # PhonePe, the automatic transaction check, and refunds & returns
+                    "pp_client_id", "pp_client_secret", "pp_client_version", "pp_mode", "pp_hook_user", "pp_hook_pass",
+                    "ac_on", "ac_every", "ac_mail", "ac_dupe",
+                    "rf_exam_cancel", "rf_download", "rf_wait", "rf_to", "rf_days", "rf_trust"):
             self.assertIn("'" + key + "'", keep, key)
+        self.assertIn("phonepe", addons)
 
     @skipUnless(shutil.which("php"), "PHP is not installed")
     def test_portals_menu_parents_passwords_and_marksheet(self):
@@ -1469,7 +1475,7 @@ echo json_encode($out);
         self.assertEqual(data["others"], [None, 1, 1])
         self.assertEqual(data["remove"], [True, False, 0])           # sold: hidden, not deleted
         self.assertEqual(data["remove2"], ["“Unsold” was removed.", None, "This item is not on sale.", 0])
-        self.assertEqual(data["upgrade"], ["12", 0, 0])
+        self.assertEqual(data["upgrade"], ["13", 0, 0])
 
     @skipUnless(shutil.which("php"), "PHP is not installed")
     def test_payments_approved_by_the_ai_only_when_every_check_passes(self):
@@ -1697,9 +1703,9 @@ echo json_encode($out, JSON_UNESCAPED_UNICODE);
         ])
         if data["curl"]:
             self.assertEqual(data["methods"], [
-                {"wallet": False, "online": False, "upi": True},
-                {"wallet": True, "online": True, "upi": True},
-                {"wallet": False, "online": True, "upi": False},              # "online only"; a top-up is never paid from the wallet
+                {"wallet": False, "online": False, "phonepe": False, "upi": True},
+                {"wallet": True, "online": True, "phonepe": False, "upi": True},
+                {"wallet": False, "online": True, "phonepe": False, "upi": False},              # "online only"; a top-up is never paid from the wallet
             ])
         self.assertEqual(data["pay_open"], [False, True])
         self.assertEqual(data["auto"][:5], [False, True, False, True, False])
@@ -1718,6 +1724,68 @@ echo json_encode($out, JSON_UNESCAPED_UNICODE);
             [False, "There is no exam with id 999."],
         ])
         self.assertEqual(data["questions"], [1, 2, 1])
+
+    @skipUnless(shutil.which("php"), "PHP is not installed")
+    def test_phonepe_refunds_and_transaction_check(self):
+        """PhonePe starts switched off; its merchant order ids name the order they pay; its webhook must carry
+        SHA-256 of the username and password the admin chose. Refunds go back the way the money came (or to
+        the wallet), a missing download is refunded by itself, and an order that cannot go back by itself
+        waits for the admin. The transaction check starts on, every 5 minutes."""
+        check = subprocess.run(["php", "-r", "exit(class_exists('PDO') && in_array('sqlite', PDO::getAvailableDrivers()) ? 0 : 1);"])
+        if check.returncode:
+            self.skipTest("PHP has no pdo_sqlite")
+        script = r"""
+        require 'site-layout.php';
+        db(new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]));
+        db_prepare(db(), false);
+        $off = ['to' => 'owner@example.test'];
+        $on = $off + ['addon_phonepe' => '1', 'pp_client_id' => 'TESTPPCLIENT01', 'pp_client_secret' => 'secret-1', 'pp_hook_user' => 'hook', 'pp_hook_pass' => 'pass-1'];
+        $out = ['off' => site_addon('phonepe', $off), 'ready_off' => pp_ready($off)[0], 'ready_nokeys' => pp_ready($off + ['addon_phonepe' => '1'])[0],
+                'ready' => pp_ready($on)[0] === function_exists('curl_init')];
+        $out['mode'] = [pp_mode($on), pp_mode(['pp_mode' => 'live']), pp_mode(['pp_mode' => 'x'])];
+        $out['ids'] = [pp_valid_client_id('TESTPPCLIENT01'), pp_valid_client_id('bad id!'), pp_valid_client_id('abc')];
+        $id = str_repeat('ab', 12);
+        $m = pp_new_merchant_order_id($id);
+        $out['moid'] = [pp_valid_merchant_order_id($m), substr($m, 0, 25) === $id . '-', strlen($m) <= 63, pp_valid_merchant_order_id('../x'),
+                        pp_valid_merchant_order_id($id), pp_order_of('ffffffffffffffffffffffff-abcd1')];
+        $good = hash('sha256', 'hook:pass-1');
+        $out['auth'] = [pp_webhook_auth_ok($on, $good), pp_webhook_auth_ok($on, 'SHA256 ' . strtoupper($good)), pp_webhook_auth_ok($on, 'wrong'),
+                        pp_webhook_auth_ok($on, ''), pp_webhook_auth_ok($off, 'x')];
+        $out['hook'] = [pp_webhook($off, $good, '{}')[0], pp_webhook($on + ['_' => 1], 'wrong', '{}')[0]];
+        $out['rf'] = [refund_options($off), refund_options(['rf_wait' => '5', 'rf_to' => 'wallet', 'rf_days' => '999', 'rf_trust' => '1', 'rf_download' => '0'])];
+        $out['ac'] = [ac_options($off), ac_options(['ac_on' => '0', 'ac_every' => '7', 'ac_dupe' => '0'])];
+        $order = ['id' => $id, 'product_id' => 'p1', 'pay_method' => 'upi', 'gw_payment' => '', 'gw_via' => '', 'email' => 'a@example.test'];
+        $wallet = ['addon_wallet' => '1'];
+        $out['where'] = [refund_where($off, $order), refund_where($wallet, $order), refund_where($wallet, ['pay_method' => 'online', 'gw_payment' => 'T1', 'gw_via' => 'phonepe'] + $order),
+                         refund_where($wallet + $on, ['pay_method' => 'online', 'gw_payment' => 'T1', 'gw_via' => 'phonepe'] + $order),
+                         refund_where($wallet + $on + ['rf_to' => 'wallet'], ['pay_method' => 'online', 'gw_payment' => 'T1', 'gw_via' => 'phonepe'] + $order),
+                         refund_where($wallet, ['product_id' => 'wallet:topup'] + $order)];
+        $out['counts'] = refund_waiting_counts();
+        $out['cancelled'] = [refund_exam_cancelled(5), refund_cancelled_exams()];
+        echo json_encode($out);
+        """
+        result = subprocess.run(["php", "-r", script], capture_output=True, text=True, cwd=HTML_SITE)
+        data = json.loads(result.stdout)
+        self.assertEqual([data["off"], data["ready_off"], data["ready_nokeys"], data["ready"]], [False, False, False, True])
+        self.assertEqual(data["mode"], ["test", "live", "test"])
+        self.assertEqual(data["ids"], [True, False, False])
+        self.assertEqual(data["moid"], [True, True, True, False, False, None])
+        self.assertEqual(data["auth"], [True, True, False, False, None])
+        self.assertEqual(data["hook"][0], 503)
+        self.assertEqual(data["rf"][0], {"exam_cancel": True, "download": True, "wait": 0, "to": "source", "days": 7, "trust": False})
+        self.assertEqual(data["rf"][1], {"exam_cancel": True, "download": False, "wait": 0, "to": "wallet", "days": 365, "trust": True})
+        self.assertEqual(data["ac"], [{"on": True, "every": 5, "mail": True, "dupe": True}, {"on": False, "every": 5, "mail": True, "dupe": False}])
+        self.assertEqual(data["where"], ["", "wallet", "wallet", "bank", "wallet", ""])
+        self.assertEqual(data["counts"], [0, 0, 0])
+        self.assertEqual(data["cancelled"], [None, []])
+        hook = (HTML_SITE / "payment-webhook.php").read_text(encoding="utf-8")
+        self.assertIn("pp_webhook(", hook)
+        store = (HTML_SITE / "phonepe-store.php").read_text(encoding="utf-8")
+        start = store.index("function pp_webhook(")
+        webhook = store[start:store.index("\n}\n", start)]
+        self.assertLess(webhook.index("pp_webhook_auth_ok("), webhook.index("pp_check("))     # the Authorization first, then PhonePe is asked
+        self.assertIn("hash_equals(", store)
+        self.assertIn("O-Bearer ", store)
 
     def test_payment_webhook_and_cron_are_guarded(self):
         """payment-webhook.php takes only POSTs, checks Instamojo's mac before anything else, and
@@ -1950,12 +2018,14 @@ class ProjectHtaccessTests(TestCase):
                                                     "admin-shop.php", "shop-store.php", "db-export.php",
                                                     "school-store.php", "admin-school.php", "portal-store.php", "admin-portal.php",
                                                     "pay-store.php", "admin-pay.php", "auto-store.php", "admin-auto.php",
+                                                    "phonepe-store.php", "refund-store.php",
                                                     "security-store.php", "admin-security.php"}]
         self.assertIn("index.html", public)
         for name in ("payment-webhook.php", "cron.php"):
             self.assertIn(name, public)
         denied = re.search(r'<FilesMatch "(.+)">', self.text).group(1)
         for name in ("pay-store.php", "admin-pay.php", "auto-store.php", "admin-auto.php", "portal-store.php", "admin-portal.php",
+                     "phonepe-store.php", "refund-store.php",
                      "security-store.php", "admin-security.php", "security.key", "security.lock"):
             self.assertRegex(name, denied)
         for path in public:

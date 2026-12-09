@@ -438,10 +438,12 @@ if ($signedIn) {
         $dbCounts = db_counts();
         $replies = replies_by_message();
         $shopWaiting = shop_count_to_check();
+        $refundWaiting = array_sum(refund_waiting_counts());
     } catch (DbUnavailable | PDOException $e) {
         $dbError = $e->getMessage();
         $messages = $registrations = $examList = $results = $students = $dbCounts = $replies = [];
         $shopWaiting = 0;
+        $refundWaiting = 0;
     }
     $waiting = count(array_filter($messages, function ($m) { return !$m['answered']; }));
     $newRegs = count(array_filter($registrations, function ($r) { return admin_recent($r, 7); }));
@@ -569,7 +571,7 @@ $titles = admin_exam_titles() + admin_extra_titles() + admin_shop_titles() + adm
 <?php if ($signedIn): ?>
   <div class="admin-shell">
     <aside class="admin-side" id="nav-links" aria-label="Admin menu">
-      <?= admin_sidebar($view, ['messages' => $waiting, 'shop' => $shopWaiting, 'check' => $check['problems']]) ?>
+      <?= admin_sidebar($view, ['messages' => $waiting, 'shop' => $shopWaiting, 'refunds' => $refundWaiting ?? 0, 'check' => $check['problems']]) ?>
     </aside>
 <?php endif; ?>
   <main id="main">
@@ -1070,3 +1072,4 @@ if ($signedIn) {
     auto_remember_site();                     // the website's address, for the links in the automation's emails
 }
 auto_maybe_tick();                            // the AI automation's jobs, after the page is sent (auto-store.php)
+ac_maybe_tick();                              // the automatic transaction check, when due (refund-store.php)

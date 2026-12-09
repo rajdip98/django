@@ -14,7 +14,7 @@ ErrorDocument 403 /403.html
 
 # Keep the upload instructions private, and never hand out settings, databases or
 # program code, even if files from the exam portal were uploaded here by mistake.
-<FilesMatch "(^\.env.*|\.sqlite3.*|\.py|\.pyc|\.sh|\.bat|\.log|\.md|\.yml|\.yaml|\.toml|\.cfg|\.ini|\.example|requirements\.txt|INSTRUCTIONS\.txt|CPANEL-SETUP\.txt|\.zip|\.csv|\.json|contact-settings\.php|contact-storage\.php|admin-tools\.php|admin-exams\.php|admin-extras\.php|admin-shop\.php|cert-store\.php|reply-store\.php|shop-store\.php|school-store\.php|admin-school\.php|portal-store\.php|admin-portal\.php|pay-store\.php|auto-store\.php|admin-pay\.php|admin-auto\.php|security-store\.php|admin-security\.php|db-export\.php|exam-store\.php|site-layout\.php|site-db\.php|\.sqlite|\.sqlite-journal|\.sql|\.key|\.lock)$">
+<FilesMatch "(^\.env.*|\.sqlite3.*|\.py|\.pyc|\.sh|\.bat|\.log|\.md|\.yml|\.yaml|\.toml|\.cfg|\.ini|\.example|requirements\.txt|INSTRUCTIONS\.txt|CPANEL-SETUP\.txt|\.zip|\.csv|\.json|contact-settings\.php|contact-storage\.php|admin-tools\.php|admin-exams\.php|admin-extras\.php|admin-shop\.php|cert-store\.php|reply-store\.php|shop-store\.php|school-store\.php|admin-school\.php|portal-store\.php|admin-portal\.php|pay-store\.php|phonepe-store\.php|refund-store\.php|auto-store\.php|admin-pay\.php|admin-auto\.php|security-store\.php|admin-security\.php|db-export\.php|exam-store\.php|site-layout\.php|site-db\.php|\.sqlite|\.sqlite-journal|\.sql|\.key|\.lock)$">
   Require all denied
 </FilesMatch>
 
@@ -27,6 +27,11 @@ ErrorDocument 403 /403.html
 # RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
 
 # The certificate logo is a .webp picture (older servers may not know the type).
+# PhonePe signs its payment messages in the Authorization header; some PHP setups drop it unless asked to keep it.
+<IfModule mod_setenvif.c>
+  SetEnvIf Authorization "(.+)" HTTP_AUTHORIZATION=$1
+</IfModule>
+
 <IfModule mod_mime.c>
   AddType image/webp .webp
   AddType application/manifest+json .webmanifest

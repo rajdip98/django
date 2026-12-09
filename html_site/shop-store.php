@@ -34,7 +34,7 @@ const SHOP_IMAGE_TYPES = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/we
 const SHOP_STATUSES = ['awaiting_payment' => 'Waiting for payment', 'submitted' => 'Payment sent – being checked',
                        'approved' => 'Approved – ready to download', 'rejected' => 'Not approved', 'refunded' => 'Refunded'];
 const SHOP_STATUS_CLASSES = ['awaiting_payment' => 'tag-orange', 'submitted' => '', 'approved' => 'tag-green', 'rejected' => 'tag-red', 'refunded' => ''];
-const SHOP_PAID_BY = ['' => 'UPI (UTR)', 'wallet' => 'Wallet', 'online' => 'Online (Instamojo)'];
+const SHOP_PAID_BY = ['' => 'UPI (UTR)', 'wallet' => 'Wallet', 'online' => 'Online'];
 const SHOP_VERDICTS = ['ok' => 'Looks fine', 'suspicious' => 'Suspicious', 'fake' => 'Looks fake', 'unchecked' => 'Not checked by the AI'];
 const SHOP_AI_SECONDS = 40;
 const SHOP_MAX_UTR_TRIES = 8;                    // UTRs one buyer may send in an hour
@@ -334,6 +334,7 @@ function shop_order_from_row($r) {
         'pay_method' => (string) ($r['pay_method'] ?? ''), 'gw_link' => (string) ($r['gw_link'] ?? ''), 'gw_url' => (string) ($r['gw_url'] ?? ''),
         'gw_until' => (int) ($r['gw_until'] ?? 0), 'gw_payment' => (string) ($r['gw_payment'] ?? ''),
         'refunded_paise' => (int) ($r['refunded_paise'] ?? 0), 'reminded' => (int) ($r['reminded'] ?? 0),
+        'gw_via' => ($r['gw_via'] ?? '') === 'phonepe' ? 'phonepe' : 'instamojo',
     ];
 }
 
@@ -1089,7 +1090,7 @@ function shop_mail_admin_new($settings, $order) {
 /* "checked and approved", "paid from your wallet", "paid online"… for the buyer's email. */
 function shop_paid_how($order) {
     $by = (string) ($order['decided_by'] ?? '');
-    return $by === 'wallet' ? 'paid from your wallet' : ($by === 'online' ? 'received online (Instamojo)'
+    return $by === 'wallet' ? 'paid from your wallet' : ($by === 'online' ? 'received online (' . pay_via_name($order) . ')'
          : 'checked and approved' . ($by === 'ai' ? ' automatically' : ''));
 }
 

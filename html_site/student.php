@@ -265,7 +265,7 @@ try {
     if (wallet_on($settings)) {
         $wOpt = wallet_options($settings);
         $wallet = ['balance' => wallet_balance($student['email']), 'tx' => wallet_tx_of($student['email'], 20), 'opt' => $wOpt,
-                   'can_add' => $wOpt['topup'] && (shop_can_pay($settings) || gw_on($settings))];
+                   'can_add' => $wOpt['topup'] && (shop_can_pay($settings) || pay_online_on($settings))];
     }
 } catch (DbUnavailable | PDOException $e) {
 }

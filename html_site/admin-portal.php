@@ -124,7 +124,10 @@ function admin_menu() {
         ['Shop', '🛒', null, null, [
             $i('Shop', ['view' => 'shop'], 'shop'),
             $i('Wallet', ['view' => 'wallet'], site_addon('wallet') ? 'shop' : 'owner'),
-            $i('Online payment', ['view' => 'gateway'], 'owner'),
+            $i('Online payment (Instamojo)', ['view' => 'gateway'], 'owner'),
+            $i('PhonePe payment', ['view' => 'phonepe'], 'owner'),
+            $i('Auto transaction check', ['view' => 'autocheck'], 'owner'),
+            $i('Refunds & returns', ['view' => 'refunds'], 'owner'),
         ], false],
         ['AI Automation', '🤖', ['view' => 'automation'], 'owner', [], false],
         ['Administrator', '🛡️', null, null, [
@@ -143,6 +146,7 @@ function admin_menu() {
             $i('General Settings', ['view' => 'settings'], 'owner'),
             $i('Payment Settings', ['view' => 'shop', '#' => 'payment'], 'owner'),
             $i('Online Payment Settings', ['view' => 'gateway', '#' => 'keys'], 'owner'),
+            $i('PhonePe Settings', ['view' => 'phonepe', '#' => 'keys'], 'owner'),
             $i('Email Settings', ['view' => 'settings', '#' => 'email-settings'], 'owner'),
             $i('Security (two-step sign-in)', ['view' => 'security'], 'main'),
         ], false],

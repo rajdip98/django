@@ -9,13 +9,16 @@
  *                    money (cash paid at the office, a prize, a correction) and give an order's money
  *                    back into the wallet (Admin → Wallet). Each change is a row of site_wallet_tx;
  *                    site_wallets keeps each balance.
- *   Online payment   Instamojo: UPI, cards, net banking and wallets on Instamojo's own payment page.
+ *   Online payment   Instamojo and PhonePe (phonepe-store.php), each an add-on of its own: UPI, cards, net
+ *                    banking and wallets on the gateway's own payment page. Below is Instamojo's part:
  *                    The website makes an Instamojo payment request for the order and sends the buyer
  *                    to it; afterwards Instamojo sends the buyer back to order.php and also tells
  *                    payment-webhook.php. Either way the website then asks Instamojo itself, with the
  *                    app's keys, whether that request was paid and how much: what a browser brings
  *                    back is never trusted on its own. The admin can refund an online payment to the
- *                    buyer's bank, or to their wallet.
+ *                    buyer's bank, or to their wallet. Refunds made by the website itself (a cancelled
+ *                    exam, a download that does not work, a payment made twice) are in refund-store.php,
+ *                    with the automatic transaction check.
  *
  * Every change of an order's status goes through pay_set_status(): it happens once (two requests at
  * the same moment cannot both do it) and the wallet follows in the same transaction.
@@ -172,7 +175,7 @@ function wallet_topup_start($settings, $student, $paise) {
     if (!$opt['topup']) {
         return [null, 'Money is added to wallets at the school office. Please ask there.'];
     }
-    if (!shop_can_pay($settings) && !gw_on($settings)) {
+    if (!shop_can_pay($settings) && !pay_online_on($settings)) {
         return [null, 'Adding money online is not open right now. Please pay at the school office, or try again later.'];
     }
     $paise = (int) $paise;
@@ -312,11 +315,12 @@ function pay_wallet_follows($before, $after, $by, $pdo) {
  * exam it paid for is locked. A top-up can only go back to the bank (its money leaves the wallet).
  * Returns [ok, message].
  */
-function pay_refund($settings, $order, $to, $note, $by) {
+function pay_refund($settings, $order, $to, $note, $by, $reason = 'admin', $auto = false, $message = '') {
     if (!$order || $order['status'] !== 'approved') {
         return [false, 'Only an approved order can be refunded.'];
     }
     $note = form_one_line($note, 300);
+    $byWho = $auto ? 'auto' : 'admin';
     if ($to === 'wallet') {
         if (!wallet_on($settings)) {
             return [false, 'Turn the wallet on first (Administrator → Add-ons).'];
@@ -325,8 +329,8 @@ function pay_refund($settings, $order, $to, $note, $by) {
             return [false, 'A top-up is money for the wallet already; refund it to the bank instead.'];
         }
         wallet_ensure($order['email']);
-        $done = db_tx(function ($pdo) use ($order, $note, $by) {
-            $row = ['status' => 'refunded', 'refunded_paise' => $order['amount_paise'], 'decided_at' => db_now(), 'decided_by' => 'admin',
+        $done = db_tx(function ($pdo) use ($order, $note, $by, $byWho) {
+            $row = ['status' => 'refunded', 'refunded_paise' => $order['amount_paise'], 'decided_at' => db_now(), 'decided_by' => $byWho,
                     'admin_note' => $note !== '' ? $note : 'Refunded to your wallet.'];
             $n = db_run("UPDATE site_orders SET status = ?, refunded_paise = ?, decided_at = ?, decided_by = ?, admin_note = ? WHERE id = ? AND status = 'approved'",
                         array_merge(array_values(db_fit('site_orders', $row)), [$order['id']]), $pdo)->rowCount();
@@ -340,6 +344,7 @@ function pay_refund($settings, $order, $to, $note, $by) {
             return [false, 'That order changed a moment ago. Please look at it again.'];
         }
         $order = shop_order($order['id']);
+        refund_record($order, $reason, $message !== '' ? $message : $note, 'wallet', '', $by, $auto);
         pay_mail_refund($settings, $order, 'wallet');
         return [true, 'Refunded ' . shop_rupees($order['amount_paise']) . ' to ' . $order['name'] . '’s wallet. ' . ucfirst(shop_unlocks($order)) . ' is locked.'];
     }
@@ -347,17 +352,19 @@ function pay_refund($settings, $order, $to, $note, $by) {
         return [false, 'Only an order paid online can be refunded to the bank from here. Pay it back yourself' .
                        (wallet_on($settings) && !shop_is_topup_order($order) ? ', or refund it to the wallet.' : '.')];
     }
-    list($ok, $refundId) = gw_refund($settings, $order, $order['amount_paise'], $note);
+    $gateway = pay_via_name($order);
+    list($ok, $refundId) = pay_gateway_refund($settings, $order, $order['gw_payment'], $order['gw_link'], $order['amount_paise'], $note);
     if (!$ok) {
         return [false, $refundId];
     }
-    $after = pay_set_status($order, ['status' => 'refunded', 'refunded_paise' => $order['amount_paise'], 'decided_at' => db_now(), 'decided_by' => 'admin',
-                                     'admin_note' => text_cut(($note !== '' ? $note . ' ' : '') . 'Instamojo refund ' . $refundId . '.', 500)], $by);
+    $after = pay_set_status($order, ['status' => 'refunded', 'refunded_paise' => $order['amount_paise'], 'decided_at' => db_now(), 'decided_by' => $byWho,
+                                     'admin_note' => text_cut(($note !== '' ? $note . ' ' : '') . $gateway . ' refund ' . $refundId . '.', 500)], $by);
+    refund_record($after ?: $order, $reason, $message !== '' ? $message : $note, 'bank', $refundId, $by, $auto, $order['gw_via']);
     if (!$after) {
-        return [false, 'Instamojo is refunding the money (' . $refundId . '), but the order changed a moment ago. Please look at it again.'];
+        return [false, $gateway . ' is refunding the money (' . $refundId . '), but the order changed a moment ago. Please look at it again.'];
     }
     pay_mail_refund($settings, $after, 'bank');
-    return [true, 'Instamojo is refunding ' . shop_rupees($order['amount_paise']) . ' to ' . $order['name'] . '’s bank account (' . $refundId .
+    return [true, $gateway . ' is refunding ' . shop_rupees($order['amount_paise']) . ' to ' . $order['name'] . '’s bank account (' . $refundId .
                   '; it takes 5–7 working days).' . (shop_is_topup_order($order) ? ' The money was taken out of their wallet.' : '')];
 }
 
@@ -366,19 +373,92 @@ function pay_refunded_to($order) {
     return db_value("SELECT COUNT(*) FROM site_wallet_tx WHERE ref = ? AND kind = 'refund'", [$order['id']]) ? 'wallet' : 'bank';
 }
 
-/* Which ways this order can be paid now: ['wallet' => …, 'online' => …, 'upi' => …]. */
+/* Which ways this order can be paid now: ['wallet' => …, 'online' => … (Instamojo), 'phonepe' => …, 'upi' => …]. */
 function pay_methods($settings, $order) {
     $online = gw_on($settings);
+    $phonepe = pp_on($settings);
     return [
         'wallet' => wallet_on($settings) && !shop_is_topup_order($order),
         'online' => $online,
-        'upi' => shop_can_pay($settings) && !($online && ($settings['gw_only'] ?? '0') === '1'),
+        'phonepe' => $phonepe,
+        'upi' => shop_can_pay($settings) && !(($online || $phonepe) && ($settings['gw_only'] ?? '0') === '1'),
     ];
+}
+
+/* Whether buyers can pay online at all: Instamojo or PhonePe is on and ready. */
+function pay_online_on($settings) {
+    return gw_on($settings) || pp_on($settings);
 }
 
 /* Whether orders can be paid at all: UPI, online, or (for exam fees and items) the wallet. */
 function shop_pay_open($settings) {
-    return shop_can_pay($settings) || gw_on($settings) || wallet_on($settings);
+    return shop_can_pay($settings) || pay_online_on($settings) || wallet_on($settings);
+}
+
+/* The gateway an online order was paid (or is being paid) with, in words: "Instamojo" or "PhonePe". */
+function pay_via_name($order) {
+    return (($order['gw_via'] ?? '') === 'phonepe') ? 'PhonePe' : 'Instamojo';
+}
+
+/*
+ * A gateway said an order was paid ($paymentId: its payment, $paid: how much, in paise, for the
+ * gateway's request $link). The same for Instamojo and PhonePe: the payment must cover the order and
+ * may pay for one order only; the order is then unlocked once, and the buyer and the admins are told.
+ * When the order was already paid with another payment, this one was paid twice: it is given back
+ * (refund-store.php: refund_duplicate). Returns ['paid' | 'error', message].
+ */
+function pay_online_paid($settings, $order, $via, $link, $paymentId, $paid) {
+    $name = $via === 'phonepe' ? 'PhonePe' : 'Instamojo';
+    if ($paid < $order['amount_paise']) {
+        return ['error', $name . ' says ' . shop_rupees(max(0, $paid)) . ' was paid, but the order is ' . shop_rupees($order['amount_paise']) . '. Please contact us.'];
+    }
+    $fresh = shop_order($order['id']);
+    if (!$fresh) {
+        return ['error', 'The order is gone.'];
+    }
+    $claim = ($via === 'phonepe' ? 'pp:' : 'gw:') . $paymentId;
+    if ($fresh['status'] === 'approved' || $fresh['status'] === 'refunded') {
+        if ($fresh['gw_payment'] === $paymentId || db_value('SELECT order_id FROM site_payment_claims WHERE claim = ?', [$claim]) === $fresh['id']) {
+            return ['paid', 'This order is paid.'];
+        }
+        return refund_duplicate($settings, $fresh, $via, $link, $paymentId, $paid);
+    }
+    if (!in_array($fresh['status'], ['awaiting_payment', 'submitted', 'rejected'], true)) {
+        return ['error', 'This order is ' . strtolower(SHOP_STATUSES[$fresh['status']]) . '.'];
+    }
+    if (!shop_claim($claim, $fresh['id'])) {
+        return ['error', 'This payment was already used for another order. Please contact us.'];
+    }
+    $after = pay_set_status($fresh, ['status' => 'approved', 'pay_method' => 'online', 'gw_via' => $via, 'gw_link' => $link, 'gw_payment' => $paymentId,
+                                     'decided_by' => 'online', 'decided_at' => db_now(), 'admin_note' => ''], 'online');
+    if (!$after) {
+        $again = shop_order($order['id']);
+        return $again && $again['status'] === 'approved' ? ['paid', 'This order is paid.'] : ['error', 'Please try again in a moment.'];
+    }
+    shop_mail_buyer($settings, $after, 'approved');
+    pay_mail_admin_online($settings, $after);
+    if (function_exists('auto_log')) {
+        auto_log('paycheck', 'ok', 'Paid online: ' . shop_rupees($after['amount_paise']) . ' for ' . $after['product_title'] . ' (' . shop_order_code($after['id']) . ')',
+                 $after['name'] . ' <' . $after['email'] . '>, ' . $name . ' ' . $paymentId);
+    }
+    if (exam_fee_exam_id($after) && refund_exam_cancelled(exam_fee_exam_id($after))) {     // paid after the exam was cancelled: given back
+        refund_cancelled_order($settings, $after);
+    }
+    return ['paid', shop_is_topup_order($after) ? 'Paid online: ' . shop_rupees($after['amount_paise']) . ' was added to your wallet.'
+                    : (shop_is_exam_order($after) ? 'Paid online. You can start the exam now!' : 'Paid online. Your download is ready!')];
+}
+
+/* Gives (part of) an online payment back to the buyer's bank, through the gateway that took it. Returns [ok, refund id or problem]. */
+function pay_gateway_refund($settings, $order, $paymentId, $link, $paise, $note) {
+    if (($order['gw_via'] ?? '') === 'phonepe') {
+        return pp_refund($settings, $order, $link, $paise);
+    }
+    return gw_refund($settings, $order, $paise, $note, $paymentId);
+}
+
+/* Asks the gateways about orders whose buyer went to pay online but which are not unlocked yet. Returns the number unlocked now. */
+function pay_online_sync_open($settings, $max = 10) {
+    return gw_sync_open($settings, $max) + pp_sync_open($settings, $max);
 }
 
 /* ---------------------------------------------------------- online: Instamojo ---- */
@@ -581,7 +661,7 @@ function gw_link_for($settings, $order) {
     if ($order['status'] !== 'awaiting_payment') {
         return ['', 'This order is ' . strtolower(SHOP_STATUSES[$order['status']]) . '.'];
     }
-    if ($order['gw_link'] !== '') {
+    if ($order['gw_link'] !== '' && $order['gw_via'] === 'instamojo') {
         list($status, $request) = gw_api($settings, 'GET', '/v2/payment_requests/' . rawurlencode($order['gw_link']) . '/');
         if ($status === 200) {
             $state = strtolower((string) ($request['status'] ?? ''));
@@ -621,7 +701,7 @@ function gw_link_for($settings, $order) {
     if ($status < 200 || $status >= 300 || !gw_valid_request_id($requestId) || !preg_match('#^https://#', (string) ($request['longurl'] ?? ''))) {
         return ['', 'Online payment could not be started. ' . ($error !== '' ? $error : 'Instamojo gave no payment page.')];
     }
-    db_update('site_orders', ['gw_link' => $requestId, 'gw_url' => text_cut((string) $request['longurl'], 255), 'gw_until' => $expires], ['id' => $order['id']]);
+    db_update('site_orders', ['gw_via' => 'instamojo', 'gw_link' => $requestId, 'gw_url' => text_cut((string) $request['longurl'], 255), 'gw_until' => $expires], ['id' => $order['id']]);
     return [(string) $request['longurl'], ''];
 }
 
@@ -629,14 +709,14 @@ function gw_link_for($settings, $order) {
 function pay_ways_text($settings) {
     $m = pay_methods($settings, ['product_id' => '']);
     $ways = [];
-    if ($m['online']) {
-        $ways[] = 'online (UPI, card or net banking)';
+    if ($m['online'] || $m['phonepe']) {
+        $ways[] = $m['phonepe'] && !$m['online'] ? 'online with PhonePe (UPI, card or net banking)' : 'online (UPI, card or net banking)';
     }
     if ($m['wallet']) {
         $ways[] = 'from your wallet';
     }
     if ($m['upi']) {
-        $ways[] = $m['online'] ? 'by scanning our UPI QR code' : 'with any UPI app (Google Pay, PhonePe, Paytm, BHIM…) by scanning our QR code';
+        $ways[] = $m['online'] || $m['phonepe'] ? 'by scanning our UPI QR code' : 'with any UPI app (Google Pay, PhonePe, Paytm, BHIM…) by scanning our QR code';
     }
     if (!$ways) {
         return '';
@@ -653,11 +733,11 @@ function pay_ways_text($settings) {
  * Returns ['paid' | 'open' | 'error', message].
  */
 function gw_check_link($settings, $order, $requestId = '') {
-    $requestId = $requestId !== '' ? $requestId : $order['gw_link'];
+    $requestId = $requestId !== '' ? $requestId : ($order['gw_via'] === 'instamojo' ? $order['gw_link'] : '');
     if (!gw_valid_request_id($requestId)) {
         return ['error', 'No online payment was started for this order.'];
     }
-    if ($order['status'] === 'approved') {
+    if (in_array($order['status'], ['approved', 'refunded'], true) && $order['pay_method'] === 'online' && $order['gw_link'] === $requestId) {
         return ['paid', 'This order is paid.'];
     }
     list($status, $request, $error) = gw_api($settings, 'GET', '/v2/payment_requests/' . rawurlencode($requestId) . '/');
@@ -685,38 +765,12 @@ function gw_check_link($settings, $order, $requestId = '') {
     }
     if ($paymentId === '') {
         $state = strtolower((string) ($request['status'] ?? ''));
+        if (in_array($order['status'], ['approved', 'refunded'], true)) {
+            return ['paid', 'This order is paid.'];
+        }
         return ['open', $state === 'expired' ? 'The online payment page expired before it was paid.' : 'The online payment is not finished yet.'];
     }
-    if ($paid < $order['amount_paise']) {
-        return ['error', 'Instamojo says ' . shop_rupees(max(0, $paid)) . ' was paid, but the order is ' . shop_rupees($order['amount_paise']) . '. Please contact us.'];
-    }
-    $fresh = shop_order($order['id']);
-    if (!$fresh) {
-        return ['error', 'The order is gone.'];
-    }
-    if ($fresh['status'] === 'approved') {
-        return ['paid', 'This order is paid.'];
-    }
-    if (!in_array($fresh['status'], ['awaiting_payment', 'submitted', 'rejected'], true)) {
-        return ['error', 'This order is ' . strtolower(SHOP_STATUSES[$fresh['status']]) . '.'];
-    }
-    if (!shop_claim('gw:' . $paymentId, $fresh['id'])) {
-        return ['error', 'This payment was already used for another order. Please contact us.'];
-    }
-    $after = pay_set_status($fresh, ['status' => 'approved', 'pay_method' => 'online', 'gw_link' => $requestId, 'gw_payment' => $paymentId,
-                                     'decided_by' => 'online', 'decided_at' => db_now(), 'admin_note' => ''], 'online');
-    if (!$after) {
-        $again = shop_order($order['id']);
-        return $again && $again['status'] === 'approved' ? ['paid', 'This order is paid.'] : ['error', 'Please try again in a moment.'];
-    }
-    shop_mail_buyer($settings, $after, 'approved');
-    pay_mail_admin_online($settings, $after);
-    if (function_exists('auto_log')) {
-        auto_log('payments', 'ok', 'Paid online: ' . shop_rupees($after['amount_paise']) . ' for ' . $after['product_title'] . ' (' . shop_order_code($after['id']) . ')',
-                 $after['name'] . ' <' . $after['email'] . '>, Instamojo ' . $paymentId);
-    }
-    return ['paid', shop_is_topup_order($after) ? 'Paid online: ' . shop_rupees($after['amount_paise']) . ' was added to your wallet.'
-                    : (shop_is_exam_order($after) ? 'Paid online. You can start the exam now!' : 'Paid online. Your download is ready!')];
+    return pay_online_paid($settings, $order, 'instamojo', $requestId, $paymentId, $paid);
 }
 
 /*
@@ -747,7 +801,7 @@ function gw_webhook($settings, $fields) {
     if (!gw_valid_request_id($requestId)) {
         return [200, 'Nothing to do: no payment request named.'];
     }
-    $row = db_one('SELECT * FROM site_orders WHERE gw_link = ?', [$requestId]);
+    $row = db_one("SELECT * FROM site_orders WHERE gw_link = ? AND gw_via <> 'phonepe'", [$requestId]);
     $order = $row ? shop_order_from_row($row) : null;
     if (!$order) {
         list($status, $request) = gw_api($settings, 'GET', '/v2/payment_requests/' . rawurlencode($requestId) . '/');
@@ -761,12 +815,16 @@ function gw_webhook($settings, $fields) {
 }
 
 /* Refunds (part of) an online payment to the buyer's bank. Returns [ok, refund id or problem]. */
-function gw_refund($settings, $order, $paise, $note) {
+function gw_refund($settings, $order, $paise, $note, $paymentId = null) {
     if (!gw_on($settings)) {
         return [false, gw_ready($settings)[1]];
     }
-    list($status, $data, $error) = gw_api($settings, 'POST', '/v2/payments/' . rawurlencode($order['gw_payment']) . '/refund/', [
-        'transaction_id' => 'refund-' . $order['id'],
+    $paymentId = (string) ($paymentId ?? $order['gw_payment']);
+    if (!gw_valid_payment_id($paymentId)) {
+        return [false, 'There is no Instamojo payment to refund.'];
+    }
+    list($status, $data, $error) = gw_api($settings, 'POST', '/v2/payments/' . rawurlencode($paymentId) . '/refund/', [
+        'transaction_id' => 'refund-' . substr($order['id'], 0, 12) . '-' . substr($paymentId, -8),
         'type' => 'QFL',
         'body' => text_cut(($note !== '' ? $note : 'Refund') . ' (order ' . shop_order_code($order['id']) . ')', 200),
         'refund_amount' => number_format($paise / 100, 2, '.', ''),
@@ -779,6 +837,26 @@ function gw_refund($settings, $order, $paise, $note) {
     return [true, form_one_line($id, 40)];
 }
 
+/* How an Instamojo refund is going: 'pending', 'done' or 'failed' ('' when Instamojo could not say). */
+function gw_refund_state($settings, $refundId) {
+    if (!gw_on($settings) || !preg_match('/^[A-Za-z0-9_\-]{4,64}$/', (string) $refundId)) {
+        return '';
+    }
+    list($status, $data) = gw_api($settings, 'GET', '/v2/refunds/' . rawurlencode($refundId) . '/');
+    if ($status !== 200 || !is_array($data)) {
+        return '';
+    }
+    $refund = is_array($data['refund'] ?? null) ? $data['refund'] : $data;
+    $state = strtolower((string) ($refund['status'] ?? ''));
+    if (preg_match('/refunded|closed|complete|success|processed/', $state)) {
+        return 'done';
+    }
+    if (preg_match('/fail|reject|cancel/', $state)) {
+        return 'failed';
+    }
+    return 'pending';
+}
+
 /*
  * Orders whose buyer went to pay online in the last 3 days but which are not unlocked yet: asks
  * Instamojo about each (the AI automation does this every few minutes, in case the buyer closed the
@@ -788,7 +866,7 @@ function gw_sync_open($settings, $max = 10) {
     if (!gw_on($settings)) {
         return 0;
     }
-    $rows = db_all("SELECT * FROM site_orders WHERE status IN ('awaiting_payment', 'submitted') AND gw_link <> '' AND gw_until > ? " .
+    $rows = db_all("SELECT * FROM site_orders WHERE status IN ('awaiting_payment', 'submitted') AND gw_link <> '' AND gw_via <> 'phonepe' AND gw_until > ? " .
                    'ORDER BY created_at DESC LIMIT ' . (int) $max, [time() - 86400]);
     $paid = 0;
     foreach ($rows as $r) {
@@ -808,11 +886,13 @@ function pay_mail_admin_online($settings, $order) {
     }
     $amount = shop_rupees($order['amount_paise']);
     $code = shop_order_code($order['id']);
-    $body = "PAID ONLINE (Instamojo" . (gw_mode($settings) === 'test' ? ', TEST mode: no real money' : '') . ")\n" .
+    $via = pay_via_name($order);
+    $test = $order['gw_via'] === 'phonepe' ? pp_mode($settings) === 'test' : gw_mode($settings) === 'test';
+    $body = "PAID ONLINE ($via" . ($test ? ', TEST mode: no real money' : '') . ")\n" .
             "{$order['name']} <{$order['email']}> paid $amount for “{$order['product_title']}”.\n" .
             (shop_is_topup_order($order) ? "The money was added to their wallet.\n\n" : ucfirst(shop_unlocks($order)) . " was unlocked.\n\n") .
             "Order:      $code\n" .
-            "Instamojo:  " . ($order['gw_payment'] !== '' ? $order['gw_payment'] : $order['gw_link']) . "\n" .
+            str_pad($via . ':', 12) . ($order['gw_payment'] !== '' ? $order['gw_payment'] : $order['gw_link']) . "\n" .
             "Paid at:    {$order['decided_at']}\n\n" .
             "Open the order: " . shop_site_url('admin.php?view=shop&order=' . $order['id'] . '#orders') . "\n";
     return form_mail($settings, $to, "[Student Cart Online] 💳 Paid online: $amount for {$order['product_title']} ($code)", $body);
@@ -824,7 +904,8 @@ function pay_mail_refund($settings, $order, $to) {
     $amount = shop_rupees($order['refunded_paise'] ?: $order['amount_paise']);
     $body = $hello . "We gave back $amount for “{$order['product_title']}” (order " . shop_order_code($order['id']) . ").\n" .
             ($to === 'wallet' ? "The money is in your wallet now: use it for exam fees and the shop (My account → Wallet).\n"
-                              : "Instamojo is sending it back to the account you paid from; banks take 5–7 working days.\n") .
+                              : ($to === 'hand' ? "We paid it back to you directly.\n"
+                                                : pay_via_name($order) . " is sending it back to the account you paid from; banks take 5–7 working days.\n")) .
             ($order['admin_note'] !== '' ? "\nNote from us: {$order['admin_note']}\n" : '') .
             "\nYour order: " . shop_site_url('order.php?id=' . $order['id']) . "\n\nStudent Cart Online\n";
     $replyTo = filter_var(trim(explode(',', (string) ($settings['to'] ?? ''))[0]), FILTER_VALIDATE_EMAIL) ?: '';
@@ -840,3 +921,6 @@ function pay_mail_wallet($settings, $student, $paise, $balance, $note) {
             "Your wallet now has " . shop_rupees($balance) . ".\n\nSee it in My account → Wallet: " . shop_site_url('student.php#wallet') . "\n\nStudent Cart Online\n";
     return form_mail($settings, $student['email'], ($paise > 0 ? shop_rupees($paise) . ' was added to your wallet' : 'Your wallet was changed'), $body);
 }
+
+require_once __DIR__ . '/phonepe-store.php';   // PhonePe, the second online payment gateway
+require_once __DIR__ . '/refund-store.php';    // refunds and the automatic transaction check

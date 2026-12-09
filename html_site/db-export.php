@@ -78,12 +78,13 @@ function db_export_notes() {
             'shot_hash' => 'SHA-256 of the screenshot (the same picture cannot pay for two orders)',
             'decided_by' => 'admin, ai (approved by the AI when every check passed), wallet or online (paid through the payment gateway)',
             'ai_checks' => 'The checks for approval by the AI, one per line (✓ passed, ✗ failed)',
-            'pay_method' => 'How it was paid: empty = UPI with the UTR, wallet, or online (Instamojo)',
-            'gw_link' => 'The Instamojo payment request made for this order', 'gw_url' => 'The page the buyer pays on',
-            'gw_until' => 'When that payment request expires (Unix time)', 'gw_payment' => 'The Instamojo payment (its payment ID) that paid the order',
-            'refunded_paise' => 'Money given back, in paise (to the wallet or the bank)', 'reminded' => '1 = the AI automation reminded the buyer to pay']],
+            'pay_method' => 'How it was paid: empty = UPI with the UTR, wallet, or online (Instamojo or PhonePe: see gw_via)',
+            'gw_link' => 'The Instamojo payment request, or the PhonePe merchant order id, made for this order', 'gw_url' => 'The page the buyer pays on',
+            'gw_until' => 'When that payment page expires (Unix time)', 'gw_payment' => 'The Instamojo payment ID or PhonePe transaction ID that paid the order',
+            'refunded_paise' => 'Money given back, in paise (to the wallet or the bank)', 'reminded' => '1 = the AI automation reminded the buyer to pay',
+            'gw_via' => 'The payment gateway of gw_link: instamojo (or empty, from before PhonePe) or phonepe']],
         'site_payment_claims' => ['UTRs and screenshots that paid for an order: each can pay for one order only.', [
-            'claim' => 'utr:<12 digits> or shot:<SHA-256 of the screenshot>', 'order_id' => 'site_orders.id']],
+            'claim' => 'utr:<12 digits>, shot:<SHA-256 of the screenshot>, gw:<Instamojo payment ID> or pp:<PhonePe transaction ID>', 'order_id' => 'site_orders.id']],
         'site_school_items' => ['The lists in Admin → School: classes, sections and subjects.', [
             'kind' => 'class, section or subject', 'name' => 'The name shown (for example 9, A or Science)', 'sort_order' => 'Order in the list']],
         'site_groups' => ['Student groups (Admin → School → Groups); an exam can be given to some groups only.', [
@@ -113,8 +114,15 @@ function db_export_notes() {
             'amount_paise' => 'Paise added (+) or taken (−)', 'balance_paise' => 'What the wallet had after it',
             'kind' => 'topup, purchase, refund, reversal, bonus or adjust', 'ref' => 'The order (site_orders.id), if any',
             'created_by' => 'student, admin, ai, online, or the email of the teacher who did it']],
+        'site_refunds' => ['Money given back for an order (Shop → Refunds & returns), asked for by the student or done by the admin or by itself.', [
+            'id' => 'The time it was made (microseconds, in hex) and random letters', 'order_id' => 'site_orders.id',
+            'reason' => 'exam_cancelled, download, duplicate, admin or other', 'message' => 'What the student wrote, or why it was made',
+            'status' => 'requested (waiting for the admin), waiting (the website looks again later), refunded, declined, fixed or manual (to pay back by hand)',
+            'refund_to' => 'wallet or bank', 'gw_via' => 'instamojo or phonepe, for a refund to the bank',
+            'gw_refund' => 'The refund\'s id at Instamojo, or the id this website gave it at PhonePe', 'gw_state' => 'pending, done or failed (refunds to the bank)',
+            'auto' => '1 = done by the website by itself', 'decided_by' => 'Who decided it', 'checked_at' => 'When the bank refund was last asked about']],
         'site_auto_log' => ['What the AI automation did by itself (Admin → AI Automation → Activity).', [
-            'job' => 'payments, close_exams, feedback, reminders, replies, digest, cleanup or assistant', 'status' => 'ok, error or info',
+            'job' => 'payments, close_exams, feedback, reminders, replies, digest, cleanup, assistant, paycheck (the automatic transaction check) or refunds', 'status' => 'ok, error or info',
             'title' => 'What happened, in one line', 'detail' => 'More about it', 'ai_name' => 'Gemini or Claude when an AI was asked']],
         'site_feedback' => ['The AI\'s feedback for a student on a finished exam (shown with the result).', [
             'attempt_id' => 'site_attempts.id', 'body' => 'The feedback', 'emailed' => '1 = emailed to the student']],

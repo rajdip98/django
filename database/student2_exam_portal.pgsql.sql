@@ -245,6 +245,7 @@ CREATE TABLE IF NOT EXISTS site_orders (
   gw_payment VARCHAR(40) NOT NULL DEFAULT '',
   refunded_paise INTEGER NOT NULL DEFAULT 0,
   reminded SMALLINT NOT NULL DEFAULT 0,
+  gw_via VARCHAR(12) NOT NULL DEFAULT '',
   PRIMARY KEY (id)
 );
 
@@ -275,6 +276,31 @@ CREATE TABLE IF NOT EXISTS site_wallet_tx (
 );
 
 CREATE INDEX IF NOT EXISTS site_wallet_tx_email ON site_wallet_tx (email, created_at);
+
+CREATE TABLE IF NOT EXISTS site_refunds (
+  id CHAR(20) NOT NULL,
+  order_id VARCHAR(24) NOT NULL,
+  email VARCHAR(191) NOT NULL,
+  amount_paise INTEGER NOT NULL,
+  reason VARCHAR(20) NOT NULL,
+  message VARCHAR(1000) NOT NULL,
+  status VARCHAR(12) NOT NULL,
+  refund_to VARCHAR(10) NOT NULL DEFAULT '',
+  gw_via VARCHAR(12) NOT NULL DEFAULT '',
+  gw_refund VARCHAR(64) NOT NULL DEFAULT '',
+  gw_state VARCHAR(12) NOT NULL DEFAULT '',
+  note VARCHAR(500) NOT NULL DEFAULT '',
+  auto SMALLINT NOT NULL DEFAULT 0,
+  created_at TIMESTAMP(0) NOT NULL,
+  decided_at TIMESTAMP(0) NULL,
+  decided_by VARCHAR(191) NOT NULL DEFAULT '',
+  checked_at TIMESTAMP(0) NULL,
+  PRIMARY KEY (id)
+);
+
+CREATE INDEX IF NOT EXISTS site_refunds_order ON site_refunds (order_id);
+
+CREATE INDEX IF NOT EXISTS site_refunds_status ON site_refunds (status);
 
 CREATE TABLE IF NOT EXISTS site_auto_log (
   id CHAR(20) NOT NULL,

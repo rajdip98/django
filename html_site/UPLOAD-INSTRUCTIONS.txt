@@ -53,11 +53,12 @@ Pages
   order.php       An order or an exam fee: pay by UPI QR code, send the UTR;
                   once the admin has approved the payment, download the item
                   or start the exam. With the add-ons on: "Pay online"
-                  (Instamojo) and "Pay from your wallet"
-  payment-webhook.php   Instamojo tells the website here that a payment was
-                  made (only with the online payment add-on; see below)
-  cron.php        Starts the AI automation's jobs from cPanel → Cron Jobs
-                  (only with the AI automation add-on; see below)
+                  (Instamojo), "Pay with PhonePe" and "Pay from your wallet";
+                  "The download does not work?" asks for a refund
+  payment-webhook.php   Instamojo and PhonePe tell the website here that a
+                  payment was made (only with those add-ons; see below)
+  cron.php        Starts the automatic transaction check and the AI
+                  automation's jobs from cPanel → Cron Jobs (see below)
   admin-tools.php, admin-exams.php, admin-extras.php, exam-store.php,
   site-layout.php, site-db.php, cert-store.php, reply-store.php,
   admin-shop.php, shop-store.php, db-export.php, school-store.php,
@@ -309,6 +310,80 @@ to check a UTR. (Instamojo keeps a fee per payment: instamojo.com/pricing.)
   Needs PHP's curl extension (cPanel → Select PHP Version → Extensions);
   almost every hosting has it on.
 
+Online payment with PhonePe (add-on, off at first)
+--------------------------------------------------
+Works like Instamojo, beside it or on its own: buyers press "Pay with PhonePe",
+pay by any UPI app, card or net banking on PhonePe's page, and the exam or
+download opens by itself as soon as PhonePe confirms the money.
+  1. Sign up for the PhonePe Payment Gateway (business.phonepe.com) and
+     finish the KYC. PhonePe gives test (sandbox) keys at once and live keys
+     after the KYC.
+  2. PhonePe Business dashboard → Developer Settings → API Keys: copy the
+     Client ID, the Client Secret and the Client Version (usually 1).
+  3. Website admin → Administrator → Addons → Online payment (PhonePe) → On.
+     Admin → Shop → PhonePe payment: choose Test or Live, paste the three
+     keys → "Save and test the keys". The page says at once whether they
+     work. They are kept in the private settings file, never on the website.
+  4. Webhook (recommended): on the same page choose a webhook username and
+     password and Save. In the PhonePe dashboard → Developer Settings →
+     Webhooks → Create: the URL
+       https://studentcartonline.in/payment-webhook.php?via=phonepe
+     the same username and password, and the events "checkout.order.completed",
+     "checkout.order.failed", "pg.refund.completed" and "pg.refund.failed".
+     PhonePe then tells the website about each payment even when the buyer
+     closes the page; a message without the right username and password is
+     refused. (Without a webhook the transaction check below still finds the
+     payment within a few minutes.)
+  5. Test: with the sandbox keys and Test mode, as a student open a shop item
+     or an exam with a fee → "Pay with PhonePe" and pay on PhonePe's test page
+     as PhonePe's documentation shows. Also try a refund (Shop → All orders →
+     "Refund to bank") and check the webhook arrives, BEFORE going live.
+  6. Going live: paste the live keys in step 3 and choose Live.
+  An order is opened only after the website asked PhonePe's own order status
+  API that it was paid in full. Refunds of PhonePe payments go back through
+  PhonePe (Admin → Shop → All orders → "Refund to bank", or the automatic
+  refunds below). Needs PHP's curl extension, like Instamojo.
+
+Automatic transaction check (on by itself)
+------------------------------------------
+Admin → Shop → Auto transaction check. Every few minutes (5 by default; choose
+2 to 30) the website, by itself and whether or not the AI automation is on:
+  - asks Instamojo and PhonePe about every online payment that was started but
+    not unlocked, and unlocks the ones that were paid;
+  - notices when the same order was paid twice online and gives the second
+    payment back to the buyer's bank (or emails you, if you turn that off);
+  - asks how each refund sent to a bank is going, and emails you if one fails
+    (then "To the wallet instead" or pay it back by hand);
+  - gives back fees of cancelled exams paid or approved after the cancel, and
+    does the refunds that waited for a missing file.
+"Check everything now" runs it at once; everything it does is in its log.
+It runs when someone opens a page. To run it at night too, add the cron job
+below (cron.php runs the check each time it is due).
+
+Refunds & returns (automatic)
+-----------------------------
+Admin → Shop → Refunds & returns lists what waits for you, every refund, and
+the settings. Money goes back the way it came (online → the bank through the
+same gateway; wallet → the wallet; UPI → the wallet when the wallet is on),
+or always into the wallet if you choose so. A refunded order is locked again
+(the "return"). Refunds happen by themselves:
+  - Cancelled exam: Admin → Online Exam → the exam → "Cancel the exam". It is
+    closed, every fee paid and not used goes back (tick the box to give back
+    fees already used too), unpaid fees can no longer be paid. Deleting an
+    exam with paid fees does the same (can be turned off). Opening the exam
+    again ends the cancel.
+  - A note, PDF, e-book or question bank that cannot be downloaded: the
+    student presses "The download does not work?" on the order. If the file
+    is missing on the website, the money goes back at once, or after the
+    hours you give to upload it again (when it is back in time the student is
+    told it works). If the file is there, the request waits for you: Refund
+    (where it came from, to the wallet or to the bank) or Decline with a
+    reason (the student is emailed). Students can ask up to 7 days after
+    buying (choose 0 to 365), always while the file is missing.
+  - A UPI payment while the wallet is off cannot go back by itself: it waits
+    as "To pay back by hand". Pay the student back (e.g. by UPI), then press
+    "Paid back by hand": the order is locked and the student emailed.
+
 AI automation (add-on, off at first)
 ------------------------------------
 Website admin → Administrator → Addons → AI automation → On. Then the website
@@ -336,7 +411,7 @@ THE ASSISTANT (same page): type what you want in plain words, e.g. "make a
   close exams, add or take wallet money and run the jobs above.
 The AI parts need an AI key (Settings → AI key: Gemini or Claude).
 The jobs start when someone opens a page (at most every 5 minutes). To run
-them at night too, add a cron job: cPanel → Cron Jobs → "Once Per Five
+them and the transaction check at night too, add a cron job: cPanel → Cron Jobs → "Once Per Five
 Minutes" (*/5 * * * *) with the command the AI Automation page shows, e.g.
   php -q /home/youruser/public_html/cron.php
 
@@ -414,7 +489,8 @@ ADMIN (admin.html, the main admin leaves the email empty): the menu on the
   Import: students, parents or teachers from a CSV file (Excel → Save as CSV).
   Permission: what each teacher role may use. Addons: turn the shop, study
   library, notice board, parent portal or self-registration off and on, and
-  the wallet, online payment (Instamojo) and AI automation, which start off.
+  the wallet, online payment (Instamojo), online payment (PhonePe) and AI
+  automation, which start off.
 TEACHERS (admin.html with their email): the teacher's panel – Online Exam,
   Student, Parents, Teacher, Subject, Message, Announcement, Report, Study
   Library (upload PDFs of books, notes and question banks), Certificates and
