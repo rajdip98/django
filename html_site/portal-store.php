@@ -389,7 +389,7 @@ function portal_session_peek($name) {
     }
     session_name($name);
     session_id((string) $_COOKIE[$name]);
-    @session_start(['read_and_close' => true]);
+    @session_start(['read_and_close' => true, 'use_cookies' => 0]);   // reads only: sends no cookie (that would drop its HttpOnly)
     $data = is_array($_SESSION ?? null) ? $_SESSION : [];
     $_SESSION = [];
     @session_id('');                                   // the next session_start() reads its own cookie again

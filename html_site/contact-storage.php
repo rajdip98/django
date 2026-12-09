@@ -6,6 +6,26 @@ if (basename($_SERVER['SCRIPT_FILENAME'] ?? '') === basename(__FILE__)) {
     exit;
 }
 
+/* Fields are single values, except the few lists the forms send on purpose (name[]=… or name[key]=…). Any other field
+   that arrives as a list (only a hand-made request does that) is taken as empty: no PHP warnings, no surprises further on. */
+const FORM_LIST_FIELDS = ['q', 'perm', 'groups', 'pick', 'addon', 'job', 'step'];
+foreach ($_GET as $formKey => $formValue) {
+    if (is_array($formValue)) {
+        $_GET[$formKey] = '';
+    }
+}
+foreach ($_POST as $formKey => $formValue) {
+    if (is_array($formValue) && !in_array($formKey, FORM_LIST_FIELDS, true)) {
+        $_POST[$formKey] = '';
+    }
+}
+foreach ($_REQUEST as $formKey => $formValue) {
+    if (is_array($formValue)) {
+        $_REQUEST[$formKey] = $_POST[$formKey] ?? '';
+    }
+}
+unset($formKey, $formValue);
+
 const MESSAGE_HEADER = ['Date', 'Name', 'Email', 'Phone', 'Topic', 'Message'];
 const REGISTRATION_HEADER = ['Date', 'First name', 'Last name', 'Email', 'Phone', 'I am a', 'Board', 'Class',
                              'School / college', 'Guardian email'];

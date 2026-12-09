@@ -40,8 +40,8 @@ if ($method === 'POST' && $action === 'login') {
             form_rate_limited($dir, 'student-login', STUDENT_MAX_WRONG);
         }
         sleep(1);
-        $error = student_get($email) ? 'Wrong password. Please try again.'
-                                     : 'There is no account with this email address. Please register first.';
+        // The same answer whether or not the email has an account: the page does not tell strangers who studies here.
+        $error = 'Wrong email or password. Please try again. No account yet? Register first.';
     }
     $action = 'login';
 } elseif ($method === 'POST' && $action === 'logout') {
@@ -165,7 +165,7 @@ if ($method === 'POST' && $action === 'login') {
 }
 
 $student = student_current();
-if ($action === '' && !$student) {
+if (!$student && !in_array($action, ['login', 'forgot', 'reset'], true)) {   // any other page needs a signed-in student
     site_redirect('login.html');
 }
 

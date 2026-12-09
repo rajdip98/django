@@ -96,6 +96,9 @@ function admin_url($params) {
 }
 
 function admin_redirect($params = []) {
+    foreach ($params as $k => $v) {           // a typed search or email goes back into the address: never a huge one
+        $params[$k] = is_string($v) && strlen($v) > 300 ? (function_exists('mb_substr') ? mb_substr($v, 0, 300) : substr($v, 0, 300)) : $v;
+    }
     header('Location: ' . admin_url($params), true, 303);
     exit;
 }

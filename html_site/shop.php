@@ -21,6 +21,9 @@ if (!site_addon('shop', $settings)) {
 try {
     if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') === 'buy') {
         $id = (string) ($_POST['id'] ?? '');
+        if (!preg_match('/^[a-f0-9]{16}$/', $id)) {       // not an item of the shop: back to the list (never into an address)
+            site_redirect('shop.php');
+        }
         $student = student_current();
         if (!$student) {
             site_redirect('student.php?action=login&next=' . rawurlencode('shop.php?id=' . $id));
