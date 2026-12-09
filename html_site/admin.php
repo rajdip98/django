@@ -89,7 +89,7 @@ function admin_params($params) {
 }
 
 function admin_url($params) {
-    $anchor = (string) ($params['#'] ?? '');
+    $anchor = preg_replace('/[^A-Za-z0-9_-]/', '', (string) ($params['#'] ?? ''));   // ids only: never a line break in a header
     unset($params['#']);
     $params = admin_params($params);
     return 'admin.php' . ($params ? '?' . http_build_query($params) : '') . ($anchor !== '' ? '#' . $anchor : '');
