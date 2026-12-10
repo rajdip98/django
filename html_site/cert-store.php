@@ -51,6 +51,9 @@ function site_after_response($job) {
     if (empty($GLOBALS['site_after_jobs'])) {
         $GLOBALS['site_after_jobs'] = [];
         register_shutdown_function('site_run_after_response');
+        if (!headers_sent()) {
+            ob_start();                               // the rest of the page is kept, so its length can be sent and the answer closed
+        }
     }
     $GLOBALS['site_after_jobs'][] = $job;
 }

@@ -59,6 +59,9 @@ Pages
                   payment was made (only with those add-ons; see below)
   cron.php        Starts the automatic transaction check and the AI
                   automation's jobs from cPanel → Cron Jobs (see below)
+  tick.php        Starts the same jobs when someone visits: the browser asks
+                  for it quietly after the page has loaded, so no page ever
+                  waits for the jobs (they run at most every few minutes)
   admin-tools.php, admin-exams.php, admin-extras.php, exam-store.php,
   site-layout.php, site-db.php, cert-store.php, reply-store.php,
   admin-shop.php, shop-store.php, db-export.php, school-store.php,
@@ -393,7 +396,8 @@ Admin → Shop → Auto transaction check. Every few minutes (5 by default; choo
   - gives back fees of cancelled exams paid or approved after the cancel, and
     does the refunds that waited for a missing file.
 "Check everything now" runs it at once; everything it does is in its log.
-It runs when someone opens a page. To run it at night too, add the cron job
+It runs when someone opens a page (after the page has loaded, through tick.php).
+To run it at night too, add the cron job
 below (cron.php runs the check each time it is due).
 
 Refunds & returns (automatic)

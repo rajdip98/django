@@ -5,9 +5,9 @@
  * and forms, payments, downloads and the admin are never touched.
  * Change VERSION (and the style sheet's ?v=) when the offline page or the style sheet changes.
  */
-var VERSION = "sco-20271211";
+var VERSION = "sco-20271212";
 var OFFLINE = "/offline.html";
-var KEEP = [OFFLINE, "/assets/style.css?v=20271211", "/assets/favicon.svg", "/assets/icon-192.png"];
+var KEEP = [OFFLINE, "/assets/style.css?v=20271212", "/assets/favicon.svg", "/assets/icon-192.png"];
 
 self.addEventListener("install", function (event) {
   event.waitUntil(caches.open(VERSION).then(function (cache) { return cache.addAll(KEEP); })

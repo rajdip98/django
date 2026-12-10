@@ -1045,6 +1045,24 @@ echo json_encode(['rows' => $rows, 'parts' => $parts, 'sql' => $out]);
         self.assertIn("$_GET['ready']", cert_page)
         self.assertIn("[data-cert-wait]", site_js)
 
+    def test_pages_never_wait_for_the_automatic_jobs(self):
+        """The jobs start from tick.php after a page has loaded, and the chat widget loads after the page too."""
+        layout = (HTML_SITE / "site-layout.php").read_text(encoding="utf-8")
+        admin = (HTML_SITE / "admin.php").read_text(encoding="utf-8")
+        for code in (layout, admin):
+            self.assertNotIn("auto_maybe_tick();", code)
+            self.assertNotIn("ac_maybe_tick();", code)
+        tick = (HTML_SITE / "tick.php").read_text(encoding="utf-8")
+        self.assertIn("auto_maybe_tick();", tick)
+        self.assertIn("ac_maybe_tick();", tick)
+        self.assertIn("!== 'POST'", tick)
+        site_js = (HTML_SITE / "assets" / "site.js").read_text(encoding="utf-8")
+        self.assertIn('sendBeacon("tick.php"', site_js)
+        self.assertIn("[data-chat-widget][data-src]", site_js)
+        index = (HTML_SITE / "index.html").read_text(encoding="utf-8")
+        self.assertNotIn('<script src="https://chat.', index)
+        self.assertIn('data-chat-widget data-src="https://chat.studentcartonline.in/widget.js"', index)
+
     @skipUnless(shutil.which("php"), "PHP is not installed")
     def test_certificate_made_and_emailed_when_an_exam_ends(self):
         """The moment a logged-in student's exam ends, a certificate by their marks is made and emailed to their registered address."""

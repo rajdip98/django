@@ -593,7 +593,7 @@ function ac_state() {
 }
 
 /*
- * Called at the end of every page (with auto_maybe_tick): when the check is on and its last run was
+ * Called by tick.php (with auto_maybe_tick): when the check is on and its last run was
  * longer ago than the admin's minutes, a new one runs after the page is sent.
  */
 function ac_maybe_tick() {

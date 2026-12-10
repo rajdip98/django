@@ -179,7 +179,7 @@ function page_start($title, $active = '', $bodyClass = '', $description = '') {
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-title" content="Student Cart">
-  <link rel="stylesheet" href="assets/style.css?v=20271211">
+  <link rel="stylesheet" href="assets/style.css?v=20271212">
 </head>
 <body<?= $bodyClass ? ' class="' . h($bodyClass) . '"' : '' ?>>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -219,12 +219,12 @@ function page_end() {
       </div>
     </div>
   </footer>
-  <script src="assets/site.js?v=20271211"></script>
+  <script src="assets/site.js?v=20271212"></script>
 </body>
 </html>
 <?php
-    auto_maybe_tick();                        // the AI automation's jobs, when due (after this page is sent)
-    ac_maybe_tick();                          // the automatic transaction check, when due (refund-store.php)
+    // The automatic jobs (AI automation, transaction check) start from tick.php, which the browser asks
+    // for after this page has loaded (assets/site.js), so this page never waits for them.
 }
 
 function fmt_num($n) {

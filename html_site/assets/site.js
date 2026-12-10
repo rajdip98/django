@@ -883,6 +883,39 @@ var SITE = {
   });
 })();
 
+// After the page has fully loaded (so it never makes the page slower):
+// 1. the website's automatic jobs get their chance to run, in a request of their own (tick.php), at most
+//    every 4 minutes from one browser; the server runs them only when they are on and due;
+// 2. the "Ask us" chat widget is loaded (the home page's <div data-chat-widget data-src=…>), so a slow
+//    or sleeping chat server never holds up the page.
+(function () {
+  var later = function (fn, ms) {
+    var go = function () { setTimeout(function () { (window.requestIdleCallback || function (f) { f(); })(fn); }, ms); };
+    if (document.readyState === "complete") go(); else window.addEventListener("load", go);
+  };
+  later(function () {
+    var KEY = "sco-tick", now = Date.now(), last = 0;
+    try { last = +localStorage.getItem(KEY) || 0; localStorage.setItem(KEY, String(now)); } catch (e) {}
+    if (now - last < 240000) return;
+    try {
+      if (navigator.sendBeacon) navigator.sendBeacon("tick.php", "");
+      else if (window.fetch) fetch("tick.php", { method: "POST", credentials: "omit", keepalive: true }).catch(function () {});
+    } catch (e) {}
+  }, 1500);
+  later(function () {
+    var holder = document.querySelector("[data-chat-widget][data-src]");
+    if (!holder || document.querySelector("script[data-chat-loaded]")) return;
+    var s = document.createElement("script");
+    s.setAttribute("data-chat-loaded", "");
+    s.src = holder.getAttribute("data-src");
+    s.async = true;
+    ["data-position", "data-label", "data-color"].forEach(function (a) {
+      if (holder.hasAttribute(a)) s.setAttribute(a, holder.getAttribute(a));
+    });
+    document.body.appendChild(s);
+  }, 800);
+})();
+
 // Student Cart Online as an app: the site can be installed on a phone or computer (manifest.webmanifest,
 // sw.js). A bar at the bottom offers "Install"; its × closes it (not shown again for 30 days), and
 // "📲 Install app" in the footer brings it back. iPhones and iPads have no install button in the

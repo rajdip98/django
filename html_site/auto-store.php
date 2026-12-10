@@ -141,7 +141,7 @@ function auto_log_list($limit = 100, $job = '') {
 /* ------------------------------------------------------------------ running ---- */
 
 /*
- * Called at the end of every page (site-layout.php: page_end, and admin.php): when the automation is
+ * Called by tick.php (which the browser asks for after a page has loaded): when the automation is
  * on and its last round was more than AUTO_TICK_SECONDS ago, a new round runs after the page is sent.
  */
 function auto_maybe_tick() {
