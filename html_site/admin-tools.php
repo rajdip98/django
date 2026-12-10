@@ -229,7 +229,7 @@ function tools_save_settings($settings) {
               'upi_id', 'upi_name', 'upi_qr', 'shop_note', 'shop_need_shot', 'shop_notify', 'shop_notify_new',
               'shop_auto', 'shop_auto_max', 'shop_auto_day', 'shop_auto_utrdate', 'exam_fee',
               'tfa_owner', 'tfa_email', 'tfa_staff', 'tfa_trust', 'tfa_alert', 'tfa_backup', 'tfa_backup_salt', 'sess_gen',
-              'slides_auto', 'super_salt', 'super_sha256', 'super_email',
+              'slides_auto', 'slides_fit', 'super_salt', 'super_sha256', 'super_email',
               'db_driver', 'db_host', 'db_port', 'db_name', 'db_user', 'db_password'] as $key) {
         if (isset($settings[$key]) && (string) $settings[$key] !== '') {
             $keep[$key] = (string) $settings[$key];

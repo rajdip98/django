@@ -17,6 +17,9 @@ const ADMIN_PDF_MAX_BYTES = 2 * 1024 * 1024 * 1024;   // 2 GB: the biggest file 
 if (!defined('ADMIN_CHUNK_MAX')) {
     define('ADMIN_CHUNK_MAX', 8 * 1024 * 1024);           // a big PDF is uploaded in parts of up to 8 MB
 }
+if (!defined('ADMIN_BIG_CHUNK_MAX')) {
+    define('ADMIN_BIG_CHUNK_MAX', 32 * 1024 * 1024);      // videos and shop files: parts grow up to 32 MB on a fast connection
+}
 
 /* ------------------------------------------------------------------ actions ---- */
 
@@ -115,11 +118,11 @@ function admin_ini_bytes($value) {
     return (int) $n;
 }
 
-/* The size of one upload part: up to 8 MB, and below this server's upload limits. */
-function admin_chunk_bytes() {
+/* The biggest size of one upload part: up to $cap (8 MB unless asked), and below this server's upload limits. */
+function admin_chunk_bytes($cap = ADMIN_CHUNK_MAX) {
     $limits = array_filter([admin_ini_bytes(ini_get('upload_max_filesize')), admin_ini_bytes(ini_get('post_max_size'))]);
-    $max = $limits ? min($limits) - 64 * 1024 : ADMIN_CHUNK_MAX;
-    return max(256 * 1024, min(ADMIN_CHUNK_MAX, $max));
+    $max = $limits ? min($limits) - 64 * 1024 : $cap;
+    return max(256 * 1024, min($cap, $max));
 }
 
 /*

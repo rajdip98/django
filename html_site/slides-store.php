@@ -209,9 +209,19 @@ function slide_auto($category, $settings) {
     }
 }
 
-/* What the home page shows: ['hero' => [...], 'features' => [...]]. */
+/* How a hero slide's picture fills the hero (Settings key slides_fit): 'fit' shows the whole picture, as big as it goes,
+ * over a soft blurred copy of itself that fills the rest; 'fill' covers the whole hero and crops the edges. */
+const SLIDE_FITS = ['fit' => 'Show the whole picture (nothing is cut off; a soft copy of it fills the sides)',
+                    'fill' => 'Fill the whole hero (the edges of the picture may be cut off, most on phones)'];
+
+function slides_fit($settings) {
+    $fit = (string) ($settings['slides_fit'] ?? '');
+    return isset(SLIDE_FITS[$fit]) ? $fit : 'fit';
+}
+
+/* What the home page shows: ['hero' => [...], 'features' => [...], 'hero_fit' => 'fit' | 'fill']. */
 function slides_public($settings) {
-    $out = ['hero' => [], 'features' => []];
+    $out = ['hero' => [], 'features' => [], 'hero_fit' => slides_fit($settings)];
     foreach (slides_all('', true) as $s) {
         $item = ['category' => $s['category'], 'category_text' => SLIDE_CATEGORIES[$s['category']], 'title' => $s['title'], 'body' => $s['body'],
                  'link' => $s['link'], 'button' => $s['button'], 'icon' => $s['icon'],

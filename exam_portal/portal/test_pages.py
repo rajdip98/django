@@ -1045,6 +1045,32 @@ echo json_encode(['rows' => $rows, 'parts' => $parts, 'sql' => $out]);
         self.assertIn("$_GET['ready']", cert_page)
         self.assertIn("[data-cert-wait]", site_js)
 
+    def test_hero_picture_slides_fill_the_hero(self):
+        """A hero slide with a picture covers the whole hero (one screen high) on phones and computers."""
+        index = (HTML_SITE / "index.html").read_text(encoding="utf-8")
+        js = (HTML_SITE / "assets" / "site.js").read_text(encoding="utf-8")
+        store = (HTML_SITE / "slides-store.php").read_text(encoding="utf-8")
+        admin = (HTML_SITE / "admin-slides.php").read_text(encoding="utf-8")
+        self.assertIn(".ex-slide-full { position:absolute; inset:0;", index)
+        self.assertIn("min-height:calc(100svh - var(--hdr, 64px) + var(--under))", index)
+        self.assertIn(".ex-hero.has-pics .ex-mock { display:none; }", index)
+        self.assertIn('el("div", "ex-slide ex-slide-full" + (fill ? " is-fill" : ""))', js)
+        self.assertIn("startHero(Array.isArray(data.hero) ? data.hero : [], data.hero_fit)", js)
+        self.assertIn("'hero_fit' => slides_fit($settings)", store)
+        self.assertIn("'slides_fit'", admin)
+        self.assertIn("'slides_fit'", (HTML_SITE / "admin-tools.php").read_text(encoding="utf-8"))
+
+    def test_admin_uploads_resume_and_adapt(self):
+        """Big uploads: parts that grow and shrink, retries on a lost part, and carrying on after a break."""
+        js = (HTML_SITE / "assets" / "admin-shop.js").read_text(encoding="utf-8")
+        shop = (HTML_SITE / "admin-shop.php").read_text(encoding="utf-8")
+        for needle in ("var PARALLEL = 4;", "STALL_MS", 'ask: "1"', '"tooBig"', "navigator.wakeLock", 'REMEMBER = "sco-upload:"'):
+            self.assertIn(needle, js)
+        self.assertIn("function admin_shop_chunk_status($dir, $upload, $total)", shop)
+        self.assertIn("'retry' => true", shop)
+        self.assertIn("admin_chunk_bytes(ADMIN_BIG_CHUNK_MAX)", shop)
+        self.assertIn("admin_chunk_bytes(ADMIN_BIG_CHUNK_MAX)", (HTML_SITE / "admin-portal.php").read_text(encoding="utf-8"))
+
     def test_pages_never_wait_for_the_automatic_jobs(self):
         """The jobs start from tick.php after a page has loaded, and the chat widget loads after the page too."""
         layout = (HTML_SITE / "site-layout.php").read_text(encoding="utf-8")

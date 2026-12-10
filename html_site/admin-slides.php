@@ -29,7 +29,7 @@ function admin_slides_get($view) {
 }
 
 function admin_slides_post($action, $settings) {
-    if (!in_array($action, ['slide_save', 'slide_delete', 'slide_publish', 'slide_image_remove', 'slides_auto'], true)) {
+    if (!in_array($action, ['slide_save', 'slide_delete', 'slide_publish', 'slide_image_remove', 'slides_auto', 'slides_fit'], true)) {
         return;
     }
     $back = ['view' => 'sliders'];
@@ -77,6 +77,12 @@ function admin_slides_post($action, $settings) {
                 admin_flash(tools_save_settings($settings) ? 'Saved. The home page shows ' . ($on ? count($on) . ' automatic slide(s) when there is something new.' : 'no automatic slides.')
                             : 'contact-settings.php could not be saved: check its permissions in cPanel → File Manager.');
                 admin_redirect($back + ['#' => 'auto']);
+            case 'slides_fit':
+                $fit = (string) ($_POST['fit'] ?? '');
+                $settings['slides_fit'] = isset(SLIDE_FITS[$fit]) ? $fit : 'fit';
+                admin_flash(tools_save_settings($settings) ? 'Saved. Pictures in the hero slides now ' . ($settings['slides_fit'] === 'fill' ? 'fill the whole hero.' : 'show whole, as big as they go.')
+                            : 'contact-settings.php could not be saved: check its permissions in cPanel → File Manager.');
+                admin_redirect($back + ['#' => 'fit']);
         }
     } catch (DbUnavailable | PDOException $e) {
         admin_flash('The database could not be used: ' . $e->getMessage());
@@ -141,6 +147,18 @@ function admin_slides_render($view, $csrf, $settings) {
           <div class="admin-head"><h2>Hero slides (top of the home page)</h2><a class="btn btn-primary btn-sm" href="admin.php?view=sliders&amp;kind=hero#slide-form">+ Add a slide</a></div>
           <p class="small muted">The welcome slide with “Explore exams” always comes first; your slides follow it.</p>
           <?php admin_slides_table($hero, 'hero', $hidden); ?>
+        </div>
+
+        <div class="card admin-section" id="fit">
+          <h2>Pictures in the hero slides</h2>
+          <p class="small muted">A slide with a picture fills the whole hero, on phones (portrait) and on computers. Best picture size: 1920 × 1080 (wide) — keep the
+            important part (text, faces) in the middle.</p>
+          <form method="post" action="admin.php"><?= $hidden ?><input type="hidden" name="action" value="slides_fit">
+            <?php $fitNow = slides_fit($settings); foreach (SLIDE_FITS as $k => $label): ?>
+              <label class="field-check"><input type="radio" name="fit" value="<?= h($k) ?>"<?= $fitNow === $k ? ' checked' : '' ?>> <?= h($label) ?></label>
+            <?php endforeach; ?>
+            <button class="btn btn-primary btn-sm" type="submit">Save</button>
+          </form>
         </div>
 
         <div class="card admin-section" id="auto">

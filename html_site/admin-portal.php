@@ -1289,7 +1289,7 @@ function admin_portal_page_library($csrf, $settings, $form) {
         <datalist id="l-subjects"><?php foreach ($lists['subject'] as $v): ?><option value="<?= h($v) ?>"></option><?php endforeach; ?></datalist>
         <datalist id="l-classes"><?php foreach ($lists['class'] as $v): ?><option value="<?= h($v) ?>"></option><?php endforeach; ?></datalist>
         <div class="grid grid-2 admin-section-first">
-          <div class="card" id="pdf" data-shop-upload data-chunk-action="library_chunk" data-max-bytes="<?= LIBRARY_MAX_BYTES ?>" data-chunk-bytes="<?= admin_chunk_bytes() ?>">
+          <div class="card" id="pdf" data-shop-upload data-chunk-action="library_chunk" data-max-bytes="<?= LIBRARY_MAX_BYTES ?>" data-chunk-bytes="<?= admin_chunk_bytes(ADMIN_BIG_CHUNK_MAX) ?>">
             <h2><?= $edit ? 'Edit “' . h($edit['title']) . '”' : 'Upload a PDF' ?></h2>
             <form method="post" action="admin.php">
               <?= admin_portal_csrf($csrf) ?><input type="hidden" name="action" value="library_save">

@@ -15,7 +15,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-title" content="Student Cart">
-  <link rel="stylesheet" href="assets/style.css?v=20271212">
+  <link rel="stylesheet" href="assets/style.css?v=20271213">
   <style>
     /* Home page design (this page only). Menu and footer keep the site's own style. */
     .ex { --ink:#0d1033; --ind:#22248f; --ind2:#3b3fd8; --sun:#ffc94d; --org:#ff8a1f; --ok:#14a06a; --bad:#e5484d; --soft:#f4f5ff; --line:#e3e6f2; --mut:#5f6480; }
@@ -199,8 +199,36 @@
     }
     @media (prefers-reduced-motion: reduce) { .ex-chip, .ex-live { animation:none; } .ex-card, .ex-cat, .ex-btn { transition:none; } }
     /* sliders: hero slides (Admin → Settings → Home page sliders) and the features slider */
-    .ex-slides { display:grid; position:relative; z-index:1; }
-    .ex-slide { grid-area:1 / 1; transition:opacity .6s ease, visibility .6s; }
+    /* The hero is (at least) one screen under the header. A slide with a picture fills all of it, on phones and computers. */
+    /* (--under: how far the bar of features below lies over the hero's bottom edge) */
+    .ex-hero[data-hero-slider] { --under:clamp(50px, 6vw, 72px); display:flex; flex-direction:column; justify-content:center; min-height:calc(100vh - var(--hdr, 64px) + var(--under)); min-height:calc(100svh - var(--hdr, 64px) + var(--under)); }
+    .ex-hero[data-hero-slider] > .ex-slides { width:100%; }
+    .ex-slides { display:grid; }
+    .ex-slide { grid-area:1 / 1; position:relative; z-index:1; transition:opacity .6s ease, visibility .6s; }
+    .ex-slide-full { position:absolute; inset:0; display:flex; flex-direction:column; justify-content:flex-end; overflow:hidden; background:#0b0d3a; padding:0 0 calc(var(--under) + clamp(64px, 8vw, 84px)); }
+    .ex-slide-full .ex-slide-bg { position:absolute; inset:-60px; background:center / cover no-repeat; filter:blur(30px) brightness(.5) saturate(1.25); transform:translateZ(0); }
+    .ex-slide-full .ex-slide-img { position:relative; display:block; flex:1 1 auto; min-height:0; width:100%; height:0; object-fit:contain; object-position:center; padding:clamp(10px, 2vw, 22px) clamp(8px, 2vw, 22px) 0; }
+    .ex-slide-full.is-fill { padding:0; }
+    .ex-slide-full.is-fill .ex-slide-bg { display:none; }
+    .ex-slide-full.is-fill .ex-slide-img { position:absolute; inset:0; height:100%; object-fit:cover; padding:0; }
+    .ex-slide-full.is-fill::after { content:""; position:absolute; inset:auto 0 0 0; height:62%; background:linear-gradient(180deg, transparent, #06082bcc 55%, #06082bf2); pointer-events:none; }
+    .ex-slide-cap { position:relative; z-index:1; flex:none; padding-top:clamp(12px, 2vw, 20px); text-shadow:0 2px 12px #0009; }
+    .ex-slide-full.is-fill .ex-slide-cap { padding-bottom:calc(var(--under) + clamp(64px, 8vw, 84px)); }
+    .ex-slide-cap .ex-slide-h { font-size:clamp(1.35rem, .9rem + 2vw, 2.5rem); margin:.6rem 0 .4rem; }
+    .ex-slide-cap .ex-lead { margin:0 0 .2rem; max-width:62ch; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+    .ex-slide-cap .ex-btns { margin-top:.8rem; }
+    @media (orientation: landscape) {
+      /* wide screens: the picture takes the whole height, and the words sit over its lower part */
+      .ex-slide-full { padding:0; }
+      .ex-slide-full .ex-slide-img { position:absolute; inset:0 0 auto 0; height:calc(100% - var(--under) - 50px); padding:clamp(10px, 1.6vw, 20px) clamp(8px, 2vw, 22px) 0; }
+      .ex-slide-full::after { content:""; position:absolute; inset:auto 0 0 0; height:58%; background:linear-gradient(180deg, transparent, #06082b99 45%, #06082bee); pointer-events:none; }
+      .ex-slide-full .ex-slide-cap { padding-bottom:calc(var(--under) + clamp(64px, 8vw, 84px)); }
+    }
+    .ex-hero.has-pics { padding-top:clamp(22px, 5vw, 84px); padding-bottom:calc(var(--under) + 72px); }   /* room for the arrows under the welcome slide */
+    .ex-hero.has-pics .ex-slider-ctl { position:absolute; left:0; right:0; bottom:calc(var(--under) + clamp(12px, 2vw, 22px)); margin:0 auto; }
+    .ex-hero.has-pics .ex-slider-ctl .ex-arrow { background:#0b0d3a8c; backdrop-filter:blur(6px); }
+    @media (max-width: 1020px) { .ex-hero.has-pics .ex-mock { display:none; } }   /* one column: the welcome slide is one screen too, like the picture slides */
+    @media (max-width: 640px) { .ex-slide-cap .ex-btns .ex-btn { width:auto; } }
     .ex-slide:not(.is-on) { opacity:0; visibility:hidden; pointer-events:none; }
     .ex-hero .ex-slide-h { color:#fff; font-size:clamp(2rem, 1rem + 3.4vw, 3.4rem); line-height:1.08; margin:1.1rem 0 1rem; font-weight:800; overflow-wrap:anywhere; }
     .ex-slide-pic { margin:0; border-radius:24px; overflow:hidden; aspect-ratio:16 / 9; background:#ffffff14; border:1px solid #ffffff2e; box-shadow:0 30px 60px #0006; }
@@ -519,7 +547,7 @@
     </div>
   </footer>
 
-  <script src="assets/site.js?v=20271212"></script>
+  <script src="assets/site.js?v=20271213"></script>
   <!-- The "Ask us" chat widget: assets/site.js loads it once the page has finished loading. -->
   <div hidden data-chat-widget data-src="https://chat.studentcartonline.in/widget.js" data-position="bottom-right" data-label="Ask us" data-color="#3b3fd8"></div>
 </body>

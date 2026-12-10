@@ -1058,16 +1058,10 @@ var SITE = {
   }
   var ART = { exam: "📝", notice: "📢", notes: "📒", pdf: "📄", ebook: "📚", video: "🎬", other: "✨" };
 
-  function heroSlide(s) {
-    var slide = el("div", "ex-wrap ex-hero-grid ex-slide");
-    slide.setAttribute("role", "group");
-    slide.setAttribute("aria-roledescription", "slide");
-    slide.setAttribute("aria-label", s.title || "Slide");
-    var text = el("div");
-    var badge = el("span", "ex-badge", s.category_text || "");
-    if (s.category_text) text.appendChild(badge);
-    text.appendChild(el("h2", "ex-slide-h", s.title));
-    if (s.body) text.appendChild(el("p", "ex-lead", s.body));
+  function heroText(s, box) {
+    if (s.category_text) box.appendChild(el("span", "ex-badge", s.category_text));
+    box.appendChild(el("h2", "ex-slide-h", s.title));
+    if (s.body) box.appendChild(el("p", "ex-lead", s.body));
     var link = safeLink(s.link);
     if (link) {
       var btns = el("div", "ex-btns");
@@ -1075,30 +1069,52 @@ var SITE = {
       a.href = link;
       if (/^https:/i.test(link)) { a.target = "_blank"; a.rel = "noopener"; }
       btns.appendChild(a);
-      text.appendChild(btns);
+      box.appendChild(btns);
     }
-    slide.appendChild(text);
-    var img = safeLink(s.image);
+    return box;
+  }
+
+  // A slide with a picture fills the whole hero: the whole picture as big as it goes over a soft copy of itself
+  // ("fit", the default), or the picture covering the hero ("fill"; Admin → Home page sliders → Pictures).
+  function heroSlide(s, fill) {
+    var img = safeLink(s.image), slide;
     if (img) {
-      var fig = el("figure", "ex-slide-pic");
-      var im = el("img");
-      im.src = img; im.alt = ""; im.loading = "lazy"; im.decoding = "async";
-      fig.appendChild(im);
-      slide.appendChild(fig);
+      slide = el("div", "ex-slide ex-slide-full" + (fill ? " is-fill" : ""));
+      var bg = el("div", "ex-slide-bg");
+      bg.setAttribute("aria-hidden", "true");
+      bg.style.backgroundImage = 'url("' + img.replace(/["\\\n]/g, "") + '")';
+      slide.appendChild(bg);
+      var im = el("img", "ex-slide-img");
+      im.src = img; im.alt = s.title || ""; im.decoding = "async";
+      slide.appendChild(im);
+      slide.appendChild(heroText(s, el("div", "ex-wrap ex-slide-cap")));
     } else {
+      slide = el("div", "ex-wrap ex-hero-grid ex-slide");
+      slide.appendChild(heroText(s, el("div")));
       var art = el("div", "ex-slide-art", ART[s.category] || ART.other);
       art.setAttribute("aria-hidden", "true");
       slide.appendChild(art);
     }
+    slide.setAttribute("role", "group");
+    slide.setAttribute("aria-roledescription", "slide");
+    slide.setAttribute("aria-label", s.title || "Slide");
     return slide;
   }
 
-  function startHero(list) {
+  function startHero(list, fit) {
     var box = hero.querySelector(".ex-slides");
     if (!box || !list.length) return;
-    list.forEach(function (s) { if (s && s.title) box.appendChild(heroSlide(s)); });
+    list.forEach(function (s) { if (s && s.title) box.appendChild(heroSlide(s, fit === "fill")); });
     var slides = box.querySelectorAll(".ex-slide");
     if (slides.length < 2) return;
+    if (box.querySelector(".ex-slide-full")) {
+      hero.classList.add("has-pics");
+      // The hero is one screen under the header: measure the header (it is taller on computers).
+      var head = document.querySelector(".site-header");
+      var fitHeight = function () { if (head) hero.style.setProperty("--hdr", head.offsetHeight + "px"); };
+      fitHeight();
+      window.addEventListener("resize", fitHeight);
+    }
     var at = 0, timer = null, held = false;
     var ctl = el("div", "ex-wrap ex-slider-ctl");
     var prev = el("button", "ex-arrow", "◀"), next = el("button", "ex-arrow", "▶");
@@ -1220,7 +1236,7 @@ var SITE = {
     if (done) return;
     done = true;
     data = data || {};
-    if (hero) startHero(Array.isArray(data.hero) ? data.hero : []);
+    if (hero) startHero(Array.isArray(data.hero) ? data.hero : [], data.hero_fit);
     startFeatures(Array.isArray(data.features) ? data.features : []);
   }
   if (!window.fetch) { run(null); return; }

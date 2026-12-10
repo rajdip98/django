@@ -60,6 +60,9 @@ function admin_shop_chunk() {
     if ($total < 0 || $total > SHOP_VIDEO_MAX_BYTES) {
         admin_json(400, ['ok' => false, 'message' => 'Files up to 10 GB (a video course) can be uploaded.']);
     }
+    if (!empty($_POST['ask'])) {
+        admin_shop_chunk_status($dir, $upload, $total);
+    }
     if ($upload === '') {
         if ($offset !== 0) {
             admin_json(400, ['ok' => false, 'message' => 'Please choose the file again.']);
@@ -88,7 +91,8 @@ function admin_shop_chunk() {
     }
     $f = $_FILES['chunk'] ?? null;
     if (!$f || $f['error'] !== UPLOAD_ERR_OK || !is_uploaded_file($f['tmp_name'])) {
-        admin_json(400, ['ok' => false, 'message' => 'A part of the file did not arrive. Please try again.']);
+        // Most often the connection broke while the part was on its way: the page sends it again.
+        admin_json(400, ['ok' => false, 'retry' => true, 'message' => 'A part of the file did not arrive. Please try again.']);
     }
     $len = (int) filesize($f['tmp_name']);
     if ($offset < 0 || $len < 1 || $offset + $len > $total) {
@@ -96,7 +100,7 @@ function admin_shop_chunk() {
     }
     $lock = @fopen("$dir/$upload.got", 'c+');
     if (!$lock || !flock($lock, LOCK_EX)) {
-        admin_json(500, ['ok' => false, 'message' => 'The file could not be saved on the server.']);
+        admin_json(503, ['ok' => false, 'retry' => true, 'message' => 'The server was busy. The part is sent again.']);
     }
     @chmod("$dir/$upload.got", 0600);
     $finish = function ($status, $answer) use ($lock) {
@@ -145,6 +149,39 @@ function admin_shop_chunk() {
         @unlink("$dir/$upload.got");
     }
     $finish(200, ['ok' => true, 'upload' => $upload, 'have' => $have, 'done' => $done]);
+}
+
+/*
+ * "Which parts are in?" – asked by the page before it carries on with an upload that broke off (the connection
+ * was lost, the laptop slept, the page was reloaded). Answers {ok, upload, have, parts: [[offset, length]…], done},
+ * or {ok: false, gone: true} when the upload is no longer on the server (then the page starts again).
+ */
+function admin_shop_chunk_status($dir, $upload, $total) {
+    $gone = ['ok' => false, 'gone' => true, 'message' => 'The earlier upload is no longer on the server.'];
+    if (!preg_match('/^[a-f0-9]{20}$/', $upload)) {
+        admin_json(200, $gone);
+    }
+    clearstatcache();
+    if (is_file("$dir/$upload.done")) {
+        admin_json(200, (int) filesize("$dir/$upload.done") === $total ? ['ok' => true, 'upload' => $upload, 'have' => $total, 'parts' => [[0, $total]], 'done' => true] : $gone);
+    }
+    if (!is_file("$dir/$upload.part")) {
+        admin_json(200, $gone);
+    }
+    $parts = [];
+    $lock = @fopen("$dir/$upload.got", 'c+');
+    if ($lock && flock($lock, LOCK_SH)) {
+        foreach (preg_split('/\n/', (string) stream_get_contents($lock), -1, PREG_SPLIT_NO_EMPTY) as $line) {
+            list($o, $l) = array_map('intval', explode(' ', $line . ' 0'));
+            if ($o >= 0 && $l > 0 && $o + $l <= $total) {
+                $parts[] = [$o, $l];
+            }
+        }
+        flock($lock, LOCK_UN);
+    }
+    $lock && fclose($lock);
+    @touch("$dir/$upload.part");                             // still in use: not cleared away as an old upload
+    admin_json(200, ['ok' => true, 'upload' => $upload, 'have' => array_sum(array_column($parts, 1)), 'parts' => $parts, 'done' => false]);
 }
 
 /* Moves a finished upload into files/. Returns [stored name, size, problem]. */
@@ -524,7 +561,7 @@ function admin_courses_render($csrf, $settings) {
         </div>
 
         <div class="grid grid-2 admin-section">
-          <div class="card" id="course" data-shop-upload data-max-bytes="<?= SHOP_VIDEO_MAX_BYTES ?>" data-chunk-bytes="<?= admin_chunk_bytes() ?>">
+          <div class="card" id="course" data-shop-upload data-max-bytes="<?= SHOP_VIDEO_MAX_BYTES ?>" data-chunk-bytes="<?= admin_chunk_bytes(ADMIN_BIG_CHUNK_MAX) ?>">
             <h2><?= $edit ? 'Edit “' . h($edit['title']) . '”' : 'Add a video course' ?></h2>
             <form method="post" action="admin.php" enctype="multipart/form-data">
               <?= $hidden ?><input type="hidden" name="action" value="shop_product_save"><input type="hidden" name="kind" value="video">
@@ -756,7 +793,7 @@ function admin_shop_render($csrf, $settings, $q, $page) {
         </div>
 
         <div class="grid grid-2 admin-section">
-          <div class="card" id="item" data-shop-upload data-max-bytes="<?= SHOP_VIDEO_MAX_BYTES ?>" data-chunk-bytes="<?= admin_chunk_bytes() ?>">
+          <div class="card" id="item" data-shop-upload data-max-bytes="<?= SHOP_VIDEO_MAX_BYTES ?>" data-chunk-bytes="<?= admin_chunk_bytes(ADMIN_BIG_CHUNK_MAX) ?>">
             <h2><?= $edit ? 'Edit “' . h($edit['title']) . '”' : 'Add an item' ?></h2>
             <p class="small muted">A video course is easier to add in <a href="admin.php?view=courses">Shop → Video courses</a>.</p>
             <form method="post" action="admin.php" enctype="multipart/form-data">
