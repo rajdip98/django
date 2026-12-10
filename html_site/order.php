@@ -3,7 +3,7 @@
  * One order of the shop (shop-store.php), for the student who made it:
  *   waiting for payment   the ways to pay that are open (pay-store.php: pay_methods):
  *                           the wallet   one tap, when it holds enough
- *                           online       Instamojo's payment page (order.php?id=…&pay=online&t=…), or PhonePe's
+ *                           online       Razorpay's payment page (order.php?id=…&pay=online&t=…), or PhonePe's
  *                                        (…&pay=phonepe&t=…); the gateway sends the buyer back here and the
  *                                        payment is checked with its API
  *                           UPI          the QR code, UPI ID and amount; then the form for the UTR and a screenshot
@@ -25,7 +25,7 @@ $settings = contact_settings();
 $student = student_current();
 $id = (string) ($_POST['id'] ?? $_GET['id'] ?? $_GET['qr'] ?? '');
 
-/* Asking Instamojo about an order's payment: at most every GW_CHECK_SECONDS for one visitor. */
+/* Asking Razorpay (or PhonePe) about an order's payment: at most every GW_CHECK_SECONDS for one visitor. */
 function order_may_check($orderId) {
     $key = 'gw_checked_' . $orderId;
     if (time() - (int) ($_SESSION[$key] ?? 0) < GW_CHECK_SECONDS) {
@@ -41,16 +41,17 @@ function order_pay_token($orderId) {
     return substr(hash_hmac('sha256', 'pay-online|' . $orderId, (string) $_SESSION['csrf']), 0, 32);
 }
 
-// Back from Instamojo's payment page: Instamojo adds payment_id, payment_status and payment_request_id.
-// The order is unlocked only by what Instamojo's API says (gw_check_link); this address is only the hint,
-// so a visitor may make the website ask at most every GW_CHECK_SECONDS.
-if (isset($_GET['payment_request_id']) && preg_match('/^[a-f0-9]{24}$/', $id)) {
+// Back from Razorpay's payment page: Razorpay adds razorpay_payment_link_id, …_status, razorpay_payment_id and
+// razorpay_signature. The order is unlocked only by what Razorpay's API says (gw_check_link); this address is
+// only the hint, so a visitor may make the website ask at most every GW_CHECK_SECONDS (unless Razorpay signed it).
+if (isset($_GET['razorpay_payment_link_id']) && preg_match('/^[a-f0-9]{24}$/', $id)) {
     try {
         $back = shop_order($id);
-        $requestId = (string) $_GET['payment_request_id'];
+        $linkId = (string) $_GET['razorpay_payment_link_id'];
         $mine = $back && $student && $back['email'] === strtolower($student['email']);
-        if ($back && gw_on($settings) && gw_valid_request_id($requestId) && order_may_check($back['id'])) {
-            list($state, $message) = gw_check_link($settings, $back, $requestId);
+        $signed = gw_callback_signature_ok($settings, $_GET) === true;
+        if ($back && gw_on($settings) && gw_valid_link_id($linkId) && ($signed || order_may_check($back['id']))) {
+            list($state, $message) = gw_check_link($settings, $back, $linkId);
             if ($mine) {
                 site_flash(($state === 'paid' ? '✓ ' : '') . $message);
             }
@@ -148,7 +149,7 @@ try {
         shop_stream_file($file, shop_clean_file_name($product['file_name']), true, $type);
     }
 
-    // "Pay online": a link (not a form), so the browser may go on to Instamojo's (or PhonePe's) page.
+    // "Pay online": a link (not a form), so the browser may go on to Razorpay's (or PhonePe's) page.
     if (isset($_GET['pay']) && in_array($_GET['pay'], ['online', 'phonepe'], true)) {
         $way = $_GET['pay'];
         if (!hash_equals(order_pay_token($order['id']), (string) ($_GET['t'] ?? ''))) {
@@ -237,7 +238,7 @@ $wOpt = wallet_options($settings);
 
 /*
  * The ways to pay this order, for the buyer to choose from first. The UPI ones (QR code, UPI ID, Google Pay,
- * the PhonePe app) end with the UTR form; the wallet, Instamojo and the PhonePe gateway open the order at once.
+ * the PhonePe app) end with the UTR form; the wallet, Razorpay and the PhonePe gateway open the order at once.
  */
 $ways = [];
 if ($order['status'] === 'awaiting_payment') {
@@ -258,7 +259,7 @@ if ($order['status'] === 'awaiting_payment') {
         $ways['phonepe-app'] = ['📱', 'PhonePe', 'Opens the PhonePe app with the amount filled in, then send the UTR.'];
     }
     if ($methods['online']) {
-        $ways['instamojo'] = ['💳', 'Instamojo', 'UPI, card, net banking or wallets on Instamojo’s page. Opens at once, no UTR.'];
+        $ways['razorpay'] = ['💳', 'Razorpay', 'UPI, card, net banking or wallets on Razorpay’s secure page. Opens at once, no UTR.'];
     }
 }
 $chosen = (array) ($_SESSION['pay_way'] ?? []);
@@ -274,8 +275,8 @@ if (!isset($ways[$way])) {
     $way = '';
     if (count($ways) === 1) {
         $way = (string) key($ways);
-    } elseif ($order['gw_link'] !== '' && isset($ways[$order['gw_via'] === 'phonepe' ? 'phonepe' : 'instamojo'])) {
-        $way = $order['gw_via'] === 'phonepe' ? 'phonepe' : 'instamojo';    // a payment page was opened already
+    } elseif ($order['gw_link'] !== '' && isset($ways[$order['gw_via'] === 'phonepe' ? 'phonepe' : 'razorpay'])) {
+        $way = $order['gw_via'] === 'phonepe' ? 'phonepe' : 'razorpay';    // a payment page was opened already
     } elseif ($typed !== '') {
         $way = isset($ways['qr']) ? 'qr' : (isset($ways['upiid']) ? 'upiid' : '');
     }
@@ -348,7 +349,7 @@ page_start('Order ' . $code, $isExam ? 'exams' : ($isTopup ? 'account' : 'shop')
         <a href="student.php#wallet">Change the amount</a>.</p><?php endif; ?>
       <?php if ($product && shop_is_video($product)): ?><div class="notice notice-info course-locked"><?php if ($product['cover'] !== ''): ?><img src="shop.php?cover=<?= h($product['id']) ?>" alt="" width="160" height="90"><?php endif; ?>
         <p>🔒 <strong>Buy this video course to watch it.</strong> <?= h(shop_duration_text($product['duration_minutes'])) ?> of video for <strong><?= h($amount) ?></strong>.
-          It plays on this page as soon as the payment is confirmed. Choose how to pay below: wallet, UPI QR code, UPI ID, Google Pay, PhonePe or Instamojo.</p></div><?php endif; ?>
+          It plays on this page as soon as the payment is confirmed. Choose how to pay below: wallet, UPI QR code, UPI ID, Google Pay, PhonePe or Razorpay.</p></div><?php endif; ?>
       <?php if (!$ways): ?>
       <div class="card"><p class="notice admin-error">Payments are not open right now. Please try again later.</p></div>
       <?php endif; ?>
@@ -383,16 +384,16 @@ page_start('Order ' . $code, $isExam ? 'exams' : ($isTopup ? 'account' : 'shop')
       </div>
       <?php endif; ?>
 
-      <?php if ($way === 'instamojo'): ?>
+      <?php if ($way === 'razorpay'): ?>
       <div class="card pay-way" id="pay-online">
         <h2>💳 Pay online</h2>
-        <p>Pay with <strong>UPI, a debit or credit card, net banking or a wallet app</strong> on Instamojo’s secure page. You come back here when you have paid,
+        <p>Pay with <strong>UPI, a debit or credit card, net banking or a wallet app</strong> on Razorpay’s secure page. You come back here when you have paid,
           and <?= h(shop_unlocks($order)) ?> opens at once: there is no UTR to type.</p>
         <p><a class="btn btn-primary" href="order.php?id=<?= h($order['id']) ?>&amp;pay=online&amp;t=<?= h(order_pay_token($order['id'])) ?>" data-busy="Opening the payment page…">Pay <?= h($amount) ?> online</a></p>
         <?php if (gw_mode($settings) === 'test'): ?><p class="small muted">Test mode: no real money is taken.</p><?php endif; ?>
-        <?php if ($order['gw_link'] !== '' && $order['gw_via'] === 'instamojo'): ?>
+        <?php if ($order['gw_link'] !== '' && $order['gw_via'] === 'razorpay'): ?>
         <form method="post" action="order.php" class="pay-check"><?= site_csrf_field() ?><input type="hidden" name="action" value="check"><input type="hidden" name="id" value="<?= h($order['id']) ?>">
-          <span class="small muted">Paid online but this page did not change?</span> <button class="btn btn-ghost btn-sm" type="submit" data-busy="Asking Instamojo…">Check my payment</button></form>
+          <span class="small muted">Paid online but this page did not change?</span> <button class="btn btn-ghost btn-sm" type="submit" data-busy="Asking Razorpay…">Check my payment</button></form>
         <?php endif; ?>
       </div>
       <?php endif; ?>

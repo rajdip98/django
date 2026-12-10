@@ -164,7 +164,7 @@ if ($product) {
         <h2>How buying works</h2>
         <ol>
           <li>Press <strong>Buy</strong> (log in first).</li>
-          <?php $gateways = array_keys(array_filter(['Instamojo' => $payMethods['online'], 'PhonePe' => $payMethods['phonepe']])); $online = (bool) $gateways; ?>
+          <?php $gateways = array_keys(array_filter(['Razorpay' => $payMethods['online'], 'PhonePe' => $payMethods['phonepe']])); $online = (bool) $gateways; ?>
           <?php if ($online || $payMethods['wallet']): ?>
           <li><?= $online ? 'Pay online on ' . h(implode(' or ', $gateways)) . '’s secure page (UPI, card or net banking)' : '' ?><?= $online && $payMethods['wallet'] ? ', or ' : '' ?><?= $payMethods['wallet'] ? ($online ? 'from' : 'Pay from') . ' your wallet in one tap' : '' ?>: it opens at once.</li>
           <?php endif; ?>

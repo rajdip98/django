@@ -15,6 +15,9 @@ The zip is extracted in the cPanel home folder and holds these folders:
     in once the database exists in cPanel; until then SQLite is used;
   - requirements.txt without gunicorn, which cPanel does not need;
   - CPANEL-SETUP.txt: the steps.
+* leadvoice/: the server of the "Ask us" AI chat widget (cPanel → Setup Node.js
+  App; see leadvoice/SETUP.txt). Keys are never in it: they go in the app's
+  environment variables.
 * database/: the tables of the website's database (student2_exam_portal) as
   SQL files, for phpMyAdmin (optional: the website makes them by itself).
 
@@ -263,7 +266,7 @@ def build(domain, out, admin_user, admin_password, portal_domain=None, contact_e
         "GOOGLE_OAUTH_CLIENT_SECRET=",
     ]
     contact_settings = _contact_settings(bare, admin_password, contact_email, site_db)
-    files = subprocess.run(["git", "ls-files", "exam_portal", "html_site", "database"], cwd=ROOT, check=True,
+    files = subprocess.run(["git", "ls-files", "exam_portal", "html_site", "database", "leadvoice"], cwd=ROOT, check=True,
                            capture_output=True, text=True).stdout.split()
     requirements = "".join(
         line + "\n" for line in (ROOT / "exam_portal/requirements.txt").read_text().splitlines()
@@ -292,7 +295,7 @@ def build(domain, out, admin_user, admin_password, portal_domain=None, contact_e
                 continue
             top, rel = name.split("/", 1)
             rel = Path(rel)
-            if top == "database":
+            if top in ("database", "leadvoice"):    # leadvoice/: the "Ask us" chat server (cPanel → Setup Node.js App)
                 add_file(name, name)
                 continue
             if top == "html_site":

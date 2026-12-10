@@ -14,7 +14,7 @@
  *      the subject). The admin checks the UPI app, then approves or rejects the order (Admin → Shop).
  *   6. Only an approved order unlocks the file (download.php): nobody can download without paying.
  *
- * Paying from the wallet and online (Instamojo) are in pay-store.php, loaded at the end of this file.
+ * Paying from the wallet and online (Razorpay, PhonePe) are in pay-store.php, loaded at the end of this file.
  *
  * Used by shop.php, order.php, download.php and admin.php. Not a page of its own.
  */
@@ -385,8 +385,18 @@ function shop_order_from_row($r) {
         'pay_method' => (string) ($r['pay_method'] ?? ''), 'gw_link' => (string) ($r['gw_link'] ?? ''), 'gw_url' => (string) ($r['gw_url'] ?? ''),
         'gw_until' => (int) ($r['gw_until'] ?? 0), 'gw_payment' => (string) ($r['gw_payment'] ?? ''),
         'refunded_paise' => (int) ($r['refunded_paise'] ?? 0), 'reminded' => (int) ($r['reminded'] ?? 0),
-        'gw_via' => ($r['gw_via'] ?? '') === 'phonepe' ? 'phonepe' : 'instamojo',
+        'gw_via' => shop_gw_via($r),
     ];
+}
+
+/* The gateway of an order's online payment: 'razorpay', 'phonepe', or 'instamojo' (orders from before Razorpay). */
+function shop_gw_via($r) {
+    $via = (string) ($r['gw_via'] ?? '');
+    if (in_array($via, ['razorpay', 'phonepe', 'instamojo'], true)) {
+        return $via;
+    }
+    $link = (string) ($r['gw_link'] ?? '');
+    return $link === '' || strpos($link, 'plink_') === 0 ? 'razorpay' : 'instamojo';
 }
 
 /* The colour of an order's status tag. */

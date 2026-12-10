@@ -1,12 +1,15 @@
 /*
- * Website admin → Shop → "Add an item" (and Study library → "Upload a PDF"): uploads the item's file (any type, 0 bytes to 3 GB) in parts of
- * a few MB each, so the hosting's own upload limit does not matter; a lost part is sent again, and after
- * a lost connection the upload goes on from where the server is. When the file is up, the form is sent.
+ * Website admin → Shop → "Add an item" (and Study library → "Upload a PDF"): uploads the item's file (any type, up to 10 GB) in parts of
+ * a few MB each, so the hosting's own upload limit does not matter. Three parts go up at the same time (faster
+ * on most connections); a part that is lost or stalls is sent again after a short wait that grows, and while
+ * the device is offline the upload waits for the connection. When the file is up, the form is sent.
  */
 (function () {
   "use strict";
 
-  var PART_TRIES = 5;
+  var PART_TRIES = 8;          // tries for each part
+  var PARALLEL = 3;            // parts sent at the same time
+  var PART_TIMEOUT = 180000;   // a part that has not gone through in 3 minutes is sent again
 
   function sleep(ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); }
 
@@ -18,14 +21,25 @@
   }
 
   function post(data) {
-    return fetch("admin.php", { method: "POST", body: data, credentials: "same-origin", headers: { "Accept": "application/json" } })
+    var ctrl = window.AbortController ? new AbortController() : null;
+    var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, PART_TIMEOUT) : 0;
+    return fetch("admin.php", { method: "POST", body: data, credentials: "same-origin", headers: { "Accept": "application/json" }, signal: ctrl ? ctrl.signal : undefined })
       .then(function (r) {
         var type = r.headers.get("Content-Type") || "";
         if (type.indexOf("application/json") === -1) {
-          throw new Error("You were signed out, or the page had expired. Reload the page and try again.");
+          if (!r.ok) throw new Error("The server was busy (" + r.status + ").");      // sent again
+          var e = new Error("You were signed out, or the page had expired. Reload the page and try again.");
+          e.final = true;
+          throw e;
         }
         return r.json();
-      });
+      })
+      .finally(function () { clearTimeout(timer); });
+  }
+
+  function online() {
+    if (navigator.onLine !== false) return Promise.resolve();
+    return new Promise(function (ok) { window.addEventListener("online", function () { ok(); }, { once: true }); });
   }
 
   var running = 0;
@@ -61,34 +75,68 @@
       return d;
     }
 
-    async function upload(file) {
-      var offset = 0, id = "", since = Date.now();
-      do {
-        var end = Math.min(file.size, offset + chunkBytes), res = null, lastError = null;
-        for (var tries = 0; tries < PART_TRIES; tries++) {
-          var d = data({ upload: id, offset: String(offset), total: String(file.size) });
-          if (file.size > 0) d.append("chunk", file.slice(offset, end), "part.bin");
-          try {
-            res = await post(d);
-          } catch (e) {
-            lastError = e;
-            if (/signed out/.test(e.message)) throw e;
-            say("The connection was lost; sending this part again…");
-            await sleep(2000 * (tries + 1));
-            continue;
-          }
-          if (res.ok || typeof res.have === "number") break;
-          throw new Error(res.message || "The file could not be uploaded.");
+    // Sends one part, again and again if the connection is lost (waits 1, 2, 4, 8… s between tries).
+    async function sendPart(id, offset, end, file) {
+      var lastError = null;
+      for (var tries = 0; tries < PART_TRIES; tries++) {
+        if (navigator.onLine === false) {
+          say("The internet connection is off; the upload goes on when it is back…");
+          await online();
         }
-        if (!res) throw lastError || new Error("The file could not be uploaded. Please check the internet connection.");
-        id = res.upload || id;
-        offset = res.have;
+        var d = data({ upload: id, offset: String(offset), total: String(file.size) });
+        if (file.size > 0) d.append("chunk", file.slice(offset, end), "part.bin");
+        var res;
+        try {
+          res = await post(d);
+        } catch (e) {
+          if (e.final) throw e;
+          lastError = e;
+          say("The connection was lost; sending this part again…");
+          await sleep(Math.min(30000, 1000 * Math.pow(2, tries)));
+          continue;
+        }
+        if (res.ok) return res;
+        throw new Error(res.message || "The file could not be uploaded.");
+      }
+      throw new Error("The file could not be uploaded. Please check the internet connection and try again." +
+                      (lastError && lastError.message ? " (" + lastError.message + ")" : ""));
+    }
+
+    async function upload(file) {
+      var since = Date.now(), sent = 0;
+      function progress() {
         var secs = Math.max(1, (Date.now() - since) / 1000);
-        show(offset, file.size);
-        say("Uploading… " + size(offset) + " of " + size(file.size) + " (" + (file.size ? Math.floor(offset * 100 / file.size) : 100) +
-            "%, " + size(offset / secs) + "/s). Please keep this page open.");
-        if (res.done) return id;
-      } while (offset < file.size || file.size === 0);
+        show(sent, file.size);
+        say("Uploading… " + size(sent) + " of " + size(file.size) + " (" + (file.size ? Math.floor(sent * 100 / file.size) : 100) +
+            "%, " + size(sent / secs) + "/s). Please keep this page open.");
+      }
+      // The first part makes the upload on the server; the rest go up a few at a time.
+      var firstEnd = Math.min(file.size, chunkBytes);
+      var first = await sendPart("", 0, firstEnd, file);
+      var id = first.upload;
+      sent = firstEnd;
+      progress();
+      if (first.done) return id;
+      var queue = [], done = false, failed = null;
+      for (var o = firstEnd; o < file.size; o += chunkBytes) queue.push(o);
+      async function worker() {
+        while (queue.length && !failed) {
+          var offset = queue.shift(), end = Math.min(file.size, offset + chunkBytes);
+          try {
+            var res = await sendPart(id, offset, end, file);
+            sent += end - offset;
+            if (res.done) done = true;
+            progress();
+          } catch (e) {
+            failed = failed || e;
+          }
+        }
+      }
+      var workers = [];
+      for (var i = 0; i < PARALLEL; i++) workers.push(worker());
+      await Promise.all(workers);
+      if (failed) throw failed;
+      if (!done) throw new Error("The upload did not finish. Please try again.");
       return id;
     }
 

@@ -27,7 +27,7 @@
 --   site_certificates    Certificates (Admin → Certificates). Anyone can check one at certificate.php with its code.
 --   site_replies         Replies to contact messages: the AI's drafts and the emails sent.
 --   site_products        Shop items: e-books, notes, question banks and video courses (Admin → Shop, Admin → Video courses).
---   site_orders          Shop orders and exam fees. The download or exam opens only when the payment is approved (by the admin, by the AI when every check passed, from the wallet, or online when Instamojo confirms it).
+--   site_orders          Shop orders and exam fees. The download or exam opens only when the payment is approved (by the admin, by the AI when every check passed, from the wallet, or online when Razorpay or PhonePe confirms it).
 --   site_wallets         The wallet (Admin → Wallet): what each student has in it.
 --   site_wallet_tx       Every change to a wallet: money added, spent, given back or changed by the admin.
 --   site_refunds         Money given back for an order (Shop → Refunds & returns), asked for by the student or done by the admin or by itself.
@@ -291,7 +291,7 @@ CREATE TABLE IF NOT EXISTS `site_products` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Shop items: e-books, notes, question banks and video courses (Admin → Shop, Admin → Video courses).';
 
 -- -------------------------------------------------------------------------------------
--- site_orders: Shop orders and exam fees. The download or exam opens only when the payment is approved (by the admin, by the AI when every check passed, from the wallet, or online when Instamojo confirms it).
+-- site_orders: Shop orders and exam fees. The download or exam opens only when the payment is approved (by the admin, by the AI when every check passed, from the wallet, or online when Razorpay or PhonePe confirms it).
 -- -------------------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS `site_orders` (
   `id` VARCHAR(24) NOT NULL COMMENT 'Order id (order.php?id=…; shown as SC-XXXXXXXX)',
@@ -316,19 +316,19 @@ CREATE TABLE IF NOT EXISTS `site_orders` (
   `shot_hash` VARCHAR(64) NOT NULL DEFAULT '' COMMENT 'SHA-256 of the screenshot (the same picture cannot pay for two orders)',
   `decided_by` VARCHAR(10) NOT NULL DEFAULT '' COMMENT 'admin, ai (approved by the AI when every check passed), wallet or online (paid through the payment gateway)',
   `ai_checks` VARCHAR(2000) NOT NULL DEFAULT '' COMMENT 'The checks for approval by the AI, one per line (✓ passed, ✗ failed)',
-  `pay_method` VARCHAR(10) NOT NULL DEFAULT '' COMMENT 'How it was paid: empty = UPI with the UTR, wallet, or online (Instamojo or PhonePe: see gw_via)',
-  `gw_link` VARCHAR(40) NOT NULL DEFAULT '' COMMENT 'The Instamojo payment request, or the PhonePe merchant order id, made for this order',
+  `pay_method` VARCHAR(10) NOT NULL DEFAULT '' COMMENT 'How it was paid: empty = UPI with the UTR, wallet, or online (Razorpay or PhonePe: see gw_via)',
+  `gw_link` VARCHAR(40) NOT NULL DEFAULT '' COMMENT 'The Razorpay payment link, or the PhonePe merchant order id, made for this order',
   `gw_url` VARCHAR(255) NOT NULL DEFAULT '' COMMENT 'The page the buyer pays on',
   `gw_until` BIGINT NOT NULL DEFAULT 0 COMMENT 'When that payment page expires (Unix time)',
-  `gw_payment` VARCHAR(40) NOT NULL DEFAULT '' COMMENT 'The Instamojo payment ID or PhonePe transaction ID that paid the order',
+  `gw_payment` VARCHAR(40) NOT NULL DEFAULT '' COMMENT 'The Razorpay payment ID or PhonePe transaction ID that paid the order',
   `refunded_paise` INTEGER NOT NULL DEFAULT 0 COMMENT 'Money given back, in paise (to the wallet or the bank)',
   `reminded` SMALLINT NOT NULL DEFAULT 0 COMMENT '1 = the AI automation reminded the buyer to pay',
-  `gw_via` VARCHAR(12) NOT NULL DEFAULT '' COMMENT 'The payment gateway of gw_link: instamojo (or empty, from before PhonePe) or phonepe',
+  `gw_via` VARCHAR(12) NOT NULL DEFAULT '' COMMENT 'The payment gateway of gw_link: razorpay or phonepe (instamojo: older orders)',
   PRIMARY KEY (`id`),
   KEY `site_orders_email` (`email`),
   KEY `site_orders_utr` (`utr`),
   KEY `site_orders_status` (`status`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Shop orders and exam fees. The download or exam opens only when the payment is approved (by the admin, by the AI when every check passed, from the wallet, or online when Instamojo confirms it).';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Shop orders and exam fees. The download or exam opens only when the payment is approved (by the admin, by the AI when every check passed, from the wallet, or online when Razorpay or PhonePe confirms it).';
 
 -- -------------------------------------------------------------------------------------
 -- site_wallets: The wallet (Admin → Wallet): what each student has in it.
@@ -369,8 +369,8 @@ CREATE TABLE IF NOT EXISTS `site_refunds` (
   `message` VARCHAR(1000) NOT NULL COMMENT 'What the student wrote, or why it was made',
   `status` VARCHAR(12) NOT NULL COMMENT 'requested (waiting for the admin), waiting (the website looks again later), refunded, declined, fixed or manual (to pay back by hand)',
   `refund_to` VARCHAR(10) NOT NULL DEFAULT '' COMMENT 'wallet or bank',
-  `gw_via` VARCHAR(12) NOT NULL DEFAULT '' COMMENT 'instamojo or phonepe, for a refund to the bank',
-  `gw_refund` VARCHAR(64) NOT NULL DEFAULT '' COMMENT 'The refund''s id at Instamojo, or the id this website gave it at PhonePe',
+  `gw_via` VARCHAR(12) NOT NULL DEFAULT '' COMMENT 'razorpay or phonepe (instamojo: older ones), for a refund to the bank',
+  `gw_refund` VARCHAR(64) NOT NULL DEFAULT '' COMMENT 'The refund''s id at Razorpay, or the id this website gave it at PhonePe',
   `gw_state` VARCHAR(12) NOT NULL DEFAULT '' COMMENT 'pending, done or failed (refunds to the bank)',
   `note` VARCHAR(500) NOT NULL DEFAULT '',
   `auto` SMALLINT NOT NULL DEFAULT 0 COMMENT '1 = done by the website by itself',
@@ -449,7 +449,7 @@ CREATE TABLE IF NOT EXISTS `site_trusted` (
 -- site_payment_claims: UTRs and screenshots that paid for an order: each can pay for one order only.
 -- -------------------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS `site_payment_claims` (
-  `claim` VARCHAR(100) NOT NULL COMMENT 'utr:<12 digits>, shot:<SHA-256 of the screenshot>, gw:<Instamojo payment ID> or pp:<PhonePe transaction ID>',
+  `claim` VARCHAR(100) NOT NULL COMMENT 'utr:<12 digits>, shot:<SHA-256 of the screenshot>, gw:<Razorpay payment ID> or pp:<PhonePe transaction ID>',
   `order_id` VARCHAR(24) NOT NULL COMMENT 'site_orders.id',
   `created_at` DATETIME NOT NULL,
   PRIMARY KEY (`claim`)

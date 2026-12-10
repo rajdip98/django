@@ -7,7 +7,7 @@
  */
 var VERSION = "sco-20270109";
 var OFFLINE = "/offline.html";
-var KEEP = [OFFLINE, "/assets/style.css?v=20270109", "/assets/favicon.svg", "/assets/icon-192.png"];
+var KEEP = [OFFLINE, "/assets/style.css?v=20271210", "/assets/favicon.svg", "/assets/icon-192.png"];
 
 self.addEventListener("install", function (event) {
   event.waitUntil(caches.open(VERSION).then(function (cache) { return cache.addAll(KEEP); })

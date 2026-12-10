@@ -221,7 +221,7 @@ function tools_save_settings($settings) {
               'site_logo', 'site_logo_name', 'site_logo_cert', 'grade_scale', 'level_marks',
               'addon_shop', 'addon_library', 'addon_notices', 'addon_parents', 'addon_register', 'addon_wallet', 'addon_gateway', 'addon_phonepe', 'addon_automation',
               'wallet_min', 'wallet_max', 'wallet_cap', 'wallet_topup',
-              'gw_client_id', 'gw_client_secret', 'gw_salt', 'gw_mode', 'gw_only', 'gw_mail',
+              'gw_key_id', 'gw_key_secret', 'gw_webhook_secret', 'gw_only', 'gw_mail',
               'pp_client_id', 'pp_client_secret', 'pp_client_version', 'pp_mode', 'pp_hook_user', 'pp_hook_pass',
               'ac_on', 'ac_every', 'ac_mail', 'ac_dupe', 'rf_exam_cancel', 'rf_download', 'rf_wait', 'rf_to', 'rf_days', 'rf_trust',
               'auto_off', 'auto_key', 'auto_feedback_mail', 'auto_digest_to',

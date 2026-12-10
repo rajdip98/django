@@ -410,7 +410,7 @@ function exam_fee_start($exam, $student, $settings) {
         }
         return [$order, ''];
     }
-    if (!shop_pay_open($settings)) {                   // UPI, online (Instamojo) or the wallet (pay-store.php)
+    if (!shop_pay_open($settings)) {                   // UPI, online (Razorpay, PhonePe) or the wallet (pay-store.php)
         return [null, 'Payments are not open right now (the school has not set up payments yet). Please try again later.'];
     }
     $id = store_id(12);
@@ -1369,6 +1369,26 @@ function ai_order($settings) {
         return array_search($a, $order, true) - array_search($b, $order, true);
     });
     return $order;
+}
+
+/*
+ * '' when at least one AI with a key can be asked now; otherwise why every one is resting (e.g. the
+ * Claude account has no credit). Background jobs then wait instead of failing (and logging) every round.
+ */
+function ai_resting($settings) {
+    $order = ai_preference($settings);
+    if (!$order) {
+        return '';
+    }
+    $health = ai_health();
+    $why = [];
+    foreach ($order as $p) {
+        if ((int) ($health[$p]['until'] ?? 0) <= time()) {
+            return '';
+        }
+        $why[] = AI_NAMES[$p] . ': ' . (string) ($health[$p]['why'] ?? 'resting');
+    }
+    return implode(' · ', $why);
 }
 
 /*

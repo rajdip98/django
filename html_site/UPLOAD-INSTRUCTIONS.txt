@@ -53,9 +53,9 @@ Pages
   order.php       An order or an exam fee: pay by UPI QR code, send the UTR;
                   once the admin has approved the payment, download the item
                   or start the exam. With the add-ons on: "Pay online"
-                  (Instamojo), "Pay with PhonePe" and "Pay from your wallet";
+                  (Razorpay), "Pay with PhonePe" and "Pay from your wallet";
                   "The download does not work?" asks for a refund
-  payment-webhook.php   Instamojo and PhonePe tell the website here that a
+  payment-webhook.php   Razorpay and PhonePe tell the website here that a
                   payment was made (only with those add-ons; see below)
   cron.php        Starts the automatic transaction check and the AI
                   automation's jobs from cPanel → Cron Jobs (see below)
@@ -135,9 +135,12 @@ file for you.)
 3. After it works
 -----------------
   * Turn on https: in your control panel, install the free SSL certificate
-    (often called "SSL", "Let's Encrypt" or "AutoSSL"). When https://
-    works, open .htaccess and remove the # in front of the four Rewrite lines
-    so every visitor is sent to the secure address.
+    (often called "SSL", "Let's Encrypt" or "AutoSSL"). .htaccess sends every
+    visitor to the secure https:// address. (On a new domain without SSL yet,
+    put a # in front of the Rewrite lines in .htaccess until https:// works.)
+  * The "Ask us" AI chat widget runs as a small Node.js app (folder leadvoice/
+    in the cPanel zip, set up with cPanel → Setup Node.js App): see
+    leadvoice/SETUP.txt. Its keys go only in that app's environment variables.
   * Read privacy.html, terms.html and refund.html and change anything that does
     not match how you run the website. They are a starting point, not legal
     advice.
@@ -241,11 +244,11 @@ Shop: e-books, notes, question banks and video courses (paid by UPI)
      keep the page open while a big file uploads), "On sale".
   3. Buyers log in and press Buy. The order page first asks HOW they want
      to pay, and they choose: Wallet, UPI QR code, UPI ID / number, Google
-     Pay, PhonePe or Instamojo (only the ways you turned on are shown; they
+     Pay, PhonePe or Razorpay (only the ways you turned on are shown; they
      can change it before paying). For the UPI ways (QR code, UPI ID, Google
      Pay, or the PhonePe app when the PhonePe gateway is off) they pay, then
      type the 12-digit UTR and add a screenshot of the payment. Wallet,
-     Instamojo and the PhonePe gateway open the order at once, with no UTR.
+     Razorpay and the PhonePe gateway open the order at once, with no UTR.
   4. The UTR is checked (12 digits, not used before) and the AI reads the
      screenshot. You get an email for EVERY payment with the AI's verdict;
      "⚠ LOOKS FAKE" or "⚠ Suspicious" in the subject when something is wrong.
@@ -278,7 +281,7 @@ Video courses (30 minutes to 3 hours)
      contact-messages folder and plays only for students who bought it.
   3. Students press Buy and pay any way you turned on: from their wallet,
      by UPI QR code (with the UTR, which you or the AI approve), online with
-     Instamojo, or with PhonePe. As soon as the payment is confirmed the
+     Razorpay, or with PhonePe. As soon as the payment is confirmed the
      course plays on its order page and in My account → My purchases, as
      often as they like. It cannot be downloaded from the website.
   4. Edit a course to change its price, photo or video; "Hide" takes it off
@@ -306,43 +309,46 @@ Wallet (add-on, off at first)
      money back into the wallet at once (an online payment can also go
      "Refund to bank").
 
-Online payment with Instamojo (add-on, off at first)
-----------------------------------------------------
-Buyers pay by UPI, card or net banking on Instamojo's page, and the exam or
-download opens by itself as soon as Instamojo confirms the money: nobody has
-to check a UTR. (Instamojo keeps a fee per payment: instamojo.com/pricing.)
-  1. Make an account at instamojo.com; for real money Instamojo first checks
-     your business (KYC). To try it without real money, also make a test
-     account at test.instamojo.com (it has its own keys).
-  2. Instamojo dashboard → API & Plugins → Generate credentials (platform:
-     Website). You get a Client ID and a Client Secret. The same page shows
-     the Private Salt.
+Online payment with Razorpay (add-on, off at first)
+---------------------------------------------------
+Buyers pay by UPI, card, net banking or a wallet app on Razorpay's page, and
+the exam or download opens by itself as soon as Razorpay confirms the money:
+nobody has to check a UTR. (Razorpay keeps a fee per payment:
+razorpay.com/pricing.)
+  1. Make an account at razorpay.com. Test mode works at once; for real
+     money Razorpay first checks your business (KYC).
+  2. Razorpay Dashboard → Account & Settings → API Keys → Generate key.
+     You get a Key ID (rzp_test_… or rzp_live_…) and a Key Secret (shown
+     only once: copy it).
   3. Website admin → Administrator → Addons → Online payment → On.
-     Admin → Shop → Online payment: choose Test or Live (the account the
-     keys come from), paste the Client ID, the Client Secret and the
-     Private Salt → Save. The page says at once whether the keys work.
-     They are kept in the private settings file, never on the website.
-  4. Webhook: nothing to set up. Each payment tells Instamojo the address
-       https://studentcartonline.in/payment-webhook.php
-     and Instamojo calls it when the payment is made, signed with the
-     Private Salt. Then a payment opens the order even when the buyer
-     closes the page before coming back to the website.
-  5. Test: with the test account's keys and Test mode, as a student open a
-     shop item or an exam with a fee → "Pay online", and pay on Instamojo's
-     test page with the test details Instamojo's documentation gives.
-  6. Going live: make credentials on the live instamojo.com dashboard,
-     paste them in step 3 and choose Live.
+     Admin → Shop → Online payment: paste the Key ID and the Key Secret →
+     Save. The page says at once whether the keys work. They are kept in
+     the private settings file, never on the website.
+  4. Webhook (recommended): Razorpay Dashboard → Account & Settings →
+     Webhooks → Add new webhook:
+       URL:     https://studentcartonline.in/payment-webhook.php
+       Secret:  make up a long password and paste the same on the admin
+                page as the webhook secret
+       Events:  payment_link.paid (also payment_link.expired and
+                payment_link.cancelled)
+     Then a payment opens the order even when the buyer closes the page
+     before coming back to the website.
+  5. Test: with the rzp_test_ keys, as a student open a shop item or an
+     exam with a fee → "Pay online", and pay on Razorpay's test page with a
+     test card or the test UPI ID success@razorpay.
+  6. Going live: make Live keys (rzp_live_…) and a live webhook, and paste
+     them in step 3.
   "Online only" (same page) hides the UPI QR code, so every buyer pays
-  through Instamojo. An order is opened only after the website asked
-  Instamojo's own API that it was paid in full: what a browser sends back
-  is never trusted by itself. Refunds: Admin → Shop → All orders → "Refund
-  to bank" (through Instamojo) or "Refund to wallet" on the order.
+  online. An order is opened only after the website asked Razorpay's own
+  API that it was paid in full: what a browser sends back is never trusted
+  by itself. Refunds: Admin → Shop → All orders → "Refund to bank"
+  (through Razorpay) or "Refund to wallet" on the order.
   Needs PHP's curl extension (cPanel → Select PHP Version → Extensions);
   almost every hosting has it on.
 
 Online payment with PhonePe (add-on, off at first)
 --------------------------------------------------
-Works like Instamojo, beside it or on its own: buyers press "Pay with PhonePe",
+Works like Razorpay, beside it or on its own: buyers press "Pay with PhonePe",
 pay by any UPI app, card or net banking on PhonePe's page, and the exam or
 download opens by itself as soon as PhonePe confirms the money.
   1. Sign up for the PhonePe Payment Gateway (business.phonepe.com) and
@@ -372,13 +378,13 @@ download opens by itself as soon as PhonePe confirms the money.
   An order is opened only after the website asked PhonePe's own order status
   API that it was paid in full. Refunds of PhonePe payments go back through
   PhonePe (Admin → Shop → All orders → "Refund to bank", or the automatic
-  refunds below). Needs PHP's curl extension, like Instamojo.
+  refunds below). Needs PHP's curl extension, like Razorpay.
 
 Automatic transaction check (on by itself)
 ------------------------------------------
 Admin → Shop → Auto transaction check. Every few minutes (5 by default; choose
 2 to 30) the website, by itself and whether or not the AI automation is on:
-  - asks Instamojo and PhonePe about every online payment that was started but
+  - asks Razorpay and PhonePe about every online payment that was started but
     not unlocked, and unlocks the ones that were paid;
   - notices when the same order was paid twice online and gives the second
     payment back to the buyer's bank (or emails you, if you turn that off);
@@ -419,7 +425,7 @@ AI automation (add-on, off at first)
 Website admin → Administrator → Addons → AI automation → On. Then the website
 does its routine work by itself, and Admin → AI Automation shows each job
 with a switch, "Run now" and "What the AI did" (a log of everything):
-  Check online payments     asks Instamojo about buyers who paid online but
+  Check online payments     asks Razorpay about buyers who paid online but
                             did not come back to the website
   Finish exams left open    marks exams whose time ran out while the
                             student was away, so results are ready
@@ -519,7 +525,7 @@ ADMIN (admin.html, the main admin leaves the email empty): the menu on the
   Import: students, parents or teachers from a CSV file (Excel → Save as CSV).
   Permission: what each teacher role may use. Addons: turn the shop, study
   library, notice board, parent portal or self-registration off and on, and
-  the wallet, online payment (Instamojo), online payment (PhonePe) and AI
+  the wallet, online payment (Razorpay), online payment (PhonePe) and AI
   automation, which start off.
 TEACHERS (admin.html with their email): the teacher's panel – Online Exam,
   Student, Parents, Teacher, Subject, Message, Announcement, Report, Study

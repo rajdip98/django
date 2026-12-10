@@ -9,12 +9,12 @@
  *                    money (cash paid at the office, a prize, a correction) and give an order's money
  *                    back into the wallet (Admin → Wallet). Each change is a row of site_wallet_tx;
  *                    site_wallets keeps each balance.
- *   Online payment   Instamojo and PhonePe (phonepe-store.php), each an add-on of its own: UPI, cards, net
- *                    banking and wallets on the gateway's own payment page. Below is Instamojo's part:
- *                    The website makes an Instamojo payment request for the order and sends the buyer
- *                    to it; afterwards Instamojo sends the buyer back to order.php and also tells
- *                    payment-webhook.php. Either way the website then asks Instamojo itself, with the
- *                    app's keys, whether that request was paid and how much: what a browser brings
+ *   Online payment   Razorpay and PhonePe (phonepe-store.php), each an add-on of its own: UPI, cards, net
+ *                    banking and wallets on the gateway's own payment page. Below is Razorpay's part:
+ *                    The website makes a Razorpay payment link for the order and sends the buyer
+ *                    to it; afterwards Razorpay sends the buyer back to order.php and also tells
+ *                    payment-webhook.php. Either way the website then asks Razorpay itself, with the
+ *                    API keys, whether that link was paid and how much: what a browser brings
  *                    back is never trusted on its own. The admin can refund an online payment to the
  *                    buyer's bank, or to their wallet. Refunds made by the website itself (a cancelled
  *                    exam, a download that does not work, a payment made twice) are in refund-store.php,
@@ -38,8 +38,8 @@ const WALLET_MIN_RUPEES = 10;                     // defaults: the smallest and 
 const WALLET_MAX_RUPEES = 5000;
 const WALLET_CAP_RUPEES = 20000;
 const GW_LINK_SECONDS = 172800;                   // a payment request can be paid for 2 days
-const GW_SECONDS = 30;                            // the longest a request to Instamojo may take
-const GW_CHECK_SECONDS = 15;                      // the order page asks Instamojo again at most this often
+const GW_SECONDS = 30;                            // the longest a request to Razorpay may take
+const GW_CHECK_SECONDS = 15;                      // the order page asks Razorpay again at most this often
 
 /* ------------------------------------------------------------------ wallet ---- */
 
@@ -311,7 +311,7 @@ function pay_wallet_follows($before, $after, $by, $pdo) {
 
 /*
  * Gives an approved order's money back: into the buyer's wallet ($to 'wallet'), or to their bank through
- * Instamojo ($to 'bank', for orders paid online). The order is then "Refunded": the download or the
+ * Razorpay ($to 'bank', for orders paid online). The order is then "Refunded": the download or the
  * exam it paid for is locked. A top-up can only go back to the bank (its money leaves the wallet).
  * Returns [ok, message].
  */
@@ -373,7 +373,7 @@ function pay_refunded_to($order) {
     return db_value("SELECT COUNT(*) FROM site_wallet_tx WHERE ref = ? AND kind = 'refund'", [$order['id']]) ? 'wallet' : 'bank';
 }
 
-/* Which ways this order can be paid now: ['wallet' => …, 'online' => … (Instamojo), 'phonepe' => …, 'upi' => …]. */
+/* Which ways this order can be paid now: ['wallet' => …, 'online' => … (Razorpay), 'phonepe' => …, 'upi' => …]. */
 function pay_methods($settings, $order) {
     $online = gw_on($settings);
     $phonepe = pp_on($settings);
@@ -385,7 +385,7 @@ function pay_methods($settings, $order) {
     ];
 }
 
-/* Whether buyers can pay online at all: Instamojo or PhonePe is on and ready. */
+/* Whether buyers can pay online at all: Razorpay or PhonePe is on and ready. */
 function pay_online_on($settings) {
     return gw_on($settings) || pp_on($settings);
 }
@@ -395,20 +395,21 @@ function shop_pay_open($settings) {
     return shop_can_pay($settings) || pay_online_on($settings) || wallet_on($settings);
 }
 
-/* The gateway an online order was paid (or is being paid) with, in words: "Instamojo" or "PhonePe". */
+/* The gateway an online order was paid (or is being paid) with, in words: "Razorpay", "PhonePe" (or "Instamojo" for an old order). */
 function pay_via_name($order) {
-    return (($order['gw_via'] ?? '') === 'phonepe') ? 'PhonePe' : 'Instamojo';
+    $via = (string) ($order['gw_via'] ?? '');
+    return $via === 'phonepe' ? 'PhonePe' : ($via === 'instamojo' ? 'Instamojo' : 'Razorpay');
 }
 
 /*
  * A gateway said an order was paid ($paymentId: its payment, $paid: how much, in paise, for the
- * gateway's request $link). The same for Instamojo and PhonePe: the payment must cover the order and
+ * gateway's request $link). The same for Razorpay and PhonePe: the payment must cover the order and
  * may pay for one order only; the order is then unlocked once, and the buyer and the admins are told.
  * When the order was already paid with another payment, this one was paid twice: it is given back
  * (refund-store.php: refund_duplicate). Returns ['paid' | 'error', message].
  */
 function pay_online_paid($settings, $order, $via, $link, $paymentId, $paid) {
-    $name = $via === 'phonepe' ? 'PhonePe' : 'Instamojo';
+    $name = $via === 'phonepe' ? 'PhonePe' : 'Razorpay';
     if ($paid < $order['amount_paise']) {
         return ['error', $name . ' says ' . shop_rupees(max(0, $paid)) . ' was paid, but the order is ' . shop_rupees($order['amount_paise']) . '. Please contact us.'];
     }
@@ -461,46 +462,42 @@ function pay_online_sync_open($settings, $max = 10) {
     return gw_sync_open($settings, $max) + pp_sync_open($settings, $max);
 }
 
-/* ---------------------------------------------------------- online: Instamojo ---- */
+/* ---------------------------------------------------------- online: Razorpay ---- */
+
+if (!defined('RAZORPAY_URL')) {
+    define('RAZORPAY_URL', 'https://api.razorpay.com');   // the tests set a stand-in first
+}
 
 /*
- * The Instamojo app keys (Admin → Online payment): a Client ID and Client Secret (Instamojo dashboard →
- * API & Plugins → Generate credentials), the Private Salt that signs Instamojo's webhook messages, and
- * the mode: 'test' (test.instamojo.com, no real money) or 'live' (api.instamojo.com).
+ * The Razorpay keys (Admin → Online payment): the Key ID (rzp_test_… for test mode, rzp_live_… for real
+ * money) and Key Secret (Razorpay Dashboard → Account & Settings → API Keys), and the webhook secret
+ * that signs Razorpay's webhook messages (Dashboard → Webhooks).
  */
 function gw_keys($settings) {
     return [
-        'id' => trim((string) ($settings['gw_client_id'] ?? '')),
-        'secret' => trim((string) ($settings['gw_client_secret'] ?? '')),
-        'webhook' => trim((string) ($settings['gw_salt'] ?? '')),
+        'id' => trim((string) ($settings['gw_key_id'] ?? '')),
+        'secret' => trim((string) ($settings['gw_key_secret'] ?? '')),
+        'webhook' => trim((string) ($settings['gw_webhook_secret'] ?? '')),
     ];
 }
 
 function gw_valid_key_id($id) {
-    return (bool) preg_match('/^[A-Za-z0-9]{10,80}$/', (string) $id);
+    return (bool) preg_match('/^rzp_(test|live)_[A-Za-z0-9]{6,40}$/', (string) $id);
 }
 
-/* 'test' or 'live' (chosen by the admin: Instamojo's test and live accounts have their own keys). */
+/* 'test' or 'live' (from the Key ID). */
 function gw_mode($settings) {
-    return ($settings['gw_mode'] ?? 'test') === 'live' ? 'live' : 'test';
+    return strpos(gw_keys($settings)['id'], 'rzp_live_') === 0 ? 'live' : 'test';
 }
 
-/* Where Instamojo's API is for this mode (INSTAMOJO_URL, when set, is used for both: the tests' stand-in). */
-function gw_base($settings) {
-    if (defined('INSTAMOJO_URL')) {
-        return INSTAMOJO_URL;
-    }
-    return gw_mode($settings) === 'live' ? 'https://api.instamojo.com' : 'https://test.instamojo.com';
-}
-
-/* [ready, why not]: the add-on is on, the keys are set, and the server can call Instamojo. */
+/* [ready, why not]: the add-on is on, the keys are set, and the server can call Razorpay. */
 function gw_ready($settings) {
     if (!site_addon('gateway', $settings)) {
         return [false, 'Online payment is turned off (Administrator → Add-ons).'];
     }
     $k = gw_keys($settings);
     if (!gw_valid_key_id($k['id']) || $k['secret'] === '') {
-        return [false, 'The Instamojo Client ID and Client Secret are not set (Shop → Online payment).'];
+        return [false, 'The Razorpay Key ID and Key Secret are not set (Shop → Online payment).'];
     }
     if (!function_exists('curl_init')) {
         return [false, 'This server’s PHP has no curl, which online payment needs (cPanel → Select PHP Version → Extensions).'];
@@ -512,145 +509,70 @@ function gw_on($settings) {
     return gw_ready($settings)[0];
 }
 
-/* Instamojo's answer in words: its "message", or the first field error it names. */
-function gw_said($data) {
-    if (!is_array($data)) {
-        return '';
-    }
-    foreach (['message', 'error_description', 'error', 'detail'] as $k) {
-        if (isset($data[$k]) && is_string($data[$k]) && $data[$k] !== '') {
-            return form_one_line($data[$k], 300);
-        }
-    }
-    foreach ($data as $k => $v) {
-        $first = is_array($v) ? reset($v) : $v;
-        if (is_string($k) && is_string($first) && $first !== '') {
-            return form_one_line($k . ': ' . $first, 300);
-        }
-    }
-    return '';
-}
-
-/*
- * An access token for Instamojo's API (OAuth "client credentials"). Kept in the private storage
- * folder until a minute before it runs out, so most payments cost one request, not two.
- * Returns [token, problem].
- */
-function gw_token($settings, $fresh = false) {
-    $k = gw_keys($settings);
-    $base = gw_base($settings);
-    $dir = contact_storage_dir();
-    $file = $dir ? $dir . '/instamojo-token.json' : '';
-    $key = hash('sha256', $base . '|' . $k['id'] . '|' . $k['secret']);
-    if (!$fresh && $file !== '' && is_file($file)) {
-        $saved = json_decode((string) @file_get_contents($file), true);
-        if (is_array($saved) && ($saved['key'] ?? '') === $key && (int) ($saved['until'] ?? 0) > time() + 60 && is_string($saved['token'] ?? null)) {
-            return [$saved['token'], ''];
-        }
-    }
-    list($status, $data, , , $curlError) = ai_http('POST', $base . '/oauth2/token/', ['Accept: application/json', 'Content-Type: application/x-www-form-urlencoded'],
-        http_build_query(['grant_type' => 'client_credentials', 'client_id' => $k['id'], 'client_secret' => $k['secret']]), GW_SECONDS);
-    if ($curlError !== '') {
-        return ['', 'Instamojo could not be reached (' . $curlError . '). Please try again in a minute.'];
-    }
-    $token = is_array($data) ? (string) ($data['access_token'] ?? '') : '';
-    if ($status !== 200 || $token === '') {
-        $said = gw_said($data);
-        return ['', 'Instamojo did not accept the keys' . ($said !== '' ? ' (' . $said . ')' : '') . '. Check the Client ID, the Client Secret and the mode (test or live).'];
-    }
-    if ($file !== '') {
-        @file_put_contents($file, json_encode(['key' => $key, 'token' => $token, 'until' => time() + max(60, (int) ($data['expires_in'] ?? 3600))]), LOCK_EX);
-        @chmod($file, 0600);
-    }
-    return [$token, ''];
-}
-
-/*
- * One request to Instamojo's API ($form: the fields of a POST, sent as a form). A token that has run
- * out is made again once. Returns [HTTP status (0: not reached), decoded answer, problem].
- */
-function gw_api($settings, $method, $path, $form = null) {
+/* One request to Razorpay's API ($body: sent as JSON). Returns [HTTP status (0: not reached), decoded answer, problem]. */
+function gw_api($settings, $method, $path, $body = null) {
     $k = gw_keys($settings);
     if ($k['id'] === '' || $k['secret'] === '') {
-        return [0, null, 'The Instamojo keys are not set.'];
+        return [0, null, 'The Razorpay keys are not set.'];
     }
     if (!function_exists('curl_init')) {
         return [0, null, 'This server’s PHP has no curl.'];
     }
-    foreach ([false, true] as $fresh) {
-        list($token, $problem) = gw_token($settings, $fresh);
-        if ($token === '') {
-            return [0, null, $problem];
-        }
-        list($status, $data, , , $curlError) = ai_http($method, gw_base($settings) . $path,
-            ['Accept: application/json', 'Authorization: Bearer ' . $token, 'Content-Type: application/x-www-form-urlencoded'],
-            $form === null ? null : http_build_query($form), GW_SECONDS);
-        if ($curlError !== '') {
-            return [0, null, 'Instamojo could not be reached (' . $curlError . '). Please try again in a minute.'];
-        }
-        if ($status !== 401) {
-            break;
-        }
+    list($status, $data, , , $curlError) = ai_http($method, RAZORPAY_URL . $path,
+        ['Content-Type: application/json', 'Accept: application/json', 'Authorization: Basic ' . base64_encode($k['id'] . ':' . $k['secret'])],
+        $body === null ? null : json_encode($body), GW_SECONDS);
+    if ($curlError !== '') {
+        return [0, null, 'Razorpay could not be reached (' . $curlError . '). Please try again in a minute.'];
     }
     if ($status >= 200 && $status < 300 && is_array($data)) {
         return [$status, $data, ''];
     }
-    $said = gw_said($data);
-    if ($status === 401 || $status === 403) {
-        return [$status, $data, 'Instamojo did not accept the keys' . ($said !== '' ? ' (' . $said . ')' : '') . '. Check the Client ID and Client Secret.'];
+    $said = form_one_line((string) ($data['error']['description'] ?? ''), 300);
+    if ($status === 401) {
+        return [$status, $data, 'Razorpay did not accept the keys' . ($said !== '' ? ' (' . $said . ')' : '') . '. Check the Key ID and Key Secret.'];
     }
-    return [$status, $data, 'Instamojo said: ' . ($said !== '' ? $said : 'error ' . $status) . '.'];
+    return [$status, $data, 'Razorpay said: ' . ($said !== '' ? $said : 'error ' . $status) . '.'];
 }
 
-/* The admin's "Test the keys": asks Instamojo for an access token (changes nothing). */
+/* The admin's "Test the keys": lists one payment link (works in test and live mode, changes nothing). */
 function gw_test($settings) {
     $k = gw_keys($settings);
     if (!gw_valid_key_id($k['id'])) {
-        return [false, 'The Client ID does not look right (Instamojo dashboard → API & Plugins → Generate credentials).'];
+        return [false, 'The Key ID does not look right: it starts with rzp_test_ or rzp_live_ (Razorpay Dashboard → Account & Settings → API Keys).'];
     }
     if ($k['secret'] === '') {
-        return [false, 'Paste the Client Secret too.'];
+        return [false, 'Paste the Key Secret too (it is shown once, when the key is made).'];
     }
-    list($token, $problem) = gw_token($settings, true);
-    if ($token !== '') {
+    list($status, , $error) = gw_api($settings, 'GET', '/v1/payment_links?count=1');
+    if ($status === 200) {
         return [true, 'The keys work (' . (gw_mode($settings) === 'live' ? 'LIVE mode: buyers pay real money' : 'TEST mode: no real money moves') . ').'];
     }
-    return [false, $problem];
+    return [false, $error];
 }
 
-/* A payment request's id, or a payment's id, as Instamojo writes them (letters and digits). */
-function gw_valid_request_id($id) {
-    return (bool) preg_match('/^[A-Za-z0-9]{10,40}$/', (string) $id);
+/* A payment link's id as Razorpay writes it (plink_…). */
+function gw_valid_link_id($id) {
+    return (bool) preg_match('/^plink_[A-Za-z0-9]{6,40}$/', (string) $id);
 }
 
 function gw_valid_payment_id($id) {
-    return (bool) preg_match('/^[A-Za-z0-9]{6,40}$/', (string) $id);
+    return (bool) preg_match('/^pay_[A-Za-z0-9]{6,40}$/', (string) $id);
 }
 
-/* The last part of an Instamojo API address (…/v2/payments/MOJO123/ → MOJO123), or the id itself. */
-function gw_id_of($value) {
-    $value = (string) $value;
-    if (preg_match('#/([A-Za-z0-9]{6,40})/?$#', $value, $m)) {
-        return $m[1];
-    }
-    return gw_valid_payment_id($value) ? $value : '';
+/* The reference Razorpay keeps with a payment link: the order's id and a few letters (each link has its own). */
+function gw_reference($order) {
+    return $order['id'] . '-' . store_id(3);
 }
 
-/* The order a payment request was made for: its redirect address names the order (order.php?id=…). */
-function gw_order_of_request($request) {
-    $url = (string) ($request['redirect_url'] ?? '');
-    return preg_match('/[?&]id=([a-f0-9]{24})(&|$)/', $url, $m) ? shop_order($m[1]) : null;
-}
-
-/* Amount in rupees as Instamojo writes it ("100.00", 100 or 100.5) → paise. */
-function gw_paise($amount) {
-    return is_numeric($amount) ? (int) round(((float) $amount) * 100) : -1;
+/* The order a payment link's reference belongs to (its first 24 letters), or null. */
+function gw_order_of_reference($ref) {
+    return preg_match('/^([a-f0-9]{24})-[a-f0-9]{1,12}$/', (string) $ref, $m) ? shop_order($m[1]) : null;
 }
 
 /*
- * The Instamojo page where the buyer pays this order. A payment request made before is used again
- * while it is open, for the same amount, and has some time left; otherwise a new one is made.
- * Returns [url, problem]; url 'paid' when the old request turns out to be paid already (the order is
+ * The Razorpay page where the buyer pays this order. A link made before is used again while it is
+ * open, for the same amount, and has some time left; otherwise it is closed and a new one is made.
+ * Returns [url, problem]; url 'paid' when the old link turns out to be paid already (the order is
  * unlocked then).
  */
 function gw_link_for($settings, $order) {
@@ -661,48 +583,69 @@ function gw_link_for($settings, $order) {
     if ($order['status'] !== 'awaiting_payment') {
         return ['', 'This order is ' . strtolower(SHOP_STATUSES[$order['status']]) . '.'];
     }
-    if ($order['gw_link'] !== '' && $order['gw_via'] === 'instamojo') {
-        list($status, $request) = gw_api($settings, 'GET', '/v2/payment_requests/' . rawurlencode($order['gw_link']) . '/');
+    if ($order['gw_link'] !== '' && $order['gw_via'] === 'razorpay' && gw_valid_link_id($order['gw_link'])) {
+        list($status, $link) = gw_api($settings, 'GET', '/v1/payment_links/' . rawurlencode($order['gw_link']));
         if ($status === 200) {
-            $state = strtolower((string) ($request['status'] ?? ''));
-            if ($state === 'completed' || !empty($request['payments'])) {
+            $state = (string) ($link['status'] ?? '');
+            if ($state === 'paid' || $state === 'partially_paid') {
                 list($result) = gw_check_link($settings, $order, $order['gw_link']);
                 if ($result === 'paid') {
                     return ['paid', ''];
                 }
             }
-            if (in_array($state, ['pending', 'sent'], true) && gw_paise($request['amount'] ?? '') === $order['amount_paise']
-                && $order['gw_until'] > time() + 900 && preg_match('#^https://#', (string) ($request['longurl'] ?? ''))) {
-                return [(string) $request['longurl'], ''];
+            $expires = (int) ($link['expire_by'] ?? 0);
+            if ($state === 'created' && (int) ($link['amount'] ?? 0) === $order['amount_paise'] && ($expires === 0 || $expires > time() + 900)
+                && preg_match('#^https://#', (string) ($link['short_url'] ?? ''))) {
+                return [(string) $link['short_url'], ''];
+            }
+            if ($state === 'created') {
+                gw_api($settings, 'POST', '/v1/payment_links/' . rawurlencode($order['gw_link']) . '/cancel', new stdClass());   // the old amount, or almost out of time
             }
         }
     }
     $student = student_get($order['email']);
     $phone = preg_replace('/[^\d]/', '', (string) ($student['phone'] ?? ''));
-    $phone = strlen($phone) === 12 && strpos($phone, '91') === 0 ? substr($phone, 2) : $phone;
+    $phone = strlen($phone) === 10 ? '+91' . $phone : (strlen($phone) >= 11 && strlen($phone) <= 15 ? '+' . $phone : '');
+    $customer = ['name' => text_cut($order['name'] !== '' ? $order['name'] : 'Student', 100), 'email' => $order['email']];
+    if ($phone !== '') {
+        $customer['contact'] = $phone;
+    }
     $expires = time() + GW_LINK_SECONDS;
-    $form = [
-        'purpose' => text_cut(shop_order_code($order['id']) . ' ' . $order['product_title'], 30),
-        'amount' => number_format($order['amount_paise'] / 100, 2, '.', ''),
-        'buyer_name' => text_cut($order['name'] !== '' ? $order['name'] : 'Student', 100),
-        'email' => $order['email'],
-        'redirect_url' => shop_site_url('order.php?id=' . $order['id']),
-        'webhook' => shop_site_url('payment-webhook.php'),
-        'allow_repeated_payments' => 'False',
-        'send_email' => 'False',
-        'send_sms' => 'False',
-        'expires_at' => gmdate('Y-m-d\TH:i:s\Z', $expires),
+    $body = [
+        'amount' => $order['amount_paise'], 'currency' => 'INR', 'accept_partial' => false,
+        'reference_id' => gw_reference($order),
+        'description' => text_cut($order['product_title'] . ' – order ' . shop_order_code($order['id']), 2000),
+        'customer' => $customer,
+        'notify' => ['sms' => false, 'email' => false],
+        'reminder_enable' => false,
+        'notes' => ['order' => shop_order_code($order['id']), 'website' => form_site_host()[1]],
+        'callback_url' => shop_site_url('order.php?id=' . $order['id']),
+        'callback_method' => 'get',
+        'expire_by' => $expires,
     ];
-    if (strlen($phone) === 10) {
-        $form['phone'] = $phone;
+    list($status, $link, $error) = gw_api($settings, 'POST', '/v1/payment_links', $body);
+    if ($status !== 200 || !gw_valid_link_id($link['id'] ?? '') || !preg_match('#^https://#', (string) ($link['short_url'] ?? ''))) {
+        return ['', 'Online payment could not be started. ' . ($error !== '' ? $error : 'Razorpay gave no payment page.')];
     }
-    list($status, $request, $error) = gw_api($settings, 'POST', '/v2/payment_requests/', $form);
-    $requestId = (string) ($request['id'] ?? '');
-    if ($status < 200 || $status >= 300 || !gw_valid_request_id($requestId) || !preg_match('#^https://#', (string) ($request['longurl'] ?? ''))) {
-        return ['', 'Online payment could not be started. ' . ($error !== '' ? $error : 'Instamojo gave no payment page.')];
+    db_update('site_orders', ['gw_via' => 'razorpay', 'gw_link' => (string) $link['id'], 'gw_url' => text_cut((string) $link['short_url'], 255), 'gw_until' => $expires],
+              ['id' => $order['id']]);
+    return [(string) $link['short_url'], ''];
+}
+
+/*
+ * The signature Razorpay adds when it sends the buyer back (razorpay_signature): HMAC-SHA256 of
+ * "link id|reference|status|payment id" with the Key Secret. True or false; null when there is none.
+ * Only a hint: the order is unlocked by what Razorpay's API says (gw_check_link).
+ */
+function gw_callback_signature_ok($settings, $q) {
+    $sig = (string) ($q['razorpay_signature'] ?? '');
+    $secret = gw_keys($settings)['secret'];
+    if ($sig === '' || $secret === '') {
+        return null;
     }
-    db_update('site_orders', ['gw_via' => 'instamojo', 'gw_link' => $requestId, 'gw_url' => text_cut((string) $request['longurl'], 255), 'gw_until' => $expires], ['id' => $order['id']]);
-    return [(string) $request['longurl'], ''];
+    $text = implode('|', [(string) ($q['razorpay_payment_link_id'] ?? ''), (string) ($q['razorpay_payment_link_reference_id'] ?? ''),
+                          (string) ($q['razorpay_payment_link_status'] ?? ''), (string) ($q['razorpay_payment_id'] ?? '')]);
+    return hash_equals(hash_hmac('sha256', $text, $secret), $sig);
 }
 
 /* The ways to pay that are open, in words for the shop's pages. */
@@ -726,91 +669,77 @@ function pay_ways_text($settings) {
 }
 
 /*
- * Asks Instamojo whether the order's payment request ($requestId: the one the buyer came back from or
- * the webhook named; else the order's own) was paid, and unlocks the order when it was. The request
- * must belong to this order (its redirect address names the order) and one of its payments must be
- * successful for the whole amount, in rupees: each payment is asked about on its own.
+ * Asks Razorpay whether the order's payment link ($linkId: the one the buyer came back from or the
+ * webhook named; else the order's own) was paid, and unlocks the order when it was. The link must
+ * belong to this order (its reference starts with the order's id) and be paid in full, in rupees.
  * Returns ['paid' | 'open' | 'error', message].
  */
-function gw_check_link($settings, $order, $requestId = '') {
-    $requestId = $requestId !== '' ? $requestId : ($order['gw_via'] === 'instamojo' ? $order['gw_link'] : '');
-    if (!gw_valid_request_id($requestId)) {
+function gw_check_link($settings, $order, $linkId = '') {
+    $linkId = $linkId !== '' ? $linkId : ($order['gw_via'] === 'razorpay' ? $order['gw_link'] : '');
+    if (!gw_valid_link_id($linkId)) {
         return ['error', 'No online payment was started for this order.'];
     }
-    if (in_array($order['status'], ['approved', 'refunded'], true) && $order['pay_method'] === 'online' && $order['gw_link'] === $requestId) {
+    if (in_array($order['status'], ['approved', 'refunded'], true) && $order['pay_method'] === 'online' && $order['gw_link'] === $linkId) {
         return ['paid', 'This order is paid.'];
     }
-    list($status, $request, $error) = gw_api($settings, 'GET', '/v2/payment_requests/' . rawurlencode($requestId) . '/');
+    list($status, $link, $error) = gw_api($settings, 'GET', '/v1/payment_links/' . rawurlencode($linkId));
     if ($status !== 200) {
         return ['error', $error];
     }
-    $owner = gw_order_of_request($request);
-    if (!$owner || $owner['id'] !== $order['id']) {
+    if (strpos((string) ($link['reference_id'] ?? ''), $order['id'] . '-') !== 0) {
         return ['error', 'That payment is not for this order.'];
     }
-    $paymentId = '';
-    $paid = 0;
-    foreach (array_slice((array) ($request['payments'] ?? []), 0, 10) as $p) {
-        $pid = gw_id_of(is_array($p) ? ($p['id'] ?? $p['payment_id'] ?? '') : $p);
-        if ($pid === '') {
-            continue;
-        }
-        list($pStatus, $payment) = gw_api($settings, 'GET', '/v2/payments/' . rawurlencode($pid) . '/');
-        $state = is_array($payment) ? ($payment['status'] ?? null) : null;      // true: paid ("Credit" in older answers)
-        if ($pStatus === 200 && ($state === true || $state === 'Credit') && strtoupper((string) ($payment['currency'] ?? 'INR')) === 'INR') {
-            $paymentId = $pid;
-            $paid = gw_paise($payment['amount'] ?? '');
-            break;
-        }
-    }
-    if ($paymentId === '') {
-        $state = strtolower((string) ($request['status'] ?? ''));
+    $state = (string) ($link['status'] ?? '');
+    if ($state !== 'paid') {
         if (in_array($order['status'], ['approved', 'refunded'], true)) {
             return ['paid', 'This order is paid.'];
         }
-        return ['open', $state === 'expired' ? 'The online payment page expired before it was paid.' : 'The online payment is not finished yet.'];
+        return ['open', ['created' => 'The online payment is not finished yet.', 'partially_paid' => 'Only part of the amount was paid online. Please contact us.',
+                         'expired' => 'The online payment page expired before it was paid.', 'cancelled' => 'That online payment was closed.'][$state]
+                        ?? 'The online payment is not finished yet.'];
     }
-    return pay_online_paid($settings, $order, 'instamojo', $requestId, $paymentId, $paid);
+    if (strtoupper((string) ($link['currency'] ?? 'INR')) !== 'INR') {
+        return ['error', 'That payment was not in rupees. Please contact us.'];
+    }
+    $paymentId = '';
+    foreach ((array) ($link['payments'] ?? []) as $p) {
+        if (is_array($p) && ($p['status'] ?? '') === 'captured' && gw_valid_payment_id($p['payment_id'] ?? '')) {
+            $paymentId = (string) $p['payment_id'];
+        }
+    }
+    if ($paymentId === '') {
+        return ['open', 'Razorpay has not finished the payment yet. Please check again in a minute.'];
+    }
+    return pay_online_paid($settings, $order, 'razorpay', $linkId, $paymentId, (int) ($link['amount_paid'] ?? 0));
 }
 
 /*
- * The "mac" Instamojo adds to a webhook message: HMAC-SHA1, keyed with the Private Salt, of the
- * message's other values sorted by their names (A–Z, ignoring case) and joined with "|".
+ * A message from Razorpay (payment-webhook.php). With the webhook secret set, its signature
+ * (X-Razorpay-Signature: HMAC-SHA256 of the body) must match; either way the payment link it names is
+ * then checked with Razorpay's API before anything is unlocked. Returns [HTTP status, text].
  */
-function gw_webhook_mac($fields, $salt) {
-    unset($fields['mac']);
-    uksort($fields, 'strcasecmp');
-    return hash_hmac('sha1', implode('|', array_map('strval', $fields)), $salt);
-}
-
-/*
- * A message from Instamojo (payment-webhook.php; a form). With the Private Salt set its "mac" must
- * match; either way the payment request it names is then checked with Instamojo's API before
- * anything is unlocked. Returns [HTTP status, text].
- */
-function gw_webhook($settings, $fields) {
+function gw_webhook($settings, $raw, $signature) {
     if (!gw_on($settings)) {
         return [503, 'Online payment is turned off.'];
     }
-    $fields = array_filter((array) $fields, function ($v) { return is_string($v); });
-    $salt = gw_keys($settings)['webhook'];
-    if ($salt !== '' && !hash_equals(gw_webhook_mac($fields, $salt), (string) ($fields['mac'] ?? ''))) {
-        return [400, 'The mac does not match the Private Salt.'];
+    $secret = gw_keys($settings)['webhook'];
+    if ($secret !== '' && !hash_equals(hash_hmac('sha256', (string) $raw, $secret), (string) $signature)) {
+        return [400, 'The signature does not match the webhook secret.'];
     }
-    $requestId = (string) ($fields['payment_request_id'] ?? '');
-    if (!gw_valid_request_id($requestId)) {
-        return [200, 'Nothing to do: no payment request named.'];
+    $data = json_decode((string) $raw, true);
+    if (!is_array($data)) {
+        return [400, 'Not JSON.'];
     }
-    $row = db_one("SELECT * FROM site_orders WHERE gw_link = ? AND gw_via <> 'phonepe'", [$requestId]);
-    $order = $row ? shop_order_from_row($row) : null;
-    if (!$order) {
-        list($status, $request) = gw_api($settings, 'GET', '/v2/payment_requests/' . rawurlencode($requestId) . '/');
-        $order = $status === 200 ? gw_order_of_request($request) : null;
+    $event = form_one_line($data['event'] ?? '', 60);
+    $link = $data['payload']['payment_link']['entity'] ?? null;
+    if (strpos($event, 'payment_link.') !== 0 || !is_array($link)) {
+        return [200, 'Nothing to do for ' . ($event !== '' ? $event : 'this event') . '.'];
     }
+    $order = gw_order_of_reference($link['reference_id'] ?? '');
     if (!$order) {
         return [200, 'Not an order of this website.'];
     }
-    list($state, $message) = gw_check_link($settings, $order, $requestId);
+    list($state, $message) = gw_check_link($settings, $order, (string) ($link['id'] ?? ''));
     return [200, $state . ': ' . $message];
 }
 
@@ -821,52 +750,39 @@ function gw_refund($settings, $order, $paise, $note, $paymentId = null) {
     }
     $paymentId = (string) ($paymentId ?? $order['gw_payment']);
     if (!gw_valid_payment_id($paymentId)) {
-        return [false, 'There is no Instamojo payment to refund.'];
+        return [false, 'There is no Razorpay payment to refund.'];
     }
-    list($status, $data, $error) = gw_api($settings, 'POST', '/v2/payments/' . rawurlencode($paymentId) . '/refund/', [
-        'transaction_id' => 'refund-' . substr($order['id'], 0, 12) . '-' . substr($paymentId, -8),
-        'type' => 'QFL',
-        'body' => text_cut(($note !== '' ? $note : 'Refund') . ' (order ' . shop_order_code($order['id']) . ')', 200),
-        'refund_amount' => number_format($paise / 100, 2, '.', ''),
-    ]);
-    $refund = is_array($data['refund'] ?? null) ? $data['refund'] : $data;
-    $id = (string) ($refund['id'] ?? '');
-    if ($status < 200 || $status >= 300 || $id === '') {
+    list($status, $data, $error) = gw_api($settings, 'POST', '/v1/payments/' . rawurlencode($paymentId) . '/refund',
+                                          ['amount' => (int) $paise, 'notes' => ['order' => shop_order_code($order['id']), 'reason' => text_cut((string) $note, 200)]]);
+    if ($status !== 200 || empty($data['id'])) {
         return [false, 'The refund was not made. ' . $error];
     }
-    return [true, form_one_line($id, 40)];
+    return [true, form_one_line($data['id'], 40)];
 }
 
-/* How an Instamojo refund is going: 'pending', 'done' or 'failed' ('' when Instamojo could not say). */
+/* How a Razorpay refund is going: 'pending', 'done' or 'failed' ('' when Razorpay could not say). */
 function gw_refund_state($settings, $refundId) {
-    if (!gw_on($settings) || !preg_match('/^[A-Za-z0-9_\-]{4,64}$/', (string) $refundId)) {
+    if (!gw_on($settings) || !preg_match('/^rfnd_[A-Za-z0-9]{4,40}$/', (string) $refundId)) {
         return '';
     }
-    list($status, $data) = gw_api($settings, 'GET', '/v2/refunds/' . rawurlencode($refundId) . '/');
+    list($status, $data) = gw_api($settings, 'GET', '/v1/refunds/' . rawurlencode($refundId));
     if ($status !== 200 || !is_array($data)) {
         return '';
     }
-    $refund = is_array($data['refund'] ?? null) ? $data['refund'] : $data;
-    $state = strtolower((string) ($refund['status'] ?? ''));
-    if (preg_match('/refunded|closed|complete|success|processed/', $state)) {
-        return 'done';
-    }
-    if (preg_match('/fail|reject|cancel/', $state)) {
-        return 'failed';
-    }
-    return 'pending';
+    $state = strtolower((string) ($data['status'] ?? ''));
+    return $state === 'processed' ? 'done' : ($state === 'failed' ? 'failed' : 'pending');
 }
 
 /*
  * Orders whose buyer went to pay online in the last 3 days but which are not unlocked yet: asks
- * Instamojo about each (the AI automation does this every few minutes, in case the buyer closed the
+ * Razorpay about each (the AI automation does this every few minutes, in case the buyer closed the
  * page before coming back and no webhook came). Returns the number unlocked now.
  */
 function gw_sync_open($settings, $max = 10) {
     if (!gw_on($settings)) {
         return 0;
     }
-    $rows = db_all("SELECT * FROM site_orders WHERE status IN ('awaiting_payment', 'submitted') AND gw_link <> '' AND gw_via <> 'phonepe' AND gw_until > ? " .
+    $rows = db_all("SELECT * FROM site_orders WHERE status IN ('awaiting_payment', 'submitted') AND gw_link <> '' AND gw_via = 'razorpay' AND gw_until > ? " .
                    'ORDER BY created_at DESC LIMIT ' . (int) $max, [time() - 86400]);
     $paid = 0;
     foreach ($rows as $r) {

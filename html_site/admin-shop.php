@@ -21,7 +21,7 @@ const ADMIN_SHOP_VIEWS = ['shop'];
 
 function admin_shop_titles() {
     return [
-        'courses' => ['Video courses', 'Sell long video courses (30 minutes to 3 hours): upload the video, its cover photo and its price. Students must buy a course before it plays; they pay from the wallet, by UPI QR code, or online with Instamojo or PhonePe.'],
+        'courses' => ['Video courses', 'Sell long video courses (30 minutes to 3 hours): upload the video, its cover photo and its price. Students must buy a course before it plays; they pay from the wallet, by UPI QR code, or online with Razorpay or PhonePe.'],
         'shop' => ['Shop', 'Sell e-books, notes, question banks and video courses. Buyers pay by UPI and send the UTR (the AI checks it and emails you), or online or from their wallet when those add-ons are on.'],
     ];
 }
@@ -32,7 +32,7 @@ function admin_shop_titles() {
 function admin_shop_parts_dir() {
     $dir = shop_dir('parts');
     if ($dir) {
-        foreach (array_merge(glob("$dir/*.part") ?: [], glob("$dir/*.done") ?: []) as $old) {
+        foreach (array_merge(glob("$dir/*.part") ?: [], glob("$dir/*.got") ?: [], glob("$dir/*.done") ?: []) as $old) {
             if (@filemtime($old) < time() - 86400) {
                 @unlink($old);
             }
@@ -42,11 +42,14 @@ function admin_shop_parts_dir() {
 }
 
 /*
- * One part of an item's file (sent by assets/admin-shop.js). Parts are added to parts/<id>.part in
- * order; the last one turns it into <id>.done, which "Save item" then moves into files/.
- * A part sent again is skipped; after a lost part the page sends again from where the server is.
+ * One part of an item's file (sent by assets/admin-shop.js). The page sends a few parts at the same time,
+ * so they may come in any order: each is written at its own place in parts/<id>.part, and parts/<id>.got
+ * lists the parts that are in ("offset length" lines). When every byte is in, the file becomes <id>.done,
+ * which "Save item" then moves into files/. A part sent again (after a lost connection) is skipped.
+ * Answers {ok, upload, have (bytes in), done}.
  */
 function admin_shop_chunk() {
+    session_write_close();                                   // parts sent together must not wait for each other's session
     $dir = admin_shop_parts_dir();
     if (!$dir) {
         admin_json(500, ['ok' => false, 'message' => 'The private folder for the shop could not be made on the server.']);
@@ -69,41 +72,79 @@ function admin_shop_chunk() {
         $upload = store_id(10);
         touch("$dir/$upload.part");
         @chmod("$dir/$upload.part", 0600);
-    } elseif (!preg_match('/^[a-f0-9]{20}$/', $upload) || !is_file("$dir/$upload.part")) {
+    } elseif (!preg_match('/^[a-f0-9]{20}$/', $upload)) {
+        admin_json(400, ['ok' => false, 'message' => 'The upload was interrupted. Please choose the file again.']);
+    } elseif (is_file("$dir/$upload.done") && (int) filesize("$dir/$upload.done") === $total) {
+        admin_json(200, ['ok' => true, 'upload' => $upload, 'have' => $total, 'done' => true]);   // a part sent again after the end
+    } elseif (!is_file("$dir/$upload.part")) {
         admin_json(400, ['ok' => false, 'message' => 'The upload was interrupted. Please choose the file again.']);
     }
     $part = "$dir/$upload.part";
-    clearstatcache();
-    $have = (int) filesize($part);
-    if ($total > 0) {
-        $f = $_FILES['chunk'] ?? null;
-        if (!$f || $f['error'] !== UPLOAD_ERR_OK || !is_uploaded_file($f['tmp_name'])) {
-            admin_json(400, ['ok' => false, 'message' => 'A part of the file did not arrive. Please try again.']);
+    if ($total === 0) {
+        if (!@rename($part, "$dir/$upload.done")) {
+            admin_json(500, ['ok' => false, 'message' => 'The file could not be saved on the server.']);
         }
-        $len = (int) filesize($f['tmp_name']);
-        if ($offset < 0 || $len < 1 || $offset + $len > $total) {
-            admin_json(400, ['ok' => false, 'message' => 'A part of the file did not fit. Please choose the file again.']);
-        }
-        if ($offset === $have) {
-            $in = fopen($f['tmp_name'], 'rb');
-            $out = fopen($part, 'ab');
-            $copied = $in && $out ? stream_copy_to_stream($in, $out) : false;
-            $in && fclose($in);
-            $out && fclose($out);
-            if ($copied !== $len) {
-                @unlink($part);
-                admin_json(507, ['ok' => false, 'message' => 'The file could not be saved on the server (is the hosting full?).']);
-            }
-            $have += $len;
-        } elseif ($offset + $len > $have) {
-            admin_json(409, ['ok' => false, 'upload' => $upload, 'have' => $have, 'message' => 'A part of the file was lost; sending it again.']);
-        }
+        admin_json(200, ['ok' => true, 'upload' => $upload, 'have' => 0, 'done' => true]);
     }
-    $done = $have >= $total;
-    if ($done && !@rename($part, "$dir/$upload.done")) {
+    $f = $_FILES['chunk'] ?? null;
+    if (!$f || $f['error'] !== UPLOAD_ERR_OK || !is_uploaded_file($f['tmp_name'])) {
+        admin_json(400, ['ok' => false, 'message' => 'A part of the file did not arrive. Please try again.']);
+    }
+    $len = (int) filesize($f['tmp_name']);
+    if ($offset < 0 || $len < 1 || $offset + $len > $total) {
+        admin_json(400, ['ok' => false, 'message' => 'A part of the file did not fit. Please choose the file again.']);
+    }
+    $lock = @fopen("$dir/$upload.got", 'c+');
+    if (!$lock || !flock($lock, LOCK_EX)) {
         admin_json(500, ['ok' => false, 'message' => 'The file could not be saved on the server.']);
     }
-    admin_json(200, ['ok' => true, 'upload' => $upload, 'have' => $have, 'done' => $done]);
+    @chmod("$dir/$upload.got", 0600);
+    $finish = function ($status, $answer) use ($lock) {
+        flock($lock, LOCK_UN);
+        fclose($lock);
+        admin_json($status, $answer);
+    };
+    clearstatcache();
+    if (!is_file($part)) {                                   // another copy of this part finished the file meanwhile
+        $finish(is_file("$dir/$upload.done") ? 200 : 400, is_file("$dir/$upload.done") ? ['ok' => true, 'upload' => $upload, 'have' => $total, 'done' => true]
+                                                                : ['ok' => false, 'message' => 'The upload was interrupted. Please choose the file again.']);
+    }
+    $got = [];
+    foreach (preg_split('/\n/', (string) stream_get_contents($lock), -1, PREG_SPLIT_NO_EMPTY) as $line) {
+        list($o, $l) = array_map('intval', explode(' ', $line . ' 0'));
+        $got[$o] = $l;
+    }
+    if (!isset($got[$offset])) {
+        foreach ($got as $o => $l) {
+            if ($offset < $o + $l && $o < $offset + $len) {
+                $finish(400, ['ok' => false, 'message' => 'A part of the file did not fit. Please choose the file again.']);
+            }
+        }
+        $in = fopen($f['tmp_name'], 'rb');
+        $out = fopen($part, 'c+b');
+        $copied = $in && $out && fseek($out, $offset) === 0 ? stream_copy_to_stream($in, $out) : false;
+        $in && fclose($in);
+        $out && fclose($out);
+        if ($copied !== $len) {
+            $finish(507, ['ok' => false, 'message' => 'The file could not be saved on the server (is the hosting full?).']);
+        }
+        fseek($lock, 0, SEEK_END);
+        fwrite($lock, "$offset $len\n");
+        fflush($lock);
+        $got[$offset] = $len;
+    } elseif ($got[$offset] !== $len) {
+        $finish(400, ['ok' => false, 'message' => 'A part of the file did not fit. Please choose the file again.']);
+    }
+    $have = array_sum($got);
+    $done = $have >= $total;
+    if ($done) {
+        clearstatcache();
+        if ((int) filesize($part) !== $total || !@rename($part, "$dir/$upload.done")) {
+            $finish(500, ['ok' => false, 'message' => 'The file could not be saved on the server.']);
+        }
+        @unlink("$dir/$upload.got");
+    }
+    $finish(200, ['ok' => true, 'upload' => $upload, 'have' => $have, 'done' => $done]);
 }
 
 /* Moves a finished upload into files/. Returns [stored name, size, problem]. */
@@ -438,12 +479,12 @@ function admin_courses_render($csrf, $settings) {
         }
     }
     $hidden = '<input type="hidden" name="csrf" value="' . h($csrf) . '"><input type="hidden" name="back" value="courses">';
-    $ways = array_keys(array_filter(['Wallet' => wallet_on($settings), 'UPI QR code' => shop_can_pay($settings), 'Instamojo' => gw_on($settings), 'PhonePe' => pp_on($settings)])); ?>
+    $ways = array_keys(array_filter(['Wallet' => wallet_on($settings), 'UPI QR code' => shop_can_pay($settings), 'Razorpay' => gw_on($settings), 'PhonePe' => pp_on($settings)])); ?>
         <?php if (!site_addon('shop', $settings)): ?>
         <p class="notice admin-error admin-alert"><strong>The shop is turned off</strong> (Administrator → Addons), so students cannot see or buy the courses.</p>
         <?php endif; ?>
         <?php if (!shop_pay_open($settings)): ?>
-        <p class="notice admin-error admin-alert"><strong>Students cannot pay yet.</strong> Set up a way to pay: <a href="admin.php?view=shop#payment">UPI QR code</a>, <a href="admin.php?view=wallet">wallet</a>, <a href="admin.php?view=gateway">Instamojo</a> or <a href="admin.php?view=phonepe">PhonePe</a>.</p>
+        <p class="notice admin-error admin-alert"><strong>Students cannot pay yet.</strong> Set up a way to pay: <a href="admin.php?view=shop#payment">UPI QR code</a>, <a href="admin.php?view=wallet">wallet</a>, <a href="admin.php?view=gateway">Razorpay</a> or <a href="admin.php?view=phonepe">PhonePe</a>.</p>
         <?php endif; ?>
         <div class="grid grid-4 admin-stats">
           <div class="card stat"><span class="admin-num"><?= count($courses) ?></span>Video courses</div>
@@ -452,7 +493,7 @@ function admin_courses_render($csrf, $settings) {
           <div class="card stat"><span class="admin-num"><?= h(shop_rupees($earned)) ?></span>Earned</div>
         </div>
         <p class="small muted">Students pay with: <?= $ways ? h(implode(', ', $ways)) : '<strong>nothing is set up yet</strong>' ?>.
-          <a href="admin.php?view=shop#payment">UPI QR code</a> · <a href="admin.php?view=wallet">Wallet</a> · <a href="admin.php?view=gateway">Instamojo</a> · <a href="admin.php?view=phonepe">PhonePe</a> · Orders and refunds: <a href="admin.php?view=shop#orders">Shop</a>.</p>
+          <a href="admin.php?view=shop#payment">UPI QR code</a> · <a href="admin.php?view=wallet">Wallet</a> · <a href="admin.php?view=gateway">Razorpay</a> · <a href="admin.php?view=phonepe">PhonePe</a> · Orders and refunds: <a href="admin.php?view=shop#orders">Shop</a>.</p>
 
         <div class="admin-section" id="courses">
           <div class="admin-head"><h2>Video courses</h2><a class="btn btn-primary btn-sm" href="admin.php?view=courses#course">+ Add a video course</a></div>
@@ -525,7 +566,7 @@ function admin_courses_render($csrf, $settings) {
             <ol class="small admin-steps">
               <li>Add the course: title, price, running time, a cover photo and the video. Big videos are sent in parts, so the hosting’s upload limit does not matter.</li>
               <li>Students see it in the <a href="shop.php?kind=video" target="_blank" rel="noopener">shop</a> with its photo, length and price. The video stays locked.</li>
-              <li>They press <strong>Buy</strong> and pay from their wallet, by UPI QR code (with the UTR), or online with Instamojo or PhonePe – whichever you turned on.</li>
+              <li>They press <strong>Buy</strong> and pay from their wallet, by UPI QR code (with the UTR), or online with Razorpay or PhonePe – whichever you turned on.</li>
               <li>As soon as the payment is confirmed the course plays on their order page and in My account → My purchases, as often as they like.</li>
               <li>If a video does not play, they can ask for a refund (Shop → Refunds &amp; returns).</li>
             </ol>
@@ -756,7 +797,7 @@ function admin_shop_render($csrf, $settings, $q, $page) {
 
           <div class="card" id="payment">
             <h2>Payment (UPI)</h2>
-            <p class="small"><a href="admin.php?view=gateway">Instamojo</a> <?= gw_on($settings) ? '<span class="tag tag-green">on</span>' : '<span class="tag">off</span>' ?> ·
+            <p class="small"><a href="admin.php?view=gateway">Razorpay</a> <?= gw_on($settings) ? '<span class="tag tag-green">on</span>' : '<span class="tag">off</span>' ?> ·
               <a href="admin.php?view=phonepe">PhonePe</a> <?= pp_on($settings) ? '<span class="tag tag-green">on</span>' : '<span class="tag">off</span>' ?> ·
               <a href="admin.php?view=wallet">Wallet</a> <?= wallet_on($settings) ? '<span class="tag tag-green">on</span>' : '<span class="tag">off</span>' ?></p>
             <p class="muted small">Buyers scan this QR code with any UPI app, pay, then send the UTR. Use the QR code of your own UPI account

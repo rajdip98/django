@@ -1,7 +1,7 @@
 <?php
 /*
  * PhonePe, the second online payment gateway (an add-on of its own: Administrator → Add-ons → Online
- * payment (PhonePe)). It works like Instamojo (pay-store.php): the website makes a PhonePe payment for
+ * payment (PhonePe)). It works like Razorpay (pay-store.php): the website makes a PhonePe payment for
  * the order (PhonePe Payment Gateway, Standard Checkout v2) and sends the buyer to PhonePe's page
  * (UPI, cards, net banking). PhonePe sends the buyer back to order.php and also tells
  * payment-webhook.php?via=phonepe. Either way the website then asks PhonePe's order status API, with

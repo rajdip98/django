@@ -125,7 +125,7 @@ function admin_menu() {
             $i('Shop', ['view' => 'shop'], 'shop'),
             $i('Video courses', ['view' => 'courses'], 'shop'),
             $i('Wallet', ['view' => 'wallet'], site_addon('wallet') ? 'shop' : 'owner'),
-            $i('Online payment (Instamojo)', ['view' => 'gateway'], 'owner'),
+            $i('Online payment (Razorpay)', ['view' => 'gateway'], 'owner'),
             $i('PhonePe payment', ['view' => 'phonepe'], 'owner'),
             $i('Auto transaction check', ['view' => 'autocheck'], 'owner'),
             $i('Refunds & returns', ['view' => 'refunds'], 'owner'),

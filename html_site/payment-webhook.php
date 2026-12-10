@@ -1,12 +1,12 @@
 <?php
 /*
- * The payment gateways' webhook. Instamojo (a form) and PhonePe (payment-webhook.php?via=phonepe; JSON).
+ * The payment gateways' webhook. Razorpay (JSON) and PhonePe (payment-webhook.php?via=phonepe; JSON).
  *
- * Instamojo: each payment request the website makes names this address, and Instamojo
- * calls it when the request is paid, so the exam or download unlocks even if the buyer closed the page
- * before coming back to the website. Nothing in the message itself is trusted: with the Private Salt
- * set its "mac" must match, and either way the payment request it names is asked about with
- * Instamojo's API (pay-store.php: gw_webhook → gw_check_link) before anything is unlocked.
+ * Razorpay (Dashboard → Webhooks → this address, events payment_link.paid): Razorpay calls it when a
+ * payment link is paid, so the exam or download unlocks even if the buyer closed the page before
+ * coming back to the website. Nothing in the message itself is trusted: with the webhook secret set
+ * its signature (X-Razorpay-Signature) must match, and either way the payment link it names is asked
+ * about with Razorpay's API (pay-store.php: gw_webhook → gw_check_link) before anything is unlocked.
  * PhonePe: set this address (with ?via=phonepe) and a username and password in the PhonePe dashboard;
  * the order it names is asked about with PhonePe's API (phonepe-store.php: pp_webhook → pp_check).
  */
@@ -20,7 +20,7 @@ header('Cache-Control: no-store');
 if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
     header('Allow: POST');
     http_response_code(405);
-    echo "Instamojo and PhonePe send their payment messages to this address.\n";
+    echo "Razorpay and PhonePe send their payment messages to this address.\n";
     exit;
 }
 
@@ -46,22 +46,23 @@ if (($_GET['via'] ?? '') === 'phonepe') {
     exit;
 }
 
-$fields = array_filter($_POST, function ($v) { return is_string($v); });
+$raw = (string) file_get_contents('php://input', false, null, 0, 1048576);
+$signature = (string) ($_SERVER['HTTP_X_RAZORPAY_SIGNATURE'] ?? '');
 $settings = contact_settings();
 $dir = contact_storage_dir();
-$salt = gw_keys($settings)['webhook'];
-$signed = $salt !== '' && isset($fields['mac']) && hash_equals(gw_webhook_mac($fields, $salt), (string) $fields['mac']);
-// Messages Instamojo signed are never held back; others may each cost a question to Instamojo's API.
+$secret = gw_keys($settings)['webhook'];
+$signed = $secret !== '' && $signature !== '' && hash_equals(hash_hmac('sha256', $raw, $secret), $signature);
+// Messages Razorpay signed are never held back; others may each cost a question to Razorpay's API.
 if (!$signed && $dir && form_rate_limited($dir, 'payment-webhook', 120)) {
     http_response_code(429);
     echo "Too many messages. Please wait a little.\n";
     exit;
 }
 try {
-    list($code, $text) = gw_webhook($settings, $fields);
+    list($code, $text) = gw_webhook($settings, $raw, $signature);
 } catch (Throwable $e) {
     error_log('Student Cart Online: payment webhook: ' . $e->getMessage());
-    list($code, $text) = [503, 'The message could not be handled just now; Instamojo will send it again.'];
+    list($code, $text) = [503, 'The message could not be handled just now; Razorpay will send it again.'];
 }
 http_response_code($code);
 echo $text, "\n";

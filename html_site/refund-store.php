@@ -18,7 +18,7 @@
  *   refund waits for the admin to pay it back by hand. Every refund is a row of site_refunds.
  *
  * The automatic transaction check runs every few minutes (when someone opens a page, and from cron.php),
- * whether or not the AI automation is on: it asks Instamojo and PhonePe about every online payment that
+ * whether or not the AI automation is on: it asks Razorpay and PhonePe about every online payment that
  * was started but not unlocked, asks how the refunds sent to banks are going, gives back the fees of
  * cancelled exams, and does the refunds that were waiting for a file to come back. What it did is in
  * its log (site_auto_log, job "paycheck" and "refunds").
@@ -272,7 +272,7 @@ function refund_duplicate($settings, $order, $via, $link, $paymentId, $paid) {
     if (!shop_claim($claim, $order['id'])) {
         return ['error', 'This payment was already used for another order. Please contact us.'];
     }
-    $name = $via === 'phonepe' ? 'PhonePe' : 'Instamojo';
+    $name = $via === 'phonepe' ? 'PhonePe' : 'Razorpay';
     $paid = max(0, (int) $paid);
     $copy = ['gw_via' => $via] + $order;
     $what = "{$order['name']} <{$order['email']}> paid " . shop_rupees($paid) . " a second time for “{$order['product_title']}” (order " .
@@ -315,10 +315,10 @@ function refund_poll($settings, $refund) {
         $order = shop_order($refund['order_id']);
         $who = $order ? $order['name'] . ' <' . $order['email'] . '>, ' . shop_order_code($order['id']) : $refund['email'];
         refund_log($state === 'done' ? 'ok' : 'error', ($state === 'done' ? 'Refund reached the bank: ' : 'Refund FAILED at the bank: ') . shop_rupees($refund['amount_paise']),
-                   $who . ', ' . ($refund['gw_via'] === 'phonepe' ? 'PhonePe' : 'Instamojo') . ' refund ' . $refund['gw_refund']);
+                   $who . ', ' . ($refund['gw_via'] === 'phonepe' ? 'PhonePe' : ($refund['gw_via'] === 'instamojo' ? 'Instamojo' : 'Razorpay')) . ' refund ' . $refund['gw_refund']);
         if ($state === 'failed') {
             refund_mail_admins($settings, 'A refund to the bank failed: ' . shop_rupees($refund['amount_paise']) . ' (' . ($order ? shop_order_code($order['id']) : $refund['email']) . ')',
-                "The " . ($refund['gw_via'] === 'phonepe' ? 'PhonePe' : 'Instamojo') . " refund {$refund['gw_refund']} of " . shop_rupees($refund['amount_paise']) . " to $who failed.\n\n" .
+                "The " . ($refund['gw_via'] === 'phonepe' ? 'PhonePe' : ($refund['gw_via'] === 'instamojo' ? 'Instamojo' : 'Razorpay')) . " refund {$refund['gw_refund']} of " . shop_rupees($refund['amount_paise']) . " to $who failed.\n\n" .
                 "Open Refunds & returns to give it to the wallet instead, or pay it back by hand: " . shop_site_url('admin.php?view=refunds#all') . "\n");
         }
     }
@@ -639,7 +639,7 @@ function ac_run($settings, $manual = false) {
     $lines = [];
     $counts = ['asked' => 0, 'paid' => 0, 'refunds_asked' => 0, 'refunds_done' => 0, 'refunds_failed' => 0, 'exam_refunds' => 0, 'downloads' => 0];
     try {
-        // 1. Online payments started but not unlocked: ask Instamojo and PhonePe.
+        // 1. Online payments started but not unlocked: ask Razorpay and PhonePe.
         $counts['asked'] = (int) db_value("SELECT COUNT(*) FROM site_orders WHERE status IN ('awaiting_payment', 'submitted') AND gw_link <> '' AND gw_until > ?",
                                           [time() - ($manual ? 3 : 1) * 86400]);
         if (pay_online_on($settings)) {

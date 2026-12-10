@@ -3,7 +3,7 @@
  * The AI automation, an add-on (Administrator → Add-ons → AI automation). With it on, the website
  * does its routine work by itself, a few minutes apart; each job can be switched off on its own
  * (Admin → AI Automation):
- *   payments      asks Instamojo and PhonePe about online payments whose buyer did not come back (pay-store.php)
+ *   payments      asks Razorpay and PhonePe about online payments whose buyer did not come back (pay-store.php)
  *   close_exams   finishes exams whose time ran out while the student was away, so results are ready
  *   feedback      the AI writes each student a short note after an exam: what went well, what to revise
  *   reminders     one friendly email to a buyer whose order has waited a day for payment
@@ -33,7 +33,7 @@ const AUTO_TICK_SECONDS = 300;            // pages start the jobs at most this o
 const AUTO_RUN_SECONDS = 60;              // one round stops starting new jobs after this long
 const AUTO_JOBS = [
     // job => [title, what it does, how often it looks (seconds)]
-    'payments' => ['Check online payments', 'Asks Instamojo and PhonePe about orders whose buyer went to pay online but did not come back to the website, and unlocks the ones that were paid (the automatic transaction check in Shop does this too, even with the AI automation off).', 300],
+    'payments' => ['Check online payments', 'Asks Razorpay and PhonePe about orders whose buyer went to pay online but did not come back to the website, and unlocks the ones that were paid (the automatic transaction check in Shop does this too, even with the AI automation off).', 300],
     'close_exams' => ['Finish exams left open', 'An exam whose time ran out while the student was away (phone off, tab closed) is marked and saved, so the result, certificate and feedback are ready.', 600],
     'feedback' => ['Feedback after each exam', 'The AI writes each student a short, kind note on their exam: what went well, which topics to revise and one tip for each. It shows with the result.', 600],
     'reminders' => ['Remind unpaid orders', 'One friendly email to a student whose exam fee or shop order has waited a day for payment, with the link to pay.', 3600],
@@ -45,6 +45,8 @@ const AUTO_DIGEST_HOUR = 7;               // the daily report goes after 7 in th
 const AUTO_TZ = 'Asia/Kolkata';
 const AUTO_FEEDBACK_SECONDS = 60;         // the AI's time for one note
 const AUTO_FEEDBACK_PER_RUN = 3;
+const AUTO_FEEDBACK_TRIES = 3;           // a note the AI could not write is tried at most this often
+const AUTO_FEEDBACK_RETRY_SECONDS = 3600; // and at most once an hour
 const AUTO_LOG_KEEP_DAYS = 90;
 const AUTO_UNPAID_DAYS = 30;
 const AUTO_PLAN_STEPS = 8;                // the most steps in one plan of the assistant
@@ -103,6 +105,10 @@ function auto_state_change($change) {
 /* One line of the automation's log (Admin → AI Automation → What the AI did). Never stops the work. */
 function auto_log($job, $status, $title, $detail = '', $ai = '') {
     try {
+        if ($status === 'error' && db_one('SELECT id FROM site_auto_log WHERE job = ? AND status = ? AND title = ? AND created_at > ? LIMIT 1',
+                                          [text_cut((string) $job, 20), 'error', text_cut(form_one_line($title, 255), 255), date('Y-m-d H:i:s', time() - 3600)])) {
+            return;                                        // the same error was logged within the hour
+        }
         db_insert('site_auto_log', [
             'id' => store_seq_id(), 'created_at' => db_now(), 'job' => text_cut((string) $job, 20),
             'status' => in_array($status, ['ok', 'error', 'info'], true) ? $status : 'info',
@@ -111,6 +117,20 @@ function auto_log($job, $status, $title, $detail = '', $ai = '') {
     } catch (Throwable $e) {
         error_log('Student Cart Online: automation log: ' . $e->getMessage());
     }
+}
+
+/*
+ * One clear line when every AI is resting (no credit, a wrong key, too busy), instead of an error for
+ * each message or exam: says why and what to do. Written at most once an hour.
+ */
+function auto_log_ai_resting($job, $settings) {
+    $why = ai_resting($settings);
+    if ($why === '') {
+        return;
+    }
+    $fix = preg_match('/credit/i', $why) ? ' Add credit at console.anthropic.com → Plans & Billing, or add a free Google Gemini key in Settings.'
+         : (preg_match('/key/i', $why) ? ' Check the AI key in Settings.' : ' The jobs go on by themselves once it is back.');
+    auto_log($job, 'error', 'The AI is not available, so this job waits' . '. ' . trim($fix), $why);
 }
 
 function auto_log_list($limit = 100, $job = '') {
@@ -272,12 +292,13 @@ function auto_job_close_exams() {
 }
 
 function auto_job_feedback($settings) {
-    if (!ai_keys($settings) || !function_exists('curl_init')) {
-        return '';
+    if (!ai_keys($settings) || !function_exists('curl_init') || ai_resting($settings) !== '') {
+        return '';                                         // no AI, or every AI is resting (e.g. no credit): try later
     }
     $rows = db_all("SELECT a.id FROM site_attempts a LEFT JOIN site_feedback f ON f.attempt_id = a.id " .
-                   "WHERE a.status = 'done' AND a.submitted > ? AND f.attempt_id IS NULL ORDER BY a.submitted DESC LIMIT " . AUTO_FEEDBACK_PER_RUN,
-                   [time() - 2 * 86400]);
+                   "WHERE a.status = 'done' AND a.submitted > ? AND (f.attempt_id IS NULL OR " .
+                   "(f.body = '' AND f.ai_name IN ('fail:1', 'fail:2') AND f.created_at < ?)) ORDER BY a.submitted DESC LIMIT " . AUTO_FEEDBACK_PER_RUN,
+                   [time() - 2 * 86400, date('Y-m-d H:i:s', time() - AUTO_FEEDBACK_RETRY_SECONDS)]);
     $n = 0;
     foreach ($rows as $r) {
         $n += auto_feedback_write($settings, $r['id']) ? 1 : 0;
@@ -316,8 +337,8 @@ function auto_mail_reminder($settings, $order) {
 }
 
 function auto_job_replies($settings) {
-    if (reply_mode($settings) === 'off' || !ai_keys($settings) || !function_exists('curl_init')) {
-        return '';
+    if (reply_mode($settings) === 'off' || !ai_keys($settings) || !function_exists('curl_init') || ai_resting($settings) !== '') {
+        return '';                                         // no AI, or every AI is resting (e.g. no credit): try later
     }
     $rows = db_all("SELECT m.id FROM site_messages m LEFT JOIN site_replies r ON r.message_id = m.id " .
                    "WHERE m.answered_at IS NULL AND m.created_at > ? AND r.id IS NULL ORDER BY m.seq DESC LIMIT 3",
@@ -326,7 +347,11 @@ function auto_job_replies($settings) {
     foreach ($rows as $r) {
         list($what, $text) = reply_with_ai($settings, $r['id'], true);
         if ($what === 'error') {
-            auto_log('replies', 'error', 'The AI could not answer a message', $text);
+            if (ai_resting($settings) !== '') {
+                auto_log_ai_resting('replies', $settings);
+            } else {
+                auto_log('replies', 'error', 'The AI could not answer a message', $text);
+            }
             break;
         }
         $did[$what]++;
@@ -453,7 +478,7 @@ function auto_job_cleanup($settings) {
             list($state) = $order['gw_via'] === 'phonepe' ? pp_check($settings, $order) : gw_check_link($settings, $order);
             $state = $state === 'failed' ? 'open' : $state;
             if ($state !== 'open') {
-                continue;                                  // paid after all, or Instamojo could not say
+                continue;                                  // paid after all, or the gateway could not say
             }
         }
         $removed += db_run("DELETE FROM site_orders WHERE id = ? AND status = 'awaiting_payment'", [$order['id']])->rowCount();
@@ -542,17 +567,20 @@ function auto_feedback_write($settings, $attemptId) {
     if (!$a || $a['status'] !== 'done') {
         return false;
     }
+    $tries = 0;                                            // failed tries before this one (ai_name 'fail:N')
     try {
         db_insert('site_feedback', ['attempt_id' => $a['id'], 'email' => strtolower($a['email']), 'body' => '', 'ai_name' => '', 'emailed' => 0, 'created_at' => db_now()]);
     } catch (PDOException $e) {
         if (!db_is_duplicate($e)) {
             throw $e;
         }
-        $row = db_one('SELECT body, created_at FROM site_feedback WHERE attempt_id = ?', [$a['id']]);
-        if (!$row || trim((string) $row['body']) !== '' || strtotime((string) $row['created_at']) > time() - 600
+        $row = db_one('SELECT body, ai_name, created_at FROM site_feedback WHERE attempt_id = ?', [$a['id']]);
+        $tries = $row && preg_match('/^fail:(\d+)$/', (string) $row['ai_name'], $m) ? (int) $m[1] : 0;
+        if (!$row || trim((string) $row['body']) !== '' || $tries >= AUTO_FEEDBACK_TRIES
+            || strtotime((string) $row['created_at']) > time() - ($tries ? AUTO_FEEDBACK_RETRY_SECONDS : 600)
             || db_run("UPDATE site_feedback SET created_at = ? WHERE attempt_id = ? AND body = '' AND created_at = ?",
                       [db_now(), $a['id'], $row['created_at']])->rowCount() !== 1) {
-            return false;                                  // written, or being written by another round
+            return false;                                  // written, given up, or being written by another round
         }
     }
     $student = student_get($a['email']);
@@ -569,8 +597,14 @@ function auto_feedback_write($settings, $attemptId) {
         },
     ]);
     if (!$d) {
-        db_run("DELETE FROM site_feedback WHERE attempt_id = ? AND body = ''", [$a['id']]);   // tried again in a later round
-        auto_log('feedback', 'error', 'Feedback for ' . $a['name'] . ' (' . $a['exam_title'] . ') could not be written', $error);
+        $tries++;                                          // kept as 'fail:N': tried again later, at most AUTO_FEEDBACK_TRIES times
+        db_run("UPDATE site_feedback SET ai_name = ?, created_at = ? WHERE attempt_id = ? AND body = ''", ['fail:' . $tries, db_now(), $a['id']]);
+        if ($tries >= AUTO_FEEDBACK_TRIES || ai_resting($settings) === '') {
+            auto_log('feedback', 'error', 'Feedback for ' . $a['name'] . ' (' . $a['exam_title'] . ') could not be written' .
+                     ($tries >= AUTO_FEEDBACK_TRIES ? ' (gave up after ' . $tries . ' tries)' : ' (will try again later)'), $error);
+        } else {
+            auto_log_ai_resting('feedback', $settings);
+        }
         return false;
     }
     $body = text_cut(str_replace("\r", '', $d), 3000);
@@ -664,7 +698,7 @@ function auto_facts($settings) {
                        ($e['published'] ? 'open' : 'closed');
         }
         $lines[] = "Exams (newest first):\n  " . ($exams ? implode("\n  ", $exams) : 'none yet');
-        $lines[] = 'Wallet add-on: ' . (wallet_on($settings) ? 'on' : 'off') . '; online payment: ' . (gw_on($settings) ? 'Instamojo on' : 'Instamojo off') . ', ' . (pp_on($settings) ? 'PhonePe on' : 'PhonePe off');
+        $lines[] = 'Wallet add-on: ' . (wallet_on($settings) ? 'on' : 'off') . '; online payment: ' . (gw_on($settings) ? 'Razorpay on' : 'Razorpay off') . ', ' . (pp_on($settings) ? 'PhonePe on' : 'PhonePe off');
         $lines[] = "Last 7 days:\n" . auto_numbers_text(auto_day_numbers(time() - 7 * 86400));
     } catch (Throwable $e) {
         $lines[] = '(Some facts could not be read: ' . $e->getMessage() . ')';
