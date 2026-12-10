@@ -10,12 +10,16 @@
  * - The page remembers the upload: if it breaks off (the connection, a reload, a sleeping laptop), choosing
  *   the same file and pressing the button again carries on from where it stopped instead of starting over.
  * - The screen is kept awake while a file goes up (where the browser allows it).
+ * - Once it has started, the upload does not stop by itself until the file is in: a lost connection, a busy
+ *   server or an upload the server lost is tried again (or started again) without showing an error, and the
+ *   page cannot be left by mistake (back button, links, sign out, closing the tab) until it says "Uploaded".
  * When the file is up, the form is sent.
  */
 (function () {
   "use strict";
 
-  var PART_TRIES = 10;          // tries for each part
+  var SOFT_TRIES = 8;           // an odd answer (a web page instead of JSON, a server error) is tried this often
+  var AGAIN_TIMES = 6;          // the whole upload is carried on / started again at most this often
   var PARALLEL = 4;             // parts sent at the same time
   var START_BYTES = 4194304;    // the first parts are 4 MB …
   var MIN_BYTES = 524288;       // … never under 512 KB …
@@ -24,6 +28,22 @@
   var REMEMBER = "sco-upload:"; // localStorage: file → upload id on the server (kept a day there)
 
   function sleep(ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); }
+
+  // Waits up to ms, but no longer than until the connection comes back or the page is looked at again.
+  function nap(ms) {
+    return new Promise(function (ok) {
+      var t = setTimeout(done, ms);
+      function done() {
+        clearTimeout(t);
+        window.removeEventListener("online", done);
+        document.removeEventListener("visibilitychange", seen);
+        ok();
+      }
+      function seen() { if (document.visibilityState === "visible") done(); }
+      window.addEventListener("online", done);
+      document.addEventListener("visibilitychange", seen);
+    });
+  }
 
   function size(n) {
     if (n >= 1073741824) return (n / 1073741824).toFixed(2) + " GB";
@@ -82,9 +102,12 @@
           if (x.status >= 500 || x.status === 0 || x.status === 408 || x.status === 429) {
             return end(problem("The server was busy (" + x.status + ").", "retry"));
           }
-          return end(problem("You were signed out, or the page had expired. Reload the page and try again.", "final"));
+          // A web page instead of an answer: a hosting firewall or a short hiccup, or the sign-in ran out.
+          return end(problem("You were signed out, or the page had expired. Reload the page and try again.", "soft"));
         }
         if (!body.ok && (body.retry || x.status === 503)) return end(problem(body.message || "The server was busy.", "retry"));
+        if (!body.ok && body.restart) return end(problem(body.message || "The upload was interrupted.", "restart"));
+        if (!body.ok && x.status >= 500) return end(problem(body.message || "The server could not save the part.", "soft"));
         end(null, body);
       };
       wait(STALL_MS, "The connection stalled.");
@@ -97,10 +120,58 @@
     return new Promise(function (ok) { window.addEventListener("online", function () { ok(); }, { once: true }); });
   }
 
-  var running = 0, wake = null;
+  var running = 0, wake = null, banner = null, trapped = false, warned = 0;
   window.addEventListener("beforeunload", function (e) {
     if (running) { e.preventDefault(); e.returnValue = ""; }
   });
+
+  // While a file goes up the page cannot be left by mistake: a note stays at the bottom of the screen,
+  // and the back button, links, other buttons (Sign out, the menu's pages) and other forms only show it.
+  function note(text) {
+    if (!banner) {
+      banner = document.createElement("div");
+      banner.setAttribute("role", "status");
+      banner.setAttribute("data-upload-banner", "");
+      banner.style.cssText = "position:fixed;left:0;right:0;bottom:0;z-index:2147483000;padding:12px 16px;" +
+        "background:#1e1b8f;color:#fff;font:600 15px/1.4 system-ui,sans-serif;text-align:center;" +
+        "box-shadow:0 -4px 16px rgba(0,0,0,.25)";
+      document.body.appendChild(banner);
+    }
+    banner.textContent = text;
+    banner.hidden = !text;
+  }
+  function warn() {
+    warned = Date.now();
+    note("Please wait: the file is still uploading. You can leave this page when it says \u201cUploaded\u201d.");
+    if (banner) {
+      banner.style.background = "#b45309";
+      setTimeout(function () { if (banner) banner.style.background = "#1e1b8f"; }, 4000);
+    }
+  }
+  function guard(on) {
+    if (on && !trapped && window.history && history.pushState) {
+      trapped = true;
+      history.pushState({ scoUpload: 1 }, "", location.href);   // the back button lands here first
+    }
+    if (!on) note("");
+  }
+  window.addEventListener("popstate", function () {
+    if (!running) return;
+    history.pushState({ scoUpload: 1 }, "", location.href);
+    warn();
+  });
+  document.addEventListener("click", function (e) {
+    if (!running) return;
+    var t = e.target && e.target.closest ? e.target.closest("a[href], button, input[type=submit], input[type=button], summary") : null;
+    if (!t || t.closest("[data-upload-banner]")) return;
+    if (t.tagName === "A" && (t.getAttribute("href") || "").charAt(0) === "#") return;   // a jump within the page is fine
+    e.preventDefault();
+    e.stopPropagation();
+    warn();
+  }, true);
+  document.addEventListener("submit", function (e) {
+    if (running) { e.preventDefault(); e.stopPropagation(); warn(); }
+  }, true);
   function stayAwake(on) {
     try {
       if (on && !wake && navigator.wakeLock) {
@@ -148,12 +219,13 @@
       return REMEMBER + action + ":" + file.name + ":" + file.size + ":" + (file.lastModified || 0);
     }
 
-    // Sends one part, again and again if the connection is lost (waits 1, 2, 4, 8… up to 30 s between tries).
+    // Sends one part. A lost or weak connection never stops the upload: the part is sent again and again
+    // (waits 1, 2, 4, 8… up to 20 s between tries, and goes on at once when the internet is back).
     async function sendPart(id, offset, end, file, onSent) {
-      var lastError = null;
-      for (var tries = 0; tries < PART_TRIES; tries++) {
+      var tries = 0, soft = 0;
+      for (;;) {
         if (navigator.onLine === false) {
-          say("The internet connection is off; the upload goes on by itself when it is back…");
+          say("The internet connection is off. The upload waits and goes on by itself when it is back – keep this page open.");
           await online();
         }
         var d = data({ upload: id, offset: String(offset), total: String(file.size) });
@@ -162,33 +234,54 @@
         try {
           res = await post(d, onSent);
         } catch (e) {
-          if (e.final || e.tooBig) throw e;
-          lastError = e;
+          if (e.final || e.tooBig || e.restart) throw e;
+          if (e.soft && ++soft >= SOFT_TRIES) { e.final = true; throw e; }
           if (onSent) onSent(0);
-          say("The connection was weak; sending a part again… (the upload goes on)");
-          await sleep(Math.min(30000, 1000 * Math.pow(2, tries)) + Math.random() * 500);
+          say("The connection is weak; a part is being sent again. The upload goes on by itself – keep this page open.");
+          await nap(Math.min(20000, 1000 * Math.pow(2, Math.min(tries++, 5))) + Math.random() * 500);
           continue;
         }
         if (res.ok) return res;
         throw problem(res.message || "The file could not be uploaded.", "final");
       }
-      throw problem("The upload stopped because the internet connection kept breaking. Press the button again: it carries on from " +
-                    "where it stopped." + (lastError && lastError.message ? " (" + lastError.message + ")" : ""));
     }
 
     // Asks the server which parts of an earlier, broken-off upload of this file are already in.
     async function resumeFrom(file) {
       var id = store(fileKey(file), null);
       if (!id) return null;
-      try {
-        var res = await post(data({ ask: "1", upload: id, total: String(file.size) }));
-        if (res.ok && res.upload === id) return res;
-      } catch (e) { /* cannot tell: start again */ }
+      for (var tries = 0; tries < 30; tries++) {
+        try {
+          var res = await post(data({ ask: "1", upload: id, total: String(file.size) }));
+          if (res.ok && res.upload === id) return res;
+          break;                                   // the server no longer has it: start again
+        } catch (e) {
+          if ((!e.retry && !e.soft) || (e.soft && tries >= SOFT_TRIES)) break;
+          await online();
+          await nap(Math.min(20000, 1000 * Math.pow(2, Math.min(tries, 5))));   // the connection: ask again
+        }
+      }
       store(fileKey(file), undefined);
       return null;
     }
 
+    // Uploads the file, and does not give up on the way: if the server lost the upload it starts again,
+    // and if a last answer went missing it carries on with the parts that are not in yet.
     async function upload(file) {
+      for (var round = 0; ; round++) {
+        try {
+          return await uploadOnce(file);
+        } catch (e) {
+          if (!(e.restart || e.again) || round >= AGAIN_TIMES) throw e;
+          if (e.restart) store(fileKey(file), undefined);
+          say(e.restart ? "The server lost the upload; it starts again by itself. Keep this page open…"
+                        : "Checking the parts that are in and sending the rest…");
+          await nap(2000);
+        }
+      }
+    }
+
+    async function uploadOnce(file) {
       var since = Date.now(), sent = 0, startedAt = 0, flying = {}, chunk = Math.min(biggest, START_BYTES);
       function progress() {
         var moving = 0;
@@ -280,11 +373,26 @@
       if (!done) {
         // Every part went, but the last answer was lost: ask once more.
         var check = await resumeFrom(file);
-        if (!check || !check.done) throw new Error("The upload did not finish. Press the button again: it carries on from where it stopped.");
+        if (!check) throw problem("The upload did not finish.", "restart");
+        if (!check.done) throw problem("The upload did not finish.", "again");
       }
       store(fileKey(file), undefined);
       return id;
     }
+
+    // An upload of this card that broke off earlier (the tab was closed, the phone stopped the browser)?
+    (function () {
+      try {
+        for (var i = 0; i < localStorage.length; i++) {
+          var k = localStorage.key(i), pre = REMEMBER + action + ":";
+          if (k && k.indexOf(pre) === 0) {
+            var name = k.slice(pre.length).replace(/:\d+:\d+$/, "");
+            say("The upload of \u201c" + name + "\u201d broke off. Choose the same file and press the button: it carries on from where it stopped.");
+            return;
+          }
+        }
+      } catch (e) { /* no storage: nothing to say */ }
+    })();
 
     input.addEventListener("change", function () {
       uploaded = false;
@@ -305,8 +413,14 @@
       if (input.accept.indexOf("pdf") !== -1 && !/\.pdf$/i.test(file.name)) { say("Please choose a PDF file.", true); return; }
       submit.disabled = true;
       input.disabled = true;
+      var label = submit.textContent;
+      submit.textContent = "Uploading… please wait";
       running++;
+      guard(true);
       stayAwake(true);
+      var mirror = setInterval(function () {
+        if (running && Date.now() - warned > 4000) note(status.textContent.replace(/ ?Please keep this page open\.?/, "") + " Do not close or leave this page.");
+      }, 1000);
       try {
         var id = await upload(file);
         form.elements.upload.value = id;
@@ -314,15 +428,20 @@
         uploaded = true;
         show(1, 1);
         say("Uploaded (" + size(file.size) + "). Saving…");
+        clearInterval(mirror);
         running--;
         stayAwake(false);
+        note("Uploaded. Saving…");
         input.disabled = false;
         input.value = "";                          // the file is on the server: the form only names it
         form.submit();
       } catch (err) {
+        clearInterval(mirror);
         running--;
         stayAwake(false);
+        guard(false);
         say(err.message, true);
+        submit.textContent = label;
         submit.disabled = false;
         input.disabled = false;
       }

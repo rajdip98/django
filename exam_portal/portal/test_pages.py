@@ -1071,6 +1071,16 @@ echo json_encode(['rows' => $rows, 'parts' => $parts, 'sql' => $out]);
         self.assertIn("admin_chunk_bytes(ADMIN_BIG_CHUNK_MAX)", shop)
         self.assertIn("admin_chunk_bytes(ADMIN_BIG_CHUNK_MAX)", (HTML_SITE / "admin-portal.php").read_text(encoding="utf-8"))
 
+    def test_admin_uploads_never_stop_half_way(self):
+        """Once started, an upload keeps trying until the file is in, and the page cannot be left meanwhile."""
+        js = (HTML_SITE / "assets" / "admin-shop.js").read_text(encoding="utf-8")
+        shop = (HTML_SITE / "admin-shop.php").read_text(encoding="utf-8")
+        self.assertNotIn("PART_TRIES", js)                       # no limit on tries for a lost connection
+        for needle in ('"restart"', "e.again", "function nap(ms)", 'addEventListener("popstate"', "history.pushState",
+                       "data-upload-banner", "still uploading", "broke off"):
+            self.assertIn(needle, js)
+        self.assertIn("'restart' => true", shop)
+
     def test_pages_never_wait_for_the_automatic_jobs(self):
         """The jobs start from tick.php after a page has loaded, and the chat widget loads after the page too."""
         layout = (HTML_SITE / "site-layout.php").read_text(encoding="utf-8")

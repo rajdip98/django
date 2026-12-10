@@ -76,11 +76,11 @@ function admin_shop_chunk() {
         touch("$dir/$upload.part");
         @chmod("$dir/$upload.part", 0600);
     } elseif (!preg_match('/^[a-f0-9]{20}$/', $upload)) {
-        admin_json(400, ['ok' => false, 'message' => 'The upload was interrupted. Please choose the file again.']);
+        admin_json(400, ['ok' => false, 'restart' => true, 'message' => 'The upload was interrupted. Please choose the file again.']);
     } elseif (is_file("$dir/$upload.done") && (int) filesize("$dir/$upload.done") === $total) {
         admin_json(200, ['ok' => true, 'upload' => $upload, 'have' => $total, 'done' => true]);   // a part sent again after the end
     } elseif (!is_file("$dir/$upload.part")) {
-        admin_json(400, ['ok' => false, 'message' => 'The upload was interrupted. Please choose the file again.']);
+        admin_json(400, ['ok' => false, 'restart' => true, 'message' => 'The upload was interrupted. Please choose the file again.']);
     }
     $part = "$dir/$upload.part";
     if ($total === 0) {
@@ -96,7 +96,7 @@ function admin_shop_chunk() {
     }
     $len = (int) filesize($f['tmp_name']);
     if ($offset < 0 || $len < 1 || $offset + $len > $total) {
-        admin_json(400, ['ok' => false, 'message' => 'A part of the file did not fit. Please choose the file again.']);
+        admin_json(400, ['ok' => false, 'restart' => true, 'message' => 'A part of the file did not fit. Please choose the file again.']);
     }
     $lock = @fopen("$dir/$upload.got", 'c+');
     if (!$lock || !flock($lock, LOCK_EX)) {
@@ -111,7 +111,7 @@ function admin_shop_chunk() {
     clearstatcache();
     if (!is_file($part)) {                                   // another copy of this part finished the file meanwhile
         $finish(is_file("$dir/$upload.done") ? 200 : 400, is_file("$dir/$upload.done") ? ['ok' => true, 'upload' => $upload, 'have' => $total, 'done' => true]
-                                                                : ['ok' => false, 'message' => 'The upload was interrupted. Please choose the file again.']);
+                                                                : ['ok' => false, 'restart' => true, 'message' => 'The upload was interrupted. Please choose the file again.']);
     }
     $got = [];
     foreach (preg_split('/\n/', (string) stream_get_contents($lock), -1, PREG_SPLIT_NO_EMPTY) as $line) {
@@ -121,7 +121,7 @@ function admin_shop_chunk() {
     if (!isset($got[$offset])) {
         foreach ($got as $o => $l) {
             if ($offset < $o + $l && $o < $offset + $len) {
-                $finish(400, ['ok' => false, 'message' => 'A part of the file did not fit. Please choose the file again.']);
+                $finish(400, ['ok' => false, 'restart' => true, 'message' => 'A part of the file did not fit. Please choose the file again.']);
             }
         }
         $in = fopen($f['tmp_name'], 'rb');
@@ -137,7 +137,7 @@ function admin_shop_chunk() {
         fflush($lock);
         $got[$offset] = $len;
     } elseif ($got[$offset] !== $len) {
-        $finish(400, ['ok' => false, 'message' => 'A part of the file did not fit. Please choose the file again.']);
+        $finish(400, ['ok' => false, 'restart' => true, 'message' => 'A part of the file did not fit. Please choose the file again.']);
     }
     $have = array_sum($got);
     $done = $have >= $total;
