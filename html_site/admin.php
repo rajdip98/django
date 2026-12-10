@@ -50,6 +50,7 @@ function admin_https() {
 
 function admin_session_start() {
     session_name('sco_admin');
+    site_session_cookie_check('sco_admin');
     session_set_cookie_params(['lifetime' => 0, 'path' => '/', 'secure' => admin_https(), 'httponly' => true,
                                'samesite' => 'Lax']);
     session_start();

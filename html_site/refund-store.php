@@ -212,10 +212,10 @@ function refund_auto($settings, $order, $reason, $message, $note = '', $by = 'Th
 
 /* The admin paid a refund back by hand (status 'manual' or 'requested'): the order is refunded and locked, and the buyer told. */
 function refund_manual_done($settings, $refund, $note, $by) {
-    $order = shop_order($refund['order_id']);
     if (!$refund || !in_array($refund['status'], ['manual', 'requested', 'waiting'], true)) {
         return [false, 'That refund is not waiting any more.'];
     }
+    $order = shop_order($refund['order_id']);
     if ($refund['reason'] !== 'duplicate') {
         if (!$order || $order['status'] !== 'approved') {
             return [false, 'Only an approved order can be refunded.'];

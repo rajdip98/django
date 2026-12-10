@@ -36,11 +36,20 @@ function site_security_headers() {
            "img-src 'self' data:; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
 }
 
+/* A session cookie that PHP would refuse (forged, too long, odd characters, a list) is dropped, so a new session
+   starts quietly instead of PHP writing a warning for every such request. */
+function site_session_cookie_check($name) {
+    if (isset($_COOKIE[$name]) && (!is_string($_COOKIE[$name]) || !preg_match('/^[A-Za-z0-9,-]{16,128}$/', $_COOKIE[$name]))) {
+        unset($_COOKIE[$name]);
+    }
+}
+
 function student_session_start() {
     if (session_status() === PHP_SESSION_ACTIVE) {
         return;
     }
     session_name('sco_student');
+    site_session_cookie_check('sco_student');
     session_set_cookie_params(['lifetime' => 0, 'path' => '/', 'secure' => site_https(), 'httponly' => true,
                                'samesite' => 'Lax']);
     session_start();

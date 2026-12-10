@@ -1081,6 +1081,19 @@ echo json_encode(['rows' => $rows, 'parts' => $parts, 'sql' => $out]);
             self.assertIn(needle, js)
         self.assertIn("'restart' => true", shop)
 
+    def test_attack_round_fixes(self):
+        """A forged session cookie starts a new session quietly; a missing refund is refused before it is read; HSTS on https."""
+        layout = (HTML_SITE / "site-layout.php").read_text(encoding="utf-8")
+        self.assertIn("function site_session_cookie_check($name)", layout)
+        self.assertIn("site_session_cookie_check('sco_student');", layout)
+        self.assertIn("site_session_cookie_check('sco_admin');", (HTML_SITE / "admin.php").read_text(encoding="utf-8"))
+        self.assertIn("site_session_cookie_check('sco_parent');", (HTML_SITE / "parent.php").read_text(encoding="utf-8"))
+        refund = (HTML_SITE / "refund-store.php").read_text(encoding="utf-8")
+        start = refund.index("function refund_manual_done(")
+        body = refund[start:start + 400]
+        self.assertLess(body.index("if (!$refund"), body.index("shop_order($refund['order_id'])"))
+        self.assertIn("Strict-Transport-Security", (HTML_SITE / ".htaccess").read_text(encoding="utf-8"))
+
     def test_pages_never_wait_for_the_automatic_jobs(self):
         """The jobs start from tick.php after a page has loaded, and the chat widget loads after the page too."""
         layout = (HTML_SITE / "site-layout.php").read_text(encoding="utf-8")

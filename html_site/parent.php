@@ -15,6 +15,7 @@ function parent_session_start() {
         return;
     }
     session_name('sco_parent');
+    site_session_cookie_check('sco_parent');
     session_set_cookie_params(['lifetime' => 0, 'path' => '/', 'secure' => site_https(), 'httponly' => true, 'samesite' => 'Lax']);
     session_start();
     if (!empty($_SESSION['parent']) && time() - ($_SESSION['seen'] ?? 0) > PARENT_IDLE_SECONDS) {
