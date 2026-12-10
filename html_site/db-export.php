@@ -115,6 +115,11 @@ function db_export_notes() {
             'amount_paise' => 'Paise added (+) or taken (−)', 'balance_paise' => 'What the wallet had after it',
             'kind' => 'topup, purchase, refund, reversal, bonus or adjust', 'ref' => 'The order (site_orders.id), if any',
             'created_by' => 'student, admin, ai, online, or the email of the teacher who did it']],
+        'site_slides' => ['The home page\'s sliders (Admin → Settings → Home page sliders).', [
+            'kind' => 'hero (a big slide at the top) or feature (a card in the features slider)',
+            'category' => 'exam, notice, notes, pdf, ebook, video or other', 'link' => 'Where its button goes',
+            'icon' => 'An emoji for a feature card', 'image' => 'The picture\'s name in the private shop/slides folder',
+            'published' => '1 = shown on the home page']],
         'site_refunds' => ['Money given back for an order (Shop → Refunds & returns), asked for by the student or done by the admin or by itself.', [
             'id' => 'The time it was made (microseconds, in hex) and random letters', 'order_id' => 'site_orders.id',
             'reason' => 'exam_cancelled, download, duplicate, admin or other', 'message' => 'What the student wrote, or why it was made',

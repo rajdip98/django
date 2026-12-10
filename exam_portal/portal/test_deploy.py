@@ -215,6 +215,20 @@ class CpanelPackageTests(TestCase):
         self.assertIn("student2_exam_portal", files["CPANEL-SETUP.txt"])
         self.assertNotIn("db_name", self.build()["public_html/contact-settings.php"])  # a database file until then
 
+    def test_super_admin_from_environment(self):
+        """SUPER_ADMIN_PASSWORD and SUPER_ADMIN_EMAIL go into contact-settings.php as a fingerprint, never as text."""
+        import hashlib
+        import re as re_
+        from unittest import mock
+        with mock.patch.dict(os.environ, {"SUPER_ADMIN_PASSWORD": "Super-test-pass-9", "SUPER_ADMIN_EMAIL": "boss@example.com"}):
+            php = self.build()["public_html/contact-settings.php"]
+        self.assertNotIn("Super-test-pass-9", php)
+        self.assertIn("\"super_email\" => 'boss@example.com'", php)
+        salt = re_.search(r'"super_salt" => \'([0-9a-f]+)\'', php).group(1)
+        self.assertIn(hashlib.sha256((salt + "Super-test-pass-9").encode()).hexdigest(), php)
+        with mock.patch.dict(os.environ, {"SUPER_ADMIN_PASSWORD": "", "SUPER_ADMIN_EMAIL": ""}):
+            self.assertNotIn("super_", self.build()["public_html/contact-settings.php"])   # set up later in the admin
+
     def test_env_file_is_read_by_settings(self):
         """The .env written by the package parses as the settings expect (quotes, #, spaces)."""
         import tempfile

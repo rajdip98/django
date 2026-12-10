@@ -1,6 +1,6 @@
 -- =====================================================================================
 -- Student Cart Online (studentcartonline.in) – the website's database "student2_exam_portal"
--- MySQL / MariaDB, schema version 14, no data yet.
+-- MySQL / MariaDB, schema version 15, no data yet.
 -- =====================================================================================
 -- Made by html_site/db-export.php from html_site/site-db.php; write it again after changing the tables.
 --
@@ -31,6 +31,7 @@
 --   site_wallets         The wallet (Admin → Wallet): what each student has in it.
 --   site_wallet_tx       Every change to a wallet: money added, spent, given back or changed by the admin.
 --   site_refunds         Money given back for an order (Shop → Refunds & returns), asked for by the student or done by the admin or by itself.
+--   site_slides          The home page's sliders (Admin → Settings → Home page sliders).
 --   site_auto_log        What the AI automation did by itself (Admin → AI Automation → Activity).
 --   site_feedback        The AI's feedback for a student on a finished exam (shown with the result).
 --   site_signins         The admin's sign-in history: passwords, emailed codes, trusted browsers and security changes (Settings → Security).
@@ -62,7 +63,7 @@ CREATE TABLE IF NOT EXISTS `site_meta` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='The database''s own notes: its version (schema), when it was made, the next exam number.';
 
 INSERT IGNORE INTO `site_meta` (`name`, `value`) VALUES
-('schema', '14');
+('schema', '15');
 
 -- -------------------------------------------------------------------------------------
 -- site_students: Student accounts (register.php). Students log in with their email and password.
@@ -382,6 +383,26 @@ CREATE TABLE IF NOT EXISTS `site_refunds` (
   KEY `site_refunds_order` (`order_id`),
   KEY `site_refunds_status` (`status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Money given back for an order (Shop → Refunds & returns), asked for by the student or done by the admin or by itself.';
+
+-- -------------------------------------------------------------------------------------
+-- site_slides: The home page's sliders (Admin → Settings → Home page sliders).
+-- -------------------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `site_slides` (
+  `id` CHAR(20) NOT NULL,
+  `kind` VARCHAR(10) NOT NULL COMMENT 'hero (a big slide at the top) or feature (a card in the features slider)',
+  `category` VARCHAR(12) NOT NULL COMMENT 'exam, notice, notes, pdf, ebook, video or other',
+  `title` VARCHAR(200) NOT NULL,
+  `body` VARCHAR(1000) NOT NULL,
+  `link` VARCHAR(300) NOT NULL COMMENT 'Where its button goes',
+  `button` VARCHAR(60) NOT NULL,
+  `icon` VARCHAR(16) NOT NULL COMMENT 'An emoji for a feature card',
+  `image` VARCHAR(64) NOT NULL COMMENT 'The picture''s name in the private shop/slides folder',
+  `sort_order` INTEGER NOT NULL,
+  `published` SMALLINT NOT NULL COMMENT '1 = shown on the home page',
+  `created_at` DATETIME NOT NULL,
+  PRIMARY KEY (`id`),
+  KEY `site_slides_kind` (`kind`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='The home page''s sliders (Admin → Settings → Home page sliders).';
 
 -- -------------------------------------------------------------------------------------
 -- site_auto_log: What the AI automation did by itself (Admin → AI Automation → Activity).

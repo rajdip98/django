@@ -15,7 +15,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-title" content="Student Cart">
-  <link rel="stylesheet" href="assets/style.css?v=20271210">
+  <link rel="stylesheet" href="assets/style.css?v=20271211">
   <style>
     /* Home page design (this page only). Menu and footer keep the site's own style. */
     .ex { --ink:#0d1033; --ind:#22248f; --ind2:#3b3fd8; --sun:#ffc94d; --org:#ff8a1f; --ok:#14a06a; --bad:#e5484d; --soft:#f4f5ff; --line:#e3e6f2; --mut:#5f6480; }
@@ -198,6 +198,30 @@
       .ex-fair li { white-space:normal; }
     }
     @media (prefers-reduced-motion: reduce) { .ex-chip, .ex-live { animation:none; } .ex-card, .ex-cat, .ex-btn { transition:none; } }
+    /* sliders: hero slides (Admin → Settings → Home page sliders) and the features slider */
+    .ex-slides { display:grid; position:relative; z-index:1; }
+    .ex-slide { grid-area:1 / 1; transition:opacity .6s ease, visibility .6s; }
+    .ex-slide:not(.is-on) { opacity:0; visibility:hidden; pointer-events:none; }
+    .ex-hero .ex-slide-h { color:#fff; font-size:clamp(2rem, 1rem + 3.4vw, 3.4rem); line-height:1.08; margin:1.1rem 0 1rem; font-weight:800; overflow-wrap:anywhere; }
+    .ex-slide-pic { margin:0; border-radius:24px; overflow:hidden; aspect-ratio:16 / 9; background:#ffffff14; border:1px solid #ffffff2e; box-shadow:0 30px 60px #0006; }
+    .ex-slide-pic img { width:100%; height:100%; object-fit:cover; display:block; }
+    .ex-slide-art { aspect-ratio:16 / 9; display:grid; place-items:center; font-size:clamp(4rem, 10vw, 7.5rem); border-radius:24px; background:linear-gradient(135deg, #ffffff26, #ffffff08); border:1px solid #ffffff2e; }
+    .ex-slider-ctl { position:relative; z-index:2; display:flex; align-items:center; justify-content:center; gap:.9rem; margin-top:clamp(1.4rem, 3vw, 2.2rem); }
+    .ex-slider-ctl .ex-arrow { width:2.7rem; height:2.7rem; border-radius:50%; border:1px solid #ffffff55; background:#ffffff1a; color:#fff; font-size:1.05rem; cursor:pointer; }
+    .ex-slider-ctl .ex-arrow:hover, .ex-slider-ctl .ex-arrow:focus-visible { background:#ffffff33; }
+    .ex-dots { display:flex; flex-wrap:wrap; justify-content:center; gap:.45rem; }
+    .ex-dots button { width:.72rem; height:.72rem; border-radius:999px; border:0; padding:0; background:#ffffff59; cursor:pointer; transition:width .3s, background .3s; }
+    .ex-dots button[aria-current="true"] { width:1.9rem; background:#ffc94d; }
+    .ex-grid.ex-carousel { display:flex; overflow-x:auto; scroll-snap-type:x mandatory; scroll-behavior:smooth; padding:.5rem .2rem 1rem; scrollbar-width:none; }
+    .ex-grid.ex-carousel::-webkit-scrollbar { display:none; }
+    .ex-carousel > .ex-card { flex:0 0 calc((100% - 3.3rem) / 4); scroll-snap-align:start; }
+    .ex-card .i img { width:100%; height:100%; object-fit:cover; border-radius:inherit; }
+    .ex-car-ctl { display:flex; justify-content:center; gap:.7rem; margin-top:.6rem; }
+    .ex-car-ctl button { width:2.6rem; height:2.6rem; border-radius:50%; border:1px solid var(--line); background:#fff; color:#22248f; font-size:1rem; cursor:pointer; box-shadow:0 6px 18px #1418461a; }
+    .ex-car-ctl button:hover, .ex-car-ctl button:focus-visible { background:#eef0ff; }
+    @media (max-width: 1020px) { .ex-carousel > .ex-card { flex-basis:calc((100% - 1.1rem) / 2); } }
+    @media (max-width: 640px) { .ex-carousel > .ex-card { flex-basis:86%; } }
+    @media (prefers-reduced-motion: reduce) { .ex-slide, .ex-dots button { transition:none; } .ex-grid.ex-carousel { scroll-behavior:auto; } }
   </style>
 </head>
 <body>
@@ -221,8 +245,9 @@
   </header>
 
   <main id="main" class="ex">
-    <section class="ex-hero">
-      <div class="ex-wrap ex-hero-grid">
+    <section class="ex-hero" data-hero-slider aria-roledescription="carousel" aria-label="Highlights">
+      <div class="ex-slides">
+      <div class="ex-wrap ex-hero-grid ex-slide is-on" role="group" aria-roledescription="slide" aria-label="Welcome">
         <div>
           <span class="ex-badge"><span class="ex-live" aria-hidden="true"></span> Online exam portal for every student</span>
           <h1>Online exams that feel like <em>the real exam hall.</em></h1>
@@ -277,6 +302,7 @@
           <div class="ex-chip ex-chip1" aria-hidden="true"><span class="i c-green">🎯</span><span><strong>18 / 20</strong><small>Passed · 90%</small></span></div>
           <div class="ex-chip ex-chip2" aria-hidden="true"><span class="i c-sun">🏅</span><span><strong>Certificate</strong><small>Ready to download</small></span></div>
         </div>
+      </div>
       </div>
     </section>
 
@@ -421,7 +447,7 @@
           <h2 class="ex-h2">Run your whole exam work in one place</h2>
           <p class="ex-sub">From the first question to the last report – for coaching centres, schools and teachers.</p>
         </div>
-        <div class="ex-grid">
+        <div class="ex-grid" data-feature-slider aria-label="Features" tabindex="0">
           <div class="ex-card"><div class="i c-orange c-org" aria-hidden="true">📥</div><h3>Import questions</h3><p>Type, paste a question paper, or upload a PDF and let the AI copy every question.</p></div>
           <div class="ex-card"><div class="i c-green" aria-hidden="true">🏫</div><h3>Classes &amp; groups</h3><p>Students by class, section and subject; exams for one group only.</p></div>
           <div class="ex-card"><div class="i c-blue" aria-hidden="true">📈</div><h3>Six reports</h3><p>By exam, student, class, question, group and day – print or export to Excel.</p></div>
@@ -493,7 +519,7 @@
     </div>
   </footer>
 
-  <script src="assets/site.js?v=20271210"></script>
+  <script src="assets/site.js?v=20271211"></script>
   <script src="https://chat.studentcartonline.in/widget.js" data-position="bottom-right" data-label="Ask us" data-color="#3b3fd8" defer></script>
 </body>
 </html>

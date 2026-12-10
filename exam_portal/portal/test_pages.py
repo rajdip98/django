@@ -285,6 +285,7 @@ class HtmlSiteTests(TestCase):
                      "pay-store.php", "admin-pay.php", "auto-store.php", "admin-auto.php", "auto-state.json",
                      "phonepe-store.php", "refund-store.php", "phonepe-token.json", "paycheck-state.json", "paycheck.lock",
                      "security-store.php", "admin-security.php", "security.key", "security.lock", "security-limits.json",
+                     "slides-store.php", "admin-slides.php", "admin-super.php",
                      "student2_exam_portal-2026-12-05-101500.sql"):
             self.assertRegex(name, denied)
         for name in ("payment-webhook.php", "cron.php", "order.php", "student.php"):    # Razorpay and the hosting's cron call these
@@ -628,7 +629,7 @@ class HtmlSiteTests(TestCase):
         self.assertEqual(data["alias"], [True, True, True, False])
         self.assertEqual(data["choice"], {"board": "TBSE", "class_level": "", "subject": "Science", "chapter": ""})
         self.assertEqual(data["emails"], ["the exam", "the download"])
-        self.assertEqual(data["upgrade"], ["14", 0, 3])
+        self.assertEqual(data["upgrade"], ["15", 0, 3])
 
     def test_no_locked_aggregates(self):
         """PostgreSQL refuses SELECT MAX(…) … FOR UPDATE (making a group failed there): lock a row, not an aggregate."""
@@ -970,7 +971,7 @@ echo json_encode(['rows' => $rows, 'parts' => $parts, 'sql' => $out]);
         self.assertEqual(data["plain"], "For an outstanding performance in Light, Science, scoring 96%. Keep learning and keep shining!")
         self.assertEqual(data["noai"], "no AI key")
         self.assertEqual(data["render2"], [True, True, True, True, True, True, True])   # logo, class, details; the grade only on older ones
-        self.assertEqual(data["upgrade"], ["14", True, True, 1, ""])
+        self.assertEqual(data["upgrade"], ["15", True, True, 1, ""])
         self.assertTrue((HTML_SITE / "assets" / "cert-logo.webp").read_bytes()[8:12] == b"WEBP")
 
     @skipUnless(shutil.which("php"), "PHP is not installed")
@@ -1480,7 +1481,7 @@ echo json_encode($out);
         self.assertEqual(data["others"], [None, 1, 1])
         self.assertEqual(data["remove"], [True, False, 0])           # sold: hidden, not deleted
         self.assertEqual(data["remove2"], ["“Unsold” was removed.", None, "This item is not on sale.", 0])
-        self.assertEqual(data["upgrade"], ["14", 0, 0])
+        self.assertEqual(data["upgrade"], ["15", 0, 0])
 
     @skipUnless(shutil.which("php"), "PHP is not installed")
     def test_payments_approved_by_the_ai_only_when_every_check_passes(self):
@@ -2078,14 +2079,16 @@ class ProjectHtaccessTests(TestCase):
                                                     "school-store.php", "admin-school.php", "portal-store.php", "admin-portal.php",
                                                     "pay-store.php", "admin-pay.php", "auto-store.php", "admin-auto.php",
                                                     "phonepe-store.php", "refund-store.php",
-                                                    "security-store.php", "admin-security.php"}]
+                                                    "security-store.php", "admin-security.php",
+                                                    "slides-store.php", "admin-slides.php", "admin-super.php"}]
         self.assertIn("index.html", public)
         for name in ("payment-webhook.php", "cron.php"):
             self.assertIn(name, public)
         denied = re.search(r'<FilesMatch "(.+)">', self.text).group(1)
         for name in ("pay-store.php", "admin-pay.php", "auto-store.php", "admin-auto.php", "portal-store.php", "admin-portal.php",
                      "phonepe-store.php", "refund-store.php",
-                     "security-store.php", "admin-security.php", "security.key", "security.lock"):
+                     "security-store.php", "admin-security.php", "security.key", "security.lock",
+                     "slides-store.php", "admin-slides.php", "admin-super.php"):
             self.assertRegex(name, denied)
         for path in public:
             self.assertRegex(path, rf"^({pattern})$")

@@ -1001,3 +1001,197 @@ var SITE = {
       });
     });
 })();
+
+// The home page's sliders (index.html). Hero: the welcome slide, then the admin's slides and the
+// newest exam, notice, notes, PDF, e-book and video course (slides.php; Admin → Settings → Home page
+// sliders), with arrows, dots, swiping and autoplay that stops while the visitor points at it or uses
+// it. Features: the cards slide sideways, by themselves and with arrows; the admin's own cards replace
+// the standard ones. Without slides.php (or with nothing in it) the page stays as it is.
+(function () {
+  var hero = document.querySelector("[data-hero-slider]");
+  var feat = document.querySelector("[data-feature-slider]");
+  if (!hero && !feat) return;
+  var still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null && text !== "") e.textContent = text;
+    return e;
+  }
+  function safeLink(u) {
+    u = String(u || "");
+    return /^(https:\/\/|[a-z0-9#][a-z0-9._\/#?=&%+-]*$)/i.test(u) && !/^(javascript|data|vbscript):/i.test(u) ? u : "";
+  }
+  var ART = { exam: "📝", notice: "📢", notes: "📒", pdf: "📄", ebook: "📚", video: "🎬", other: "✨" };
+
+  function heroSlide(s) {
+    var slide = el("div", "ex-wrap ex-hero-grid ex-slide");
+    slide.setAttribute("role", "group");
+    slide.setAttribute("aria-roledescription", "slide");
+    slide.setAttribute("aria-label", s.title || "Slide");
+    var text = el("div");
+    var badge = el("span", "ex-badge", s.category_text || "");
+    if (s.category_text) text.appendChild(badge);
+    text.appendChild(el("h2", "ex-slide-h", s.title));
+    if (s.body) text.appendChild(el("p", "ex-lead", s.body));
+    var link = safeLink(s.link);
+    if (link) {
+      var btns = el("div", "ex-btns");
+      var a = el("a", "ex-btn ex-btn-sun", (s.button || "Open") + " →");
+      a.href = link;
+      if (/^https:/i.test(link)) { a.target = "_blank"; a.rel = "noopener"; }
+      btns.appendChild(a);
+      text.appendChild(btns);
+    }
+    slide.appendChild(text);
+    var img = safeLink(s.image);
+    if (img) {
+      var fig = el("figure", "ex-slide-pic");
+      var im = el("img");
+      im.src = img; im.alt = ""; im.loading = "lazy"; im.decoding = "async";
+      fig.appendChild(im);
+      slide.appendChild(fig);
+    } else {
+      var art = el("div", "ex-slide-art", ART[s.category] || ART.other);
+      art.setAttribute("aria-hidden", "true");
+      slide.appendChild(art);
+    }
+    return slide;
+  }
+
+  function startHero(list) {
+    var box = hero.querySelector(".ex-slides");
+    if (!box || !list.length) return;
+    list.forEach(function (s) { if (s && s.title) box.appendChild(heroSlide(s)); });
+    var slides = box.querySelectorAll(".ex-slide");
+    if (slides.length < 2) return;
+    var at = 0, timer = null, held = false;
+    var ctl = el("div", "ex-wrap ex-slider-ctl");
+    var prev = el("button", "ex-arrow", "◀"), next = el("button", "ex-arrow", "▶");
+    prev.type = next.type = "button";
+    prev.setAttribute("aria-label", "Previous slide");
+    next.setAttribute("aria-label", "Next slide");
+    var dots = el("div", "ex-dots");
+    slides.forEach(function (s, i) {
+      var d = el("button");
+      d.type = "button";
+      d.setAttribute("aria-label", "Slide " + (i + 1) + " of " + slides.length);
+      d.addEventListener("click", function () { go(i); stop(); });
+      dots.appendChild(d);
+    });
+    ctl.appendChild(prev); ctl.appendChild(dots); ctl.appendChild(next);
+    hero.appendChild(ctl);
+    function go(i) {
+      at = (i + slides.length) % slides.length;
+      slides.forEach(function (s, j) {
+        var on = j === at;
+        s.classList.toggle("is-on", on);
+        s.setAttribute("aria-hidden", on ? "false" : "true");
+        if ("inert" in s) s.inert = !on;
+      });
+      dots.querySelectorAll("button").forEach(function (d, j) { d.setAttribute("aria-current", j === at ? "true" : "false"); });
+    }
+    function play() {
+      if (still || held || timer) return;
+      timer = setInterval(function () { if (!document.hidden) go(at + 1); }, 6500);
+    }
+    function stop() { if (timer) { clearInterval(timer); timer = null; } }
+    prev.addEventListener("click", function () { go(at - 1); stop(); held = true; });
+    next.addEventListener("click", function () { go(at + 1); stop(); held = true; });
+    hero.addEventListener("mouseenter", stop);
+    hero.addEventListener("mouseleave", play);
+    hero.addEventListener("focusin", stop);
+    var x0 = null;
+    hero.addEventListener("touchstart", function (e) { x0 = e.touches[0].clientX; stop(); }, { passive: true });
+    hero.addEventListener("touchend", function (e) {
+      if (x0 === null) return;
+      var dx = e.changedTouches[0].clientX - x0;
+      x0 = null;
+      if (Math.abs(dx) > 45) { go(at + (dx < 0 ? 1 : -1)); held = true; }
+    }, { passive: true });
+    hero.addEventListener("keydown", function (e) {
+      if (e.key === "ArrowRight") { go(at + 1); stop(); held = true; }
+      else if (e.key === "ArrowLeft") { go(at - 1); stop(); held = true; }
+    });
+    go(0);
+    play();
+  }
+
+  var COLORS = ["c-blue", "c-green", "c-sun", "c-org", "c-purple", "c-pink"];
+  function startFeatures(list) {
+    if (!feat) return;
+    if (list.length) {
+      feat.textContent = "";
+      list.forEach(function (f, i) {
+        if (!f || !f.title) return;
+        var card = el("div", "ex-card");
+        var icon = el("div", "i " + COLORS[i % COLORS.length]);
+        icon.setAttribute("aria-hidden", "true");
+        var img = safeLink(f.image);
+        if (img) { var im = el("img"); im.src = img; im.alt = ""; im.loading = "lazy"; icon.appendChild(im); }
+        else icon.textContent = f.icon || ART.other;
+        card.appendChild(icon);
+        var h = el("h3", "", f.title);
+        var link = safeLink(f.link);
+        if (link) { h.textContent = ""; var a = el("a", "", f.title); a.href = link; h.appendChild(a); }
+        card.appendChild(h);
+        if (f.body) card.appendChild(el("p", "", f.body));
+        feat.appendChild(card);
+      });
+    }
+    var cards = feat.children;
+    if (cards.length < 2) return;
+    feat.classList.add("ex-carousel");
+    var ctl = el("div", "ex-car-ctl");
+    var prev = el("button", "", "◀"), next = el("button", "", "▶");
+    prev.type = next.type = "button";
+    prev.setAttribute("aria-label", "Previous features");
+    next.setAttribute("aria-label", "Next features");
+    ctl.appendChild(prev); ctl.appendChild(next);
+    feat.parentNode.insertBefore(ctl, feat.nextSibling);
+    var timer = null, held = false;
+    function step() { return cards[0].getBoundingClientRect().width + 17.6; }
+    function move(dir) {
+      var max = feat.scrollWidth - feat.clientWidth - 4;
+      if (dir > 0 && feat.scrollLeft >= max) feat.scrollTo({ left: 0 });
+      else if (dir < 0 && feat.scrollLeft <= 4) feat.scrollTo({ left: feat.scrollWidth });
+      else feat.scrollBy({ left: dir * step() });
+    }
+    function play() {
+      if (still || held || timer) return;
+      timer = setInterval(function () { if (!document.hidden) move(1); }, 3800);
+    }
+    function stop() { if (timer) { clearInterval(timer); timer = null; } }
+    prev.addEventListener("click", function () { move(-1); stop(); held = true; });
+    next.addEventListener("click", function () { move(1); stop(); held = true; });
+    [feat, ctl].forEach(function (n) {
+      n.addEventListener("mouseenter", stop);
+      n.addEventListener("mouseleave", play);
+      n.addEventListener("focusin", stop);
+    });
+    feat.addEventListener("touchstart", function () { stop(); held = true; }, { passive: true });
+    feat.addEventListener("keydown", function (e) {
+      if (e.key === "ArrowRight") { e.preventDefault(); move(1); stop(); held = true; }
+      else if (e.key === "ArrowLeft") { e.preventDefault(); move(-1); stop(); held = true; }
+    });
+    if ("IntersectionObserver" in window) {
+      new IntersectionObserver(function (seen) {
+        if (seen[0].isIntersecting) play(); else stop();
+      }).observe(feat);
+    } else play();
+  }
+
+  var done = false;
+  function run(data) {
+    if (done) return;
+    done = true;
+    data = data || {};
+    if (hero) startHero(Array.isArray(data.hero) ? data.hero : []);
+    startFeatures(Array.isArray(data.features) ? data.features : []);
+  }
+  if (!window.fetch) { run(null); return; }
+  fetch("slides.php", { credentials: "same-origin", headers: { Accept: "application/json" } })
+    .then(function (r) { return r.ok && /json/.test(r.headers.get("Content-Type") || "") ? r.json() : null; })
+    .then(run, function () { run(null); });
+})();

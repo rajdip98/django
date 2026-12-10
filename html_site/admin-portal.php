@@ -130,7 +130,10 @@ function admin_menu() {
             $i('Auto transaction check', ['view' => 'autocheck'], 'owner'),
             $i('Refunds & returns', ['view' => 'refunds'], 'owner'),
         ], false],
-        ['AI Automation', '🤖', ['view' => 'automation'], 'owner', [], false],
+        ['AI Assistant', '🤖', null, null, [
+            $i('AI keys (Gemini / Claude)', ['view' => 'settings', '#' => 'ai'], 'owner'),
+            $i('AI Automation', ['view' => 'automation'], 'owner'),
+        ], false],
         ['Administrator', '🛡️', null, null, [
             $i('Student Group', ['view' => 'school', '#' => 'groups'], 'owner'),
             $i('Certificate Template', ['view' => 'certificates', '#' => 'design'], 'owner'),
@@ -145,6 +148,7 @@ function admin_menu() {
         ], false],
         ['Settings', '⚙️', null, null, [
             $i('General Settings', ['view' => 'settings'], 'owner'),
+            $i('Home page sliders', ['view' => 'sliders'], 'owner'),
             $i('Payment Settings', ['view' => 'shop', '#' => 'payment'], 'owner'),
             $i('Online Payment Settings', ['view' => 'gateway', '#' => 'keys'], 'owner'),
             $i('PhonePe Settings', ['view' => 'phonepe', '#' => 'keys'], 'owner'),
@@ -1567,6 +1571,11 @@ function admin_portal_page_me($csrf, $settings, $form) {
     $staff = $GLOBALS['admin_staff'] ?? null;
     ?>
         <div class="grid grid-2 admin-section-first">
+          <?php if (!$staff): ?>
+          <div class="card" id="password">
+<?= admin_super_card($csrf, $settings, 'me') ?>
+          </div>
+          <?php else: ?>
           <div class="card">
             <h2>Change my password</h2>
             <form method="post" action="admin.php">
@@ -1574,9 +1583,10 @@ function admin_portal_page_me($csrf, $settings, $form) {
               <div class="field"><label for="me-cur">Current password</label><input type="password" id="me-cur" name="current" required autocomplete="current-password"></div>
               <div class="field"><label for="me-new">New password (at least 8 characters)</label><input type="password" id="me-new" name="new" required minlength="8" autocomplete="new-password"></div>
               <div class="field"><label for="me-conf">New password again</label><input type="password" id="me-conf" name="confirm" required minlength="8" autocomplete="new-password"></div>
-              <button class="btn btn-primary" name="action" value="<?= $staff ? 'me_password' : 'change_password' ?>">Change password</button>
+              <button class="btn btn-primary" name="action" value="me_password">Change password</button>
             </form>
           </div>
+          <?php endif; ?>
           <div class="card">
             <h2><?= $staff ? h($staff['name']) : 'Main admin' ?></h2>
             <?php if ($staff): ?>

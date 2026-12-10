@@ -213,7 +213,8 @@ function admin_auto_render($view, $csrf, $settings) {
             <button class="btn btn-primary btn-sm" name="action" value="addon_switch">Turn it on</button></form>
         </div>
         <?php endif; ?>
-        <?php if (!$aiReady): ?><p class="notice notice-info admin-alert">Add a free Google Gemini key (or a Claude key) in <a href="admin.php?view=settings">Settings</a>: the feedback, replies, daily advice and the assistant need it. The other jobs work without one.</p><?php endif; ?>
+        <?php if (!$aiReady): ?><p class="notice notice-info admin-alert">Add a free Google Gemini key (or a Claude key) in <a href="admin.php?view=settings#ai">AI Assistant → AI keys</a>: the feedback, replies, daily advice and the assistant need it. The other jobs work without one.</p>
+        <?php elseif (($resting = ai_resting($settings)) !== ''): ?><p class="notice notice-info admin-alert">The AI is not answering just now (<?= h(text_cut($resting, 160)) ?>). Add credit, or add a free Google Gemini key in <a href="admin.php?view=settings#ai">AI Assistant → AI keys</a>: the jobs go on by themselves.</p><?php endif; ?>
 
         <div class="grid grid-4 admin-stats">
           <div class="card stat"><span class="admin-num"><?= $on ? '<span class="tag tag-green">On</span>' : '<span class="tag tag-orange">Off</span>' ?></span>AI automation</div>

@@ -55,7 +55,7 @@ const SHOP_PHONE_TZ = 'Asia/Kolkata';            // the time printed on Indian U
 /* A private folder for the shop: files/ (the items), shots/ (payment screenshots), qr/ (the UPI QR code), covers/ (items' cover photos). */
 function shop_dir($sub) {
     $base = contact_storage_dir();
-    if (!$base || !in_array($sub, ['files', 'shots', 'qr', 'parts', 'covers'], true)) {
+    if (!$base || !in_array($sub, ['files', 'shots', 'qr', 'parts', 'covers', 'slides'], true)) {
         return null;
     }
     $dir = "$base/shop/$sub";

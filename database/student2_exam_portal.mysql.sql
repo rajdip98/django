@@ -290,6 +290,23 @@ CREATE TABLE IF NOT EXISTS site_refunds (
   KEY site_refunds_status (status)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS site_slides (
+  id CHAR(20) NOT NULL,
+  kind VARCHAR(10) NOT NULL,
+  category VARCHAR(12) NOT NULL,
+  title VARCHAR(200) NOT NULL,
+  body VARCHAR(1000) NOT NULL,
+  link VARCHAR(300) NOT NULL,
+  button VARCHAR(60) NOT NULL,
+  icon VARCHAR(16) NOT NULL,
+  image VARCHAR(64) NOT NULL,
+  sort_order INTEGER NOT NULL,
+  published SMALLINT NOT NULL,
+  created_at DATETIME NOT NULL,
+  PRIMARY KEY (id),
+  KEY site_slides_kind (kind)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS site_auto_log (
   id CHAR(20) NOT NULL,
   created_at DATETIME NOT NULL,

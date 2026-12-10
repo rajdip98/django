@@ -572,3 +572,31 @@ Keep the file private (it has students' emails and scrambled passwords).
 Shop files and payment screenshots are not in it: back up contact-messages.
 Messages and registrations saved in .csv files by an older version of the
 website are copied into the database the first time it is used.
+
+Home page sliders (Admin → Settings → Home page sliders)
+-------------------------------------------------------
+Hero slides: the big slides at the top of the home page. Each has a picture
+(JPG, PNG or WebP up to 5 MB, best 1600 × 900), a category (exam, notice,
+notes, PDF, e-book, video course or other), a title, a few words, a link and
+the text of its button. The welcome slide always comes first. Tick "Slides the
+website adds by itself" to show the newest exam, notice, notes, PDF (question
+bank), e-book and video course too: they change when you add something new.
+Features slider: your own feature cards (an emoji or a small picture, a title
+and a line of text) slide sideways in "Run your whole exam work in one place".
+Without your own cards the 8 standard cards slide. The pictures are kept in
+contact-messages/shop/slides (private), and the slides in the database
+(site_slides). Only the main admin can change the sliders.
+
+Super admin (who may change the admin password)
+-----------------------------------------------
+Only the super admin can change the main admin password (Settings → Change
+admin password, or My password): it needs the super admin password AND a
+6-digit code emailed to the super admin's address. Teachers and System admins
+can never change it.
+The cPanel package sets the super admin up when it is made with
+SUPER_ADMIN_PASSWORD and SUPER_ADMIN_EMAIL (they go only into the zip's
+contact-settings.php, as a fingerprint). A website without a super admin shows
+a one-time form there: the admin password now, the super admin's email and
+password, then the code emailed to that address. The super admin can change
+their own password the same way ("Change the super admin password").
+After 5 wrong super admin passwords in an hour it waits an hour.

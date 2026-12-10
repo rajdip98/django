@@ -22,6 +22,8 @@ require_once __DIR__ . '/admin-portal.php';
 require __DIR__ . '/admin-pay.php';
 require __DIR__ . '/admin-auto.php';
 require_once __DIR__ . '/admin-security.php';
+require __DIR__ . '/admin-slides.php';
+require __DIR__ . '/admin-super.php';
 require __DIR__ . '/db-export.php';
 
 const ADMIN_IDLE_SECONDS = 7200;      // signed out after 2 hours without a click
@@ -157,7 +159,7 @@ function admin_staff_sign_in($email, $password) {
     }
 }
 
-$view = in_array($_REQUEST['view'] ?? '', array_merge(ADMIN_VIEWS, ADMIN_PORTAL_VIEWS, ADMIN_PAY_VIEWS, ADMIN_AUTO_VIEWS, ADMIN_SECURITY_VIEWS), true) ? $_REQUEST['view'] : 'overview';
+$view = in_array($_REQUEST['view'] ?? '', array_merge(ADMIN_VIEWS, ADMIN_PORTAL_VIEWS, ADMIN_PAY_VIEWS, ADMIN_AUTO_VIEWS, ADMIN_SECURITY_VIEWS, ADMIN_SLIDES_VIEWS), true) ? $_REQUEST['view'] : 'overview';
 $resetError = '';
 $q = form_one_line($_REQUEST['q'] ?? '', 100);
 $status = in_array($_REQUEST['status'] ?? '', ['waiting', 'answered'], true) ? $_REQUEST['status'] : '';
@@ -347,33 +349,12 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             : ($sent ? "A test email was sent to $to. It should arrive within a few minutes (look in the spam folder too)."
                      : 'The server refused to send the email. Messages are still saved here; ask your hosting company to enable PHP mail.'));
         admin_redirect(['view' => 'settings']);
-    } elseif ($action === 'change_password') {
-        $current = (string) ($_POST['current'] ?? '');
-        $new = (string) ($_POST['new'] ?? '');
-        if (!contact_password_ok($settings, $current)) {
-            sleep(1);
-            admin_flash('The current password is not right. The password was not changed.');
-        } elseif (strlen($new) < 8) {
-            admin_flash('The new password needs at least 8 characters.');
-        } elseif ($new !== (string) ($_POST['confirm'] ?? '')) {
-            admin_flash('The two new passwords are not the same.');
-        } else {
-            $settings['salt'] = bin2hex(random_bytes(8));
-            $settings['password_sha256'] = hash('sha256', $settings['salt'] . $new);
-            unset($settings['password']);
-            if (tools_save_settings($settings)) {
-                session_regenerate_id(true);
-                sec_password_changed($settings, null);
-                admin_flash('Your admin password was changed. Use the new one next time you sign in. Every other sign-in and trusted browser was signed out.');
-            } else {
-                admin_flash('contact-settings.php could not be saved: check its permissions in cPanel → File Manager.');
-            }
-        }
-        admin_redirect(['view' => 'settings']);
     } else {
+        admin_super_post($action, $settings);     // the admin password: only the super admin changes it
         admin_security_post($action, $settings);  // Settings → Security (the main admin only)
         admin_pay_post($action, $settings);     // the wallet and online payment add-ons
         admin_auto_post($action, $settings);    // the AI automation
+        admin_slides_post($action, $settings);  // the home page's sliders
         admin_portal_post($action, $settings);  // the side menu's pages: question bank, people, library, administrator
         admin_school_post($action, $settings);  // classes, groups, teachers, parents, notices, messages to students, grades
         admin_shop_post($action, $settings);    // the shop: items, uploads, payments, orders
@@ -388,6 +369,7 @@ if ($signedIn && ($view === 'shop' || $view === 'courses')) {
 }
 if ($signedIn) {
     admin_portal_get($view);                  // a library PDF
+    admin_slides_get($view);                  // a slide's picture
 }
 
 if ($signedIn && ($_GET['download'] ?? '') === 'results' && admin_can('results')) {
@@ -528,7 +510,7 @@ function admin_registration_rows($rows, $csrf, $back, $actions = true) {
         echo '</tr>';
     }
 }
-$titles = admin_exam_titles() + admin_extra_titles() + admin_shop_titles() + admin_school_titles() + admin_portal_titles() + admin_pay_titles() + admin_auto_titles() + admin_security_titles() + [
+$titles = admin_exam_titles() + admin_extra_titles() + admin_shop_titles() + admin_school_titles() + admin_portal_titles() + admin_pay_titles() + admin_auto_titles() + admin_security_titles() + admin_slides_titles() + [
     'overview' => [$staff ? 'Teacher’s panel' : 'Dashboard', $staff ? 'Everything you may use, in the menu on the left.' : 'Exams, results, students and everything sent through the website’s forms.'],
     'messages' => ['Contact messages', 'Sent with the form on the contact page. The AI can tell you what each person needs and write the reply; you check it and send it.'],
     'registrations' => ['Registrations', 'Everyone who registered on the website. “Account: Yes” means they can log in and take exams.'],
@@ -547,7 +529,7 @@ $titles = admin_exam_titles() + admin_extra_titles() + admin_shop_titles() + adm
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-title" content="Student Cart">
-  <link rel="stylesheet" href="assets/style.css?v=20271210">
+  <link rel="stylesheet" href="assets/style.css?v=20271211">
 </head>
 <body class="admin<?= $signedIn ? ' admin-signed-in' : '' ?>">
   <a class="skip-link" href="#main">Skip to content</a>
@@ -743,6 +725,9 @@ $titles = admin_exam_titles() + admin_extra_titles() + admin_shop_titles() + adm
 
 <?php elseif (in_array($view, ADMIN_AUTO_VIEWS, true)): ?>
 <?php admin_auto_render($view, $csrf, $settings); ?>
+
+<?php elseif (in_array($view, ADMIN_SLIDES_VIEWS, true)): ?>
+<?php admin_slides_render($view, $csrf, $settings); ?>
 
 <?php elseif (in_array($view, ADMIN_SECURITY_VIEWS, true)): ?>
 <?php admin_security_render($view, $csrf, $settings); ?>
@@ -985,17 +970,7 @@ $titles = admin_exam_titles() + admin_extra_titles() + admin_shop_titles() + adm
             </div>
 <?php admin_reply_settings($csrf, $settings); ?>
             <div class="card" style="margin-top:24px" id="password">
-              <h2>Change admin password</h2>
-              <form method="post" action="admin.php">
-                <input type="hidden" name="csrf" value="<?= h($csrf) ?>">
-                <div class="field"><label for="s-cur">Current password</label>
-                  <input type="password" id="s-cur" name="current" required autocomplete="current-password"></div>
-                <div class="field"><label for="s-new">New password (at least 8 characters)</label>
-                  <input type="password" id="s-new" name="new" required minlength="8" autocomplete="new-password"></div>
-                <div class="field"><label for="s-conf">New password again</label>
-                  <input type="password" id="s-conf" name="confirm" required minlength="8" autocomplete="new-password"></div>
-                <button class="btn btn-primary" name="action" value="change_password">Change password</button>
-              </form>
+<?= admin_super_card($csrf, $settings, 's') ?>
               <p class="small muted" style="margin:14px 0 0">This is the password of this website admin. Students’ passwords:
                 Students → “New password”.</p>
             </div>
@@ -1061,12 +1036,12 @@ $titles = admin_exam_titles() + admin_extra_titles() + admin_shop_titles() + adm
       </div>
     </div>
   </footer>
-  <script src="assets/site.js?v=20271210"></script>
+  <script src="assets/site.js?v=20271211"></script>
 <?php if ($signedIn && $view === 'exam'): ?>
-  <script src="assets/admin-exams.js?v=20271210"></script>
+  <script src="assets/admin-exams.js?v=20271211"></script>
 <?php endif; ?>
 <?php if ($signedIn && in_array($view, ['shop', 'courses', 'library'], true)): ?>
-  <script src="assets/admin-shop.js?v=20271210"></script>
+  <script src="assets/admin-shop.js?v=20271211"></script>
 <?php endif; ?>
 </body>
 </html>

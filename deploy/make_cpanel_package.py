@@ -23,7 +23,8 @@ The zip is extracted in the cPanel home folder and holds these folders:
 
 Secrets come from the environment and are written only into the zip:
 ADMIN_PASSWORD (admin account, also opens the website's message list),
-CONTACT_EMAIL (where contact messages are emailed) and, optionally,
+CONTACT_EMAIL (where contact messages are emailed), SUPER_ADMIN_PASSWORD and SUPER_ADMIN_EMAIL
+(the super admin: only they can change the admin password, with a code emailed to that address) and, optionally,
 DATABASE_NAME / DATABASE_USER / DATABASE_PASSWORD (the portal's PostgreSQL) and
 SITE_DB_NAME / SITE_DB_USER / SITE_DB_PASSWORD (the website's MySQL database,
 student2_exam_portal; without them the website uses a database file until the
@@ -335,6 +336,14 @@ def _contact_settings(bare, admin_password, contact_email, site_db=None):
                        for key, value in (site_db or {}).items() if value)
     if db_lines:
         db_lines = "    \"db_driver\" => \"mysql\",\n    \"db_host\" => \"localhost\",\n" + db_lines
+    super_lines = ""
+    super_password = os.environ.get("SUPER_ADMIN_PASSWORD", "")
+    super_email = " ".join(os.environ.get("SUPER_ADMIN_EMAIL", "").split())
+    if super_password and super_email:       # only the super admin may change the admin password (with an emailed code)
+        super_salt = secrets.token_hex(8)
+        super_lines = (f"    \"super_salt\" => {_php_string(super_salt)},\n"
+                       f"    \"super_sha256\" => {_php_string(hashlib.sha256((super_salt + super_password).encode()).hexdigest())},\n"
+                       f"    \"super_email\" => {_php_string(super_email)},\n")
     return (
         "<?php\n// Website settings (private). \"to\": where contact and registration emails go (several:\n"
         "// separate with commas). The password opens the website admin, /admin.html (stored as a\n"
@@ -346,7 +355,7 @@ def _contact_settings(bare, admin_password, contact_email, site_db=None):
         "    \"site_name\" => \"Student Cart Online\",\n"
         f"    \"salt\" => {_php_string(salt)},\n"
         f"    \"password_sha256\" => {_php_string(fingerprint)},\n"
-        + db_lines +
+        + super_lines + db_lines +
         "];\n"
     )
 

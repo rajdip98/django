@@ -304,6 +304,24 @@ CREATE INDEX IF NOT EXISTS site_refunds_order ON site_refunds (order_id);
 
 CREATE INDEX IF NOT EXISTS site_refunds_status ON site_refunds (status);
 
+CREATE TABLE IF NOT EXISTS site_slides (
+  id CHAR(20) NOT NULL,
+  kind VARCHAR(10) NOT NULL,
+  category VARCHAR(12) NOT NULL,
+  title VARCHAR(200) NOT NULL,
+  body VARCHAR(1000) NOT NULL,
+  link VARCHAR(300) NOT NULL,
+  button VARCHAR(60) NOT NULL,
+  icon VARCHAR(16) NOT NULL,
+  image VARCHAR(64) NOT NULL,
+  sort_order INTEGER NOT NULL,
+  published SMALLINT NOT NULL,
+  created_at TIMESTAMP(0) NOT NULL,
+  PRIMARY KEY (id)
+);
+
+CREATE INDEX IF NOT EXISTS site_slides_kind ON site_slides (kind);
+
 CREATE TABLE IF NOT EXISTS site_auto_log (
   id CHAR(20) NOT NULL,
   created_at TIMESTAMP(0) NOT NULL,

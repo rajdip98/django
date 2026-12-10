@@ -27,7 +27,7 @@ if (basename($_SERVER['SCRIPT_FILENAME'] ?? '') === basename(__FILE__)) {
 require_once __DIR__ . '/contact-storage.php';
 
 const DB_NAME = 'student2_exam_portal';
-const DB_SCHEMA_VERSION = '14';   // 2: site_certificates and site_replies; 3: chapters, and certificate details from the AI; 4: the shop; 5: admin emails of orders; 6: payments approved by the AI; 7: full-screen exams; 8: classes, groups, teachers, notices, messages to students, question levels; 9: parent accounts, password links for teachers, the study library; 10: board, fee and one question at a time for exams, the subject and chapter a student studies, paid attempts and retests; 11: the wallet, online payment, the AI automation log and the AI's feedback on exams; 12: the admin's sign-in history and trusted browsers (two-step sign-in); 13: PhonePe beside Instamojo (which gateway an order was paid with), and refunds (site_refunds); 14: video courses (an item's cover photo and running time)
+const DB_SCHEMA_VERSION = '15';   // 2: site_certificates and site_replies; 3: chapters, and certificate details from the AI; 4: the shop; 5: admin emails of orders; 6: payments approved by the AI; 7: full-screen exams; 8: classes, groups, teachers, notices, messages to students, question levels; 9: parent accounts, password links for teachers, the study library; 10: board, fee and one question at a time for exams, the subject and chapter a student studies, paid attempts and retests; 11: the wallet, online payment, the AI automation log and the AI's feedback on exams; 12: the admin's sign-in history and trusted browsers (two-step sign-in); 13: PhonePe beside Instamojo (which gateway an order was paid with), and refunds (site_refunds); 14: video courses (an item's cover photo and running time); 15: the home page's sliders (site_slides)
 const DB_DRIVERS = ['mysql' => 'MySQL / MariaDB', 'pgsql' => 'PostgreSQL', 'sqlite' => 'Database file (SQLite)'];
 
 /* Where the database cannot be used: the pages show a short "try again later" instead of an error. */
@@ -336,6 +336,25 @@ function db_tables() {
             'primary' => 'id',
             'keys' => ['site_refunds_order' => 'order_id', 'site_refunds_status' => 'status'],
         ],
+        // The home page's sliders (Admin → Settings → Home page sliders): hero slides and feature cards.
+        'site_slides' => [
+            'columns' => [
+                'id' => 'CHAR(20) NOT NULL',
+                'kind' => 'VARCHAR(10) NOT NULL',
+                'category' => 'VARCHAR(12) NOT NULL',
+                'title' => 'VARCHAR(200) NOT NULL',
+                'body' => 'VARCHAR(1000) NOT NULL',
+                'link' => 'VARCHAR(300) NOT NULL',
+                'button' => 'VARCHAR(60) NOT NULL',
+                'icon' => 'VARCHAR(16) NOT NULL',
+                'image' => 'VARCHAR(64) NOT NULL',
+                'sort_order' => 'INTEGER NOT NULL',
+                'published' => 'SMALLINT NOT NULL',
+                'created_at' => '{DATETIME} NOT NULL',
+            ],
+            'primary' => 'id',
+            'keys' => ['site_slides_kind' => 'kind'],
+        ],
         // What the AI automation did by itself (Admin → AI Automation → Activity).
         'site_auto_log' => [
             'columns' => [
@@ -529,7 +548,7 @@ const DB_DATA_TABLES = ['site_students', 'site_exams', 'site_questions', 'site_a
                         'site_certificates', 'site_replies', 'site_products', 'site_orders', 'site_payment_claims',
                         'site_school_items', 'site_groups', 'site_group_members', 'site_staff', 'site_notices', 'site_inbox', 'site_inbox_read',
                         'site_parents', 'site_library', 'site_wallets', 'site_wallet_tx', 'site_auto_log', 'site_feedback',
-                        'site_signins', 'site_trusted', 'site_refunds'];
+                        'site_signins', 'site_trusted', 'site_refunds', 'site_slides'];
 
 /* The SQL that makes the tables, one statement per item. */
 function db_schema($driver) {
