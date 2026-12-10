@@ -1148,8 +1148,9 @@ var SITE = {
     function stop() { if (timer) { clearInterval(timer); timer = null; } }
     prev.addEventListener("click", function () { go(at - 1); stop(); held = true; });
     next.addEventListener("click", function () { go(at + 1); stop(); held = true; });
-    hero.addEventListener("mouseenter", stop);
-    hero.addEventListener("mouseleave", play);
+    // The hero fills the screen, so it pauses only while the mouse is on the arrows and dots (not anywhere over it).
+    ctl.addEventListener("mouseenter", stop);
+    ctl.addEventListener("mouseleave", play);
     hero.addEventListener("focusin", stop);
     var x0 = null;
     hero.addEventListener("touchstart", function (e) { x0 = e.touches[0].clientX; stop(); }, { passive: true });
