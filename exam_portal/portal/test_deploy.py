@@ -244,3 +244,13 @@ class CpanelPackageTests(TestCase):
                              capture_output=True, text=True, check=True).stdout.strip()
         self.assertEqual(out, "p@ss:w/rd#1 | Student Cart Online <noreply@studentcartonline.in> | "
                               "portal.mail_backends.SendmailBackend")
+
+
+class UnzipInstallerTests(TestCase):
+    """deploy/unzip-site.php: checks the zip, extracts it, then deletes the zip and itself."""
+
+    def test_installer_guards(self):
+        code = (Path(__file__).resolve().parents[2] / "deploy" / "unzip-site.php").read_text(encoding="utf-8")
+        for needle in ("ZipArchive::CHECKCONS", "USABLE_SECONDS = 2 * 3600", "@unlink($zipPath);", "@unlink($self);",
+                       "'index.html', 'admin.php', 'site-db.php', 'assets/site.js', '.htaccess'", "!== 'POST'"):
+            self.assertIn(needle, code)

@@ -126,6 +126,11 @@ file for you.)
      "Show hidden files" in its settings.)
   4. Upload everything in this folder, keeping the assets folder as a folder.
      Easiest: upload the zip file, then right-click it and choose Extract.
+     Or upload website_public_html.zip together with unzip-site.php (it comes
+     with the zips), open https://yourdomain/unzip-site.php and press "Install
+     the website": it checks the zip arrived whole (a cut-off upload is the
+     usual reason the site shows "Index of /"), extracts it, then deletes the
+     zip and itself. It only works for 2 hours after you upload it.
      Make sure index.html ends up directly inside public_html, not inside a
      sub-folder.
      (Test: if yourdomain/html_site/ shows the site but yourdomain/ shows 403,
