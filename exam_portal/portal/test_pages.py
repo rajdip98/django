@@ -1158,11 +1158,24 @@ echo json_encode(['rows' => $rows, 'parts' => $parts, 'sql' => $out]);
         shop = (HTML_SITE / "shop-store.php").read_text(encoding="utf-8")
         self.assertIn("function shop_send_image($path, $max = 0, $cache = 'private, no-cache')", shop)
         self.assertIn("site_picture_small($path, 256)", (HTML_SITE / "logo.php").read_text(encoding="utf-8"))
-        self.assertIn(", 1600, shop_pic_cache($p['cover']));", (HTML_SITE / "shop.php").read_text(encoding="utf-8"))
+        self.assertIn(", 1600, shop_pic_cache($shown ? $p['cover'] : ''));", (HTML_SITE / "shop.php").read_text(encoding="utf-8"))
         self.assertIn(", 1600, shop_pic_cache($s ? $s['image'] : ''));", (HTML_SITE / "slides.php").read_text(encoding="utf-8"))
         admin = (HTML_SITE / "admin-shop.php").read_text(encoding="utf-8")
         self.assertIn("shop_send_image($o ? shop_path('shots', $o['screenshot']) : null);", admin)
         self.assertIn("shop_send_image(shop_path('qr', $settings['upi_qr'] ?? ''));", admin)
+
+    def test_a_missing_shop_cover_is_a_quiet_not_found(self):
+        """shop.php?cover=<an item that is not there> answers "not found" without a PHP warning."""
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            site = Path(tmp) / "public_html"
+            shutil.copytree(HTML_SITE, site, ignore=shutil.ignore_patterns("contact-messages", "contact-settings.php"))
+            for query in ('["cover" => "nope"]', '["cover" => "nope", "v" => "12345678"]', '["cover" => ""]'):
+                script = "$_GET = " + query + "; $_SERVER['REQUEST_METHOD'] = 'GET'; include 'shop.php';"
+                run = subprocess.run(["php", "-d", "error_reporting=-1", "-d", "display_errors=1", "-r", script],
+                                     cwd=site, capture_output=True, text=True, timeout=60)
+                self.assertEqual(run.returncode, 0, run.stderr + run.stdout)
+                self.assertEqual(run.stdout + run.stderr, "", query)
 
     def test_pages_never_wait_for_the_automatic_jobs(self):
         """The jobs start from tick.php after a page has loaded, and the "Ask us" chat loads after the page too."""

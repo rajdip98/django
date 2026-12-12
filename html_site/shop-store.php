@@ -146,7 +146,7 @@ function shop_pic_v($file) {
 
 /* How long the browser may keep a picture asked for with that version: a year when it is the picture now, else it checks. */
 function shop_pic_cache($file) {
-    $v = (string) ($_GET['v'] ?? '');
+    $v = is_string($_GET['v'] ?? null) ? $_GET['v'] : '';
     return $file !== '' && $v !== '' && hash_equals(shop_pic_v($file), $v) ? 'public, max-age=31536000, immutable' : 'no-cache';
 }
 
