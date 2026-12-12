@@ -121,9 +121,10 @@ var SITE = {
       }
     };
 
-    // Register page: board, class and subject are needed for school students (the chapter is chosen
-    // later, on the Exams page). The subject list puts the subjects of the open exams of the chosen
-    // board and class first, then the usual school subjects of that class.
+    // Register page: board and class are needed for school students; the subject and chapter are one of
+    // each, or "All subjects" / "All chapters" (every exam of the class). The subject list puts the subjects
+    // of the open exams of the chosen board and class first, then the usual school subjects of that class;
+    // the chapter list has the chapters of the open exams of that subject.
     var regChoice = document.querySelector("[data-reg-choice]");
     if (regChoice) {
       var regForm = regChoice.closest("form");
@@ -139,9 +140,20 @@ var SITE = {
       var SENIOR = ["Physics", "Chemistry", "Biology", "Mathematics", "English", "Hindi", "Bengali", "Computer Science",
                     "Accountancy", "Business Studies", "Economics", "History", "Geography", "Political Science"];
       var regExams = [];
-      var regSubjects = function () {
+      var regFits = function () {
         var me = { board: rf.board.value, class_level: rf.class_level.value };
-        var fromExams = uniq(regExams.filter(function (e) { return fitsClass(e, me); }).map(function (e) { return e.subject; }));
+        return regExams.filter(function (e) { return fitsClass(e, me); });
+      };
+      var regChapters = function () {
+        if (!rf.chapter) return;
+        var subject = rf.subject.value;
+        var chapters = subject ? uniq(regFits().filter(function (e) { return same(e.subject, subject); }).map(function (e) { return e.chapter; })) : [];
+        fillOptions(rf.chapter, chapters, "All chapters", subject ? rf.chapter.value : "");
+        rf.chapter.disabled = !subject;
+      };
+      var regSubjects = function () {
+        var me = { class_level: rf.class_level.value };
+        var fromExams = uniq(regFits().map(function (e) { return e.subject; }));
         var usual = me.class_level === "" ? JUNIOR.concat(SENIOR) : (parseInt(me.class_level, 10) >= 11 ? SENIOR : JUNIOR);
         var list = [], seen = {};
         fromExams.concat(usual).forEach(function (v) {
@@ -150,18 +162,36 @@ var SITE = {
           var plain = usual.filter(function (u) { return norm(u) === norm(v); })[0];   // "Maths" from an exam shows as "Mathematics"
           list.push(plain || v);
         });
-        fillOptions(rf.subject, list, "— choose —", rf.subject.value);
+        fillOptions(rf.subject, list, "All subjects", rf.subject.value);
+        regChapters();
       };
       rf.board.addEventListener("change", regSubjects);
       rf.class_level.addEventListener("change", regSubjects);
+      rf.subject.addEventListener("change", regChapters);
       if (window.fetch) fetch("exam.php?list=1", { cache: "no-store", headers: { "Accept": "application/json" } })
         .then(function (r) { return r.ok ? r.json() : null; })
         .then(function (data) { regExams = (data && data.exams) || []; regSubjects(); })
         .catch(function () {});
     }
 
-    // Exams page: the open exams (written in the website admin). A signed-in student chooses their
-    // board, class, subject and then a chapter (kept with their account) and sees the exams of that chapter.
+    // My account → My class & subjects: the chapter list follows the subject ("All subjects": all chapters).
+    var myClass = document.querySelector("form[data-my-class]");
+    if (myClass) {
+      var mySubject = myClass.querySelector("[data-my-subject]");
+      var myChapter = myClass.querySelector("[data-my-chapter]");
+      var myChapters = {};
+      try { myChapters = JSON.parse(myClass.getAttribute("data-chapters") || "{}") || {}; } catch (err) { myChapters = {}; }
+      mySubject.addEventListener("change", function () {
+        var list = [];
+        Object.keys(myChapters).forEach(function (k) { if (mySubject.value && norm(k) === norm(mySubject.value)) list = myChapters[k] || []; });
+        fillOptions(myChapter, list, "All chapters", "");
+        myChapter.disabled = !mySubject.value;
+      });
+    }
+
+    // Exams page: the open exams (written in the website admin). A signed-in student gets only the exams of
+    // their board and class (as they registered them: the server leaves out the others) and picks one subject
+    // and one chapter, or all of them; the choice is kept with their account.
     var list = document.querySelector("[data-exam-list]");
     if (list) {
       var empty = document.querySelector("[data-exam-empty]");
@@ -209,69 +239,64 @@ var SITE = {
           }
           choice.hidden = false;
           var f = choice.elements;
-          fillOptions(f.board, data.boards || [], "— choose your board —", me.board);
-          for (var n = 1; n <= 12; n++) {
-            var o = el("option", "", "Class " + n);
-            o.value = String(n);
-            if (norm(me.class_level) === String(n)) o.selected = true;
-            f.class_level.appendChild(o);
-          }
+          var forText = choice.querySelector("[data-choice-class]");
+          if (forText) forText.textContent = me["for"] || "every class (add your board and class on your account page)";
           var saveTimer = null;
           var save = function () {
             var body = new FormData();
             body.set("action", "choose");
             body.set("csrf", me.csrf);
-            ["board", "class_level", "subject", "chapter"].forEach(function (k) { body.set(k, f[k].value); });
+            body.set("subject", f.subject.value);
+            body.set("chapter", f.chapter.disabled ? "" : f.chapter.value);
             fetch("exam.php", { method: "POST", body: body, credentials: "same-origin" }).catch(function () {});
           };
-          // Step by step: board and class → subject → chapter → the exams of that chapter.
-          // Until a subject (then a chapter) is chosen, the choices show as buttons in place of the exams.
           var pick = choice.querySelector("[data-choice-pick]");
-          var pickTitle = choice.querySelector("[data-pick-title]");
-          var pickList = choice.querySelector("[data-pick-list]");
-          var emptyText = empty ? empty.textContent : "";
+          var pickSubjects = choice.querySelector("[data-pick-subjects]");
+          var pickChapters = choice.querySelector("[data-pick-chapters]");
+          var chip = function (box, field, value, label, count, active) {
+            var b = el("button", "btn btn-light btn-sm pick-btn" + (active ? " is-active" : ""), label + " (" + count + ")");
+            b.type = "button";
+            b.setAttribute("data-pick", value);
+            b.setAttribute("data-pick-field", field);
+            b.setAttribute("aria-pressed", active ? "true" : "false");
+            box.appendChild(b);
+          };
+          // One subject and one chapter, or "All subjects" / "All chapters": the lists, the quick buttons and the exams.
           var render = function (keepSubject, keepChapter) {
-            var now = { board: f.board.value, class_level: f.class_level.value };
-            var mine = exams.filter(function (e) { return fitsClass(e, now); });
-            var subjects = uniq(mine.map(function (e) { return e.subject; }));
-            fillOptions(f.subject, subjects, "— choose your subject —", keepSubject);
-            var bySubject = mine.filter(function (e) { return same(e.subject, f.subject.value); });
-            var chapters = uniq(bySubject.map(function (e) { return e.chapter; }));
-            fillOptions(f.chapter, chapters, chapters.length ? "— choose your chapter —" : "— no chapters —", keepChapter);
-            var need = choice.querySelector("[data-choice-need]");
-            if (need) need.hidden = !!(f.board.value && f.class_level.value);
-            var sum = choice.querySelector("[data-choice-sum]");
-            var step = null, values = [], field = null;
-            if (!f.subject.value && subjects.length) { step = "Choose your subject"; values = subjects; field = f.subject; }
-            else if (!f.chapter.value && chapters.length) { step = "Choose your chapter"; values = chapters; field = f.chapter; }
-            if (pick) pick.hidden = !step;
-            if (step) {
-              pickTitle.textContent = step + (field === f.chapter ? " of " + f.subject.value : "") + ":";
-              pickList.innerHTML = "";
-              values.forEach(function (v) {
-                var n = (field === f.subject ? mine.filter(function (e) { return norm(e.subject) === norm(v); })
-                                             : bySubject.filter(function (e) { return norm(e.chapter) === norm(v); })).length;
-                var b = el("button", "btn btn-light btn-sm pick-btn", v + " (" + n + ")");
-                b.type = "button";
-                b.setAttribute("data-pick", v);
-                b.setAttribute("data-pick-field", field.name);
-                pickList.appendChild(b);
-              });
-              if (sum) sum.textContent = step;
-              list.innerHTML = "";
-              if (empty) empty.hidden = true;
-              return;
+            var subjects = uniq(exams.map(function (e) { return e.subject; }));
+            fillOptions(f.subject, subjects, "All subjects", keepSubject);
+            var subject = f.subject.value;
+            var bySubject = exams.filter(function (e) { return same(e.subject, subject); });
+            var chapters = subject ? uniq(bySubject.map(function (e) { return e.chapter; })) : [];
+            fillOptions(f.chapter, chapters, "All chapters", subject ? keepChapter : "");
+            f.chapter.disabled = !subject;
+            var chapter = f.chapter.disabled ? "" : f.chapter.value;
+            var shown = bySubject.filter(function (e) { return same(e.chapter, chapter); });
+            if (pick) {
+              pickSubjects.innerHTML = "";
+              pickChapters.innerHTML = "";
+              if (subjects.length > 1) {
+                chip(pickSubjects, "subject", "", "All subjects", exams.length, !subject);
+                subjects.forEach(function (v) { chip(pickSubjects, "subject", v, v, exams.filter(function (e) { return same(e.subject, v); }).length, !!subject && norm(v) === norm(subject)); });
+              }
+              if (subject && chapters.length > 1) {
+                chip(pickChapters, "chapter", "", "All chapters", bySubject.length, !chapter);
+                chapters.forEach(function (v) { chip(pickChapters, "chapter", v, v, bySubject.filter(function (e) { return same(e.chapter, v); }).length, !!chapter && norm(v) === norm(chapter)); });
+              }
+              pickSubjects.hidden = !pickSubjects.children.length;
+              pickChapters.hidden = !pickChapters.children.length;
+              pick.hidden = pickSubjects.hidden && pickChapters.hidden;
             }
-            var shown = bySubject.filter(function (e) { return same(e.chapter, f.chapter.value); });
+            var sum = choice.querySelector("[data-choice-sum]");
             if (sum) sum.textContent = shown.length + (shown.length === 1 ? " exam" : " exams") + " for you" +
-              (f.chapter.value ? " in " + f.chapter.value : "");
-            if (empty) empty.textContent = exams.length ? "No exam for this choice yet. New exams are added regularly – please check again soon, or choose another chapter." : emptyText;
+              (subject ? " in " + subject + (chapter ? " – " + chapter : " (all chapters)") : " (all subjects)");
+            if (empty) empty.textContent = !exams.length ? "No exams for your class are open right now. New exams are added regularly – please check again soon."
+              : "No exam for this choice yet. New exams are added regularly – please check again soon, or choose " + (chapter ? "All chapters." : "All subjects.");
             show(shown);
           };
           render(me.subject, me.chapter);
           var changedChoice = function (target) {
-            if (target === f.board || target === f.class_level) render(f.subject.value, f.chapter.value);
-            else if (target === f.subject) render(f.subject.value, "");
+            if (target === f.subject) render(f.subject.value, "");
             else render(f.subject.value, f.chapter.value);
             clearTimeout(saveTimer);
             saveTimer = setTimeout(save, 400);
@@ -283,9 +308,8 @@ var SITE = {
             var target = f[b.getAttribute("data-pick-field")];
             target.value = b.getAttribute("data-pick");
             changedChoice(target);
-            var next = choice.querySelector("[data-pick]");
-            if (next) next.focus();
-            else if (list.querySelector("a")) list.querySelector("a").focus({ preventScroll: true });
+            var again = choice.querySelector('[data-pick-field="' + b.getAttribute("data-pick-field") + '"].is-active');
+            if (again) again.focus();
           });
           choice.addEventListener("submit", function (e) { e.preventDefault(); save(); });
         })
@@ -713,6 +737,7 @@ var SITE = {
     document.querySelectorAll("[data-year]").forEach(function (el) { el.textContent = new Date().getFullYear(); });
 
     // "Print / Save as PDF" buttons (the certificate page)
+    if (document.body.hasAttribute("data-print-auto")) setTimeout(function () { window.print(); }, 600);   // "⬇ PDF": the print window opens by itself
     document.querySelectorAll("[data-print]").forEach(function (b) {
       b.addEventListener("click", function () { window.print(); });
     });
@@ -886,11 +911,12 @@ var SITE = {
 // After the page has fully loaded (so it never makes the page slower):
 // 1. the website's automatic jobs get their chance to run, in a request of their own (tick.php), at most
 //    every 4 minutes from one browser; the server runs them only when they are on and due;
-// 2. the "Ask us" chat widget is loaded (the home page's <div data-chat-widget data-src=…>), so a slow
-//    or sleeping chat server never holds up the page.
+// 2. the "Ask us" chat (assets/chat.js, which talks to chat.php) is loaded: on every page, but not in the admin,
+//    during an exam, or on pages made for printing (a page can also say no with <body data-no-chat>).
 (function () {
+  var me = document.currentScript, version = me && /\?v=[\w.-]+$/.test(me.src) ? me.src.slice(me.src.indexOf("?v=")) : "";
   var later = function (fn, ms) {
-    var go = function () { setTimeout(function () { (window.requestIdleCallback || function (f) { f(); })(fn); }, ms); };
+    var go = function () { setTimeout(function () { if (window.requestIdleCallback) requestIdleCallback(fn, { timeout: 2000 }); else fn(); }, ms); };
     if (document.readyState === "complete") go(); else window.addEventListener("load", go);
   };
   later(function () {
@@ -903,16 +929,14 @@ var SITE = {
     } catch (e) {}
   }, 1500);
   later(function () {
-    var holder = document.querySelector("[data-chat-widget][data-src]");
-    if (!holder || document.querySelector("script[data-chat-loaded]")) return;
+    var b = document.body;
+    if (!b || !window.fetch || b.hasAttribute("data-no-chat") || document.querySelector("script[data-chat-loaded]") ||
+        /(^|\s)(admin|taking-exam|qp|cert-page|marksheet-page)(\s|$)/.test(b.className)) return;
     var s = document.createElement("script");
     s.setAttribute("data-chat-loaded", "");
-    s.src = holder.getAttribute("data-src");
+    s.src = "/assets/chat.js" + version;
     s.async = true;
-    ["data-position", "data-label", "data-color"].forEach(function (a) {
-      if (holder.hasAttribute(a)) s.setAttribute(a, holder.getAttribute(a));
-    });
-    document.body.appendChild(s);
+    b.appendChild(s);
   }, 800);
 })();
 

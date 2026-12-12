@@ -15,7 +15,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-title" content="Student Cart">
-  <link rel="stylesheet" href="assets/style.css?v=20271215">
+  <link rel="stylesheet" href="assets/style.css?v=20271216">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -48,21 +48,19 @@
     <section class="section">
       <div class="container">
         <h2 class="section-title">Open exams</h2>
-        <p class="section-sub">Your board, class and subject come from your registration: choose your chapter, pay the small fee by UPI, and start. One question shows at a time, and you see your score the moment you submit.</p>
-        <p class="notice notice-info center" data-exam-signin><a href="register.html">Register</a> with your board, class and subject, then <a href="login.html">log in</a> and choose your chapter: you get the exams made for it.</p>
+        <p class="section-sub">You get the exams of the board and class you registered with: pick one subject and chapter, or all of them, pay the small fee by UPI, and start. One question shows at a time, and you see your score the moment you submit.</p>
+        <p class="notice notice-info center" data-exam-signin><a href="register.html">Register</a> with your board and class, then <a href="login.html">log in</a>: you get only the exams made for your class.</p>
         <form class="card exam-choice" data-exam-choice hidden aria-label="Your exams">
-          <div class="exam-choice-grid">
-            <div class="field"><label for="ch-board">Board</label><select id="ch-board" name="board"></select></div>
-            <div class="field"><label for="ch-class">Class</label><select id="ch-class" name="class_level"><option value="">— choose your class —</option></select></div>
+          <p class="exam-choice-for">Exams for <strong data-choice-class></strong> <a class="small" href="student.php#my-class">Wrong class? Change it</a></p>
+          <div class="exam-choice-grid exam-choice-grid-2">
             <div class="field"><label for="ch-subject">Subject</label><select id="ch-subject" name="subject"></select></div>
             <div class="field"><label for="ch-chapter">Chapter</label><select id="ch-chapter" name="chapter"></select></div>
           </div>
           <div class="choice-pick" data-choice-pick hidden>
-            <p class="choice-pick-title" data-pick-title></p>
-            <div class="choice-pick-list" data-pick-list></div>
+            <div class="choice-pick-list" data-pick-subjects role="group" aria-label="Subjects" hidden></div>
+            <div class="choice-pick-list" data-pick-chapters role="group" aria-label="Chapters" hidden></div>
           </div>
-          <p class="small muted" style="margin:0"><strong data-choice-sum></strong> · Your choice is kept with your account.
-            <span data-choice-need hidden>Choose your board and class to see the exams made for you.</span></p>
+          <p class="small muted" style="margin:0"><strong data-choice-sum></strong> · Your choice is kept with your account.</p>
           <p class="btn-row" style="margin:12px 0 0"><button class="btn btn-ghost btn-sm" type="submit">Save my choice</button></p>
         </form>
         <div class="grid grid-3 is-loading" data-exam-list>
@@ -140,6 +138,6 @@
     </div>
   </footer>
 
-  <script src="assets/site.js?v=20271215"></script>
+  <script src="assets/site.js?v=20271216"></script>
 </body>
 </html>

@@ -132,6 +132,7 @@ function admin_menu() {
         ], false],
         ['AI Assistant', '🤖', null, null, [
             $i('AI keys (Gemini / Claude)', ['view' => 'settings', '#' => 'ai'], 'owner'),
+            $i('Website chat', ['view' => 'chats'], 'owner'),
             $i('AI Automation', ['view' => 'automation'], 'owner'),
         ], false],
         ['Administrator', '🛡️', null, null, [
@@ -649,7 +650,8 @@ function admin_portal_csv_rows($text) {
         $r = [];
         foreach ($head as $i => $name) {
             if ($name !== '') {
-                $r[$name] = trim((string) ($row[$i] ?? ''));
+                // a downloaded sheet: the ' a spreadsheet download puts before =, +, - and @ (form_csv_safe) comes off again
+                $r[$name] = preg_replace("/^'(?=[=+\-@])/", '', trim((string) ($row[$i] ?? '')));
             }
         }
         $lines[] = $r;
@@ -819,13 +821,15 @@ function admin_portal_page_qbank($csrf, $settings, $form) {
         </form>
         <div class="admin-head"><h2 style="margin:0"><?= count($rows) ?> of <?= $total ?> question(s)</h2>
           <span class="btn-row"><a class="btn btn-ghost btn-sm" href="admin.php?view=exam">+ New exam</a>
-          <?php if (admin_can('owner')): ?><a class="btn btn-ghost btn-sm" href="admin.php?view=import_q">Import questions</a><?php endif; ?></span></div>
+          <?php if (admin_can('owner')): ?><a class="btn btn-ghost btn-sm" href="admin.php?view=import_q">Import questions</a><?php endif; ?>
+          <?php if ($total): ?><a class="btn btn-ghost btn-sm" href="admin.php?download=questions&amp;exam=<?= (int) $fExam ?>" title="The questions and answers of <?= $fExam ? 'this exam' : 'every exam' ?> as a spreadsheet">⬇ CSV</a>
+          <a class="btn btn-ghost btn-sm" href="admin.php?print=questions&amp;exam=<?= (int) $fExam ?>&amp;auto=1" target="_blank" rel="noopener" title="The questions and answers of <?= $fExam ? 'this exam' : 'every exam' ?> to save as a PDF">⬇ PDF</a><?php endif; ?></span></div>
         <?php if (!$rows): ?><p class="muted">No questions<?= $total ? ' match these choices' : ' yet: write an exam and add its questions' ?>.</p><?php else: ?>
         <div class="admin-table" tabindex="0"><table>
           <thead><tr><th>Question</th><th>Exam</th><th>Type</th><th>Level</th><th>Group</th><th>Marks</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
           <tbody><?php foreach ($shown as list($e, $n, $q)): ?>
-            <tr><td><?= h(text_cut($q['text'], 160)) ?>
-                <?php if ($q['type'] === 'mcq'): ?><br><span class="small muted"><?php foreach ($q['options'] as $i => $o): ?><?= $i === (int) $q['answer'] && $q['answer'] !== null ? '<strong>' : '' ?><?= chr(65 + $i) ?>) <?= h(text_cut($o, 40)) ?><?= $i === (int) $q['answer'] && $q['answer'] !== null ? ' ✓</strong>' : '' ?> &nbsp;<?php endforeach; ?></span>
+            <tr><td><?= h(text_cut(exam_shown_text($q['text']), 160)) ?>
+                <?php if ($q['type'] === 'mcq'): ?><br><span class="small muted"><?php foreach ($q['options'] as $i => $o): ?><?= $i === (int) $q['answer'] && $q['answer'] !== null ? '<strong>' : '' ?><?= chr(65 + $i) ?>) <?= h(text_cut(exam_shown_text($o, true), 40)) ?><?= $i === (int) $q['answer'] && $q['answer'] !== null ? ' ✓</strong>' : '' ?> &nbsp;<?php endforeach; ?></span>
                 <?php else: ?><br><span class="small muted">Answer: <?= h(report_answer_text($q, $q['answer'])) ?></span><?php endif; ?></td>
               <td class="small"><a href="admin.php?view=exam&amp;id=<?= (int) $e['id'] ?>#questions"><?= h($e['title']) ?></a> · Q<?= $n ?></td>
               <td class="small"><?= h(EXAM_TYPES[$q['type']] ?? $q['type']) ?></td>
@@ -1000,6 +1004,20 @@ function admin_portal_page_import_q($csrf, $settings, $form) {
               <button class="btn btn-primary" name="action" value="import_text" data-busy="Reading…">Add the questions</button>
             </form>
             <p class="small muted" style="margin:12px 0 0">To read a PDF question paper with the AI, open the exam: Online Exam → the exam → Add questions → PDF.</p>
+          </div>
+          <div class="card" id="download-questions">
+            <h2>3. Download questions &amp; answers</h2>
+            <form method="get" action="admin.php">
+              <div class="field"><label for="dq-exam">Exam</label><select id="dq-exam" name="exam">
+                <option value="0">All exams</option>
+                <?php foreach ($exams as $e): ?><option value="<?= (int) $e['id'] ?>"><?= h($e['title']) ?> (<?= count($e['questions']) ?>)</option><?php endforeach; ?></select></div>
+              <input type="hidden" name="auto" value="1">
+              <p class="btn-row" style="margin:0"><button class="btn btn-primary" name="download" value="questions">⬇ CSV (spreadsheet)</button>
+                <button class="btn btn-ghost" name="print" value="questions" formtarget="_blank">⬇ PDF</button></p>
+            </form>
+            <p class="small muted" style="margin:12px 0 0">The CSV opens in Excel or Google Sheets and has the columns of box 1, so you can
+              change it and import it again. The PDF opens a print window: choose <strong>Save as PDF</strong> (the answers come after each
+              question; an answer key at the end, or the questions only, are one click away).</p>
           </div>
         </div>
 <?php

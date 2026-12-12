@@ -208,8 +208,12 @@ class HtmlSiteTests(TestCase):
         for field in ("first_name", "last_name", "email", "password", "password2", "learner_type", "board",
                       "class_level", "agree", "website"):
             self.assertIn(f'name="{field}"', register)
-        self.assertIn('<select id="subject" name="subject" required data-school-only>', register)   # a list, not typed
-        self.assertNotIn('name="chapter"', register)                     # the chapter is chosen on the Exams page
+        self.assertIn('<select id="board" name="board" required data-school-only>', register)       # board and class: required
+        self.assertIn('<select id="class_level" name="class_level" required data-school-only>', register)
+        self.assertIn('<select id="subject" name="subject"><option value="">All subjects</option>', register)   # one subject, or all
+        self.assertIn('<select id="chapter" name="chapter" disabled><option value="">All chapters</option>', register)
+        for level in range(1, 13):
+            self.assertIn(f'<option value="{level}">Class {level}</option>', register)
         login = (HTML_SITE / "login.html").read_text(encoding="utf-8")
         self.assertIn('<form method="post" action="student.php" id="login-form">', login)
         self.assertIn('name="action" value="login"', login)
@@ -217,7 +221,9 @@ class HtmlSiteTests(TestCase):
         self.assertIn('href="register.html"', login)
         register_php = (HTML_SITE / "register.php").read_text(encoding="utf-8")
         for needle in ("student_create(", "student_sign_in(", "site_same_origin()", "form_rate_limited($dir, 'register'",
-                       "($board === '' || $class === '' || $subject === '')"):
+                       "($board === '' || $class === '')",                # board and class needed; one subject or all
+                       "ctype_digit($class) && (int) $class >= 1 && (int) $class <= 12",
+                       "$chapter = $subject === '' ? '' :"):
             self.assertIn(needle, register_php)
         root = (HTML_SITE.parent / ".htaccess").read_text()
         for name in ("register", "exam", "student"):
@@ -285,10 +291,10 @@ class HtmlSiteTests(TestCase):
                      "pay-store.php", "admin-pay.php", "auto-store.php", "admin-auto.php", "auto-state.json",
                      "phonepe-store.php", "refund-store.php", "phonepe-token.json", "paycheck-state.json", "paycheck.lock",
                      "security-store.php", "admin-security.php", "security.key", "security.lock", "security-limits.json",
-                     "slides-store.php", "admin-slides.php", "admin-super.php",
+                     "slides-store.php", "admin-slides.php", "admin-super.php", "chat-store.php", "admin-chat.php", "chat-day.json",
                      "student2_exam_portal-2026-12-05-101500.sql"):
             self.assertRegex(name, denied)
-        for name in ("payment-webhook.php", "cron.php", "order.php", "student.php"):    # Razorpay and the hosting's cron call these
+        for name in ("payment-webhook.php", "cron.php", "order.php", "student.php", "chat.php"):    # Razorpay, the hosting's cron and the chat call these
             self.assertNotRegex(name, denied)
         # robots.txt does not name the admin (that would tell everyone where it is): its pages say "noindex".
         self.assertNotIn("admin", (HTML_SITE / "robots.txt").read_text())
@@ -584,7 +590,10 @@ class HtmlSiteTests(TestCase):
 
         // The student's choice on the exams page.
         $out['alias'] = [exam_same('Maths', 'Mathematics'), exam_same('Class 10', '10'), exam_same('SST', 'Social Science'), exam_same('Maths', 'Science')];
-        $out['choice'] = student_set_choice('mitu@example.test', ['board' => 'TBSE', 'class_level' => '13', 'subject' => 'Science', 'chapter' => '']);
+        $out['choice'] = [student_set_choice('mitu@example.test', ['board' => 'TBSE', 'class_level' => '9', 'subject' => 'Science', 'chapter' => 'Light']),
+                          student_set_choice('mitu@example.test', ['board' => 'TBSE', 'class_level' => '13', 'subject' => 'Science', 'chapter' => ''], true),
+                          student_set_choice('mitu@example.test', ['board' => 'TBSE', 'class_level' => 'Nursery', 'subject' => '', 'chapter' => 'Light'], true, 'Nursery'),
+                          (function ($s) { return [$s['board'], $s['class_level'], $s['subject'], $s['chapter']]; })(student_get('mitu@example.test'))];
         $out['emails'] = [shop_unlocks($order), shop_unlocks(['product_id' => 'abc'])];
 
         // A database of version 9: exams left at one attempt allow any number (each attempt is paid now).
@@ -627,9 +636,12 @@ class HtmlSiteTests(TestCase):
         self.assertEqual(data["retest"][1:], [2, [], True])
         self.assertEqual(data["retest2"], ["Q3", "Q4", "Q1", "Q2"])
         self.assertEqual(data["alias"], [True, True, True, False])
-        self.assertEqual(data["choice"], {"board": "TBSE", "class_level": "", "subject": "Science", "chapter": ""})
+        self.assertEqual(data["choice"], [{"subject": "Science", "chapter": "Light"},                        # the exams page: subject and chapter only
+                                          {"board": "TBSE", "class_level": "", "subject": "Science", "chapter": ""},   # My class: class 13 is no class
+                                          {"board": "TBSE", "class_level": "Nursery", "subject": "", "chapter": ""},   # an old class kept; no chapter without a subject
+                                          ["TBSE", "Nursery", "", ""]])
         self.assertEqual(data["emails"], ["the exam", "the download"])
-        self.assertEqual(data["upgrade"], ["15", 0, 3])
+        self.assertEqual(data["upgrade"], ["17", 0, 3])
 
     def test_no_locked_aggregates(self):
         """PostgreSQL refuses SELECT MAX(…) … FOR UPDATE (making a group failed there): lock a row, not an aggregate."""
@@ -971,7 +983,7 @@ echo json_encode(['rows' => $rows, 'parts' => $parts, 'sql' => $out]);
         self.assertEqual(data["plain"], "For an outstanding performance in Light, Science, scoring 96%. Keep learning and keep shining!")
         self.assertEqual(data["noai"], "no AI key")
         self.assertEqual(data["render2"], [True, True, True, True, True, True, True])   # logo, class, details; the grade only on older ones
-        self.assertEqual(data["upgrade"], ["15", True, True, 1, ""])
+        self.assertEqual(data["upgrade"], ["17", True, True, 1, ""])
         self.assertTrue((HTML_SITE / "assets" / "cert-logo.webp").read_bytes()[8:12] == b"WEBP")
 
     @skipUnless(shutil.which("php"), "PHP is not installed")
@@ -1153,7 +1165,7 @@ echo json_encode(['rows' => $rows, 'parts' => $parts, 'sql' => $out]);
         self.assertIn("shop_send_image(shop_path('qr', $settings['upi_qr'] ?? ''));", admin)
 
     def test_pages_never_wait_for_the_automatic_jobs(self):
-        """The jobs start from tick.php after a page has loaded, and the chat widget loads after the page too."""
+        """The jobs start from tick.php after a page has loaded, and the "Ask us" chat loads after the page too."""
         layout = (HTML_SITE / "site-layout.php").read_text(encoding="utf-8")
         admin = (HTML_SITE / "admin.php").read_text(encoding="utf-8")
         for code in (layout, admin):
@@ -1165,10 +1177,246 @@ echo json_encode(['rows' => $rows, 'parts' => $parts, 'sql' => $out]);
         self.assertIn("!== 'POST'", tick)
         site_js = (HTML_SITE / "assets" / "site.js").read_text(encoding="utf-8")
         self.assertIn('sendBeacon("tick.php"', site_js)
-        self.assertIn("[data-chat-widget][data-src]", site_js)
+        self.assertIn('s.src = "/assets/chat.js" + version;', site_js)             # the built-in chat, after the page has loaded
+        self.assertIn("requestIdleCallback(fn, { timeout: 2000 })", site_js)
+        self.assertIn("(admin|taking-exam|qp|cert-page|marksheet-page)", site_js)   # not in the admin, an exam or a page to print
+        self.assertNotIn("data-chat-widget", site_js)
         index = (HTML_SITE / "index.html").read_text(encoding="utf-8")
         self.assertNotIn('<script src="https://chat.', index)
-        self.assertIn('data-chat-widget data-src="https://chat.studentcartonline.in/widget.js"', index)
+        self.assertNotIn("chat.studentcartonline.in", index)                      # no separate chat server any more
+        for name, mark in [("admin.php", '<body class="admin'), ("exam.php", "'taking-exam'"), ("admin-exams.php", '<body class="qp"'),
+                           ("certificate.php", '<body class="cert-page">'), ("marksheet.php", "'marksheet-page'")]:
+            self.assertIn(mark, (HTML_SITE / name).read_text(encoding="utf-8"), name)
+
+    @skipUnless(shutil.which("php"), "PHP is not installed")
+    def test_answers_kept_apart_from_the_questions(self):
+        """A solved paper's answer marks (✓, "(correct)", "Ans: (b)", "Explanation: …", উত্তরঃ, उत्तर:) go into the answer and
+        the explanation, never into what students see in the exam; questions saved before are cleaned when the site updates;
+        the result shows ✅ / ❌; the questions and answers download as a CSV that the import page takes back."""
+        check = subprocess.run(["php", "-r", "exit(class_exists('PDO') && in_array('sqlite', PDO::getAvailableDrivers()) ? 0 : 1);"])
+        if check.returncode:
+            self.skipTest("PHP has no pdo_sqlite")
+        script = r"""
+        $_SERVER['SCRIPT_FILENAME'] = 'admin.php';
+        require 'admin-exams.php';
+        db(new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]));
+        db_prepare(db(), false);
+        $out = [];
+        $out['marks'] = [exam_answer_marks('Which is the capital of India? Ans: (b)'),
+                         exam_answer_marks('Choose the correct answer: 2 + 2 = ?'),
+                         exam_answer_marks('Answer the following: 3 + 3 = ?'),
+                         exam_answer_marks('New Delhi ✓', true), exam_answer_marks('Mumbai ✗', true), exam_answer_marks('Jupiter (correct)', true),
+                         exam_answer_marks("Which planet is the biggest?\nAnswer: Jupiter\nExplanation: It is the largest planet."),
+                         exam_answer_marks('ভারতের রাজধানী কোনটি? উত্তরঃ নয়াদিল্লি'), exam_answer_marks('भारत की राजधानी क्या है? उत्तर: नई दिल्ली'),
+                         exam_answer_marks('✓', true), exam_answer_marks('Chennai Answer: b', true)];
+        $item = function ($i, $later = false) {
+            list($q, $why) = exam_question_from_item($i, $later);
+            return $q ? [$q['text'], $q['options'], $q['answer'], $q['explanation']] : $why;
+        };
+        $out['items'] = [
+            $item(['type' => 'mcq', 'question' => 'Which is the capital of India? Ans: (b) Explanation: Delhi is the capital.',
+                   'options' => ['Mumbai', 'New Delhi ✓', 'Kolkata', 'Chennai']]),
+            $item(['type' => 'mcq', 'question' => 'Which planet is the biggest?', 'options' => ['Mars', 'Jupiter ✔', 'Venus']]),
+            $item(['type' => 'mcq', 'question' => 'Capital?', 'options' => ['Mumbai', 'New Delhi*', 'Kolkata']]),
+            $item(['type' => 'mcq', 'question' => 'Odd one out?', 'options' => ['A ✓', 'B ✓', 'C']]),
+            $item(['type' => 'mcq', 'question' => 'Odd one out?', 'options' => ['A ✓', 'B ✓', 'C']], true),
+            $item(['type' => 'true_false', 'question' => 'The sun is a star. Ans: True'])];
+        $out['why'] = [exam_question_explanation(['explanation' => 'Saved', 'text' => 'Q? Explanation: old']),
+                       exam_question_explanation(['text' => 'Q? Explanation: In the text.', 'options' => []])];
+        $out['shown'] = [exam_shown_text('Which is the capital of India? Ans: (b)'), exam_shown_text('New Delhi ✓', true), exam_shown_text('✓', true)];
+
+        // Questions an older version saved with their marks: cleaned when the site updates (schema 16), the answers kept.
+        $e = exam_save(['title' => 'Marked paper', 'published' => true, 'fee_paise' => 0, 'lock' => false, 'one_by_one' => false, 'shuffle' => false,
+                        'shuffle_options' => false, 'attempts' => 0, 'show_answers' => true] + exam_defaults());
+        $raw = function ($n, $id, $text, $options) use ($e) {
+            db_insert('site_questions', db_question_row($e['id'], $n, ['id' => $id, 'type' => 'mcq', 'text' => $text, 'options' => $options, 'answer' => 1,
+                'explanation' => '', 'marks' => 1, 'page' => '', 'level' => '', 'topic' => '']));
+        };
+        $raw(0, 'qd1', 'Which is the capital of India? Ans: (b)', ['Mumbai', 'New Delhi ✓', 'Kolkata', 'Chennai']);
+        $raw(1, 'qd2', "Which planet is the biggest?\nAnswer: Jupiter\nExplanation: It is the largest planet.", ['Mars', 'Jupiter (correct)', 'Venus']);
+        $raw(2, 'qd3', 'Choose the correct answer: 2 + 2 = ?', ['3', '4', '5']);
+        db_run("UPDATE site_meta SET value = '15' WHERE name = 'schema'");
+        db_prepare(db(), false);
+        $x = exam_get($e['id']);
+        $out['migrated'] = [db_value("SELECT value FROM site_meta WHERE name = 'schema'"),
+                            array_map(function ($q) { return [$q['text'], $q['options'], $q['answer'], $q['explanation']]; }, $x['questions'])];
+
+        // The result: ✅ the right answer, ❌ the wrong one; the explanation after the exam only.
+        student_create(['email' => 'mitu@example.test', 'first_name' => 'Mitu', 'last_name' => 'Das', 'learner_type' => 'school',
+                        'board' => '', 'class_level' => '10'], 'secret-pass-1');
+        list($a) = attempt_start($x, student_get('mitu@example.test'));
+        $done = attempt_finish(attempt_get($a['id']), ['qd1' => '1', 'qd2' => '0']);
+        $out['done'] = [$done['correct'], $done['wrong'], $done['unanswered']];
+        $review = function ($show) use ($a) {
+            ob_start();
+            render_review(attempt_get($a['id']), $show);
+            return preg_replace('/\s+/u', ' ', trim(strip_tags(ob_get_clean())));
+        };
+        $out['review'] = [$review(true), $review(false)];
+        echo json_encode($out, JSON_UNESCAPED_UNICODE), "\n=====CSV=====\n";
+        admin_questions_download($e['id']);
+        """
+        result = subprocess.run(["php", "-d", "sendmail_path=" + (shutil.which("true") or "true"), "-r", script],
+                                capture_output=True, text=True, cwd=HTML_SITE)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        head, _, csv_text = result.stdout.partition("\n=====CSV=====\n")
+        data = json.loads(head)
+        self.assertEqual(data["marks"], [
+            ["Which is the capital of India?", "(b)", "", ""],
+            ["Choose the correct answer: 2 + 2 = ?", "", "", ""],                 # "correct answer" in a sentence stays
+            ["Answer the following: 3 + 3 = ?", "", "", ""],
+            ["New Delhi", "", "", "tick"], ["Mumbai", "", "", "cross"], ["Jupiter", "", "", "tick"],
+            ["Which planet is the biggest?", "Jupiter", "It is the largest planet.", ""],
+            ["ভারতের রাজধানী কোনটি?", "নয়াদিল্লি", "", ""], ["भारत की राजधानी क्या है?", "नई दिल्ली", "", ""],
+            ["✓", "", "", ""],                                                     # an option that is only a ✓ stays
+            ["Chennai", "b", "", ""]])
+        self.assertEqual(data["items"], [
+            ["Which is the capital of India?", ["Mumbai", "New Delhi", "Kolkata", "Chennai"], 1, "Delhi is the capital."],
+            ["Which planet is the biggest?", ["Mars", "Jupiter", "Venus"], 1, ""],     # the ✓ by an option is the answer
+            ["Capital?", ["Mumbai", "New Delhi", "Kolkata"], 1, ""],                    # "New Delhi*"
+            "more than one option is ticked (✓): give its answer (A, B, C …)",
+            ["Odd one out?", ["A", "B", "C"], None, ""],                                # its answer comes from the answer key
+            ["The sun is a star.", ["True", "False"], 0, ""]])
+        self.assertEqual(data["why"], ["Saved", "In the text."])
+        self.assertEqual(data["shown"], ["Which is the capital of India?", "New Delhi", "✓"])
+        self.assertEqual(data["migrated"], ["17", [
+            ["Which is the capital of India?", ["Mumbai", "New Delhi", "Kolkata", "Chennai"], 1, ""],
+            ["Which planet is the biggest?", ["Mars", "Jupiter", "Venus"], 1, "It is the largest planet."],
+            ["Choose the correct answer: 2 + 2 = ?", ["3", "4", "5"], 1, ""]]])
+        self.assertEqual(data["done"], [1, 1, 1])
+        shown, hidden = data["review"]
+        for part in ["✅ New Delhi (your answer: right)", "❌ Mars (your answer: wrong)", "✅ Jupiter (the right answer)",
+                     "It is the largest planet.", "✅ 4 (the right answer)"]:
+            self.assertIn(part, shown)
+        self.assertIn("The right answers of this exam are not shown", hidden)
+        self.assertIn("❌ Mars (your answer: wrong)", hidden)
+        self.assertNotIn("(the right answer)", hidden)
+        self.assertNotIn("It is the largest planet.", hidden)
+        self.assertNotRegex(shown + hidden, r"Ans: \(b\)|✓|\(correct\)")
+        self.assertTrue(csv_text.startswith("\ufeff"))                          # Excel shows Bengali and Hindi right
+        import csv as csv_module
+        import io
+        rows = list(csv_module.reader(io.StringIO(csv_text.lstrip("\ufeff"))))
+        self.assertEqual(rows[0], ["exam id", "exam", "number", "type", "question", "a", "b", "c", "d", "e", "f", "answer", "answer text",
+                                   "marks", "level", "topic", "explanation", "page"])
+        self.assertEqual(rows[1][4:13], ["Which is the capital of India?", "Mumbai", "New Delhi", "Kolkata", "Chennai", "", "", "B", "B) New Delhi"])
+        self.assertEqual(rows[2][4:9] + rows[2][11:13] + rows[2][16:17],
+                         ["Which planet is the biggest?", "Mars", "Jupiter", "Venus", "", "B", "B) Jupiter", "It is the largest planet."])
+        self.assertEqual(len(rows), 4)
+
+    @skipUnless(shutil.which("php"), "PHP is not installed")
+    def test_website_chat(self):
+        """The "Ask us" chat (chat.php): only the website's own chat window may send to it (the X-Chat header, the same site);
+        without an AI key it still takes the visitor's question, and a phone number or email they write is kept as one
+        message for the team (emailed once); empty messages, other methods and more than CHAT_PER_HOUR an hour are refused."""
+        check = subprocess.run(["php", "-r", "exit(class_exists('PDO') && in_array('sqlite', PDO::getAvailableDrivers()) ? 0 : 1);"])
+        if check.returncode:
+            self.skipTest("PHP has no pdo_sqlite")
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            site = Path(tmp) / "public_html"
+            shutil.copytree(HTML_SITE, site, ignore=shutil.ignore_patterns("contact-messages", "contact-settings.php"))
+            settings_file = site / "contact-settings.php"
+            settings_file.write_text("<?php\nreturn ['to' => 'owner@example.test', 'password' => 'test-admin-pass', 'site_name' => 'Test School'];\n",
+                                     encoding="utf-8")
+            mailbox = Path(tmp) / "mails.txt"
+            sendmail = Path(tmp) / "sendmail.sh"
+            sendmail.write_text('#!/bin/sh\ncat >> "%s"\necho "=====END=====" >> "%s"\n' % (mailbox, mailbox), encoding="utf-8")
+            sendmail.chmod(0o755)
+            env = {**os.environ, "GEMINI_API_KEY": "", "ANTHROPIC_API_KEY": ""}
+            same_site = {"HTTP_X_CHAT": "1", "HTTP_ORIGIN": "https://school.example"}
+
+            def php_text(value):
+                return "'" + value.replace("\\", "\\\\").replace("'", "\\'") + "'"
+
+            def request(method="POST", post=None, headers=same_site, ip="203.0.113.9"):
+                server = {"REQUEST_METHOD": method, "HTTP_HOST": "school.example", "REMOTE_ADDR": ip, "SCRIPT_FILENAME": "chat.php", **headers}
+                code = ("$_SERVER = array_merge($_SERVER, json_decode(%s, true)); $_POST = json_decode(%s, true); "
+                        "register_shutdown_function(function () { echo \"\\n#STATUS:\", (int) (http_response_code() ?: 200); }); "
+                        "require 'chat.php';" % (php_text(json.dumps(server)), php_text(json.dumps(post or {}))))
+                r = subprocess.run(["php", "-d", "sendmail_path=" + str(sendmail), "-r", code], capture_output=True, text=True, cwd=site, env=env)
+                body, _, status = r.stdout.rpartition("\n#STATUS:")
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+                self.assertNotIn("Warning", r.stdout + r.stderr)
+                return int(status), json.loads(body)
+
+            status, hello = request("GET")
+            self.assertEqual(status, 200)
+            self.assertEqual([hello["on"], hello["name"], hello["ai"], len(hello["chips"]), hello["links"]["contact"]],
+                             [True, "Ask us", False, 4, "/contact.html"])
+            self.assertIn("I’m the Test School helper", hello["hello"])
+            self.assertEqual(request("PUT", {"message": "Hi"})[0], 405)
+            self.assertEqual(request(post={"message": "Hi"}, headers={"HTTP_ORIGIN": "https://school.example"})[0], 403)   # not from the chat window
+            self.assertEqual(request(post={"message": "Hi"}, headers={"HTTP_X_CHAT": "1", "HTTP_ORIGIN": "https://evil.example"})[0], 403)
+            self.assertEqual(request(post={"message": "Hi"}, headers={"HTTP_X_CHAT": "1", "HTTP_REFERER": "https://school.example.evil.test/"})[0], 403)
+            self.assertEqual(request(post={"message": "  \n "})[0], 400)
+
+            # No AI key: the chat takes the question and asks for a number; the number given is kept for the team.
+            status, first = request(post={"message": "Do you have Bengali exams?", "chat": "", "page": "/index.html"})
+            self.assertEqual(status, 200)
+            self.assertRegex(first["chat"], r"^[a-f0-9]{24}$")
+            self.assertIn("Leave your phone number or email here", first["reply"])
+            self.assertIn("https://school.example/faq.html", first["reply"])
+            self.assertFalse(first["lead"])
+            status, second = request(post={"message": "ok my number is +91 91234-56789", "chat": first["chat"], "page": "/index.html"})
+            self.assertEqual([status, second["chat"], second["lead"]], [200, first["chat"], True])
+            self.assertIn("The team has your number and will contact you soon", second["reply"])
+            status, faq = request(post={"message": "Is there a fee?", "chat": "not-a-key", "page": "/faq.html"},
+                                  headers={"HTTP_X_CHAT": "1", "HTTP_REFERER": "https://school.example/faq.html"})
+            self.assertEqual(status, 200)
+            self.assertNotEqual(faq["chat"], first["chat"])                     # a made-up key: a new chat
+            self.assertIn("Many answers are on this page too", faq["reply"])   # already on the help page
+            self.assertNotIn("/faq.html", faq["reply"])
+            stored = subprocess.run(["php", "-r", "require 'contact-storage.php'; require 'chat-store.php'; echo json_encode(["
+                                     "db_all('SELECT phone, email, asked, page, message_id FROM site_chats ORDER BY created_at, page'), "
+                                     "db_all('SELECT name, phone, topic, message FROM site_messages')]);"],
+                                    capture_output=True, text=True, cwd=site, env=env)
+            chats, messages = json.loads(stored.stdout)
+            lead = [c for c in chats if c["phone"]][0]
+            self.assertEqual([lead["phone"], lead["email"], int(lead["asked"]), lead["page"]], ["9123456789", "", 2, "/index.html"])
+            self.assertEqual(len(chats), 2)
+            self.assertEqual(len(messages), 1)
+            self.assertEqual(messages[0]["phone"], "9123456789")
+            self.assertEqual(messages[0]["topic"], "Chat: a question from the website chat")
+            self.assertIn("Visitor: Do you have Bengali exams?", messages[0]["message"])
+            mails = mailbox.read_text(encoding="utf-8").split("=====END=====")
+            self.assertEqual(len([m for m in mails if "To: owner@example.test" in m]), 1)
+
+            # The chat functions: numbers and emails only from the visitor's words; the page a path; the text cleaned.
+            script = r"""
+            require 'contact-storage.php'; require 'chat-store.php';
+            $same = function ($h) { $_SERVER = ['HTTP_HOST' => 'school.example'] + $h; return chat_same_origin(); };
+            echo json_encode([
+                [chat_contacts_in('call me on 98765 43210 please'), chat_contacts_in('+91-91234-56789'), chat_contacts_in('my email: Mitu@Example.Test.'),
+                 chat_contacts_in('order 123456789012 and 5551234567'), chat_contacts_in('98765432101')],
+                [chat_page('/faq.html'), chat_page('/a b'), chat_page('/exams.html?x=1'), chat_page(['/x']), chat_page('/' . str_repeat('a', 250))],
+                [chat_clean_text("Hi\x00\x07 there\r\n\n\n\nok"), strlen(chat_clean_text(str_repeat('ক', 700))), chat_clean_text(['x'])],
+                [chat_options([])['day_max'], chat_options(['chat_day_max' => '999999999'])['day_max'], chat_options(['chat_off' => '1'])['on'],
+                 chat_hello(['chat_off' => '1'])],
+                [$same(['HTTP_X_CHAT' => '1']), $same(['HTTP_X_CHAT' => '1', 'HTTP_ORIGIN' => 'https://SCHOOL.example']),
+                 $same(['HTTP_X_CHAT' => '1', 'HTTP_ORIGIN' => 'https://school.example:8443']),
+                 $same(['HTTP_X_CHAT' => '1', 'HTTP_ORIGIN' => 'null', 'HTTP_REFERER' => 'https://evil.example/'])],
+            ], JSON_UNESCAPED_UNICODE);
+            """
+            fns = subprocess.run(["php", "-r", script], capture_output=True, text=True, cwd=site, env=env)
+            self.assertEqual(fns.returncode, 0, fns.stdout + fns.stderr)
+            contacts, pages, clean, options, origins = json.loads(fns.stdout)
+            self.assertEqual(contacts, [{"phone": "9876543210", "email": ""}, {"phone": "9123456789", "email": ""},
+                                        {"phone": "", "email": "mitu@example.test"}, {"phone": "", "email": ""}, {"phone": "", "email": ""}])
+            self.assertEqual(pages, ["/faq.html", "/", "/exams.html", "/", "/"])
+            self.assertEqual(clean, ["Hi there\n\nok", 1800, ""])          # 600 Bengali letters of 3 bytes
+            self.assertEqual(options, [400, 100000, False, {"on": False}])
+            self.assertEqual(origins, [True, True, False, False])
+
+            # The chat turned off in the admin: no window, nothing taken.
+            settings_file.write_text("<?php\nreturn ['to' => 'owner@example.test', 'chat_off' => '1'];\n", encoding="utf-8")
+            self.assertEqual(request("GET"), (200, {"on": False}))
+            self.assertEqual(request(post={"message": "Hi"})[0], 403)
+
+            # A visitor may send CHAT_PER_HOUR (30) messages an hour.
+            settings_file.write_text("<?php\nreturn ['to' => 'owner@example.test'];\n", encoding="utf-8")
+            codes = [request(post={"message": "Question %d" % i}, ip="203.0.113.50")[0] for i in range(31)]
+            self.assertEqual(codes, [200] * 30 + [429])
 
     @skipUnless(shutil.which("php"), "PHP is not installed")
     def test_certificate_made_and_emailed_when_an_exam_ends(self):
@@ -1606,7 +1854,7 @@ echo json_encode($out);
         self.assertEqual(data["others"], [None, 1, 1])
         self.assertEqual(data["remove"], [True, False, 0])           # sold: hidden, not deleted
         self.assertEqual(data["remove2"], ["“Unsold” was removed.", None, "This item is not on sale.", 0])
-        self.assertEqual(data["upgrade"], ["15", 0, 0])
+        self.assertEqual(data["upgrade"], ["17", 0, 0])
 
     @skipUnless(shutil.which("php"), "PHP is not installed")
     def test_payments_approved_by_the_ai_only_when_every_check_passes(self):
@@ -2205,7 +2453,8 @@ class ProjectHtaccessTests(TestCase):
                                                     "pay-store.php", "admin-pay.php", "auto-store.php", "admin-auto.php",
                                                     "phonepe-store.php", "refund-store.php",
                                                     "security-store.php", "admin-security.php",
-                                                    "slides-store.php", "admin-slides.php", "admin-super.php"}]
+                                                    "slides-store.php", "admin-slides.php", "admin-super.php",
+                                                    "chat-store.php", "admin-chat.php"}]
         self.assertIn("index.html", public)
         for name in ("payment-webhook.php", "cron.php"):
             self.assertIn(name, public)
@@ -2213,8 +2462,9 @@ class ProjectHtaccessTests(TestCase):
         for name in ("pay-store.php", "admin-pay.php", "auto-store.php", "admin-auto.php", "portal-store.php", "admin-portal.php",
                      "phonepe-store.php", "refund-store.php",
                      "security-store.php", "admin-security.php", "security.key", "security.lock",
-                     "slides-store.php", "admin-slides.php", "admin-super.php"):
+                     "slides-store.php", "admin-slides.php", "admin-super.php", "chat-store.php", "admin-chat.php"):
             self.assertRegex(name, denied)
+        self.assertIn("chat.php", public)
         for path in public:
             self.assertRegex(path, rf"^({pattern})$")
 

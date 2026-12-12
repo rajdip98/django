@@ -23,6 +23,7 @@ if (basename($_SERVER['SCRIPT_FILENAME'] ?? '') === basename(__FILE__)) {
 
 require_once __DIR__ . '/exam-store.php';
 require_once __DIR__ . '/cert-store.php';
+require_once __DIR__ . '/shop-store.php';   // exam fees ("₹10"), the shop's items, the ways to pay
 
 const REPLY_CATEGORIES = [
     'exam' => 'Exams and results', 'account' => 'Account / log in', 'registration' => 'Registering',
@@ -95,8 +96,8 @@ function reply_faq_text($max = 6000) {
     return text_cut($out, $max);
 }
 
-/* Everything the AI may use in a reply. */
-function reply_facts($settings) {
+/* Everything the AI may use in a reply ($more: also each exam's board, chapter, fee and link, and the shop, for the website chat). */
+function reply_facts($settings, $more = false) {
     list($site) = form_site_host();
     $siteName = form_one_line($settings['site_name'] ?? 'Student Cart Online', 80);
     $v = reply_site_values();
@@ -120,13 +121,18 @@ function reply_facts($settings) {
     }
     if ($exams) {
         $facts .= "Exams open now:\n";
-        foreach (array_slice($exams, 0, 30) as $e) {
+        foreach (array_slice($exams, 0, $more ? 80 : 30) as $e) {
             $facts .= '- ' . $e['title'] . ($e['subject'] !== '' ? ' (' . $e['subject'] . ')' : '') .
-                      ($e['class_level'] !== '' ? ', class ' . $e['class_level'] : '') . ', ' . (int) $e['duration'] . ' min, ' .
-                      (int) $e['questions'] . " questions\n";
+                      ($more && $e['board'] !== '' ? ', ' . $e['board'] : '') .
+                      ($e['class_level'] !== '' ? ', class ' . $e['class_level'] : '') .
+                      ($more && $e['chapter'] !== '' ? ', chapter: ' . $e['chapter'] : '') . ', ' . (int) $e['duration'] . ' min, ' .
+                      (int) $e['questions'] . ' questions' . ($more ? ', fee: ' . $e['fee_text'] . ", https://$site/" . $e['url'] : '') . "\n";
         }
     } else {
         $facts .= "No exams are open at the moment (new ones are added regularly).\n";
+    }
+    if ($more) {
+        $facts .= reply_more_facts($settings, $site);
     }
     $notes = trim((string) ($settings['reply_notes'] ?? ''));
     if ($notes !== '') {
@@ -135,6 +141,39 @@ function reply_facts($settings) {
     $faq = reply_faq_text();
     if ($faq !== '') {
         $facts .= "\nThe website's FAQ page:\n" . $faq;
+    }
+    return $facts;
+}
+
+/* For the website chat: classes and boards, how the Exams page chooses, the ways to pay, and the shop's items. */
+function reply_more_facts($settings, $site) {
+    $facts = "Registering: free, for classes 1 to 12 (boards: " . implode(', ', EXAM_BOARDS) . ") and for college students and others. " .
+             "A student's Exams page lists only the exams made for the class and board they registered with; there they choose one subject " .
+             "and one chapter, or all of them. The class can be changed later under My account → My class & subjects (https://$site/student.php). " .
+             "Students see no answers while they take an exam; when it is finished they see their marks, and each answer marked right or wrong.\n";
+    $ways = ['UPI (scan the QR code or pay the UPI ID, then type the UTR number)'];
+    if (function_exists('gw_on') && gw_on($settings)) {
+        $ways[] = 'online with Razorpay (card, UPI, net banking)';
+    }
+    if (function_exists('pp_on') && pp_on($settings)) {
+        $ways[] = 'PhonePe';
+    }
+    if (function_exists('wallet_on') && wallet_on($settings)) {
+        $ways[] = 'the wallet (money added to the student’s account)';
+    }
+    $facts .= 'Paid exams and shop items are paid on the website only: ' . implode(', ', $ways) . ". Never send money to a person.\n";
+    if (function_exists('shop_products') && site_addon('shop', $settings)) {
+        try {
+            $items = shop_products(true);
+        } catch (Throwable $e) {
+            $items = [];
+        }
+        if ($items) {
+            $facts .= "Shop (https://$site/shop.php), items on sale:\n";
+            foreach (array_slice($items, 0, 40) as $p) {
+                $facts .= '- ' . $p['title'] . ' (' . (SHOP_KINDS[$p['kind']] ?? $p['kind']) . '), ' . shop_rupees($p['price_paise']) . "\n";
+            }
+        }
     }
     return $facts;
 }

@@ -27,7 +27,7 @@ if (basename($_SERVER['SCRIPT_FILENAME'] ?? '') === basename(__FILE__)) {
 require_once __DIR__ . '/contact-storage.php';
 
 const DB_NAME = 'student2_exam_portal';
-const DB_SCHEMA_VERSION = '15';   // 2: site_certificates and site_replies; 3: chapters, and certificate details from the AI; 4: the shop; 5: admin emails of orders; 6: payments approved by the AI; 7: full-screen exams; 8: classes, groups, teachers, notices, messages to students, question levels; 9: parent accounts, password links for teachers, the study library; 10: board, fee and one question at a time for exams, the subject and chapter a student studies, paid attempts and retests; 11: the wallet, online payment, the AI automation log and the AI's feedback on exams; 12: the admin's sign-in history and trusted browsers (two-step sign-in); 13: PhonePe beside Instamojo (which gateway an order was paid with), and refunds (site_refunds); 14: video courses (an item's cover photo and running time); 15: the home page's sliders (site_slides)
+const DB_SCHEMA_VERSION = '17';   // 2: site_certificates and site_replies; 3: chapters, and certificate details from the AI; 4: the shop; 5: admin emails of orders; 6: payments approved by the AI; 7: full-screen exams; 8: classes, groups, teachers, notices, messages to students, question levels; 9: parent accounts, password links for teachers, the study library; 10: board, fee and one question at a time for exams, the subject and chapter a student studies, paid attempts and retests; 11: the wallet, online payment, the AI automation log and the AI's feedback on exams; 12: the admin's sign-in history and trusted browsers (two-step sign-in); 13: PhonePe beside Instamojo (which gateway an order was paid with), and refunds (site_refunds); 14: video courses (an item's cover photo and running time); 15: the home page's sliders (site_slides); 16: answer marks (a ✓ by an option, "Ans: (b)" after a question) taken out of the questions students see; 17: the website's chat (site_chats)
 const DB_DRIVERS = ['mysql' => 'MySQL / MariaDB', 'pgsql' => 'PostgreSQL', 'sqlite' => 'Database file (SQLite)'];
 
 /* Where the database cannot be used: the pages show a short "try again later" instead of an error. */
@@ -355,6 +355,24 @@ function db_tables() {
             'primary' => 'id',
             'keys' => ['site_slides_kind' => 'kind'],
         ],
+        // The "Ask us" chat on the website (chat.php): each conversation, and the contact details a visitor gave.
+        'site_chats' => [
+            'columns' => [
+                'id' => 'CHAR(24) NOT NULL',
+                'created_at' => '{DATETIME} NOT NULL',
+                'updated_at' => '{DATETIME} NOT NULL',
+                'page' => 'VARCHAR(200) NOT NULL',
+                'turns' => '{LONGTEXT} NOT NULL',
+                'asked' => 'INTEGER NOT NULL',
+                'name' => 'VARCHAR(100) NOT NULL',
+                'email' => 'VARCHAR(254) NOT NULL',
+                'phone' => 'VARCHAR(40) NOT NULL',
+                'message_id' => "VARCHAR(24) NOT NULL DEFAULT ''",
+                'ai_name' => "VARCHAR(20) NOT NULL DEFAULT ''",
+            ],
+            'primary' => 'id',
+            'keys' => ['site_chats_time' => 'updated_at'],
+        ],
         // What the AI automation did by itself (Admin → AI Automation → Activity).
         'site_auto_log' => [
             'columns' => [
@@ -548,7 +566,7 @@ const DB_DATA_TABLES = ['site_students', 'site_exams', 'site_questions', 'site_a
                         'site_certificates', 'site_replies', 'site_products', 'site_orders', 'site_payment_claims',
                         'site_school_items', 'site_groups', 'site_group_members', 'site_staff', 'site_notices', 'site_inbox', 'site_inbox_read',
                         'site_parents', 'site_library', 'site_wallets', 'site_wallet_tx', 'site_auto_log', 'site_feedback',
-                        'site_signins', 'site_trusted', 'site_refunds', 'site_slides'];
+                        'site_signins', 'site_trusted', 'site_refunds', 'site_slides', 'site_chats'];
 
 /* The SQL that makes the tables, one statement per item. */
 function db_schema($driver) {
@@ -755,9 +773,40 @@ function db_upgrade($pdo, $from = 0) {
             // one attempt allow any number (the admin can set a limit again in the exam's settings).
             $pdo->exec('UPDATE site_exams SET attempts_allowed = 0 WHERE attempts_allowed = 1');
         }
+        if ($from > 0 && $from < 16) {
+            db_clean_question_marks($pdo);
+        }
         db_meta_set('schema', DB_SCHEMA_VERSION, $pdo);
     } catch (PDOException $e) {
         throw new DbUnavailable('The new tables could not be made in ' . db_describe(db_config()) . ': ' . $e->getMessage());
+    }
+}
+
+/*
+ * 16: a paper imported with its answers marked left them where students see them: a ✓ by the right option,
+ * "Ans: (b)" after the question. They are taken out (the answer is kept, or found from them when it was missing).
+ */
+function db_clean_question_marks($pdo) {
+    require_once __DIR__ . '/exam-store.php';
+    foreach (db_all('SELECT * FROM site_questions', [], $pdo) as $r) {
+        $q = db_question_from_row($r);
+        $answer = $q['answer'] === null ? '' : ($q['type'] === 'fill_blank' ? (string) $q['answer'] : (string) ($q['options'][(int) $q['answer']] ?? ''));
+        list($new) = exam_question_from_item(['type' => $q['type'], 'question' => $q['text'], 'options' => $q['type'] === 'mcq' ? $q['options'] : [],
+            'answer' => $answer, 'explanation' => $q['explanation'], 'marks' => $q['marks']], true);
+        if (!$new || ($q['answer'] !== null && $new['answer'] === null)) {
+            continue;                                    // left as it is: the admin can edit it
+        }
+        $row = db_question_row((int) $r['exam_id'], 0, ['id' => $r['id'], 'type' => $q['type'], 'marks' => $q['marks'], 'page' => $q['page'],
+                                                         'level' => $q['level'], 'topic' => $q['topic']] + $new);
+        $changes = [];
+        foreach (['question', 'options', 'answer', 'explanation'] as $k) {
+            if ((string) $row[$k] !== (string) $r[$k]) {
+                $changes[$k] = $row[$k];
+            }
+        }
+        if ($changes) {
+            db_update('site_questions', $changes, ['exam_id' => (int) $r['exam_id'], 'id' => (string) $r['id']], $pdo);
+        }
     }
 }
 

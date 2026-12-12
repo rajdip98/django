@@ -1,8 +1,9 @@
 <?php
 /*
  * Exams on the website:
- *   exam.php?list=1        the open exams, for the Exams page (JSON, no answers), with the signed-in
- *                          student's board, class and subject (from registration) and chapter (exams page)
+ *   exam.php?list=1        the open exams, for the Exams page (JSON, no answers): for a signed-in student only
+ *                          those of their board and class (from registration), with their subject and chapter
+ *                          ("" for all), which they choose on the Exams page
  *   exam.php?id=N          one exam: details, the fee (paid on order.php) and the Start button
  *   exam.php?attempt=ID    taking the exam (timer; one question at a time; answers are saved as the student goes)
  *   exam.php?result=ID     the result, with the marked answers and the Retest button
@@ -20,7 +21,8 @@ if (isset($_GET['list'])) {
     $out = ['exams' => exams_public($me), 'boards' => EXAM_BOARDS];
     if ($me) {
         $out['me'] = ['board' => $me['board'], 'class_level' => $me['class_level'], 'subject' => $me['subject'] ?? '',
-                      'chapter' => $me['chapter'] ?? '', 'csrf' => $_SESSION['csrf'] ?? ''];
+                      'chapter' => $me['chapter'] ?? '', 'for' => exam_for_text(['board' => $me['board'], 'class_level' => $me['class_level'],
+                      'subject' => '', 'chapter' => '']), 'csrf' => $_SESSION['csrf'] ?? ''];
     }
     echo json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     exit;
@@ -44,7 +46,7 @@ function exam_question_html($q, $n, $count, $given) {
         <fieldset class="card q-card" id="q<?= $n + 1 ?>">
           <legend class="q-head"><span class="q-num">Question <?= $n + 1 ?> of <?= $count ?></span>
             <span class="tag"><?= (int) $q['marks'] ?> mark<?= $q['marks'] > 1 ? 's' : '' ?></span></legend>
-          <p class="q-text"><?= nl2br(h($q['text'])) ?></p>
+          <p class="q-text"><?= nl2br(h(exam_shown_text($q['text']))) ?></p>
           <?php if ($q['type'] === 'fill_blank'): ?>
             <label class="visually-hidden" for="a-<?= h($q['id']) ?>">Your answer</label>
             <input type="text" id="a-<?= h($q['id']) ?>" name="q[<?= h($q['id']) ?>]" value="<?= h($given ?? '') ?>" maxlength="300" autocomplete="off" placeholder="Type your answer">
@@ -52,7 +54,7 @@ function exam_question_html($q, $n, $count, $given) {
             <div class="q-options">
             <?php foreach ($q['order'] as $i): ?>
               <label class="q-option"><input type="radio" name="q[<?= h($q['id']) ?>]" value="<?= (int) $i ?>"<?= $given !== null && (int) $given === (int) $i ? ' checked' : '' ?>>
-                <span><?= h($q['options'][$i]) ?></span></label>
+                <span><?= h(exam_shown_text($q['options'][$i], true)) ?></span></label>
             <?php endforeach; ?>
             </div>
             <button type="button" class="btn-link small" data-clear>Clear answer</button>
@@ -102,7 +104,8 @@ function exam_step_html($attempt) {
 
 if ($method === 'POST') {
     if ($action === 'choose') {
-        // The Exams page: the student's board, class, subject and chapter, kept with their account.
+        // The Exams page: the student's subject and chapter ("" for all), kept with their account (their board and
+        // class come from registration and change on the account page).
         header('Content-Type: application/json; charset=utf-8');
         header('Cache-Control: no-store');
         $chosen = $student && student_csrf_ok() ? student_set_choice($student['email'], $_POST) : null;
@@ -445,7 +448,8 @@ page_start($exam['title'], 'exams', '', ($exam['description'] ?? '') !== '' ? $e
         <?php elseif (!$canResume && !$fits): ?>
           <p class="notice notice-info">This exam is for <strong><?= h(exam_for_text(['board' => $exam['board'], 'class_level' => $exam['class_level'], 'subject' => '', 'chapter' => ''])) ?></strong> students.
             Your account is for <?= h(exam_for_text(['board' => $student['board'], 'class_level' => $student['class_level'], 'subject' => '', 'chapter' => ''])) ?: 'no board and class yet' ?>.</p>
-          <p><a class="btn btn-primary" href="exams.html">Choose your board and class</a></p>
+          <p class="btn-row"><a class="btn btn-primary" href="exams.html">The exams of my class</a>
+            <a class="btn btn-ghost" href="student.php#my-class">Wrong class? Change it</a></p>
         <?php elseif ($canResume || $left === null || $left > 0): ?>
           <?php if (!$canResume && $paying && $paying['status'] === 'submitted'): ?>
           <p class="notice notice-info">⏳ Your payment of <?= h(shop_rupees($paying['amount_paise'])) ?> (UTR <?= h($paying['utr']) ?>) is being checked.

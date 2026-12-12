@@ -322,6 +322,23 @@ CREATE TABLE IF NOT EXISTS site_slides (
 
 CREATE INDEX IF NOT EXISTS site_slides_kind ON site_slides (kind);
 
+CREATE TABLE IF NOT EXISTS site_chats (
+  id CHAR(24) NOT NULL,
+  created_at TIMESTAMP(0) NOT NULL,
+  updated_at TIMESTAMP(0) NOT NULL,
+  page VARCHAR(200) NOT NULL,
+  turns TEXT NOT NULL,
+  asked INTEGER NOT NULL,
+  name VARCHAR(100) NOT NULL,
+  email VARCHAR(254) NOT NULL,
+  phone VARCHAR(40) NOT NULL,
+  message_id VARCHAR(24) NOT NULL DEFAULT '',
+  ai_name VARCHAR(20) NOT NULL DEFAULT '',
+  PRIMARY KEY (id)
+);
+
+CREATE INDEX IF NOT EXISTS site_chats_time ON site_chats (updated_at);
+
 CREATE TABLE IF NOT EXISTS site_auto_log (
   id CHAR(20) NOT NULL,
   created_at TIMESTAMP(0) NOT NULL,

@@ -1,3 +1,8 @@
+NOT NEEDED ANY MORE: the website has its own "Ask us" chat now (chat.php, set up
+in Admin → AI Assistant → Website chat), and its pages no longer load this
+widget. This folder is kept only as a record; you may stop the Node.js app in
+cPanel → Setup Node.js App.
+
 LeadVoice – the "Ask us" AI chat and voice widget (chat.studentcartonline.in)
 =============================================================================
 

@@ -188,7 +188,7 @@ function page_start($title, $active = '', $bodyClass = '', $description = '') {
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-title" content="Student Cart">
-  <link rel="stylesheet" href="assets/style.css?v=20271215">
+  <link rel="stylesheet" href="assets/style.css?v=20271216">
 </head>
 <body<?= $bodyClass ? ' class="' . h($bodyClass) . '"' : '' ?>>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -228,7 +228,7 @@ function page_end() {
       </div>
     </div>
   </footer>
-  <script src="assets/site.js?v=20271215"></script>
+  <script src="assets/site.js?v=20271216"></script>
 </body>
 </html>
 <?php
@@ -240,10 +240,19 @@ function fmt_num($n) {
     return rtrim(rtrim(number_format((float) $n, 2, '.', ''), '0'), '.');
 }
 
-/* The marked answers of a finished attempt (shown to the student, and to the admin). */
+/*
+ * The marked answers of a finished attempt (shown to the student, and to the admin): ✅ by a right answer and
+ * ❌ by a wrong one, and, when the exam shows the answers, ✅ by the right option of every question.
+ */
 function render_review($attempt, $showAnswers = true) {
     $answers = (array) $attempt['answers'];
+    $mark = function ($state) {
+        return ['right' => '<span class="q-mark" aria-hidden="true">✅</span> ', 'wrong' => '<span class="q-mark" aria-hidden="true">❌</span> '][$state] ?? '';
+    };
     echo '<div class="review">';
+    if (!$showAnswers) {
+        echo '<p class="small muted">The right answers of this exam are not shown: ✅ marks your right answers and ❌ your wrong ones.</p>';
+    }
     foreach ($attempt['questions'] as $n => $q) {
         $given = array_key_exists($q['id'], $answers) ? $answers[$q['id']] : null;
         if ($q['type'] === 'fill_blank') {
@@ -255,30 +264,36 @@ function render_review($attempt, $showAnswers = true) {
         echo '<div class="card q-card q-', $state, '">';
         echo '<div class="q-head"><span class="q-num">Question ', $n + 1, '</span><span class="tag ',
              ['right' => 'tag-green', 'wrong' => 'tag-red', 'skipped' => ''][$state], '">',
-             ['right' => 'Correct', 'wrong' => 'Wrong', 'skipped' => 'Not answered'][$state], '</span></div>';
-        echo '<p class="q-text">', nl2br(h($q['text'])), '</p>';
+             ['right' => '✅ Right', 'wrong' => '❌ Wrong', 'skipped' => 'Not answered'][$state], '</span></div>';
+        echo '<p class="q-text">', nl2br(h(exam_shown_text($q['text']))), '</p>';
         if ($q['type'] === 'fill_blank') {
-            echo '<p>Your answer: <strong>', $given === null ? '–' : h($given), '</strong></p>';
+            echo '<p class="q-review-line', $given === null ? '' : ($ok ? ' is-correct' : ' is-wrong'), '">', $given === null ? '' : $mark($state),
+                 'Your answer: <strong>', $given === null ? '–' : h($given), '</strong></p>';
             if ($showAnswers && !$ok) {
-                echo '<p>Correct answer: <strong>', h(str_replace('|', ' / ', $q['answer'])), '</strong></p>';
+                echo '<p class="q-review-line is-correct">', $mark('right'), 'Right answer: <strong>', h(str_replace('|', ' / ', $q['answer'])), '</strong></p>';
             }
         } else {
             echo '<ul class="q-review-options">';
             foreach ($q['order'] ?? array_keys($q['options']) as $i) {
-                $classes = [];
-                if ($showAnswers && (int) $i === (int) $q['answer']) {
-                    $classes[] = 'is-correct';
+                $mine = $given !== null && (int) $i === (int) $given;
+                $right = (int) $i === (int) $q['answer'];
+                if ($mine) {
+                    $class = $ok ? 'is-correct' : 'is-wrong';
+                    $note = $ok ? 'your answer: right' : 'your answer: wrong';
+                } elseif ($showAnswers && $right) {
+                    $class = 'is-correct';
+                    $note = 'the right answer';
+                } else {
+                    $class = $note = '';
                 }
-                if ($given !== null && (int) $i === (int) $given) {
-                    $classes[] = $ok ? 'is-correct' : 'is-wrong';
-                }
-                echo '<li class="', implode(' ', array_unique($classes)), '">', h($q['options'][$i]),
-                     $given !== null && (int) $i === (int) $given ? ' <span class="small">(your answer)</span>' : '', '</li>';
+                echo '<li', $class !== '' ? ' class="' . $class . '"' : '', '>', $class === 'is-correct' ? $mark('right') : ($class === 'is-wrong' ? $mark('wrong') : ''),
+                     h(exam_shown_text($q['options'][$i] ?? '', true)), $note !== '' ? ' <span class="small">(' . $note . ')</span>' : '', '</li>';
             }
             echo '</ul>';
         }
-        if ($showAnswers && $q['explanation'] !== '') {
-            echo '<p class="q-explain">', h($q['explanation']), '</p>';
+        $why = exam_question_explanation($q);
+        if ($showAnswers && $why !== '') {
+            echo '<p class="q-explain">', h($why), '</p>';
         }
         echo '</div>';
     }

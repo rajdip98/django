@@ -1,6 +1,6 @@
 -- =====================================================================================
 -- Student Cart Online (studentcartonline.in) – the website's database "student2_exam_portal"
--- MySQL / MariaDB, schema version 15, no data yet.
+-- MySQL / MariaDB, schema version 17, no data yet.
 -- =====================================================================================
 -- Made by html_site/db-export.php from html_site/site-db.php; write it again after changing the tables.
 --
@@ -32,6 +32,7 @@
 --   site_wallet_tx       Every change to a wallet: money added, spent, given back or changed by the admin.
 --   site_refunds         Money given back for an order (Shop → Refunds & returns), asked for by the student or done by the admin or by itself.
 --   site_slides          The home page's sliders (Admin → Settings → Home page sliders).
+--   site_chats           The "Ask us" chat on the website (chat.php; Admin → AI Assistant → Website chat).
 --   site_auto_log        What the AI automation did by itself (Admin → AI Automation → Activity).
 --   site_feedback        The AI's feedback for a student on a finished exam (shown with the result).
 --   site_signins         The admin's sign-in history: passwords, emailed codes, trusted browsers and security changes (Settings → Security).
@@ -63,7 +64,7 @@ CREATE TABLE IF NOT EXISTS `site_meta` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='The database''s own notes: its version (schema), when it was made, the next exam number.';
 
 INSERT IGNORE INTO `site_meta` (`name`, `value`) VALUES
-('schema', '15');
+('schema', '17');
 
 -- -------------------------------------------------------------------------------------
 -- site_students: Student accounts (register.php). Students log in with their email and password.
@@ -403,6 +404,25 @@ CREATE TABLE IF NOT EXISTS `site_slides` (
   PRIMARY KEY (`id`),
   KEY `site_slides_kind` (`kind`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='The home page''s sliders (Admin → Settings → Home page sliders).';
+
+-- -------------------------------------------------------------------------------------
+-- site_chats: The "Ask us" chat on the website (chat.php; Admin → AI Assistant → Website chat).
+-- -------------------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `site_chats` (
+  `id` CHAR(24) NOT NULL COMMENT 'The chat''s random key (kept in the visitor''s browser tab)',
+  `created_at` DATETIME NOT NULL,
+  `updated_at` DATETIME NOT NULL,
+  `page` VARCHAR(200) NOT NULL COMMENT 'The page the chat started on',
+  `turns` MEDIUMTEXT NOT NULL COMMENT 'The conversation as JSON: [{"who": "you" (the visitor) or "ai", "text": …, "at": …}, …]',
+  `asked` INTEGER NOT NULL COMMENT 'How many messages the visitor sent',
+  `name` VARCHAR(100) NOT NULL COMMENT 'The name the visitor gave, if any',
+  `email` VARCHAR(254) NOT NULL COMMENT 'The email address the visitor gave, if any',
+  `phone` VARCHAR(40) NOT NULL COMMENT 'The phone number the visitor gave, if any',
+  `message_id` VARCHAR(24) NOT NULL DEFAULT '' COMMENT 'site_messages.id: the chat saved for the team once the visitor left a phone number or email',
+  `ai_name` VARCHAR(20) NOT NULL DEFAULT '' COMMENT 'Gemini or Claude: the AI that answered last',
+  PRIMARY KEY (`id`),
+  KEY `site_chats_time` (`updated_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='The "Ask us" chat on the website (chat.php; Admin → AI Assistant → Website chat).';
 
 -- -------------------------------------------------------------------------------------
 -- site_auto_log: What the AI automation did by itself (Admin → AI Automation → Activity).

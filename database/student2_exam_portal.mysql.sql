@@ -307,6 +307,22 @@ CREATE TABLE IF NOT EXISTS site_slides (
   KEY site_slides_kind (kind)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS site_chats (
+  id CHAR(24) NOT NULL,
+  created_at DATETIME NOT NULL,
+  updated_at DATETIME NOT NULL,
+  page VARCHAR(200) NOT NULL,
+  turns MEDIUMTEXT NOT NULL,
+  asked INTEGER NOT NULL,
+  name VARCHAR(100) NOT NULL,
+  email VARCHAR(254) NOT NULL,
+  phone VARCHAR(40) NOT NULL,
+  message_id VARCHAR(24) NOT NULL DEFAULT '',
+  ai_name VARCHAR(20) NOT NULL DEFAULT '',
+  PRIMARY KEY (id),
+  KEY site_chats_time (updated_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS site_auto_log (
   id CHAR(20) NOT NULL,
   created_at DATETIME NOT NULL,

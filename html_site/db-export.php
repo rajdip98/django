@@ -127,6 +127,11 @@ function db_export_notes() {
             'refund_to' => 'wallet or bank', 'gw_via' => 'razorpay or phonepe (instamojo: older ones), for a refund to the bank',
             'gw_refund' => 'The refund\'s id at Razorpay, or the id this website gave it at PhonePe', 'gw_state' => 'pending, done or failed (refunds to the bank)',
             'auto' => '1 = done by the website by itself', 'decided_by' => 'Who decided it', 'checked_at' => 'When the bank refund was last asked about']],
+        'site_chats' => ['The "Ask us" chat on the website (chat.php; Admin → AI Assistant → Website chat).', [
+            'id' => 'The chat\'s random key (kept in the visitor\'s browser tab)', 'page' => 'The page the chat started on',
+            'turns' => 'The conversation as JSON: [{"who": "you" (the visitor) or "ai", "text": …, "at": …}, …]', 'asked' => 'How many messages the visitor sent',
+            'name' => 'The name the visitor gave, if any', 'email' => 'The email address the visitor gave, if any', 'phone' => 'The phone number the visitor gave, if any',
+            'message_id' => 'site_messages.id: the chat saved for the team once the visitor left a phone number or email', 'ai_name' => 'Gemini or Claude: the AI that answered last']],
         'site_auto_log' => ['What the AI automation did by itself (Admin → AI Automation → Activity).', [
             'job' => 'payments, close_exams, feedback, reminders, replies, digest, cleanup, assistant, paycheck (the automatic transaction check) or refunds', 'status' => 'ok, error or info',
             'title' => 'What happened, in one line', 'detail' => 'More about it', 'ai_name' => 'Gemini or Claude when an AI was asked']],

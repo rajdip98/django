@@ -16,9 +16,9 @@ const WEBSITE_PAGES = [
 ];
 /* The other files the website needs. */
 const WEBSITE_FILES = ['contact.php', 'register.php', 'contact-storage.php', 'admin.php', 'admin-tools.php',
-                       'admin-exams.php', 'admin-extras.php', 'admin-shop.php', 'cert-store.php', 'reply-store.php', 'shop-store.php', 'school-store.php', 'admin-school.php', 'portal-store.php', 'admin-portal.php', 'pay-store.php', 'admin-pay.php', 'auto-store.php', 'admin-auto.php', 'security-store.php', 'admin-security.php', 'slides-store.php', 'admin-slides.php', 'slides.php', 'tick.php', 'admin-super.php', 'payment-webhook.php', 'cron.php', 'db-export.php', 'certificate.php', 'shop.php', 'order.php', 'notices.php', 'parent.php', 'marksheet.php', 'library.php', 'exam.php', 'student.php', 'exam-store.php', 'site-layout.php', 'site-db.php',
+                       'admin-exams.php', 'admin-extras.php', 'admin-shop.php', 'cert-store.php', 'reply-store.php', 'shop-store.php', 'school-store.php', 'admin-school.php', 'portal-store.php', 'admin-portal.php', 'pay-store.php', 'admin-pay.php', 'auto-store.php', 'admin-auto.php', 'security-store.php', 'admin-security.php', 'slides-store.php', 'admin-slides.php', 'slides.php', 'tick.php', 'admin-super.php', 'chat.php', 'chat-store.php', 'admin-chat.php', 'payment-webhook.php', 'cron.php', 'db-export.php', 'certificate.php', 'shop.php', 'order.php', 'notices.php', 'parent.php', 'marksheet.php', 'library.php', 'exam.php', 'student.php', 'exam-store.php', 'site-layout.php', 'site-db.php',
                        'contact-messages.php', 'assets/site.js', 'assets/style.css', 'assets/favicon.svg', 'assets/login-study.svg',
-                       'assets/admin-exams.js', 'assets/admin-shop.js', 'assets/pdfjs/pdf.min.js', 'assets/pdfjs/pdf.worker.min.js',
+                       'assets/admin-exams.js', 'assets/admin-shop.js', 'assets/chat.js', 'assets/pdfjs/pdf.min.js', 'assets/pdfjs/pdf.worker.min.js',
                        '.htaccess', 'robots.txt', 'sitemap.xml'];
 /* Files and folders of the exam portal or of the setup that must never be on the public website. */
 const PRIVATE_NAMES = '/^(CPANEL-SETUP\.txt|\.env.*|.+\.zip|.+\.py|.+\.pyc|.+\.sqlite3|requirements\.txt|DEPLOY\.md|' .
@@ -225,7 +225,7 @@ function tools_save_settings($settings) {
               'pp_client_id', 'pp_client_secret', 'pp_client_version', 'pp_mode', 'pp_hook_user', 'pp_hook_pass',
               'ac_on', 'ac_every', 'ac_mail', 'ac_dupe', 'rf_exam_cancel', 'rf_download', 'rf_wait', 'rf_to', 'rf_days', 'rf_trust',
               'auto_off', 'auto_key', 'auto_feedback_mail', 'auto_digest_to',
-              'reply_mode', 'reply_signature', 'reply_notes',
+              'reply_mode', 'reply_signature', 'reply_notes', 'chat_off', 'chat_name', 'chat_hello', 'chat_day_max',
               'upi_id', 'upi_name', 'upi_qr', 'shop_note', 'shop_need_shot', 'shop_notify', 'shop_notify_new',
               'shop_auto', 'shop_auto_max', 'shop_auto_day', 'shop_auto_utrdate', 'exam_fee',
               'tfa_owner', 'tfa_email', 'tfa_staff', 'tfa_trust', 'tfa_alert', 'tfa_backup', 'tfa_backup_salt', 'sess_gen',

@@ -145,6 +145,23 @@ if ($method === 'POST' && $action === 'login') {
         site_redirect('student.php?add=' . rawurlencode($rupees) . '#wallet');
     }
     site_redirect('order.php?id=' . $order['id']);
+} elseif ($method === 'POST' && $action === 'my_class') {
+    // My class & subjects: the board and class the Exams page lists exams for, and one subject and chapter ("" for all).
+    $student = student_current();
+    if (!$student || !student_csrf_ok()) {
+        site_redirect('login.html');
+    }
+    $isSchool = in_array(strtolower((string) ($student['learner_type'] ?? '')), ['school', 'school student'], true);
+    if ($isSchool && (trim((string) ($_POST['board'] ?? '')) === '' || trim((string) ($_POST['class_level'] ?? '')) === '')) {
+        site_flash('Please choose your board and class: the Exams page lists the exams made for them.');
+    } elseif ($row = student_set_choice($student['email'], $_POST, true, (string) $student['class_level'])) {
+        $for = exam_for_text($row);
+        site_flash('Saved. The Exams page now lists the exams for ' . ($for !== '' ? $for : 'every class') .
+                   ($row['subject'] === '' ? ' (all subjects)' : ($row['chapter'] === '' ? ' (all chapters)' : '')) . '.');
+    } else {
+        site_flash('Your choice could not be saved. Please try again.');
+    }
+    site_redirect('student.php#my-class');
 } elseif ($method === 'POST' && $action === 'password') {
     $student = student_current();
     if (!$student || !student_csrf_ok()) {
@@ -270,6 +287,17 @@ try {
 } catch (DbUnavailable | PDOException $e) {
 }
 $addRupees = preg_match('/^\d{1,7}(\.\d{1,2})?$/', (string) ($_GET['add'] ?? '')) ? (string) $_GET['add'] : '';
+list($mySubjects, $myChapters) = exam_choice_lists(exams_public($student), $student);
+$myBoards = EXAM_BOARDS;
+if (trim((string) $student['board']) !== '' && !in_array($student['board'], $myBoards, true)) {
+    $myBoards[] = $student['board'];
+}
+$myChapterList = [];
+foreach ($myChapters as $s => $list) {
+    if (exam_same($s, $student['subject'] ?? '')) {
+        $myChapterList = $list;
+    }
+}
 $taken = [];
 foreach ($results as $r) {
     $taken[(int) $r['Exam ID']] = true;
@@ -283,6 +311,7 @@ page_start('My account', 'account'); ?>
         <a class="btn btn-ghost btn-sm" href="marksheet.php">📄 My marksheet</a>
         <?php if (site_addon('library', $settings)): ?><a class="btn btn-ghost btn-sm" href="library.php">📚 Study library</a><?php endif; ?>
         <?php if ($wallet): ?><a class="btn btn-ghost btn-sm" href="#wallet">👛 Wallet <?= h(shop_rupees($wallet['balance'])) ?></a><?php endif; ?>
+        <a class="btn btn-ghost btn-sm" href="#my-class">🎓 My class &amp; subjects</a>
         <a class="btn btn-ghost btn-sm" href="#password">🔑 Change password</a>
         <?php if ($unread): ?><a class="btn btn-accent btn-sm" href="#inbox">✉️ <?= $unread ?> new message<?= $unread > 1 ? 's' : '' ?> from your teachers</a><?php endif; ?>
       </p>
@@ -460,6 +489,33 @@ page_start('My account', 'account'); ?>
         <?php endif; ?>
       </div>
       <?php endif; ?>
+
+      <div class="card admin-section" id="my-class">
+        <h2>My class &amp; subjects</h2>
+        <p class="muted">The Exams page lists only the exams of your board and class. Choose one subject and one chapter, or
+          <strong>All subjects</strong> / <strong>All chapters</strong> to see every exam of your class.</p>
+        <form method="post" action="student.php" data-my-class data-chapters="<?= h(json_encode($myChapters, JSON_UNESCAPED_UNICODE)) ?>">
+          <?= site_csrf_field() ?><input type="hidden" name="action" value="my_class">
+          <div class="exam-choice-grid">
+            <div class="field"><label for="my-board">Board</label><select id="my-board" name="board">
+              <option value="">— choose your board —</option>
+              <?php foreach ($myBoards as $b): ?><option<?= exam_same($b, $student['board']) && $student['board'] !== '' ? ' selected' : '' ?>><?= h($b) ?></option><?php endforeach; ?></select></div>
+            <div class="field"><label for="my-class-level">Class</label><select id="my-class-level" name="class_level">
+              <option value="">— choose your class —</option>
+              <?php $mine = (string) $student['class_level']; $known = false; for ($n = 1; $n <= 12; $n++): $sel = $mine !== '' && exam_same($mine, (string) $n); $known = $known || $sel; ?>
+              <option value="<?= $n ?>"<?= $sel ? ' selected' : '' ?>>Class <?= $n ?></option><?php endfor; ?>
+              <?php if ($mine !== '' && !$known): ?><option value="<?= h($mine) ?>" selected><?= h($mine) ?></option><?php endif; ?></select></div>
+            <div class="field"><label for="my-subject">Subject</label><select id="my-subject" name="subject" data-my-subject>
+              <option value="">All subjects</option>
+              <?php foreach ($mySubjects as $s): ?><option<?= ($student['subject'] ?? '') !== '' && exam_same($s, $student['subject']) ? ' selected' : '' ?>><?= h($s) ?></option><?php endforeach; ?></select></div>
+            <div class="field"><label for="my-chapter">Chapter</label><select id="my-chapter" name="chapter" data-my-chapter<?= ($student['subject'] ?? '') === '' ? ' disabled' : '' ?>>
+              <option value="">All chapters</option>
+              <?php foreach ($myChapterList as $c): ?><option<?= ($student['chapter'] ?? '') !== '' && exam_same($c, $student['chapter']) ? ' selected' : '' ?>><?= h($c) ?></option><?php endforeach; ?></select></div>
+          </div>
+          <p class="btn-row" style="margin:6px 0 0"><button class="btn btn-primary" type="submit">Save</button>
+            <a class="btn btn-ghost" href="exams.html">See my exams</a></p>
+        </form>
+      </div>
 
       <div class="grid grid-2 admin-section">
         <div class="card" id="password">

@@ -560,6 +560,151 @@ function admin_results_download() {
     exit;
 }
 
+/* ------------------------------------------- questions and answers: CSV and PDF ---- */
+
+const QUESTIONS_CSV_HEADER = ['exam id', 'exam', 'number', 'type', 'question', 'a', 'b', 'c', 'd', 'e', 'f', 'answer', 'answer text',
+                              'marks', 'level', 'topic', 'explanation', 'page'];
+
+/* The exams to download: one ($id), or all of them (0). */
+function admin_questions_exams($id) {
+    return (int) $id > 0 ? array_filter([exam_get((int) $id)]) : array_reverse(exams_all(), true);
+}
+
+/* The answer as words: "B) New Delhi", "True", "photosynthesis" ('' while it waits for its answer key). */
+function admin_exam_answer_words($q) {
+    if ($q['answer'] === null) {
+        return '';
+    }
+    if ($q['type'] === 'mcq') {
+        return chr(65 + (int) $q['answer']) . ') ' . exam_shown_text($q['options'][(int) $q['answer']] ?? '', true);
+    }
+    return $q['type'] === 'fill_blank' ? str_replace('|', ' / ', (string) $q['answer']) : admin_exam_answer_text($q);
+}
+
+/*
+ * The questions and answers of one exam, or of all exams, as a spreadsheet (CSV in UTF-8, which Excel and Google
+ * Sheets open with Bengali and Hindi letters right). Its columns are those the import page reads (question, a … f,
+ * answer, type, marks, level, topic, explanation), so the sheet can be changed and imported again.
+ */
+function admin_questions_download($id) {
+    $exams = admin_questions_exams($id);
+    if (!$exams) {
+        admin_flash('That exam is not there any more.');
+        admin_redirect(['view' => 'exams']);
+    }
+    header('Content-Type: text/csv; charset=utf-8');
+    header('Content-Disposition: attachment; filename="questions-' . ((int) $id > 0 ? 'exam-' . (int) $id : 'all-exams') . '-' . date('Y-m-d') . '.csv"');
+    header('Cache-Control: no-store');
+    $out = fopen('php://output', 'w');
+    fwrite($out, "\xEF\xBB\xBF");
+    fputcsv($out, QUESTIONS_CSV_HEADER, ',', '"', '\\');
+    foreach ($exams as $exam) {
+        foreach ($exam['questions'] as $n => $q) {
+            $options = $q['type'] === 'mcq' ? array_map(function ($o) { return exam_shown_text($o, true); }, $q['options']) : [];
+            $row = [$exam['id'], $exam['title'], $n + 1, $q['type'], exam_shown_text($q['text'])];
+            for ($i = 0; $i < 6; $i++) {
+                $row[] = $options[$i] ?? '';
+            }
+            array_push($row, admin_exam_answer_text($q), admin_exam_answer_words($q), (int) $q['marks'], $q['level'] ?? '', $q['topic'] ?? '',
+                       exam_question_explanation($q), $q['page'] ?? '');
+            fputcsv($out, array_map(function ($v) { return form_csv_safe((string) $v); }, $row), ',', '"', '\\');
+        }
+    }
+    exit;
+}
+
+/*
+ * The questions and answers as a page to print or save as a PDF (the browser's "Save as PDF" keeps Bengali and
+ * Hindi letters right): the answers after each question, or as an answer key at the end, or not at all.
+ */
+function admin_questions_print($id, $settings) {
+    $exams = admin_questions_exams($id);
+    if (!$exams) {
+        admin_flash('That exam is not there any more.');
+        admin_redirect(['view' => 'exams']);
+    }
+    $mode = in_array($_GET['answers'] ?? '', ['inline', 'key', 'none'], true) ? $_GET['answers'] : 'inline';
+    $one = count($exams) === 1 ? reset($exams) : null;
+    $title = ($one ? $one['title'] : 'All exams') . ' – questions' . ($mode === 'none' ? '' : ' and answers');
+    $link = function ($m) use ($id) { return 'admin.php?print=questions&amp;exam=' . (int) $id . '&amp;answers=' . $m; };
+    header('Content-Type: text/html; charset=utf-8');
+    header('Cache-Control: no-store');
+    ?><!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title><?= h($title) ?></title>
+  <style>
+    @page { size: A4; margin: 14mm 14mm 16mm; }
+    body { font-family: "Noto Sans", "Noto Sans Bengali", "Nirmala UI", Vrinda, "Segoe UI", Arial, sans-serif; color: #111; margin: 0; background: #f3f4f8; line-height: 1.45; }
+    .qp-bar { position: sticky; top: 0; background: #1d1f4f; color: #fff; padding: 10px 16px; display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; font-size: 14px; z-index: 2; }
+    .qp-bar a { color: #fff; }
+    .qp-bar .on { font-weight: 700; text-decoration: none; border-bottom: 2px solid #ffb84d; }
+    .qp-bar button { font: inherit; font-weight: 700; background: #ffb84d; color: #1d1f4f; border: 0; border-radius: 8px; padding: 8px 14px; cursor: pointer; }
+    .qp-page { max-width: 190mm; margin: 18px auto; background: #fff; padding: 14mm; box-shadow: 0 4px 24px rgba(0, 0, 0, .12); }
+    .qp-exam + .qp-exam { margin-top: 12mm; padding-top: 8mm; border-top: 2px solid #222; }
+    h1 { font-size: 20px; margin: 0 0 4px; }
+    .qp-meta { margin: 0 0 12px; color: #444; font-size: 13px; }
+    ol.qp-list { padding-left: 26px; margin: 0; }
+    ol.qp-list > li { margin: 0 0 12px; break-inside: avoid; page-break-inside: avoid; }
+    .qp-q { white-space: pre-line; font-weight: 600; }
+    .qp-marks { float: right; font-weight: 400; color: #555; font-size: 12px; margin-left: 8px; }
+    ol.qp-opts { margin: 4px 0 0; padding-left: 26px; }
+    .qp-ans { margin: 4px 0 0; color: #0b6b43; font-weight: 700; }
+    .qp-ans.missing { color: #a33; }
+    .qp-why { margin: 2px 0 0; color: #333; font-size: 13px; }
+    .qp-blank { color: #666; }
+    .qp-key { margin-top: 10mm; break-before: page; page-break-before: always; }
+    .qp-key h2 { font-size: 17px; margin: 0 0 8px; }
+    .qp-key ol { columns: 2; column-gap: 10mm; padding-left: 26px; font-size: 13px; }
+    .qp-key li { break-inside: avoid; margin: 0 0 4px; }
+    @media print { body { background: #fff; } .qp-bar { display: none; } .qp-page { box-shadow: none; margin: 0; padding: 0; max-width: none; } }
+  </style>
+</head>
+<body class="qp"<?= !empty($_GET['auto']) ? ' data-print-auto' : '' ?>>
+  <div class="qp-bar">
+    <a href="<?= $one ? 'admin.php?view=exam&amp;id=' . (int) $one['id'] . '#questions' : 'admin.php?view=import_q' ?>">← Back</a>
+    <button type="button" data-print>⬇ Save as PDF / Print</button>
+    <span>In the print window choose <strong>Save as PDF</strong> as the printer.</span>
+    <span>Answers: <a class="<?= $mode === 'inline' ? 'on' : '' ?>" href="<?= $link('inline') ?>">after each question</a> ·
+      <a class="<?= $mode === 'key' ? 'on' : '' ?>" href="<?= $link('key') ?>">answer key at the end</a> ·
+      <a class="<?= $mode === 'none' ? 'on' : '' ?>" href="<?= $link('none') ?>">questions only</a></span>
+  </div>
+  <main class="qp-page">
+  <?php foreach ($exams as $exam): $marks = exam_total_marks($exam); ?>
+    <section class="qp-exam">
+      <h1><?= h($exam['title']) ?></h1>
+      <p class="qp-meta"><?= h(implode(' · ', array_filter([exam_for_text($exam), count($exam['questions']) . ' questions',
+          $marks ? $marks . ' marks' : '', (int) $exam['duration'] . ' minutes']))) ?></p>
+      <?php if (!$exam['questions']): ?><p>No questions yet.</p><?php endif; ?>
+      <ol class="qp-list">
+      <?php foreach ($exam['questions'] as $q): $why = exam_question_explanation($q); ?>
+        <li><div class="qp-q"><span class="qp-marks">[<?= (int) $q['marks'] ?> mark<?= $q['marks'] > 1 ? 's' : '' ?>]</span><?= h(exam_shown_text($q['text'])) ?></div>
+          <?php if ($q['type'] === 'mcq'): ?><ol class="qp-opts" type="A"><?php foreach ($q['options'] as $o): ?><li><?= h(exam_shown_text($o, true)) ?></li><?php endforeach; ?></ol>
+          <?php elseif ($q['type'] === 'true_false'): ?><p class="qp-blank">True / False</p>
+          <?php else: ?><p class="qp-blank">Answer: ______________________</p><?php endif; ?>
+          <?php if ($mode === 'inline'): ?>
+          <p class="qp-ans<?= $q['answer'] === null ? ' missing' : '' ?>"><?= $q['answer'] === null ? 'Answer: waiting for the answer key' : '✅ Answer: ' . h(admin_exam_answer_words($q)) ?></p>
+          <?php if ($why !== ''): ?><p class="qp-why">Explanation: <?= h($why) ?></p><?php endif; ?>
+          <?php endif; ?></li>
+      <?php endforeach; ?>
+      </ol>
+      <?php if ($mode === 'key' && $exam['questions']): ?>
+      <section class="qp-key"><h2>Answer key – <?= h($exam['title']) ?></h2>
+        <ol><?php foreach ($exam['questions'] as $q): ?><li><?= $q['answer'] === null ? '–' : h(admin_exam_answer_words($q)) ?></li><?php endforeach; ?></ol></section>
+      <?php endif; ?>
+    </section>
+  <?php endforeach; ?>
+  </main>
+  <script src="assets/site.js?v=20271216"></script>
+</body>
+</html>
+<?php
+    exit;
+}
+
 /* -------------------------------------------------------------------- pages ---- */
 
 function admin_exam_titles() {
@@ -890,6 +1035,8 @@ Answer: 100"></textarea></div>
               <input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="exam" value="<?= $id ?>">
               <button class="btn btn-ghost btn-sm" name="action" value="q_marks_by_level" title="<?= h(implode(', ', array_map(function ($k, $n) { return QUESTION_LEVELS[$k] . ': ' . $n; }, array_keys($levels), $levels))) ?>">⚖️ Marks by level</button></form>
             <?php endif; ?>
+            <a class="btn btn-ghost btn-sm" href="admin.php?download=questions&amp;exam=<?= $id ?>" title="The questions and answers as a spreadsheet: open it in Excel or Google Sheets, or import it again">⬇ CSV</a>
+            <a class="btn btn-ghost btn-sm" href="admin.php?print=questions&amp;exam=<?= $id ?>&amp;auto=1" target="_blank" rel="noopener" title="The questions and answers as a PDF (in the print window choose Save as PDF)">⬇ PDF</a>
             <form method="post" action="admin.php" data-confirm="Delete all <?= count($exam['questions']) ?> questions of this exam? This cannot be undone.">
               <input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="exam" value="<?= $id ?>">
               <button class="btn btn-ghost btn-sm admin-danger" name="action" value="q_delete_all">Delete all</button></form>
@@ -906,16 +1053,16 @@ Answer: 100"></textarea></div>
                 <?php if (($qq['topic'] ?? '') !== ''): ?><span class="tag tag-topic"><?= h($qq['topic']) ?></span><?php endif; ?>
                 <?php if (($qq['page'] ?? '') !== ''): ?><span class="small muted"><?= h($qq['page']) ?></span><?php endif; ?>
                 <?php if ($qq['answer'] === null): ?><span class="tag tag-red">Answer missing</span><?php endif; ?></span></div>
-            <p class="q-text" style="margin-bottom:4px"><?= nl2br(h($qq['text'])) ?></p>
+            <p class="q-text" style="margin-bottom:4px"><?= nl2br(h(exam_shown_text($qq['text']))) ?></p>
             <?php if ($qq['type'] === 'fill_blank'): ?>
               <p class="<?= $qq['answer'] === null ? 'muted' : 'is-answer' ?>" style="margin:0">Answer: <?= $qq['answer'] === null ? '–' : h(str_replace('|', ' / ', $qq['answer'])) ?></p>
             <?php else: ?>
               <ol type="<?= $qq['type'] === 'mcq' ? 'A' : '1' ?>"><?php foreach ($qq['options'] as $i => $o): ?>
                 <?php $right = $qq['answer'] !== null && (int) $i === (int) $qq['answer']; ?>
-                <li<?= $right ? ' class="is-answer"' : '' ?>><?= h($o) ?><?= $right ? ' ✓' : '' ?></li>
+                <li<?= $right ? ' class="is-answer"' : '' ?>><?= h(exam_shown_text($o, true)) ?><?= $right ? ' <span aria-label="the right answer">✓</span>' : '' ?></li>
               <?php endforeach; ?></ol>
             <?php endif; ?>
-            <?php if ($qq['explanation'] !== ''): ?><p class="small muted" style="margin:0"><?= h($qq['explanation']) ?></p><?php endif; ?>
+            <?php if (($why = exam_question_explanation($qq)) !== ''): ?><p class="small muted" style="margin:0"><?= h($why) ?></p><?php endif; ?>
             <details><summary class="small">Edit or delete</summary>
               <?php admin_question_form($csrf, $id, $qq); ?>
               <form method="post" action="admin.php" style="margin-top:10px" data-confirm="Delete question <?= $n + 1 ?>?">

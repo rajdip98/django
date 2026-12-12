@@ -15,7 +15,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-title" content="Student Cart">
-  <link rel="stylesheet" href="assets/style.css?v=20271215">
+  <link rel="stylesheet" href="assets/style.css?v=20271216">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -73,13 +73,15 @@
                 </select>
               </div>
               <fieldset class="reg-choice" data-reg-choice>
-                <legend>Your exams <span class="small muted">(school students: choose your board, class and subject – you get the exams made for them)</span></legend>
+                <legend>Your exams <span class="small muted">(school students: choose your board and class – you get only the exams made for them)</span></legend>
                 <div>
                   <div class="field"><label for="board">Board</label><select id="board" name="board" required data-school-only><option value="">— choose —</option><option>CBSE</option><option>TBSE</option><option>Other board</option></select></div>
                   <div class="field"><label for="class_level">Class</label><select id="class_level" name="class_level" required data-school-only><option value="">— choose —</option><option value="1">Class 1</option><option value="2">Class 2</option><option value="3">Class 3</option><option value="4">Class 4</option><option value="5">Class 5</option><option value="6">Class 6</option><option value="7">Class 7</option><option value="8">Class 8</option><option value="9">Class 9</option><option value="10">Class 10</option><option value="11">Class 11</option><option value="12">Class 12</option></select></div>
-                  <div class="field"><label for="subject">Subject</label><select id="subject" name="subject" required data-school-only><option value="">— choose —</option><option>Mathematics</option><option>Science</option><option>English</option><option>Hindi</option><option>Bengali</option><option>Social Science</option><option>Physics</option><option>Chemistry</option><option>Biology</option><option>Computer Science</option><option>Accountancy</option><option>Business Studies</option><option>Economics</option><option>History</option><option>Geography</option><option>Political Science</option><option>General Knowledge</option></select></div>
+                  <div class="field"><label for="subject">Subject</label><select id="subject" name="subject"><option value="">All subjects</option><option>Mathematics</option><option>Science</option><option>English</option><option>Hindi</option><option>Bengali</option><option>Social Science</option><option>Physics</option><option>Chemistry</option><option>Biology</option><option>Computer Science</option><option>Accountancy</option><option>Business Studies</option><option>Economics</option><option>History</option><option>Geography</option><option>Political Science</option><option>General Knowledge</option></select></div>
+                  <div class="field"><label for="chapter">Chapter</label><select id="chapter" name="chapter" disabled><option value="">All chapters</option></select></div>
                 </div>
-                <p class="small muted" style="margin:0">After you log in, choose your <strong>chapter</strong> on the Exams page and take the exam of that chapter. You can change your subject there too.</p>
+                <p class="small muted" style="margin:0">Choose one subject and one chapter, or <strong>All subjects</strong> and <strong>All chapters</strong> for every exam of your class.
+                  You can change the subject and chapter any time on the Exams page, and your class on your account page.</p>
               </fieldset>
               <div class="field"><label for="institution">School / college (optional)</label><input type="text" id="institution" name="institution" maxlength="200"></div>
               <div class="field"><label for="guardian_email">Parent / guardian email (optional)</label><input id="guardian_email" name="guardian_email" type="email" maxlength="254"></div>
@@ -148,6 +150,6 @@
     </div>
   </footer>
 
-  <script src="assets/site.js?v=20271215"></script>
+  <script src="assets/site.js?v=20271216"></script>
 </body>
 </html>

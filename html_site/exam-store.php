@@ -267,12 +267,15 @@ function exam_for_student($exam, $student) {
                           array_merge([strtolower($student['email'])], array_map('intval', $exam['groups']))) > 0;
 }
 
-/* What students may see of the open exams (no answers); an exam for some groups only is listed for their members. */
+/*
+ * What students may see of the open exams (no answers): for a signed-in student only the exams of their board
+ * and class (as they registered them); an exam for some groups only is listed for their members.
+ */
 function exams_public($student = null) {
     $settings = contact_settings();
     $list = [];
     foreach (exams_all() as $exam) {
-        if (!$exam['published'] || !exam_ready_questions($exam) || !exam_for_student($exam, $student)) {
+        if (!$exam['published'] || !exam_ready_questions($exam) || !exam_for_student($exam, $student) || !exam_fits_student($exam, $student)) {
             continue;
         }
         $fee = exam_fee_paise($exam, $settings);
@@ -306,15 +309,69 @@ function exam_same($a, $b) {
 }
 
 /*
- * Whether the exam is for the student's board and class (an exam with no board or class is for everyone).
+ * Whether the exam is for the student's board and class, as they registered them (an exam with no board or
+ * class is for everyone; a student who gave no board, or no class, gets the exams of every board, or class).
  * The exams page lists only these, and only these can be started.
  */
 function exam_fits_student($exam, $student) {
     if (!$student) {
         return true;
     }
-    return ($exam['board'] === '' || exam_same($exam['board'], $student['board'] ?? '')) &&
-           ($exam['class_level'] === '' || exam_same($exam['class_level'], $student['class_level'] ?? ''));
+    $fits = function ($examValue, $mine) {
+        return trim((string) $examValue) === '' || trim((string) $mine) === '' || exam_same($examValue, $mine);
+    };
+    return $fits($exam['board'], $student['board'] ?? '') && $fits($exam['class_level'], $student['class_level'] ?? '');
+}
+
+/* The usual school subjects of a class (as on the register page), for the subject lists before exams have them. */
+function exam_usual_subjects($class = '') {
+    $junior = ['Mathematics', 'Science', 'English', 'Hindi', 'Bengali', 'Social Science', 'Computer Science', 'General Knowledge'];
+    $senior = ['Physics', 'Chemistry', 'Biology', 'Mathematics', 'English', 'Hindi', 'Bengali', 'Computer Science',
+               'Accountancy', 'Business Studies', 'Economics', 'History', 'Geography', 'Political Science'];
+    $n = (int) preg_replace('/\D/', '', (string) $class);
+    return $n >= 11 ? $senior : ($n >= 1 ? $junior : array_values(array_unique(array_merge($junior, $senior))));
+}
+
+/*
+ * The subjects and chapters of the open exams a student can take (exams_public), for their lists: [subjects,
+ * [subject => chapters]]. Their own subject and chapter are in them even when no exam has them yet.
+ */
+function exam_choice_lists($exams, $student) {
+    $subjects = [];
+    $chapters = [];
+    $add = function (&$list, $value) {
+        $value = trim((string) $value);
+        if ($value === '') {
+            return;
+        }
+        foreach ($list as $have) {
+            if (exam_same($have, $value)) {
+                return;
+            }
+        }
+        $list[] = $value;
+    };
+    foreach ($exams as $e) {
+        $add($subjects, $e['subject']);
+    }
+    foreach (exam_usual_subjects($student['class_level'] ?? '') as $s) {
+        $add($subjects, $s);
+    }
+    $add($subjects, $student['subject'] ?? '');
+    foreach ($subjects as $s) {
+        $list = [];
+        foreach ($exams as $e) {
+            if ($e['subject'] === '' || exam_same($e['subject'], $s)) {
+                $add($list, $e['chapter']);
+            }
+        }
+        if (exam_same($s, $student['subject'] ?? '')) {
+            $add($list, $student['chapter'] ?? '');
+        }
+        sort($list, SORT_NATURAL | SORT_FLAG_CASE);
+        $chapters[$s] = $list;
+    }
+    return [$subjects, $chapters];
 }
 
 /* "CBSE · Class 10" for the exam's page and the lists. */
@@ -326,15 +383,22 @@ function exam_for_text($exam) {
     return implode(' · ', array_filter([$exam['board'], $class, $exam['subject'], $exam['chapter']], 'strlen'));
 }
 
-/* The student's choice on the exams page (board, class, subject, chapter), kept with their account. */
-function student_set_choice($email, $f) {
-    $class = (string) ($f['class_level'] ?? '');
-    $row = [
-        'board' => form_one_line($f['board'] ?? '', 40),
-        'class_level' => ctype_digit($class) && (int) $class >= 1 && (int) $class <= 12 ? $class : '',
-        'subject' => form_one_line($f['subject'] ?? '', 100),
-        'chapter' => form_one_line($f['chapter'] ?? '', 150),
-    ];
+/*
+ * The student's choice of exams, kept with their account: one subject and one chapter, or "" for all of them
+ * (all subjects: all chapters too). On the exams page that is all; their board and class come from their
+ * registration and change only on their account page ($withClass), where $keepClass is the class they have now
+ * (a class the school wrote, like "10 – A", stays when it is not changed).
+ */
+function student_set_choice($email, $f, $withClass = false, $keepClass = '') {
+    $row = ['subject' => form_one_line($f['subject'] ?? '', 100), 'chapter' => form_one_line($f['chapter'] ?? '', 150)];
+    if ($row['subject'] === '') {
+        $row['chapter'] = '';
+    }
+    if ($withClass) {
+        $class = form_one_line($f['class_level'] ?? '', 20);
+        $ok = (ctype_digit($class) && (int) $class >= 1 && (int) $class <= 12) || ($class !== '' && $class === (string) $keepClass);
+        $row = ['board' => form_one_line($f['board'] ?? '', 40), 'class_level' => $ok ? $class : ''] + $row;
+    }
     return db_update('site_students', $row, ['email' => strtolower($email)]) >= 0 ? $row : null;
 }
 
@@ -473,11 +537,123 @@ function exam_last_attempt($exam, $email) {
  * One question from a form, a pasted paper or the AI: [question, ''] or [null, why it cannot be used].
  * With $answerLater, a question without an answer is kept (its answer comes from an answer key later).
  */
+/* ------------------------------------------------ answers left in a question's text ---- */
+
+/* The ticks and crosses a solved paper puts by its options (✓ the right one, ✗ a wrong one). √ (square root) is not one. */
+const EXAM_TICKS = '✓✔✅☑🗸🗹';
+const EXAM_CROSSES = '✗✘❌❎☒';
+
+/*
+ * Takes out of a question (or one of its options) what gives the answer away: the ✓ or ✗ a solved paper puts by
+ * an option, "(correct)", "Ans: (b)", "[Ans. b]", "Correct answer: …", "উত্তরঃ …", "उत्तर: …", and "Explanation: …" /
+ * "Solution: …" with what follows them. Words such as "Choose the correct answer:" or "Answer the following" stay:
+ * "Answer:" counts only at the start of a line, after the end of a sentence, or in brackets.
+ * Returns [text, answer found or '', explanation found or '', 'tick' / 'cross' / '' (the mark by an option)].
+ */
+function exam_answer_marks($text, $isOption = false) {
+    $text = (string) $text;
+    $answer = '';
+    $explanation = '';
+    $mark = '';
+    $p = '[:.\-–—=ঃ]';                                           // ঃ: the colon of Bengali papers ("উত্তরঃ")
+    $start = '(?:^|(?<=\n)|(?<=[?!।.])\s{0,3}|(?<=\s)[\[(]|^[\[(])';   // a line, a sentence or a bracket begins
+    $cut = function ($m) use (&$text, $isOption) {
+        $at = $m[0][1];
+        if ($at === 0 && !$isOption) {
+            return false;                                         // the whole question would go
+        }
+        $text = substr($text, 0, $at);
+        return true;
+    };
+    $tidy = function ($s) {
+        $s = trim(preg_replace('/\s+/u', ' ', (string) $s));
+        while ($s !== '' && strpos(')]', substr($s, -1)) !== false && substr_count($s, '(') + substr_count($s, '[') < substr_count($s, ')') + substr_count($s, ']')) {
+            $s = rtrim(substr($s, 0, -1));                        // the end of "(Ans: b)", not of "(b)"
+        }
+        return $s;
+    };
+    if (preg_match('/' . $start . '\s*(?:Explanation|Solution|Sol|ব্যাখ্যা|সমাধান|व्याख्या|समाधान)\s*' . $p . '+\s*(.*)$/isu', $text, $m, PREG_OFFSET_CAPTURE)
+        && $cut($m)) {
+        $explanation = $tidy($m[1][0]);
+    }
+    $words = '(?:Answers?|(?:The\s+)?(?:Correct|Right)\s+(?:answer|option|ans)|সঠিক\s+উত্তর|উত্তর|सही\s+उत्तर|उत्तर)';
+    if ((preg_match('/' . $start . '\s*' . $words . '(?:\s*' . $p . '+|\s+(?:is|হল|है)\s*' . $p . '*)\s*(.*)$/isu', $text, $m, PREG_OFFSET_CAPTURE)
+         || preg_match('/(?:^|(?<=[\s.?!।)\]]))[\[(]?\s*Ans\s*(?:' . $p . '+|\)|\s+(?=\(?[A-Fa-f]\)?\s*[\])]?\s*$|True\b|False\b))\s*(.*)$/isu', $text, $m, PREG_OFFSET_CAPTURE)
+         || ($isOption && preg_match('/(?<=\s)(?:Answer|ANSWER|উত্তর|उत्तर)\s*[:ঃ=]\s*(.*)$/su', $text, $m, PREG_OFFSET_CAPTURE)))   // "Chennai Answer: b"
+        && $cut($m)) {
+        $answer = $tidy($m[1][0]);
+        if ($explanation === '' && preg_match('/(?:^|\s)(?:Explanation|Solution|Sol|ব্যাখ্যা|সমাধান|व्याख्या|समाधान)\s*' . $p . '+\s*(.*)$/isu', $answer, $m, PREG_OFFSET_CAPTURE)) {
+            $explanation = $tidy($m[1][0]);                       // "Ans: (b) Explanation: …" on one line
+            $answer = $tidy(substr($answer, 0, $m[0][1]));
+        }
+    }
+    $marks = function ($chars) { return '\s*[\[(]?\s*[' . $chars . ']\x{FE0F}?\s*[\])]?'; };
+    $before = $text;
+    $text = preg_replace('/' . $marks(EXAM_TICKS) . '/u', ' ', $text, -1, $ticks);
+    $text = preg_replace('/' . $marks(EXAM_CROSSES) . '/u', ' ', $text, -1, $crosses);
+    $text = preg_replace('/\s*[\[(]\s*(?:correct(?:\s+(?:answer|option))?|right(?:\s+answer)?|সঠিক(?:\s+উত্তর)?|सही(?:\s+उत्तर)?)\s*[\])]/iu', ' ', $text, -1, $words);
+    $text = preg_replace('/\s*[\[(]\s*(?:wrong|incorrect|ভুল|गलत)\s*[\])]/iu', ' ', $text, -1, $wrong);
+    $mark = $ticks || $words ? 'tick' : ($crosses || $wrong ? 'cross' : '');
+    $text = trim(preg_replace('/[ \t]+/u', ' ', preg_replace('/[ \t]*\n[ \t]*/u', "\n", $text)));
+    if ($text === '' && trim($before) !== '' && $answer === '' && $explanation === '') {
+        return [trim($before), '', '', ''];                       // only a mark: it is the option itself (a ✓ symbol question)
+    }
+    return [$text, $answer, $explanation, $mark];
+}
+
+/* A question's (or an option's) text as students see it: without the answer marks exam_answer_marks() finds. */
+function exam_shown_text($text, $isOption = false) {
+    $clean = exam_answer_marks($text, $isOption)[0];
+    return $clean !== '' ? $clean : (string) $text;
+}
+
+/* A question's explanation: the one saved with it, or one an older import left in its text or an option. */
+function exam_question_explanation($q) {
+    $why = trim((string) ($q['explanation'] ?? ''));
+    foreach (array_merge([(string) ($q['text'] ?? '')], (array) ($q['options'] ?? [])) as $i => $part) {
+        if ($why !== '') {
+            break;
+        }
+        $why = exam_answer_marks((string) $part, $i > 0)[2];
+    }
+    return $why;
+}
+
 function exam_question_from_item($item, $answerLater = false) {
     $type = strtolower(trim((string) ($item['type'] ?? 'mcq')));
     $type = ['tf' => 'true_false', 'true/false' => 'true_false', 'fill' => 'fill_blank', 'blank' => 'fill_blank'][$type] ?? $type;
-    $text = text_cut(preg_replace('/[ \t]+/', ' ', (string) ($item['question'] ?? '')), 2000);
-    $answer = trim((string) ($item['answer'] ?? ''));
+    // the answer and its explanation go only where students cannot see them before the end of the exam
+    list($plain, $foundAnswer, $foundWhy) = exam_answer_marks((string) ($item['question'] ?? ''));
+    $text = text_cut(preg_replace('/[ \t]+/', ' ', $plain), 2000);
+    $answer = trim(preg_replace(['/[' . EXAM_TICKS . EXAM_CROSSES . ']\x{FE0F}?/u', '/^\s*(?:Ans(?:wer)?|Correct\s+(?:answer|option)|উত্তর|उत्तर)\s*[:.\-–=ঃ]+\s*/iu'],
+                                 '', (string) ($item['answer'] ?? '')));
+    $ticked = [];
+    $rawOptions = [];
+    foreach ((array) ($item['options'] ?? []) as $o) {
+        list($o, $a, $why, $mark) = exam_answer_marks((string) $o, true);
+        if ($o === '') {
+            $foundAnswer = $foundAnswer !== '' ? $foundAnswer : $a;      // an "option" that was only "Ans: b"
+            continue;
+        }
+        if ($mark === 'tick') {
+            $ticked[] = count($rawOptions);
+        }
+        $foundAnswer = $foundAnswer !== '' ? $foundAnswer : $a;
+        $foundWhy = $foundWhy !== '' ? $foundWhy : $why;
+        $rawOptions[] = $o;
+    }
+    $starred = array_keys(array_filter($rawOptions, function ($o) { return (bool) preg_match('/^\*+\s*\S|\S\s*\*+$/u', $o); }));
+    if (count($starred) === 1 && count($rawOptions) > 2) {          // "New Delhi*" or "**New Delhi**": the one marked option
+        $rawOptions[$starred[0]] = trim($rawOptions[$starred[0]], " *");
+        $ticked = $ticked ?: $starred;
+    }
+    if ($answer === '' && $foundAnswer !== '') {
+        $answer = $foundAnswer;
+    }
+    if (trim((string) ($item['explanation'] ?? '')) === '' && $foundWhy !== '') {
+        $item['explanation'] = $foundWhy;
+    }
+    $item['options'] = $rawOptions;
     $q = ['id' => store_id(5), 'type' => $type, 'text' => $text, 'options' => [], 'answer' => null,
           'explanation' => text_cut($item['explanation'] ?? '', 1000), 'marks' => max(1, min(10, (int) ($item['marks'] ?? 1))),
           'page' => text_cut($item['page'] ?? '', 40),
@@ -487,7 +663,7 @@ function exam_question_from_item($item, $answerLater = false) {
     if (preg_match('/^\d{1,4}$/', $number) && !preg_match('/^Q\d/', $q['page'])) {
         $q['page'] = text_cut('Q' . (int) $number . ($q['page'] !== '' ? ' · ' . $q['page'] : ''), 40);   // the paper's number, for its answer key
     }
-    $later = $answerLater && $answer === '';
+    $later = $answerLater && $answer === '' && count($ticked) !== 1;   // two ✓: which one? The answer comes later
     if ($text === '') {
         return [null, 'the question is empty'];
     }
@@ -527,13 +703,25 @@ function exam_question_from_item($item, $answerLater = false) {
                 $index = ord(strtoupper($letter[1])) - 65;
             }
         }
+        if ($index === null && count($ticked) === 1 && $ticked[0] < count($options)) {
+            $index = $ticked[0];                         // the option the paper ticks (✓)
+        }
+        if ($index === null && $foundAnswer !== '' && $foundAnswer !== $answer) {
+            list($again) = exam_question_from_item(['answer' => $foundAnswer, 'options' => $options] + $item, $answerLater);
+            $index = $again ? $again['answer'] : null;   // "Ans: (b)" in the question, when the answer given does not fit
+        }
         if ($index === null && !$later) {
-            return [null, 'the answer must be one of the options (or its letter A, B, C …)'];
+            return [null, count($ticked) > 1 ? 'more than one option is ticked (✓): give its answer (A, B, C …)'
+                                             : 'the answer must be one of the options (or its letter A, B, C …)'];
         }
         $q['options'] = $options;
         $q['answer'] = $index;
     } elseif ($type === 'true_false') {
         $word = strtolower(trim($answer, " .()"));
+        $known = ['true', 't', 'yes', 'সত্য', 'ঠিক', 'सही', 'सत्य', 'false', 'f', 'no', 'মিথ্যা', 'ভুল', 'गलत', 'असत्य'];
+        if (!in_array($word, $known, true) && $foundAnswer !== '') {
+            $word = strtolower(trim($foundAnswer, " .()"));
+        }
         if ($later) {
             $q['answer'] = null;
         } elseif (in_array($word, ['true', 't', 'yes', 'সত্য', 'ঠিক', 'सही', 'सत्य'], true)) {
@@ -777,7 +965,7 @@ function attempt_start($exam, $student) {
     if (!exam_fits_student($exam, $student)) {
         return [null, 'This exam is for ' . exam_for_text(['board' => $exam['board'], 'class_level' => $exam['class_level'], 'subject' => '', 'chapter' => '']) .
                       ' students. Your account is for ' . (exam_for_text(['board' => $student['board'], 'class_level' => $student['class_level'], 'subject' => '', 'chapter' => '']) ?: 'no board and class yet') .
-                      ': choose your board and class on the Exams page.'];
+                      ': the Exams page lists the exams of your class. Wrong class? Change it on your account page (My class & subjects).'];
     }
     $done = count(results_for($student['email'], $exam['id']));
     if ($exam['attempts'] > 0 && $done >= $exam['attempts']) {
@@ -1230,6 +1418,8 @@ For each question give:
 - answer: for "mcq" the exact text of the correct option; for "true_false" "True" or "False"; for "fill_blank" the missing word or words (several accepted spellings separated by " | "); otherwise a model answer.
 - explanation: one short sentence on why the answer is right.
 - page: the page of the PDF the question is on, written like "Page 3".
+
+Keep each question and its answer apart. Students see "question" and "options" while they take the exam, so these must never give the answer away: do not put the answer, a tick (✓) or cross (✗), "(correct)", "Ans: …", "Answer: …" or an explanation in them. When the paper marks the right option (a tick, bold, underline, an asterisk, a circle) or prints the answer after the question, use it only for "answer", and copy the option without the mark.
 
 Skip instructions, headings and passages that are not questions. If a question needs a picture or diagram that cannot be written in words, skip it.
 TXT;

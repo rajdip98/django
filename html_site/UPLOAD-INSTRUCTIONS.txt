@@ -146,9 +146,15 @@ file for you.)
     (often called "SSL", "Let's Encrypt" or "AutoSSL"). .htaccess sends every
     visitor to the secure https:// address. (On a new domain without SSL yet,
     put a # in front of the Rewrite lines in .htaccess until https:// works.)
-  * The "Ask us" AI chat widget runs as a small Node.js app (folder leadvoice/
-    in the cPanel zip, set up with cPanel → Setup Node.js App): see
-    leadvoice/SETUP.txt. Its keys go only in that app's environment variables.
+  * The "Ask us" AI chat at the bottom of every page is part of the website
+    (chat.php): nothing else to install. It answers with the AI once a Gemini
+    key is in Admin → AI Assistant → AI keys; without one it takes the
+    visitor's question and phone number for you. Admin → AI Assistant →
+    Website chat turns it on or off, renames it, sets how many AI answers a
+    day it may give, and shows every conversation (one with a phone number or
+    email also goes to Messages and is emailed to you). The old Node.js chat
+    app (chat.studentcartonline.in, cPanel → Setup Node.js App) is not used
+    any more: you may stop it there.
   * Read privacy.html, terms.html and refund.html and change anything that does
     not match how you run the website. They are a starting point, not legal
     advice.

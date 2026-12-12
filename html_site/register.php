@@ -37,7 +37,7 @@ $board = form_one_line($_POST['board'] ?? '', 40);
 $class = (string) ($_POST['class_level'] ?? '');
 $class = ctype_digit($class) && (int) $class >= 1 && (int) $class <= 12 ? $class : '';
 $subject = form_one_line($_POST['subject'] ?? '', 100);
-$chapter = form_one_line($_POST['chapter'] ?? '', 150);
+$chapter = $subject === '' ? '' : form_one_line($_POST['chapter'] ?? '', 150);   // all subjects: all chapters
 $school = form_one_line($_POST['institution'] ?? '', 200);
 $guardian = strtolower(form_one_line($_POST['guardian_email'] ?? '', 254));
 $password = (string) ($_POST['password'] ?? '');
@@ -54,8 +54,8 @@ if (strlen($password) < 8) {
 if ($password !== (string) ($_POST['password2'] ?? '')) {
     form_reply(400, false, 'The two passwords are not the same.');
 }
-if ($type === 'school' && ($board === '' || $class === '' || $subject === '')) {
-    form_reply(400, false, 'Please choose your board, class and subject: your exams are made for them.');
+if ($type === 'school' && ($board === '' || $class === '')) {
+    form_reply(400, false, 'Please choose your board and class: your exams are made for them.');
 }
 if ($guardian !== '' && !filter_var($guardian, FILTER_VALIDATE_EMAIL)) {
     form_reply(400, false, 'The parent / guardian email address is not valid.');
