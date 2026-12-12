@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Check a marksheet{% endblock %}
+{% block extra_head %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<div class="row justify-content-center"><div class="col-md-7 col-lg-6">
+  <div class="card border-0 shadow-sm"><div class="card-body p-4">
+    <h1 class="h4 fw-bold mb-3"><i class="bi bi-patch-check"></i> Check a marksheet</h1>
+    {% if sheet %}
+      <div class="alert alert-success"><i class="bi bi-check-circle"></i> This marksheet is genuine.</div>
+      <dl class="row mb-0">
+        <dt class="col-5">Serial no.</dt><dd class="col-7">{{ sheet.serial }}</dd>
+        <dt class="col-5">Student</dt><dd class="col-7">{{ sheet.student.get_full_name|default:sheet.student.username }}</dd>
+        <dt class="col-5">Marksheet</dt><dd class="col-7">{{ sheet.title }}</dd>
+        <dt class="col-5">Percentage</dt><dd class="col-7">{{ sheet.percentage }}%</dd>
+        <dt class="col-5">Grade</dt><dd class="col-7">{{ sheet.grade }} (CGPA {{ sheet.cgpa }})</dd>
+        <dt class="col-5">Result</dt><dd class="col-7">{{ sheet.get_result_display }}</dd>
+        <dt class="col-5">Last updated</dt><dd class="col-7">{{ sheet.updated_at|date:"d F Y" }}</dd>
+      </dl>
+    {% else %}
+      <div class="alert alert-danger mb-0"><i class="bi bi-x-circle"></i> No marksheet has this code. Check the address, or the marksheet was withdrawn.</div>
+    {% endif %}
+  </div></div>
+</div></div>
+{% endblock %}

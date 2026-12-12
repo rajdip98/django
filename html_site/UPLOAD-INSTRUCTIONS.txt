@@ -1,0 +1,631 @@
+STUDENT CART ONLINE – HTML WEBSITE
+==================================
+
+The website, with online exams built in. It works on any hosting plan that runs
+PHP (Hostinger, GoDaddy, Bluehost, cPanel, hPanel...): no Python, no separate
+exam portal. Its data is kept in an SQL database, "student2_exam_portal": a
+database file that works straight away, or MySQL (part 5).
+Uploading them replaces the "403 Forbidden – Proudly powered by LiteSpeed Web
+Server" page on studentcartonline.in.
+
+Pages
+-----
+  index.html      Home page
+  exams.html      Exams
+  about.html      About us
+  faq.html        Frequently asked questions
+  contact.html    Contact us
+  login.html      Student log in (sends the form to student.php)
+  register.html   Student registration with a password (register.php): the
+                  student is logged in straight away
+  exam.php        An exam: start, the timed exam (answers saved as the student
+                  goes, sent by itself when the time is up), the result with the
+                  marked answers
+  student.php     "My account": results, open exams, change password, log out,
+                  "Forgot your password?" (a link by email)
+  contact.php     Sends the contact form: saves each message and emails it to you
+                  (needs PHP, which every cPanel / hPanel plan has)
+  register.php    Creates the student's account and emails you and the student
+  admin.html      Admin sign-in (not linked from the website: type the address)
+  admin.php       Website admin (password from contact-settings.php): Exams
+                  (write exams; add questions by hand, from a pasted question
+                  paper, or from a PDF – with AI if you add an AI key; open them
+                  for students), Results (scores, marked answers, download),
+                  Certificates (make, email, cancel; design), Shop (items,
+                  UPI QR code, payments to approve), Students
+                  (accounts, new password), contact messages (with AI replies
+                  that you check and send, or that are sent at once), Check
+                  (finds broken pages and moves away files that do not belong
+                  here), Settings (contact details, notice bar, form emails,
+                  logo, developer's name and phone at the bottom of every
+                  page, AI key, AI replies, admin password)
+  logo.php        Shows the logo uploaded in Admin -> Settings -> Logo (PNG,
+                  JPG or WebP, up to 2 MB; kept in the private folder)
+  certificate.php A certificate (print or save as PDF) and "Check a
+                  certificate" by its number, e.g. SCO-7K3M-Q9XP
+  shop.php        The shop: e-books, notes and question banks
+  notices.php     The notice board: notices, events, holidays and exam dates
+  parent.php      The parent portal: children's results, marksheets,
+                  certificates and notices (parents sign in with their email)
+  marksheet.php   A student's marksheet (print or save as PDF)
+  library.php     The study library: PDFs of books, notes and question banks
+                  the teachers upload, for signed-in students
+  order.php       An order or an exam fee: pay by UPI QR code, send the UTR;
+                  once the admin has approved the payment, download the item
+                  or start the exam. With the add-ons on: "Pay online"
+                  (Razorpay), "Pay with PhonePe" and "Pay from your wallet";
+                  "The download does not work?" asks for a refund
+  payment-webhook.php   Razorpay and PhonePe tell the website here that a
+                  payment was made (only with those add-ons; see below)
+  cron.php        Starts the automatic transaction check and the AI
+                  automation's jobs from cPanel → Cron Jobs (see below)
+  tick.php        Starts the same jobs when someone visits: the browser asks
+                  for it quietly after the page has loaded, so no page ever
+                  waits for the jobs (they run at most every few minutes)
+  admin-tools.php, admin-exams.php, admin-extras.php, exam-store.php,
+  site-layout.php, site-db.php, cert-store.php, reply-store.php,
+  admin-shop.php, shop-store.php, db-export.php, school-store.php,
+  admin-school.php, portal-store.php, admin-portal.php, pay-store.php,
+  admin-pay.php, auto-store.php, admin-auto.php, security-store.php,
+  admin-security.php
+                  Used by the pages above (visitors cannot open them).
+                  site-db.php is the database: its tables are in the project's
+                  database/ folder as SQL files
+  contact-messages.php   Old address of the admin page (opens admin.php)
+  contact-storage.php    Shared by the PHP files above
+  privacy.html    Privacy policy
+  terms.html      Terms and conditions
+  refund.html     Refund and cancellation policy
+  404.html        "Page not found" page
+  403.html        "Access denied" page
+  assets/         Style sheet, script and icons used by every page; assets/pdfjs
+                  reads PDFs in the admin's browser (pdf.js, Apache License 2.0)
+  manifest.webmanifest, sw.js, offline.html
+                  The website as an app: visitors can install it on a phone or
+                  computer (see "The app" below); offline.html shows when there
+                  is no internet
+  .htaccess       Server settings (opens index.html, error pages, optional https)
+  robots.txt, sitemap.xml   For Google and other search engines
+
+
+1. Add your details (2 minutes)
+-------------------------------
+Open assets/site.js in any text editor (Notepad is fine) and fill in:
+
+  email:     ""   your help email, e.g. "help@studentcartonline.in"
+  phone:     ""   your phone number, e.g. "+91 98765 43210"
+  whatsapp:  ""   WhatsApp number with country code, digits only, e.g. "919876543210"
+
+Keep the quotes. Save the file. (Or leave them empty and fill them in later in
+the website admin → Settings.)
+
+Contact form: create a file named contact-settings.php next to contact.php
+with (your own email address and a password of your choice):
+
+  <?php return ["to" => "you@example.com", "password" => "choose-a-password"];
+
+Messages are emailed to "to" (look in the spam folder too) and saved in the
+website's database. Until you connect MySQL (part 5), that is the file
+student2_exam_portal.sqlite in the private folder contact-messages next to
+public_html, with the students, exams and results: download a copy of the
+folder now and then (backup). Read, answer and download them
+in the website admin, https://studentcartonline.in/admin.html (it is not linked
+from the website: type this address, or bookmark it), with the password.
+(The ready-made cPanel package from deploy/make_cpanel_package.py makes this
+file for you.)
+
+
+2. Upload
+---------
+  1. Log in to your hosting control panel and open File Manager.
+  2. Open the public_html folder (for an addon domain, that domain's folder).
+  3. Delete or rename any old default page there: index.php, default.php,
+     index.html. If an old .htaccess is there, download a copy first, then
+     replace it with the one from this folder.
+     (The file manager may hide files that start with a dot: turn on
+     "Show hidden files" in its settings.)
+  4. Upload everything in this folder, keeping the assets folder as a folder.
+     Easiest: upload the zip file, then right-click it and choose Extract.
+     Or upload website_public_html.zip together with unzip-site.php (it comes
+     with the zips), open https://yourdomain/unzip-site.php and press "Install
+     the website": it checks the zip arrived whole (a cut-off upload is the
+     usual reason the site shows "Index of /"), extracts it, then deletes the
+     zip and itself. It only works for 2 hours after you upload it.
+     Make sure index.html ends up directly inside public_html, not inside a
+     sub-folder.
+     (Test: if yourdomain/html_site/ shows the site but yourdomain/ shows 403,
+     the files are one folder too deep: move them up into public_html.)
+  5. Permissions: folders 755, files 644 (the file manager's "Permissions" option).
+  6. Open https://studentcartonline.in – the home page should appear.
+     If you still see the old page, clear your browser cache or wait a few minutes.
+
+
+3. After it works
+-----------------
+  * Turn on https: in your control panel, install the free SSL certificate
+    (often called "SSL", "Let's Encrypt" or "AutoSSL"). .htaccess sends every
+    visitor to the secure https:// address. (On a new domain without SSL yet,
+    put a # in front of the Rewrite lines in .htaccess until https:// works.)
+  * The "Ask us" AI chat at the bottom of every page is part of the website
+    (chat.php): nothing else to install. It answers with the AI once a Gemini
+    key is in Admin → AI Assistant → AI keys; without one it takes the
+    visitor's question and phone number for you. Admin → AI Assistant →
+    Website chat turns it on or off, renames it, sets how many AI answers a
+    day it may give, and shows every conversation (one with a phone number or
+    email also goes to Messages and is emailed to you). The old Node.js chat
+    app (chat.studentcartonline.in, cPanel → Setup Node.js App) is not used
+    any more: you may stop it there.
+  * Read privacy.html, terms.html and refund.html and change anything that does
+    not match how you run the website. They are a starting point, not legal
+    advice.
+  * Change the site name: it is written as "Student Cart Online" in every page.
+    Use your editor's Find and Replace on all the .html files if you want a
+    different name.
+  * Submit https://studentcartonline.in/sitemap.xml in Google Search Console.
+  * The app: once https:// works, visitors see a small bar at the bottom of
+    the page, "Install the Student Cart Online app", with an Install button
+    and an x to close it (closed, it stays away for 30 days; "Install app" at
+    the bottom of every page brings it back). On Android, Windows, Mac and
+    Chromebook, Install adds the app to the home screen or the app list; on
+    an iPhone or iPad the bar says to tap Share, then "Add to Home Screen".
+    The app is the same website, so there is nothing to upload to an app
+    store and every change you make shows in the app at once. To remove it:
+    press and hold its icon and choose Uninstall / Remove App (on a computer:
+    open the app, then the menu at the top right, Uninstall). The bar never
+    shows during an exam or in the admin. Browsers offer this only on https.
+  * Live updates: what you change in the admin (an exam, the shop, a notice,
+    the sliders, the logo, the notice bar, a price or any other setting that
+    visitors see) reaches everyone who has the website or the app open. When
+    a visitor comes back to a page, it loads again by itself; a page they are
+    looking at shows "This website was just updated" with a Refresh button
+    (also when they have typed something, so nothing is lost). Uploading a new
+    copy of the website counts as a change too. It never interrupts an exam.
+  * Students change their own details in My account → My profile: name,
+    phone, "I am a", school / college and the parent's email; board, class,
+    subject and chapter under "My class & subjects". A new email address needs
+    their password and the 6-digit code emailed to it; their results,
+    certificates, purchases, wallet and messages move with them and their ID
+    number stays the same. Your list of registrations shows the details as
+    they are now.
+
+
+4. Your first exam
+------------------
+  1. Website admin → Exams → "+ New exam": a title, a subject and the time.
+  2. Add questions: type them, paste a question paper ("1. Question (a) … (b) …
+     Answer: b"), or upload PDFs:
+       Box 1, question paper PDF. "Read the questions" reads typed PDFs in your
+       browser. "Read with AI" reads any paper, also scanned ones, and works out
+       answers the paper does not give. When the answers are in a separate PDF,
+       tick "The answers are in a separate answer key PDF" (faster).
+       Box 2, answer key PDF: adds the answers to the questions already in the
+       exam, matched by the paper's question numbers ("Read the answers" for
+       typed keys like "1. b  2. c  3. True"; "Add answers with AI" for any key).
+       PDFs up to 2 GB: a big PDF is uploaded in parts (keep the page open), so
+       the hosting's own upload limit does not matter; it needs that much free
+       disk space on the hosting. Claude reads PDFs up to 20 MB, Gemini up to
+       2 GB (about 1000 pages); a PDF split by chapter is read faster.
+     For the AI, add a free Google Gemini key in Settings first
+     (https://aistudio.google.com/apikey → "Create API key"). You can add a
+     Claude key too: when one AI fails, is out of credit or busy, the other one
+     reads the PDF at once. Settings → Speed: "Fast" is the default.
+  3. Check the questions, then click "Open for students".
+     FULL SCREEN AND NO GOING BACK (always on for every exam; it cannot be
+     turned off): the questions show only while the student's screen is in
+     full screen, and the Back button (also the back gesture, Alt+Left,
+     Backspace and the mouse's back button) is turned off until the student
+     presses "Finish exam" or the time is up. Leaving the page any other way
+     asks "Leave site?" first.
+     Leaving it – Esc, another tab, window or app, or opening the exam page
+     again – hides the questions and is counted; after 3 times (you choose;
+     0 = only count) the exam is sent by itself with the answers given.
+     Copying, right-click and printing are blocked; on a computer with Chrome
+     or Edge keys like Esc and Alt+Tab are held back too. Results show how
+     often each student left, and when. iPhones cannot lock the screen: there
+     leaving the page or the browser is counted. No website can stop a
+     second phone or computer.
+  4. Students open https://studentcartonline.in/exams.html, register, and take
+     the exam. Their results are in the admin → Results.
+
+     BOARD, CLASS, SUBJECT, CHAPTER: students register by choosing their board
+     (CBSE, TBSE…), class and subject from lists. After logging in, the Exams
+     page asks for their chapter (buttons with the chapters of their subject's
+     exams) and then lists only the exams of that chapter (they can change the
+     subject and chapter there). "Maths" and "Mathematics" count as the same
+     subject. In
+     the exam's settings choose its Board, Class, Subject and Chapter; leave
+     one empty for an exam that is for all of them.
+     FEE FOR EACH TEST: every attempt is paid once before it starts, ₹10 at
+     first. Change it in the admin → Settings → Payment Settings → "Exam fee"
+     (0 = free); an exam can have its own fee in its settings. The student
+     presses "Pay ₹10 and start", scans your UPI QR code (the same one as the
+     shop: upload it first), and sends the UTR and a screenshot. You approve
+     it in the admin → Shop → Orders (or the AI does, if you turned that on),
+     the student gets an email, and the exam opens.
+     ONE QUESTION AT A TIME (on for every new exam): the student sees only
+     the question they are on, answers it and presses "Save & next", or
+     "Skip". "◀ Previous" takes them back (pressed Next by mistake) to
+     change an answer, and the end page has "Back to the last question".
+     In full screen the questions change without leaving full screen.
+     RETEST: the result page has a "Retest" button (paid again). The retest
+     has the same questions in a new order: the first question goes to the
+     end and every other question moves up one place. "Attempts per student"
+     (0 = no limit) caps how many times one student can take it.
+  5. Certificates are made by themselves: the moment a logged-in student's
+     exam ends, their certificate is made from their marks (90%+ Excellence,
+     75%+ Merit, a pass Achievement, below the pass mark Participation) and
+     emailed to the address they registered with. Turn each part on or off in
+     the admin → Certificates → Design. You can also make them there by hand,
+     or for every student of one exam or of all exams ("All exams") at once.
+     Anyone can check one at /certificate.php with its number.
+     They show the logo and the student's class, subject, chapter, marks and
+     percentage; the AI (Gemini) writes the wording.
+
+
+Shop: e-books, notes, question banks and video courses (paid by UPI)
+--------------------------------------------------------------------
+  1. Admin → Shop → Payment: upload your UPI QR code picture (from Google Pay,
+     PhonePe, Paytm…: "My QR code"), type your UPI ID and name, and under
+     "Email these admins to check each UTR" the admins' email addresses
+     (separate them with commas). Save, then "Send a test email to the admins".
+  2. Admin → Shop → Add an item: type, title, price, the file (0 KB to 3 GB;
+     keep the page open while a big file uploads), "On sale".
+  3. Buyers log in and press Buy. The order page first asks HOW they want
+     to pay, and they choose: Wallet, UPI QR code, UPI ID / number, Google
+     Pay, PhonePe or Razorpay (only the ways you turned on are shown; they
+     can change it before paying). For the UPI ways (QR code, UPI ID, Google
+     Pay, or the PhonePe app when the PhonePe gateway is off) they pay, then
+     type the 12-digit UTR and add a screenshot of the payment. Wallet,
+     Razorpay and the PhonePe gateway open the order at once, with no UTR.
+  4. The UTR is checked (12 digits, not used before) and the AI reads the
+     screenshot. You get an email for EVERY payment with the AI's verdict;
+     "⚠ LOOKS FAKE" or "⚠ Suspicious" in the subject when something is wrong.
+  5. Open your UPI app: if the money with that UTR arrived, Admin → Shop →
+     Approve. The buyer gets an email and can download (My account → My
+     purchases). Otherwise Reject with a reason. Nobody can download without
+     your approval. The files are kept in the private contact-messages folder.
+  6. APPROVAL BY THE AI (optional, off at first): Admin → Shop → Payment →
+     tick "Let the AI approve a payment by itself when every check passes",
+     choose the highest price (e.g. ₹500) and approvals per day. Then the
+     download opens at once when ALL checks pass: the UTR and screenshot were
+     never used before, two AI looks at the screenshot (the second is not told
+     what to expect) both read the exact amount, the same UTR, "successful",
+     your UPI ID or name, today's date, no editing; and more (see the list in
+     Admin). Anything else waits for you. You get a "✅ AI approved" email:
+     check the UTR in your UPI app; if it is not there, Admin → Shop →
+     Approved by the AI → "Lock again". A screenshot is not proof of payment.
+
+
+Video courses (30 minutes to 3 hours)
+-------------------------------------
+  1. Admin → Shop → Video courses → Add a video course: the title, the price,
+     the running time in minutes (30 to 180), what it teaches, class and
+     subject, a cover photo (JPG, PNG or WebP up to 5 MB, best 1280 × 720) and
+     the video (MP4 with H.264 + AAC, or WebM, up to 10 GB). Export the video
+     as MP4 "web optimised / fast start" so it starts playing at once. The
+     video is sent in parts: keep the page open until it says "Uploaded".
+  2. The course shows in the shop (Shop → Video courses) with its photo,
+     length and price. The video stays locked: it is kept in the private
+     contact-messages folder and plays only for students who bought it.
+  3. Students press Buy and pay any way you turned on: from their wallet,
+     by UPI QR code (with the UTR, which you or the AI approve), online with
+     Razorpay, or with PhonePe. As soon as the payment is confirmed the
+     course plays on its order page and in My account → My purchases, as
+     often as they like. It cannot be downloaded from the website.
+  4. Edit a course to change its price, photo or video; "Hide" takes it off
+     sale; "Remove" deletes a course nobody bought (a bought course is only
+     hidden, so its buyers can still watch it). If a video does not play,
+     the student can ask for a refund (Shop → Refunds & returns).
+  Hosting: a 3-hour lesson at 720p is about 1.5–3 GB, so check the disk
+  space of your hosting plan.
+
+
+Wallet (add-on, off at first)
+-----------------------------
+  1. Admin → Administrator → Addons → Wallet → On. Students then see "My
+     wallet" in My account, and "Pay from your wallet" on every payment page
+     of an exam fee or a shop item (the money is taken and the exam or
+     download opens at once).
+  2. Admin → Shop → Wallet → Settings: the smallest and biggest amount a
+     student may add at a time, the most a wallet may hold, and whether
+     students add money themselves (paid by UPI with the UTR, or online) or
+     only at the school office.
+  3. Same page: "Add or take money" for one student (cash paid at the
+     office, a prize, a correction: the student gets an email), every
+     wallet's balance, and the history of every change.
+  4. Admin → Shop → All orders → "Refund to wallet" on an order gives the
+     money back into the wallet at once (an online payment can also go
+     "Refund to bank").
+
+Online payment with Razorpay (add-on, off at first)
+---------------------------------------------------
+Buyers pay by UPI, card, net banking or a wallet app on Razorpay's page, and
+the exam or download opens by itself as soon as Razorpay confirms the money:
+nobody has to check a UTR. (Razorpay keeps a fee per payment:
+razorpay.com/pricing.)
+  1. Make an account at razorpay.com. Test mode works at once; for real
+     money Razorpay first checks your business (KYC).
+  2. Razorpay Dashboard → Account & Settings → API Keys → Generate key.
+     You get a Key ID (rzp_test_… or rzp_live_…) and a Key Secret (shown
+     only once: copy it).
+  3. Website admin → Administrator → Addons → Online payment → On.
+     Admin → Shop → Online payment: paste the Key ID and the Key Secret →
+     Save. The page says at once whether the keys work. They are kept in
+     the private settings file, never on the website.
+  4. Webhook (recommended): Razorpay Dashboard → Account & Settings →
+     Webhooks → Add new webhook:
+       URL:     https://studentcartonline.in/payment-webhook.php
+       Secret:  make up a long password and paste the same on the admin
+                page as the webhook secret
+       Events:  payment_link.paid (also payment_link.expired and
+                payment_link.cancelled)
+     Then a payment opens the order even when the buyer closes the page
+     before coming back to the website.
+  5. Test: with the rzp_test_ keys, as a student open a shop item or an
+     exam with a fee → "Pay online", and pay on Razorpay's test page with a
+     test card or the test UPI ID success@razorpay.
+  6. Going live: make Live keys (rzp_live_…) and a live webhook, and paste
+     them in step 3.
+  "Online only" (same page) hides the UPI QR code, so every buyer pays
+  online. An order is opened only after the website asked Razorpay's own
+  API that it was paid in full: what a browser sends back is never trusted
+  by itself. Refunds: Admin → Shop → All orders → "Refund to bank"
+  (through Razorpay) or "Refund to wallet" on the order.
+  Needs PHP's curl extension (cPanel → Select PHP Version → Extensions);
+  almost every hosting has it on.
+
+Online payment with PhonePe (add-on, off at first)
+--------------------------------------------------
+Works like Razorpay, beside it or on its own: buyers press "Pay with PhonePe",
+pay by any UPI app, card or net banking on PhonePe's page, and the exam or
+download opens by itself as soon as PhonePe confirms the money.
+  1. Sign up for the PhonePe Payment Gateway (business.phonepe.com) and
+     finish the KYC. PhonePe gives test (sandbox) keys at once and live keys
+     after the KYC.
+  2. PhonePe Business dashboard → Developer Settings → API Keys: copy the
+     Client ID, the Client Secret and the Client Version (usually 1).
+  3. Website admin → Administrator → Addons → Online payment (PhonePe) → On.
+     Admin → Shop → PhonePe payment: choose Test or Live, paste the three
+     keys → "Save and test the keys". The page says at once whether they
+     work. They are kept in the private settings file, never on the website.
+  4. Webhook (recommended): on the same page choose a webhook username and
+     password and Save. In the PhonePe dashboard → Developer Settings →
+     Webhooks → Create: the URL
+       https://studentcartonline.in/payment-webhook.php?via=phonepe
+     the same username and password, and the events "checkout.order.completed",
+     "checkout.order.failed", "pg.refund.completed" and "pg.refund.failed".
+     PhonePe then tells the website about each payment even when the buyer
+     closes the page; a message without the right username and password is
+     refused. (Without a webhook the transaction check below still finds the
+     payment within a few minutes.)
+  5. Test: with the sandbox keys and Test mode, as a student open a shop item
+     or an exam with a fee → "Pay with PhonePe" and pay on PhonePe's test page
+     as PhonePe's documentation shows. Also try a refund (Shop → All orders →
+     "Refund to bank") and check the webhook arrives, BEFORE going live.
+  6. Going live: paste the live keys in step 3 and choose Live.
+  An order is opened only after the website asked PhonePe's own order status
+  API that it was paid in full. Refunds of PhonePe payments go back through
+  PhonePe (Admin → Shop → All orders → "Refund to bank", or the automatic
+  refunds below). Needs PHP's curl extension, like Razorpay.
+
+Automatic transaction check (on by itself)
+------------------------------------------
+Admin → Shop → Auto transaction check. Every few minutes (5 by default; choose
+2 to 30) the website, by itself and whether or not the AI automation is on:
+  - asks Razorpay and PhonePe about every online payment that was started but
+    not unlocked, and unlocks the ones that were paid;
+  - notices when the same order was paid twice online and gives the second
+    payment back to the buyer's bank (or emails you, if you turn that off);
+  - asks how each refund sent to a bank is going, and emails you if one fails
+    (then "To the wallet instead" or pay it back by hand);
+  - gives back fees of cancelled exams paid or approved after the cancel, and
+    does the refunds that waited for a missing file.
+"Check everything now" runs it at once; everything it does is in its log.
+It runs when someone opens a page (after the page has loaded, through tick.php).
+To run it at night too, add the cron job
+below (cron.php runs the check each time it is due).
+
+Refunds & returns (automatic)
+-----------------------------
+Admin → Shop → Refunds & returns lists what waits for you, every refund, and
+the settings. Money goes back the way it came (online → the bank through the
+same gateway; wallet → the wallet; UPI → the wallet when the wallet is on),
+or always into the wallet if you choose so. A refunded order is locked again
+(the "return"). Refunds happen by themselves:
+  - Cancelled exam: Admin → Online Exam → the exam → "Cancel the exam". It is
+    closed, every fee paid and not used goes back (tick the box to give back
+    fees already used too), unpaid fees can no longer be paid. Deleting an
+    exam with paid fees does the same (can be turned off). Opening the exam
+    again ends the cancel.
+  - A note, PDF, e-book or question bank that cannot be downloaded: the
+    student presses "The download does not work?" on the order. If the file
+    is missing on the website, the money goes back at once, or after the
+    hours you give to upload it again (when it is back in time the student is
+    told it works). If the file is there, the request waits for you: Refund
+    (where it came from, to the wallet or to the bank) or Decline with a
+    reason (the student is emailed). Students can ask up to 7 days after
+    buying (choose 0 to 365), always while the file is missing.
+  - A UPI payment while the wallet is off cannot go back by itself: it waits
+    as "To pay back by hand". Pay the student back (e.g. by UPI), then press
+    "Paid back by hand": the order is locked and the student emailed.
+
+AI automation (add-on, off at first)
+------------------------------------
+Website admin → Administrator → Addons → AI automation → On. Then the website
+does its routine work by itself, and Admin → AI Automation shows each job
+with a switch, "Run now" and "What the AI did" (a log of everything):
+  Check online payments     asks Razorpay about buyers who paid online but
+                            did not come back to the website
+  Finish exams left open    marks exams whose time ran out while the
+                            student was away, so results are ready
+  Feedback after each exam  the AI writes each student a short, kind note on
+                            what went well and what to revise (shown with
+                            the result; optionally emailed)
+  Remind unpaid orders      one friendly email after a day without payment
+  Answer contact messages   the AI replies to messages that have no reply yet
+                            (sent or kept as drafts, as Settings → AI replies says)
+  Daily report              a morning email to the admins: the last day in
+                            numbers, what is waiting, and the AI's advice
+  Clean up                  removes orders never paid for 30 days and old
+                            log lines
+THE ASSISTANT (same page): type what you want in plain words, e.g. "make a
+  10-question Class 9 science test on atoms", "tell class 10 that Friday's
+  exam starts at 10", "add ₹100 to rina@example.com's wallet". The AI
+  answers with a plan; tick the steps you want and press Run. Nothing changes
+  before that, and it can only post notices, message students, make, open or
+  close exams, add or take wallet money and run the jobs above.
+The AI parts need an AI key (Settings → AI key: Gemini or Claude).
+The jobs start when someone opens a page (at most every 5 minutes). To run
+them and the transaction check at night too, add a cron job: cPanel → Cron Jobs → "Once Per Five
+Minutes" (*/5 * * * *) with the command the AI Automation page shows, e.g.
+  php -q /home/youruser/public_html/cron.php
+
+Admin security: two-step sign-in with your email (recommended)
+---------------------------------------------------------------
+Website admin → Settings → Security. Type the address the codes should go to
+and your admin password, click "Email me a code to turn it on" and type the
+6-digit code from that email (this proves the emails arrive, so you cannot lock
+yourself out). Then write down or print the 10 BACKUP CODES shown once.
+From then on, signing in needs the password AND a 6-digit code emailed to you:
+someone who learns the password still cannot get in.
+- A code works once, for 10 minutes; 5 wrong codes and the password is asked
+  again; at most 10 code emails an hour. Wrong passwords: 10 an hour per computer.
+- "Trust this browser for 30 days" (tick it only on your own computer or phone):
+  there the password is enough. A new password ends every trusted browser.
+- Options: codes for system admins and teachers too (sent to their own email),
+  allow or forbid trusted browsers, and sign-in alert emails.
+- "Sign out everyone now" ends every other sign-in at once. Changing a password
+  also ends every sign-in made with the old one. Every sign-in ends after 12 hours.
+- The sign-in history lists sign-ins, wrong passwords and codes, and changes.
+- Security is for the main admin only: system admins and teachers cannot open it.
+LOCKED OUT? Type a backup code instead of the emailed code. No backup codes
+either: in cPanel → File Manager, open contact-settings.php and change
+'tfa_owner' => '1' to 'tfa_owner' => '0'; the password alone then signs in.
+
+AI replies to contact messages
+------------------------------
+Website admin → Settings → AI replies (it uses the same Gemini / Claude key).
+  "Write a draft" (default): each new message gets a reply written by the AI,
+    with a line saying what the person needs. Admin → Messages: read it, change
+    it if needed, "Send reply".
+  "Send at once": the AI emails the reply itself, except payments, refunds,
+    complaints and anything it says a person should check (those stay drafts).
+  Add your own notes there (fees, dates, rules): the AI uses them first. It
+  also reads the FAQ page, so keep that page up to date.
+  Replies are sent with PHP mail: use Settings → "Send a test email" first.
+
+
+School: classes, groups, teachers, parents, notices, messages, reports
+---------------------------------------------------------------------
+Website admin → Academic: the lists of classes, sections and subjects; each
+  student's class and section; student groups (an exam can be for some groups
+  only: the exam's settings → "Who can take it"); parents (the guardian email
+  students give) and "Email results" to them.
+Website admin → Teacher (admins only): add a teacher with a role (teacher,
+  class teacher, office, manager) and tick the parts they may use. They sign
+  in at admin.html with their email and password; Settings and Administrator
+  stay for the admin (the main admin leaves the email empty).
+Website admin → Announcement: notices, events, holidays and exam dates for the
+  public notice board (notices.php) or for signed-in students only.
+Website admin → Message: to everyone, a class (and section), a group
+  or one student. They read it in My account (and by email) and can answer;
+  answers arrive in Messages.
+Marking: each question has marks (1-10), a level (Easy/Medium/Hard) and a
+  topic; "Marks by level" gives 1/2/3 marks. Exams → "Grades" sets the grades.
+Website admin → Report: nine reports (exams, students, classes, questions,
+  groups, days, question answers, certificates, payments) with charts; print them or download them as CSV.
+The overview shows a 14-day chart, the top students and what is coming up.
+
+Four portals: admin, teachers, students, parents
+------------------------------------------------
+ADMIN (admin.html, the main admin leaves the email empty): the menu on the
+  left has everything – Dashboard; Online Exam (Question Level, Import
+  Question, Instruction, Online Exam, Question Bank, Question Group, Results);
+  Student; Parents; Teacher; Academic (Class, Section, Subject); Message;
+  Announcement (Notice, Event); Report (student, ID card, payment history,
+  online exam, question, question answer, certificate…); Study Library;
+  Certificates; Shop; Administrator (Student Group, Certificate Template,
+  Import, System Admin, Reset Password, Backup, Permission, Addons, Update);
+  Settings (General, Payment, Email); My Password.
+  System Admin: more people with the full admin menu (their own email and
+  password). Reset Password: make up, type or email a link for ANY teacher,
+  system admin, student or parent. Student / Parents / Teacher: add, change,
+  give a new password, email a "choose your password" link, or remove.
+  Import: students, parents or teachers from a CSV file (Excel → Save as CSV).
+  Permission: what each teacher role may use. Addons: turn the shop, study
+  library, notice board, parent portal or self-registration off and on, and
+  the wallet, online payment (Razorpay), online payment (PhonePe) and AI
+  automation, which start off.
+TEACHERS (admin.html with their email): the teacher's panel – Online Exam,
+  Student, Parents, Teacher, Subject, Message, Announcement, Report, Study
+  Library (upload PDFs of books, notes and question banks), Certificates and
+  My Password. Never Settings, Administrator or other people's passwords.
+  A new teacher gets an email link to choose their own password.
+STUDENTS (login.html → Student): exams, results, certificates, My marksheet,
+  the study library (library.php: read or download the PDFs), messages,
+  notices and Change password. Added by the admin: a typed password, or an
+  emailed link to choose their own.
+PARENTS (login.html → Parent, or parent.php): each child's results, grades,
+  marksheet and certificates, and the notices. The first time: "First time
+  here?" with the parent's email the child gave → an email link to choose a
+  password. They change it later in the portal.
+The marksheet (marksheet.php) opens for the student, their parent, the admin
+  and teachers who may see results; it prints or saves as a PDF.
+
+5. MySQL database "student2_exam_portal" (recommended)
+-----------------------------------------------------
+The website works without this step (a database file). With MySQL you can see
+and export the data in phpMyAdmin, and cPanel backs it up with your other
+databases.
+  1. cPanel → MySQL® Databases → Create New Database: student2_exam_portal.
+     cPanel puts your user name in front: youruser_student2_exam_portal.
+  2. On the same page, under MySQL Users, add a user with a strong password.
+  3. Under "Add User To Database", add that user to the database and tick
+     ALL PRIVILEGES.
+  4. Website admin → Settings → Database: the database name and the user as
+     cPanel shows them, the password, server localhost → "Connect and move
+     the data". The tables are made, and everything the website had (students,
+     exams, results, messages, registrations) is copied in.
+The settings are kept in contact-settings.php (and a private copy in
+contact-messages, so a new upload of the website keeps using the database).
+Only want the tables? database/student2_exam_portal.mysql.sql in the project
+is the same tables: phpMyAdmin → choose the database → Import (optional).
+database/student2_exam_portal_full.mysql.sql is the whole database in one
+file, with a note on every table and column and the steps at the top: Import
+it into the new empty database, then "Connect and move the data".
+BACKUP / MOVE: admin → Settings → Database → "Download the database (.sql)"
+gives one MySQL file with all the data (students, exams, results,
+certificates, messages, shop items, orders). Import it in phpMyAdmin into
+another database and connect to that database: its data is used as it is.
+Keep the file private (it has students' emails and scrambled passwords).
+Shop files and payment screenshots are not in it: back up contact-messages.
+Messages and registrations saved in .csv files by an older version of the
+website are copied into the database the first time it is used.
+
+Home page sliders (Admin → Settings → Home page sliders)
+-------------------------------------------------------
+Hero slides: the big slides at the top of the home page. Each has a picture
+(JPG, PNG or WebP up to 5 MB, best 1600 × 900), a category (exam, notice,
+notes, PDF, e-book, video course or other), a title, a few words, a link and
+the text of its button. The welcome slide always comes first. Tick "Slides the
+website adds by itself" to show the newest exam, notice, notes, PDF (question
+bank), e-book and video course too: they change when you add something new.
+Features slider: your own feature cards (an emoji or a small picture, a title
+and a line of text) slide sideways in "Run your whole exam work in one place".
+Without your own cards the 8 standard cards slide. The pictures are kept in
+contact-messages/shop/slides (private), and the slides in the database
+(site_slides). Only the main admin can change the sliders.
+
+Super admin (who may change the admin password)
+-----------------------------------------------
+Only the super admin can change the main admin password (Settings → Change
+admin password, or My password): it needs the super admin password AND a
+6-digit code emailed to the super admin's address. Teachers and System admins
+can never change it.
+The cPanel package sets the super admin up when it is made with
+SUPER_ADMIN_PASSWORD and SUPER_ADMIN_EMAIL (they go only into the zip's
+contact-settings.php, as a fingerprint). A website without a super admin shows
+a one-time form there: the admin password now, the super admin's email and
+password, then the code emailed to that address. The super admin can change
+their own password the same way ("Change the super admin password").
+After 5 wrong super admin passwords in an hour it waits an hour.

@@ -1,0 +1,62 @@
+{% extends "pages/_page.html" %}
+{% block title %}Privacy policy{% endblock %}
+{% block page_title %}Privacy policy{% endblock %}
+{% block lead %}How we collect, use and protect your information.{% endblock %}
+{% block updated %}<p class="text-muted small">Last updated: 5 December 2026</p>{% endblock %}
+{% block body_wrapper %}prose{% endblock %}
+{% block page_body %}
+<p>This policy explains what information {{ site_name }} ("we", "us") collects when you use this website and its online exam portal, why we collect it, and the choices you have. By using the website you agree to this policy.</p>
+
+<h2>1. Information we collect</h2>
+<ul>
+  <li><strong>Account details:</strong> your name, username, email address and password (stored only in scrambled, hashed form). If you sign in with Google, we receive your name, email address and Google account ID from Google.</li>
+  <li><strong>Profile details you choose to add:</strong> such as the type of learner you are, your school or institution, state, board, class and preferred language.</li>
+  <li><strong>Exam activity:</strong> the exams you take, your answers, scores, time taken, results, certificates and marksheets.</li>
+  <li><strong>Payment details:</strong> wallet top-up amounts, the UPI transaction ID (UTR) you enter and any payment screenshot you upload. We do <strong>not</strong> collect or store your UPI PIN, bank account password or card details: payments happen in your own UPI app.</li>
+  <li><strong>Security information:</strong> sign-in times, whether a sign-in succeeded, IP address and browser type, used to protect your account. If you turn on two-factor authentication, we store the data needed to check your codes.</li>
+  <li><strong>Messages</strong> you send us by email, phone or WhatsApp.</li>
+</ul>
+
+<h2>2. How we use your information</h2>
+<ul>
+  <li>To create and run your account and let you take exams.</li>
+  <li>To mark exams, show results, rankings, certificates and marksheets.</li>
+  <li>To check payments and keep your wallet balance correct.</li>
+  <li>To keep the website secure and prevent cheating, fraud and misuse.</li>
+  <li>To send you important messages about your account, exams and payments.</li>
+  <li>To improve our exams and the website.</li>
+</ul>
+
+<h2>3. Leaderboards and certificates</h2>
+<p>Exam leaderboards show the names and scores of top students to other logged-in users. Certificates and marksheets show your name and result, and anyone with a marksheet's verification code can check that it is genuine.</p>
+
+<h2>4. Who we share information with</h2>
+<p>We never sell your personal information. We share it only:</p>
+<ul>
+  <li><strong>With service providers</strong> that help us run the website, such as our web hosting and database provider, our email provider and Google (for Google sign-in).</li>
+  <li><strong>With our AI provider</strong> for AI features. When an AI marksheet is written, your first name, class, board and marks are sent to the AI service (Anthropic) to write the remarks. Exam questions may also be generated with AI. We do not send your email, phone number or password.</li>
+  <li><strong>With your school or coaching centre</strong>, if you take exams that they run through our portal.</li>
+  <li><strong>When the law requires it</strong>, or to protect the rights and safety of our users and the public.</li>
+</ul>
+
+<h2>5. Cookies</h2>
+<p>We use only the cookies needed for the website to work: to keep you logged in, remember your choices and protect forms against misuse. We do not use advertising cookies.</p>
+
+<h2>6. How long we keep information</h2>
+<p>We keep your account and exam records while your account is open, so you can see your past results. Payment records are kept for as long as the law requires. If you ask us to delete your account, we delete or anonymise your personal information, except records we must keep by law.</p>
+
+<h2>7. Security</h2>
+<p>We use HTTPS encryption, hashed passwords, optional two-factor authentication and restricted staff access to protect your information. No website can be completely secure, so please use a strong, unique password and never share your codes.</p>
+
+<h2>8. Children</h2>
+<p>Students of every age use our portal. If you are under 18, please use the website with the permission and guidance of a parent or guardian. Parents can contact us to see, correct or delete their child's information.</p>
+
+<h2>9. Your rights</h2>
+<p>You can see and update your profile at any time after logging in. You can also ask us to give you a copy of your information, correct it, or delete your account, by <a href="{% url 'contact' %}">contacting us</a>.</p>
+
+<h2>10. Changes to this policy</h2>
+<p>We may update this policy. We will change the date at the top and, for important changes, tell you on the website or by email.</p>
+
+<h2>11. Contact</h2>
+<p>Questions about your privacy? <a href="{% url 'contact' %}">Contact us</a>.</p>
+{% endblock %}

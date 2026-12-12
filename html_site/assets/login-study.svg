@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 540" role="img" aria-labelledby="t">
+  <title id="t">A study desk with a laptop showing an online exam, books, notes, a lamp and a plant</title>
+  <defs>
+    <linearGradient id="wall" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#eef0ff"/><stop offset="1" stop-color="#fff7e8"/></linearGradient>
+    <linearGradient id="desk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c98a52"/><stop offset="1" stop-color="#a86a37"/></linearGradient>
+    <linearGradient id="screen" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#f1f3ff"/></linearGradient>
+    <linearGradient id="win" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#bfe3ff"/><stop offset="1" stop-color="#e9f6ff"/></linearGradient>
+    <radialGradient id="glow" cx=".5" cy="0" r="1"><stop offset="0" stop-color="#ffc94d" stop-opacity=".55"/><stop offset="1" stop-color="#ffc94d" stop-opacity="0"/></radialGradient>
+    <filter id="sh" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="6" stdDeviation="7" flood-color="#141846" flood-opacity=".18"/></filter>
+  </defs>
+  <rect width="720" height="540" fill="url(#wall)"/>
+  <!-- window -->
+  <g transform="translate(470 46)">
+    <rect width="196" height="170" rx="10" fill="#fff" filter="url(#sh)"/>
+    <rect x="12" y="12" width="172" height="146" rx="6" fill="url(#win)"/>
+    <circle cx="140" cy="48" r="20" fill="#ffc94d"/>
+    <path d="M12 130 Q60 92 104 122 T184 112 V158 H12Z" fill="#9fd6a6"/>
+    <path d="M12 142 Q70 118 120 140 T184 134 V158 H12Z" fill="#6fbf7d"/>
+    <rect x="96" y="12" width="6" height="146" fill="#fff"/><rect x="12" y="82" width="172" height="6" fill="#fff"/>
+  </g>
+  <!-- shelf -->
+  <g transform="translate(60 70)">
+    <rect x="0" y="92" width="300" height="12" rx="4" fill="#a86a37"/>
+    <rect x="14" y="22" width="26" height="70" rx="3" fill="#3b3fd8"/><rect x="42" y="32" width="22" height="60" rx="3" fill="#ff8a1f"/>
+    <rect x="66" y="16" width="30" height="76" rx="3" fill="#14a06a"/><rect x="98" y="36" width="20" height="56" rx="3" fill="#8b5cf6"/>
+    <rect x="120" y="26" width="26" height="66" rx="3" fill="#22248f"/>
+    <rect x="152" y="40" width="24" height="52" rx="3" fill="#e8890c" transform="rotate(-12 164 92)"/>
+    <g transform="translate(222 30)"><rect x="0" y="34" width="44" height="28" rx="6" fill="#ffffff"/><path d="M22 34 C 6 10, 0 0, 14 -6 C 20 6, 22 18, 22 34 Z M22 34 C 30 8, 44 2, 50 8 C 42 18, 32 26, 22 34Z" fill="#14a06a"/></g>
+  </g>
+  <!-- lamp glow -->
+  <ellipse cx="170" cy="380" rx="200" ry="120" fill="url(#glow)"/>
+  <!-- desk -->
+  <rect x="0" y="392" width="720" height="148" fill="url(#desk)"/>
+  <rect x="0" y="392" width="720" height="10" fill="#d99c63"/>
+  <!-- lamp -->
+  <g transform="translate(96 196)" fill="#22248f">
+    <rect x="-30" y="190" width="80" height="12" rx="6"/>
+    <rect x="6" y="80" width="8" height="114" rx="4" transform="rotate(-14 10 194)"/>
+    <path d="M-6 52 L70 30 L84 66 Q40 96 2 86Z" fill="#3b3fd8"/>
+    <circle cx="44" cy="80" r="9" fill="#ffc94d"/>
+  </g>
+  <!-- laptop -->
+  <g transform="translate(230 196)" filter="url(#sh)">
+    <rect x="0" y="0" width="300" height="196" rx="12" fill="#1d2033"/>
+    <rect x="10" y="10" width="280" height="176" rx="6" fill="url(#screen)"/>
+    <rect x="10" y="10" width="280" height="26" rx="6" fill="#3b3fd8"/>
+    <circle cx="26" cy="23" r="5" fill="#ffc94d"/><rect x="38" y="19" width="90" height="8" rx="4" fill="#ffffff" opacity=".8"/>
+    <rect x="216" y="17" width="62" height="13" rx="6" fill="#ffffff"/><rect x="226" y="21" width="42" height="5" rx="2" fill="#ff8a1f"/>
+    <rect x="26" y="50" width="200" height="9" rx="4" fill="#1d2033" opacity=".75"/>
+    <g font-family="system-ui, sans-serif" font-size="11" fill="#1d2033">
+      <rect x="26" y="70" width="120" height="22" rx="6" fill="#eef0ff" stroke="#c9cdf5"/>
+      <rect x="152" y="70" width="120" height="22" rx="6" fill="#e3f6ee" stroke="#14a06a"/>
+      <rect x="26" y="98" width="120" height="22" rx="6" fill="#eef0ff" stroke="#c9cdf5"/>
+      <rect x="152" y="98" width="120" height="22" rx="6" fill="#eef0ff" stroke="#c9cdf5"/>
+      <circle cx="38" cy="81" r="5" fill="#fff" stroke="#9aa0c8"/><circle cx="164" cy="81" r="5" fill="#14a06a"/>
+      <circle cx="38" cy="109" r="5" fill="#fff" stroke="#9aa0c8"/><circle cx="164" cy="109" r="5" fill="#fff" stroke="#9aa0c8"/>
+      <rect x="50" y="78" width="70" height="6" rx="3" fill="#5f6480"/><rect x="176" y="78" width="60" height="6" rx="3" fill="#14a06a"/>
+      <rect x="50" y="106" width="56" height="6" rx="3" fill="#5f6480"/><rect x="176" y="106" width="74" height="6" rx="3" fill="#5f6480"/>
+    </g>
+    <rect x="26" y="134" width="248" height="8" rx="4" fill="#e3e6f2"/><rect x="26" y="134" width="160" height="8" rx="4" fill="#14a06a"/>
+    <rect x="190" y="152" width="84" height="22" rx="11" fill="#ff8a1f"/><rect x="206" y="160" width="52" height="6" rx="3" fill="#fff"/>
+    <path d="M-26 196 H326 L344 214 H-44Z" fill="#c4c8dc"/>
+    <rect x="110" y="200" width="80" height="6" rx="3" fill="#9aa0c8"/>
+  </g>
+  <!-- books stack -->
+  <g transform="translate(566 300)" filter="url(#sh)">
+    <rect x="0" y="66" width="128" height="26" rx="4" fill="#22248f"/><rect x="6" y="72" width="116" height="4" fill="#fff" opacity=".35"/>
+    <rect x="8" y="40" width="116" height="26" rx="4" fill="#ff8a1f"/><rect x="14" y="46" width="104" height="4" fill="#fff" opacity=".4"/>
+    <rect x="-4" y="14" width="120" height="26" rx="4" fill="#14a06a"/><rect x="2" y="20" width="108" height="4" fill="#fff" opacity=".4"/>
+    <g transform="translate(70 -38)"><rect x="0" y="12" width="36" height="40" rx="6" fill="#fff"/><path d="M36 20 h8 a10 10 0 0 1 0 20 h-8" fill="none" stroke="#fff" stroke-width="6"/><rect x="4" y="16" width="28" height="8" rx="3" fill="#a86a37"/></g>
+  </g>
+  <!-- notebook with pen -->
+  <g transform="translate(70 430) rotate(-6)" filter="url(#sh)">
+    <rect width="190" height="80" rx="6" fill="#ffffff"/>
+    <rect x="0" y="0" width="14" height="80" rx="4" fill="#3b3fd8"/>
+    <g stroke="#c9cdf5" stroke-width="2"><line x1="26" y1="22" x2="178" y2="22"/><line x1="26" y1="40" x2="178" y2="40"/><line x1="26" y1="58" x2="178" y2="58"/></g>
+    <path d="M30 34 q10 -12 20 0 t20 0 t20 0" stroke="#22248f" stroke-width="2.5" fill="none"/>
+    <path d="M30 52 q8 -8 16 0 t16 0" stroke="#22248f" stroke-width="2.5" fill="none"/>
+    <path d="M120 50 l8 8 l16 -18" stroke="#14a06a" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="150" y="62" width="70" height="8" rx="4" fill="#ff8a1f" transform="rotate(-24 150 62)"/>
+  </g>
+  <!-- certificate card -->
+  <g transform="translate(420 432) rotate(4)" filter="url(#sh)">
+    <rect width="140" height="88" rx="6" fill="#fff7e8" stroke="#ffc94d" stroke-width="3"/>
+    <rect x="30" y="18" width="80" height="8" rx="4" fill="#22248f"/>
+    <rect x="20" y="36" width="100" height="5" rx="2" fill="#9aa0c8"/><rect x="34" y="47" width="72" height="5" rx="2" fill="#9aa0c8"/>
+    <circle cx="70" cy="70" r="10" fill="#ff8a1f"/><path d="M64 78 l-4 12 l10 -5 l10 5 l-4 -12" fill="#e06f00"/>
+  </g>
+</svg>

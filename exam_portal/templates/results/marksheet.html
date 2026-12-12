@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block title %}{{ sheet.title }}{% endblock %}
+{% block extra_head %}{% if waiting %}<meta http-equiv="refresh" content="6">{% endif %}{% endblock %}
+{% block content %}
+<div class="text-center mb-3 no-print d-flex flex-wrap justify-content-center gap-2">
+  <button onclick="window.print()" class="btn btn-success"><i class="bi bi-printer"></i> Print / Save as PDF</button>
+  <form method="post" action="{% url 'marksheet_refresh' sheet.pk %}">{% csrf_token %}
+    <button class="btn btn-outline-primary"><i class="bi bi-arrow-repeat"></i> Update with latest results</button>
+  </form>
+  {% if sheet.is_published %}<form method="post" action="{% url 'marksheet_email' sheet.pk %}">{% csrf_token %}
+    <button class="btn btn-outline-primary"><i class="bi bi-envelope"></i> {% if is_owner %}Email me this marksheet{% else %}Email to student{% endif %}</button>
+  </form>{% endif %}
+  {% if is_owner %}<a href="{% url 'my_marksheets' %}" class="btn btn-outline-secondary">All my marksheets</a>
+  {% else %}<a href="{% url 'admin:results_marksheet_change' sheet.pk %}" class="btn btn-outline-secondary">Back to admin</a>{% endif %}
+</div>
+{% if sheet.email_status == "sent" and sheet.emailed_at %}<p class="text-center text-muted small no-print mb-2"><i class="bi bi-envelope-check"></i> Emailed to {{ sheet.emailed_to }} on {{ sheet.emailed_at|date:"j M Y, H:i" }}.</p>
+{% elif sheet.email_status == "failed" and not is_owner %}<div class="alert alert-danger no-print small"><i class="bi bi-envelope-x"></i> The last email failed: {{ sheet.email_error }}</div>
+{% elif sheet.email_status == "sending" %}<p class="text-center text-muted small no-print mb-2"><i class="bi bi-envelope"></i> Sending by email…</p>{% endif %}
+{% if newer %}<div class="alert alert-warning no-print small"><i class="bi bi-info-circle"></i> {{ newer }} exam result{{ newer|pluralize }} {{ newer|pluralize:"is,are" }} newer than this marksheet. Click <strong>Update with latest results</strong> to add {{ newer|pluralize:"it,them" }}.</div>{% endif %}
+{% if waiting %}<div class="alert alert-info no-print small"><span class="spinner-border spinner-border-sm"></span> The AI is writing the teacher's remark. This page updates by itself.</div>{% endif %}
+
+<div class="marksheet mx-auto">
+  <div class="text-center border-bottom pb-3 mb-3">
+    <div class="ms-site">{{ site_settings.site_name }}</div>
+    <h1 class="ms-title">{{ sheet.title }}</h1>
+    <div class="small text-muted">Serial no. <strong class="text-dark">{{ sheet.serial }}</strong> · Issued {{ sheet.created_at|date:"d F Y" }}{% if sheet.updated_at|date:"Ymd" != sheet.created_at|date:"Ymd" %} · Updated {{ sheet.updated_at|date:"d F Y" }}{% endif %}</div>
+  </div>
+
+  <table class="table table-sm table-borderless mb-3 ms-info">
+    <tr><th>Student</th><td>{{ sheet.student.get_full_name|default:sheet.student.username }}</td>
+        <th>Username</th><td>{{ sheet.student.username }}</td></tr>
+    <tr><th>Board</th><td>{{ sheet.board|default:sheet.student.profile.board|default:"–" }}</td>
+        <th>Class</th><td>{{ sheet.class_level|default:sheet.student.profile.class_level|default:"–" }}</td></tr>
+    {% if sheet.student.profile.institution %}<tr><th>School / college</th><td colspan="3">{{ sheet.student.profile.institution }}</td></tr>{% endif %}
+    {% if sheet.date_from or sheet.date_to %}<tr><th>Exams taken</th><td colspan="3">{{ sheet.date_from|date:"d M Y"|default:"start" }} – {{ sheet.date_to|date:"d M Y"|default:"today" }}</td></tr>{% endif %}
+  </table>
+
+  <div class="table-responsive"><table class="table table-bordered align-middle ms-marks">
+    <thead class="table-light"><tr><th>Subject</th><th class="text-center">Exams</th><th class="text-end">Marks</th><th class="text-end">Out of</th><th class="text-end">%</th><th class="text-center">Grade</th><th>Teacher's comment</th></tr></thead>
+    <tbody>
+    {% for r in sheet.rows %}
+      <tr>
+        <td class="fw-semibold">{{ r.subject }}
+          <div class="small text-muted fw-normal">{% for e in r.exams %}{{ e.chapter|default:e.title }} {{ e.percent|floatformat:0 }}%{% if not forloop.last %} · {% endif %}{% endfor %}</div></td>
+        <td class="text-center">{{ r.exams|length }}</td>
+        <td class="text-end">{{ r.score|floatformat:"-2" }}</td>
+        <td class="text-end">{{ r.out_of }}</td>
+        <td class="text-end">{{ r.percent|floatformat:"-2" }}</td>
+        <td class="text-center fw-bold">{{ r.grade }}</td>
+        <td class="small">{% for subject, comment in sheet.subject_comments.items %}{% if subject == r.subject %}{{ comment }}{% endif %}{% endfor %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+    <tfoot>
+      <tr class="fw-bold"><td>Total</td><td class="text-center">{{ sheet.exams_counted }}</td><td class="text-end">{{ sheet.total_score|floatformat:"-2" }}</td><td class="text-end">{{ sheet.total_out_of }}</td><td class="text-end">{{ sheet.percentage }}</td><td class="text-center">{{ sheet.grade }}</td><td></td></tr>
+    </tfoot>
+  </table></div>
+
+  <div class="row g-2 mb-3 text-center">
+    <div class="col-sm-4"><div class="ms-box"><div class="small text-muted">Percentage</div><div class="h4 fw-bold mb-0">{{ sheet.percentage }}%</div></div></div>
+    <div class="col-sm-4"><div class="ms-box"><div class="small text-muted">Overall grade · CGPA</div><div class="h4 fw-bold mb-0">{{ sheet.grade }} · {{ sheet.cgpa }}</div></div></div>
+    <div class="col-sm-4"><div class="ms-box"><div class="small text-muted">Result</div><div class="h4 fw-bold mb-0 {% if sheet.result == 'pass' %}text-success{% else %}text-warning{% endif %}">{{ sheet.get_result_display }}</div></div></div>
+  </div>
+
+  <div class="ms-remark mb-3">
+    <div class="fw-semibold mb-1"><i class="bi bi-chat-quote"></i> Teacher's remark{% if sheet.remark_status == "ai" %} <span class="badge text-bg-light border fw-normal no-print">written by AI</span>{% endif %}</div>
+    <p class="mb-0">{{ sheet.remark|linebreaksbr }}</p>
+  </div>
+
+  <div class="small text-muted ms-scale mb-3">
+    Grading scale: {% for lowest, grade, point in grades %}{{ grade }} {{ lowest|floatformat:0 }}%+{% if not forloop.last %} · {% endif %}{% endfor %}.
+    A subject is passed at 33%. Marks are the best attempt of each exam; negative marks below zero count as zero.
+  </div>
+  <div class="d-flex justify-content-between align-items-end small text-muted">
+    <div>Check this marksheet at<br><span class="text-dark text-break">{{ verify_url }}</span></div>
+    <div class="text-end">Generated automatically<br>by {{ site_settings.site_name }}</div>
+  </div>
+</div>
+{% endblock %}

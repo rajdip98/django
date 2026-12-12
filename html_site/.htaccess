@@ -1,0 +1,85 @@
+# Student Cart Online – settings for Apache / LiteSpeed shared hosting (cPanel, hPanel).
+# Upload this file to public_html together with the HTML pages.
+
+# Open index.html when someone visits the domain. A missing index page is what
+# causes the "403 Forbidden – Proudly powered by LiteSpeed Web Server" page.
+DirectoryIndex index.html index.php
+
+# Never list the files in a folder.
+Options -Indexes
+
+# Friendly error pages.
+ErrorDocument 404 /404.html
+ErrorDocument 403 /403.html
+
+# Keep the upload instructions private, and never hand out settings, databases or
+# program code, even if files from the exam portal were uploaded here by mistake.
+<FilesMatch "(^\.env.*|\.sqlite3.*|\.py|\.pyc|\.sh|\.bat|\.log|\.md|\.yml|\.yaml|\.toml|\.cfg|\.ini|\.example|requirements\.txt|INSTRUCTIONS\.txt|CPANEL-SETUP\.txt|\.zip|\.csv|\.json|contact-settings\.php|contact-storage\.php|admin-tools\.php|admin-exams\.php|admin-extras\.php|admin-shop\.php|cert-store\.php|reply-store\.php|shop-store\.php|school-store\.php|admin-school\.php|portal-store\.php|admin-portal\.php|pay-store\.php|phonepe-store\.php|refund-store\.php|auto-store\.php|admin-pay\.php|admin-auto\.php|security-store\.php|admin-security\.php|slides-store\.php|admin-slides\.php|admin-super\.php|chat-store\.php|admin-chat\.php|db-export\.php|exam-store\.php|site-layout\.php|site-db\.php|\.sqlite|\.sqlite-journal|\.sql|\.key|\.lock)$">
+  Require all denied
+</FilesMatch>
+
+# Send everyone to the secure https:// address (the SSL certificate is active). If the
+# certificate ever stops working, put a # in front of these lines until it is renewed.
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteCond %{HTTPS} off
+  RewriteCond %{HTTP:X-Forwarded-Proto} !https
+  RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+</IfModule>
+
+# The old Node.js chat server (leadvoice/, not used any more: the chat is chat.php) and Node.js files belong in the home folder, not
+# here: if they were uploaded into public_html by mistake, never hand them out.
+RedirectMatch 404 ^/(leadvoice|node_modules|\.git)(/|$)
+<FilesMatch "(\.cjs|\.mjs|^server\.js|^package-lock\.json)$">
+  Require all denied
+</FilesMatch>
+
+# Basic protection: browsers must not guess file types, other websites may not show these
+# pages inside a frame, and links to other websites do not carry the full address.
+<IfModule mod_headers.c>
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set X-Frame-Options "SAMEORIGIN"
+  Header always set Referrer-Policy "strict-origin-when-cross-origin"
+  Header always set Permissions-Policy "camera=(), geolocation=(), payment=()"
+  # Browsers keep to https for a year once they have seen the site over https.
+  Header always set Strict-Transport-Security "max-age=31536000" "expr=%{HTTPS} == 'on'"
+</IfModule>
+
+# Smaller pages: text files are sent compressed (faster on mobile data).
+<IfModule mod_deflate.c>
+  AddOutputFilterByType DEFLATE text/html text/plain text/css text/xml application/javascript application/json application/xml image/svg+xml application/manifest+json
+</IfModule>
+
+# The certificate logo is a .webp picture (older servers may not know the type).
+# PhonePe signs its payment messages in the Authorization header; some PHP setups drop it unless asked to keep it.
+<IfModule mod_setenvif.c>
+  SetEnvIf Authorization "(.+)" HTTP_AUTHORIZATION=$1
+</IfModule>
+
+<IfModule mod_mime.c>
+  AddType image/webp .webp
+  AddType application/manifest+json .webmanifest
+</IfModule>
+
+# The app (install on a phone or computer) and live updates: browsers must always check the pages,
+# the scripts (site.js holds the help email, phone, notice bar and logo), sw.js and the manifest for
+# a newer copy, so what the admin changes reaches every visitor and everyone who installed the app.
+# (An unchanged file is not sent again: the browser only gets "304 Not Modified".)
+<FilesMatch "(\.html|^site\.js|^chat\.js|^admin-exams\.js|^admin-shop\.js|^sw\.js|^manifest\.webmanifest)$">
+  <IfModule mod_headers.c>
+    Header set Cache-Control "no-cache"
+  </IfModule>
+  <IfModule mod_expires.c>
+    ExpiresActive Off
+  </IfModule>
+</FilesMatch>
+
+# Let browsers keep the style sheet (its address changes with each new version), icons and pictures for a week.
+<IfModule mod_expires.c>
+  ExpiresActive On
+  ExpiresByType text/css "access plus 7 days"
+  ExpiresByType application/javascript "access plus 10 minutes"
+  ExpiresByType image/svg+xml "access plus 7 days"
+  ExpiresByType image/webp "access plus 7 days"
+  ExpiresByType image/png "access plus 7 days"
+</IfModule>

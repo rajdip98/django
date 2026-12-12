@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Student Cart Online – Practice Exams, Instant Results & Study Material</title>
+  <meta name="description" content="Practise today, score better tomorrow. Timed online practice exams with instant results and answer review, certificates you can verify, and study material you can pay for by UPI – on any phone.">
+  <link rel="canonical" href="https://studentcartonline.in/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Student Cart Online – Practice Exams, Instant Results & Study Material">
+  <meta property="og:description" content="Practise today, score better tomorrow. Timed online practice exams with instant results and answer review, certificates you can verify, and study material you can pay for by UPI – on any phone.">
+  <meta property="og:url" content="https://studentcartonline.in/">
+  <meta name="theme-color" content="#22248f">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-title" content="Student Cart">
+  <link rel="stylesheet" href="assets/style.css?v=20271217">
+  <style>
+    /* Home page design (this page only). Menu and footer keep the site's own style. */
+    .ex { --ink:#0d1033; --ind:#22248f; --ind2:#3b3fd8; --sun:#ffc94d; --org:#ff8a1f; --ok:#14a06a; --bad:#e5484d; --soft:#f4f5ff; --line:#e3e6f2; --mut:#5f6480; }
+    .ex h1, .ex h2, .ex h3 { letter-spacing:-.02em; color:var(--ink); }
+    .ex-wrap { width:min(1200px, 100% - 40px); margin-inline:auto; }
+    .ex-sec { padding:clamp(56px, 8vw, 96px) 0; }
+    .ex-alt { background:var(--soft); }
+    .ex-tag { display:inline-flex; align-items:center; gap:.5rem; font-size:.78rem; font-weight:800; text-transform:uppercase; letter-spacing:.09em; color:var(--ind2); background:#eef0ff; padding:.42rem .9rem; border-radius:999px; }
+    .ex-tag::before { content:""; width:.5rem; height:.5rem; border-radius:50%; background:var(--org); }
+    .ex-h2 { font-size:clamp(1.75rem, 1.1rem + 2.3vw, 2.7rem); line-height:1.12; margin:.8rem 0 .6rem; }
+    .ex-sub { color:var(--mut); font-size:1.07rem; max-width:660px; margin:0 0 2.4rem; }
+    .ex-c { text-align:center; } .ex-c .ex-sub { margin-inline:auto; }
+    .ex-btn { display:inline-flex; align-items:center; justify-content:center; gap:.5rem; padding:.95rem 1.5rem; border-radius:14px; font-weight:800; text-decoration:none; transition:transform .15s, box-shadow .15s, background .15s; }
+    .ex-btn:hover { transform:translateY(-2px); text-decoration:none; }
+    .ex-btn-sun { background:var(--sun); color:#14166b; box-shadow:0 10px 30px #ffc94d55; } .ex-btn-sun:hover { color:#14166b; }
+    .ex-btn-line { background:#ffffff12; color:#fff; border:1.5px solid #ffffff55; } .ex-btn-line:hover { background:#ffffff24; color:#fff; }
+    .ex-btn-ind { background:var(--ind); color:#fff; } .ex-btn-ind:hover { background:#14166b; color:#fff; }
+    .ex-btn-org { background:#b85600; color:#fff; } .ex-btn-org:hover { background:#a84e00; color:#fff; }
+    .ex-btns { display:flex; flex-wrap:wrap; gap:.8rem; }
+    .ex a:focus-visible { outline:3px solid var(--sun); outline-offset:3px; }
+    .c-blue { background:#eef0ff; } .c-green { background:#e3f8ee; } .c-sun { background:#fff3d6; } .c-org { background:#ffeedd; } .c-pink { background:#ffe8f0; } .c-purple { background:#f1eaff; }
+
+    /* hero */
+    .ex-hero { position:relative; overflow:hidden; color:#fff; padding:clamp(44px, 6vw, 84px) 0 clamp(90px, 10vw, 130px);
+      background:radial-gradient(1000px 500px at 90% -10%, #5458f0 0%, transparent 60%), radial-gradient(700px 400px at -10% 110%, #ff8a1f40 0%, transparent 60%), linear-gradient(135deg, #10125e 0%, #22248f 55%, #2e31b8 100%); }
+    .ex-hero::after { content:""; position:absolute; inset:0; background-image:linear-gradient(#ffffff0d 1px, transparent 1px), linear-gradient(90deg, #ffffff0d 1px, transparent 1px); background-size:44px 44px; mask-image:linear-gradient(180deg, #000, transparent 85%); pointer-events:none; }
+    .ex-hero-grid { position:relative; z-index:1; display:grid; grid-template-columns:1fr 1.02fr; gap:clamp(28px, 5vw, 60px); align-items:center; }
+    .ex-hero-grid > * { min-width:0; }
+    .ex-badge { display:inline-flex; align-items:center; gap:.55rem; background:#ffffff1a; border:1px solid #ffffff33; padding:.45rem .95rem; border-radius:999px; font-size:.88rem; font-weight:600; }
+    .ex-live { width:.55rem; height:.55rem; border-radius:50%; background:#3ddc97; box-shadow:0 0 0 0 #3ddc97aa; animation:expulse 2s infinite; }
+    @keyframes expulse { 70% { box-shadow:0 0 0 10px #3ddc9700; } 100% { box-shadow:0 0 0 0 #3ddc9700; } }
+    .ex-hero h1 { color:#fff; font-size:clamp(2.2rem, 1.1rem + 4vw, 3.9rem); line-height:1.05; margin:1.1rem 0 1rem; font-weight:800; }
+    .ex-hero h1 em { font-style:normal; background:linear-gradient(90deg, #ffc94d, #ff9a3d); -webkit-background-clip:text; background-clip:text; color:transparent; }
+    .ex-lead { font-size:clamp(1.05rem, 1rem + .4vw, 1.22rem); color:#dfe1ff; max-width:540px; margin:0 0 .5rem; }
+    .ex-bn { color:#c3c6ff; margin:0 0 1.8rem; }
+    .ex-checks { display:flex; flex-wrap:wrap; gap:.4rem 1.3rem; list-style:none; padding:0; margin:1.6rem 0 0; color:#dfe1ff; font-size:.95rem; }
+    .ex-checks li::before { content:"✓"; display:inline-grid; place-items:center; width:1.25rem; height:1.25rem; margin-right:.45rem; border-radius:50%; background:var(--ok); color:#fff; font-size:.72rem; font-weight:800; }
+
+    /* exam window mock-up */
+    .ex-mock { position:relative; }
+    .ex-win { background:#fff; color:#1d2033; border-radius:22px; box-shadow:0 34px 90px #070a3a99; overflow:hidden; border:1px solid #ffffff40; }
+    .ex-win-top { display:flex; align-items:center; justify-content:space-between; gap:1rem; padding:.85rem 1.1rem; background:#f6f7fd; border-bottom:1px solid var(--line); }
+    .ex-win-top b { font-size:.92rem; color:var(--ink); }
+    .ex-win-top small { display:block; color:var(--mut); font-size:.76rem; }
+    .ex-timer { display:flex; align-items:center; gap:.4rem; background:#fff3d6; color:#7a4a00; font-weight:800; font-variant-numeric:tabular-nums; border-radius:10px; padding:.4rem .7rem; font-size:.95rem; white-space:nowrap; }
+    .ex-prog { height:6px; background:#eceef8; } .ex-prog i { display:block; height:100%; width:35%; background:linear-gradient(90deg, #3b3fd8, #7b7ff5); }
+    .ex-win-body { display:grid; grid-template-columns:1fr 132px; }
+    .ex-q { padding:1.1rem 1.2rem 1.2rem; border-right:1px solid var(--line); min-width:0; }
+    .ex-qn { font-size:.78rem; font-weight:800; color:var(--ind2); text-transform:uppercase; letter-spacing:.06em; }
+    .ex-qt { font-weight:700; margin:.4rem 0 .9rem; color:var(--ink); line-height:1.4; }
+    .ex-opts { list-style:none; margin:0; padding:0; display:grid; gap:.5rem; }
+    .ex-opts li { display:flex; align-items:center; gap:.65rem; border:1.5px solid var(--line); border-radius:12px; padding:.55rem .75rem; font-size:.93rem; }
+    .ex-opts li span { display:grid; place-items:center; flex:none; width:1.6rem; height:1.6rem; border-radius:8px; background:#f1f2f9; font-weight:800; font-size:.8rem; color:var(--mut); }
+    .ex-opts li.on { border-color:var(--ind2); background:#eef0ff; } .ex-opts li.on span { background:var(--ind2); color:#fff; }
+    .ex-nav { display:flex; justify-content:space-between; gap:.5rem; margin-top:1rem; }
+    .ex-nav span { font-size:.8rem; font-weight:800; border-radius:10px; padding:.55rem .8rem; }
+    .ex-nav .pv { background:#f1f2f9; color:#3a3f5c; } .ex-nav .nx { background:var(--ind2); color:#fff; }
+    .ex-pal { padding:1rem .8rem; }
+    .ex-pal b { display:block; font-size:.72rem; text-transform:uppercase; letter-spacing:.06em; color:var(--mut); margin-bottom:.6rem; }
+    .ex-pal ol { list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(4, 1fr); gap:.35rem; }
+    .ex-pal ol li { display:grid; place-items:center; aspect-ratio:1; border-radius:7px; font-size:.7rem; font-weight:800; background:#f1f2f9; color:#8a8fa8; }
+    .ex-pal ol li.a { background:#e3f8ee; color:#0d7a50; } .ex-pal ol li.s { background:#fff3d6; color:#8a5a00; } .ex-pal ol li.c { background:var(--ind2); color:#fff; }
+    .ex-legend { list-style:none; margin:.8rem 0 0; padding:0; display:grid; gap:.3rem; font-size:.68rem; color:var(--mut); }
+    .ex-legend i { display:inline-block; width:.6rem; height:.6rem; border-radius:3px; margin-right:.35rem; vertical-align:middle; }
+    .ex-chip { position:absolute; display:flex; align-items:center; gap:.65rem; background:#fff; color:#1d2033; padding:.65rem .95rem; border-radius:16px; box-shadow:0 16px 40px #0a0c4040; font-size:.82rem; line-height:1.2; animation:exbob 5s ease-in-out infinite; }
+    .ex-chip strong { display:block; font-size:.98rem; color:var(--ink); } .ex-chip small { color:var(--mut); }
+    .ex-chip .i { display:grid; place-items:center; width:2.3rem; height:2.3rem; border-radius:12px; font-size:1.15rem; }
+    .ex-chip1 { left:-5%; bottom:-7%; } .ex-chip2 { right:-4%; top:-7%; animation-delay:-2.5s; }
+    @keyframes exbob { 50% { transform:translateY(-8px); } }
+
+    /* highlights bar */
+    .ex-bar { position:relative; z-index:2; margin-top:clamp(-72px, -6vw, -50px); }
+    .ex-bar-row { display:grid; grid-template-columns:repeat(4, 1fr); background:#fff; border-radius:22px; box-shadow:0 20px 60px #14184622; border:1px solid var(--line); overflow:hidden; }
+    .ex-bar-row > div { display:flex; gap:.9rem; align-items:center; padding:1.35rem 1.4rem; border-right:1px solid #eef0f7; }
+    .ex-bar-row > div:last-child { border-right:0; }
+    .ex-bar .i { flex:none; display:grid; place-items:center; width:3rem; height:3rem; border-radius:14px; font-size:1.35rem; }
+    .ex-bar strong { display:block; color:var(--ink); } .ex-bar small { color:var(--mut); font-size:.86rem; }
+
+    /* categories */
+    .ex-cats { display:grid; grid-template-columns:repeat(3, 1fr); gap:1.1rem; }
+    .ex-cats > * { min-width:0; }
+    .ex-cat { position:relative; display:flex; gap:1rem; align-items:center; background:#fff; border:1px solid var(--line); border-radius:20px; padding:1.25rem 1.3rem; text-decoration:none; color:inherit; transition:transform .2s, box-shadow .2s, border-color .2s; }
+    .ex-cat:hover { transform:translateY(-4px); box-shadow:0 18px 44px #1418461a; border-color:#c9cdf5; text-decoration:none; color:inherit; }
+    .ex-cat .i { flex:none; display:grid; place-items:center; width:3.4rem; height:3.4rem; border-radius:16px; font-size:1.6rem; }
+    .ex-cat h3 { font-size:1.08rem; margin:0 0 .2rem; }
+    .ex-cat p { margin:0; color:var(--mut); font-size:.92rem; }
+    .ex-cat::after { content:"→"; margin-left:auto; font-weight:800; color:var(--ind2); transition:transform .2s; }
+    .ex-cat:hover::after { transform:translateX(4px); }
+
+    /* feature cards */
+    .ex-grid { display:grid; grid-template-columns:repeat(4, 1fr); gap:1.1rem; }
+    .ex-grid > * { min-width:0; }
+    .ex-card { background:#fff; border:1px solid var(--line); border-radius:20px; padding:1.5rem; transition:transform .2s, box-shadow .2s; }
+    .ex-card:hover { transform:translateY(-4px); box-shadow:0 18px 44px #1418461a; }
+    .ex-card .i { display:grid; place-items:center; width:3.1rem; height:3.1rem; border-radius:15px; font-size:1.45rem; margin-bottom:1rem; }
+    .ex-card h3 { font-size:1.06rem; margin:0 0 .4rem; }
+    .ex-card p { margin:0; color:var(--mut); font-size:.95rem; }
+
+    /* result preview */
+    .ex-split { display:grid; grid-template-columns:1fr 1fr; gap:clamp(28px, 5vw, 64px); align-items:center; }
+    .ex-split > * { min-width:0; }
+    .ex-list { list-style:none; padding:0; margin:0 0 1.8rem; display:grid; gap:.8rem; }
+    .ex-list li { display:flex; gap:.8rem; align-items:flex-start; }
+    .ex-list li::before { content:"✓"; flex:none; display:grid; place-items:center; width:1.5rem; height:1.5rem; border-radius:50%; background:var(--ok); color:#fff; font-size:.8rem; font-weight:800; margin-top:.1rem; }
+    .ex-res { background:#fff; border:1px solid var(--line); border-radius:24px; box-shadow:0 24px 70px #1418461f; padding:1.6rem; }
+    .ex-res-head { display:flex; justify-content:space-between; align-items:center; gap:1rem; margin-bottom:1.3rem; }
+    .ex-res-head b { color:var(--ink); } .ex-res-head small { display:block; color:var(--mut); }
+    .ex-pass { background:#e3f8ee; color:#0d7a50; font-weight:800; font-size:.8rem; padding:.35rem .75rem; border-radius:999px; white-space:nowrap; }
+    .ex-res-body { display:grid; grid-template-columns:auto 1fr; gap:1.6rem; align-items:center; }
+    .ex-ring { width:132px; aspect-ratio:1; border-radius:50%; display:grid; place-items:center; background:conic-gradient(var(--ind2) 0 85%, #eceef8 85% 100%); }
+    .ex-ring div { width:100px; aspect-ratio:1; border-radius:50%; background:#fff; display:grid; place-items:center; text-align:center; line-height:1.1; }
+    .ex-ring strong { font-size:1.7rem; color:var(--ink); } .ex-ring small { color:var(--mut); font-size:.75rem; }
+    .ex-nums { display:grid; grid-template-columns:repeat(3, 1fr); gap:.6rem; }
+    .ex-nums div { border-radius:14px; padding:.7rem; text-align:center; }
+    .ex-nums strong { display:block; font-size:1.3rem; } .ex-nums small { font-size:.78rem; color:var(--mut); }
+    .ex-nums .ok { background:#e3f8ee; } .ex-nums .ok strong { color:#0d7a50; }
+    .ex-nums .no { background:#ffe8ea; } .ex-nums .no strong { color:#c0262c; }
+    .ex-nums .sk { background:#f1f2f9; } .ex-nums .sk strong { color:#3a3f5c; }
+    .ex-review { margin:1.3rem 0 0; padding:0; list-style:none; display:grid; gap:.5rem; }
+    .ex-review li { display:flex; justify-content:space-between; gap:1rem; font-size:.9rem; border:1px solid var(--line); border-radius:12px; padding:.6rem .8rem; }
+    .ex-review li span:last-child { font-weight:800; white-space:nowrap; }
+    .ex-review .r { color:#0d7a50; } .ex-review .w { color:#c0262c; }
+    .ex-cert { display:flex; align-items:center; gap:.7rem; margin-top:1.1rem; background:#fff7e8; border:1px dashed #ffcf8a; border-radius:14px; padding:.75rem .9rem; font-weight:700; color:#7a4a00; font-size:.92rem; }
+
+    /* steps */
+    .ex-steps { display:grid; grid-template-columns:repeat(4, 1fr); gap:1.2rem; list-style:none; padding:0; margin:0; counter-reset:s; position:relative; }
+    .ex-steps::before { content:""; position:absolute; top:2rem; left:12%; right:12%; border-top:2px dashed #c9cdf5; }
+    .ex-steps li { position:relative; text-align:center; padding:0 .4rem; }
+    .ex-steps li::before { counter-increment:s; content:counter(s); position:relative; display:grid; place-items:center; width:4rem; height:4rem; margin:0 auto 1rem; border-radius:50%; background:linear-gradient(135deg, #3b3fd8, #22248f); color:#fff; font-size:1.4rem; font-weight:800; box-shadow:0 0 0 8px var(--soft), 0 12px 28px #3b3fd855; }
+    .ex-steps h3 { font-size:1.1rem; margin:0 0 .35rem; } .ex-steps p { margin:0; color:var(--mut); }
+
+    /* fair band */
+    .ex-fair { display:grid; grid-template-columns:auto 1fr auto; gap:2rem; align-items:center; background:linear-gradient(135deg, #10125e, #2e31b8); color:#fff; border-radius:28px; padding:clamp(28px, 4vw, 48px); position:relative; overflow:hidden; }
+    .ex-fair > * { min-width:0; position:relative; z-index:1; }
+    .ex-fair::after { content:""; position:absolute; right:-90px; bottom:-130px; width:330px; height:330px; border-radius:50%; background:#ffc94d1f; }
+    .ex-fair svg { width:92px; height:92px; }
+    .ex-fair h2 { color:#fff; font-size:clamp(1.4rem, 1rem + 1.5vw, 2rem); margin:0 0 .5rem; } .ex-fair h2 em { font-style:normal; color:var(--sun); }
+    .ex-fair p { margin:0; color:#dfe1ff; }
+    .ex-fair ul { list-style:none; margin:0; padding:0; display:grid; gap:.55rem; }
+    .ex-fair li { background:#ffffff14; border:1px solid #ffffff2a; border-radius:12px; padding:.6rem .9rem; font-weight:700; white-space:nowrap; }
+    .ex-fair li::before { content:"🔒 "; }
+
+    /* duo + pay */
+    .ex-duo { display:grid; grid-template-columns:1fr 1fr; gap:1.3rem; }
+    .ex-duo > * { min-width:0; }
+    .ex-duo-card { border-radius:26px; padding:clamp(24px, 3.4vw, 38px); }
+    .ex-duo-card .i { display:grid; place-items:center; width:4rem; height:4rem; border-radius:18px; background:#ffffffb3; font-size:2.1rem; margin-bottom:1rem; box-shadow:0 8px 20px #1418461a; }
+    .ex-duo-card h3 { font-size:1.5rem; margin:0 0 .4rem; } .ex-duo-card p { color:#4a4f6b; margin:0 0 1.4rem; }
+    .ex-shop { background:linear-gradient(160deg, #fff7e8, #ffe6c7); border:1px solid #ffdcae; }
+    .ex-certc { background:linear-gradient(160deg, #eef0ff, #dfe2ff); border:1px solid #cfd3ff; }
+    .ex-pay { display:flex; flex-wrap:wrap; gap:.5rem; list-style:none; padding:0; margin:0 0 1.4rem; }
+    .ex-pay li { background:#fff; border:1px solid #f1d9b8; border-radius:999px; padding:.4rem .8rem; font-weight:700; font-size:.88rem; color:#3a2a10; }
+
+    /* cta */
+    .ex-cta { border-radius:30px; padding:clamp(34px, 5vw, 60px); background:radial-gradient(600px 300px at 100% 0%, #ff8a1f55, transparent 60%), linear-gradient(135deg, #22248f, #3b3fd8); color:#fff; display:grid; grid-template-columns:1.3fr auto; gap:2rem; align-items:center; }
+    .ex-cta > * { min-width:0; }
+    .ex-cta h2 { color:#fff; margin:0 0 .5rem; font-size:clamp(1.5rem, 1rem + 1.7vw, 2.2rem); line-height:1.2; }
+    .ex-cta p { margin:0; color:#dfe1ff; }
+
+    @media (max-width: 1020px) {
+      .ex-hero-grid, .ex-split { grid-template-columns:1fr; }
+      .ex-mock { max-width:600px; width:100%; margin-inline:auto; }
+      .ex-bar-row { grid-template-columns:1fr 1fr; }
+      .ex-bar-row > div:nth-child(2) { border-right:0; }
+      .ex-bar-row > div:nth-child(-n+2) { border-bottom:1px solid #eef0f7; }
+      .ex-grid { grid-template-columns:1fr 1fr; }
+      .ex-cats { grid-template-columns:1fr 1fr; }
+      .ex-steps { grid-template-columns:1fr 1fr; row-gap:2rem; } .ex-steps::before { display:none; }
+      .ex-fair, .ex-cta { grid-template-columns:1fr; }
+    }
+    @media (max-width: 640px) {
+      .ex-wrap { width:calc(100% - 28px); }
+      .ex-bar-row, .ex-grid, .ex-cats, .ex-duo { grid-template-columns:1fr; }
+      .ex-bar-row > div { border-right:0; border-bottom:1px solid #eef0f7; } .ex-bar-row > div:last-child { border-bottom:0; }
+      .ex-win-body { grid-template-columns:1fr; } .ex-q { border-right:0; border-bottom:1px solid var(--line); }
+      .ex-pal ol { grid-template-columns:repeat(8, 1fr); } .ex-legend { display:flex; flex-wrap:wrap; gap:.3rem .8rem; }
+      .ex-mock { margin-top:1.8rem; } .ex-pal { padding-bottom:2.6rem; } .ex-chip { font-size:.76rem; padding:.5rem .7rem; } .ex-chip1 { left:auto; right:3%; bottom:-4%; } .ex-chip2 { right:3%; top:-1.6rem; }
+      .ex-btns .ex-btn { width:100%; }
+      .ex-res-body { grid-template-columns:1fr; justify-items:center; } .ex-nums { width:100%; }
+      .ex-fair li { white-space:normal; }
+    }
+    @media (prefers-reduced-motion: reduce) { .ex-chip, .ex-live { animation:none; } .ex-card, .ex-cat, .ex-btn { transition:none; } }
+    /* sliders: hero slides (Admin → Settings → Home page sliders) and the features slider */
+    /* The hero is (at least) one screen under the header. A slide with a picture fills all of it, on phones and computers. */
+    /* (--under: how far the bar of features below lies over the hero's bottom edge) */
+    .ex-hero[data-hero-slider] { --under:clamp(50px, 6vw, 72px); display:flex; flex-direction:column; justify-content:center; min-height:calc(100vh - var(--hdr, 64px) + var(--under)); min-height:calc(100svh - var(--hdr, 64px) + var(--under)); }
+    .ex-hero[data-hero-slider] > .ex-slides { width:100%; }
+    .ex-slides { display:grid; }
+    .ex-slide { grid-area:1 / 1; position:relative; z-index:1; transition:opacity .6s ease, visibility .6s; }
+    .ex-slide-full { position:absolute; inset:0; display:flex; flex-direction:column; justify-content:flex-end; overflow:hidden; background:#0b0d3a; padding:0 0 calc(var(--under) + clamp(64px, 8vw, 84px)); }
+    .ex-slide-full .ex-slide-bg { position:absolute; inset:-60px; background:center / cover no-repeat; filter:blur(30px) brightness(.5) saturate(1.25); transform:translateZ(0); }
+    .ex-slide-full .ex-slide-img { position:relative; display:block; flex:1 1 auto; min-height:0; width:100%; height:0; object-fit:contain; object-position:center; padding:clamp(10px, 2vw, 22px) clamp(8px, 2vw, 22px) 0; }
+    .ex-slide-full.is-fill { padding:0; }
+    .ex-slide-full.is-fill .ex-slide-bg { display:none; }
+    .ex-slide-full.is-fill .ex-slide-img { position:absolute; inset:0; height:100%; object-fit:cover; padding:0; }
+    .ex-slide-full.is-fill::after { content:""; position:absolute; inset:auto 0 0 0; height:62%; background:linear-gradient(180deg, transparent, #06082bcc 55%, #06082bf2); pointer-events:none; }
+    .ex-slide-cap { position:relative; z-index:1; flex:none; padding-top:clamp(12px, 2vw, 20px); text-shadow:0 2px 12px #0009; }
+    .ex-slide-full.is-fill .ex-slide-cap { padding-bottom:calc(var(--under) + clamp(64px, 8vw, 84px)); }
+    .ex-slide-cap .ex-slide-h { font-size:clamp(1.35rem, .9rem + 2vw, 2.5rem); margin:.6rem 0 .4rem; }
+    .ex-slide-cap .ex-lead { margin:0 0 .2rem; max-width:62ch; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+    .ex-slide-cap .ex-btns { margin-top:.8rem; }
+    @media (orientation: landscape) {
+      /* wide screens: the picture takes the whole height, and the words sit over its lower part */
+      .ex-slide-full { padding:0; }
+      .ex-slide-full .ex-slide-img { position:absolute; inset:0 0 auto 0; height:calc(100% - var(--under) - 50px); padding:clamp(10px, 1.6vw, 20px) clamp(8px, 2vw, 22px) 0; }
+      .ex-slide-full::after { content:""; position:absolute; inset:auto 0 0 0; height:58%; background:linear-gradient(180deg, transparent, #06082b99 45%, #06082bee); pointer-events:none; }
+      .ex-slide-full .ex-slide-cap { padding-bottom:calc(var(--under) + clamp(64px, 8vw, 84px)); }
+    }
+    .ex-hero.has-pics { padding-top:clamp(22px, 5vw, 84px); padding-bottom:calc(var(--under) + 72px); }   /* room for the arrows under the welcome slide */
+    .ex-hero.has-pics .ex-slider-ctl { position:absolute; left:0; right:0; bottom:calc(var(--under) + clamp(12px, 2vw, 22px)); margin:0 auto; }
+    .ex-hero.has-pics .ex-slider-ctl .ex-arrow { background:#0b0d3a8c; backdrop-filter:blur(6px); }
+    @media (max-width: 1020px) { .ex-hero.has-pics .ex-mock { display:none; } }   /* one column: the welcome slide is one screen too, like the picture slides */
+    @media (max-width: 640px) { .ex-slide-cap .ex-btns .ex-btn { width:auto; } }
+    .ex-slide:not(.is-on) { opacity:0; visibility:hidden; pointer-events:none; }
+    .ex-hero .ex-slide-h { color:#fff; font-size:clamp(2rem, 1rem + 3.4vw, 3.4rem); line-height:1.08; margin:1.1rem 0 1rem; font-weight:800; overflow-wrap:anywhere; }
+    .ex-slide-pic { margin:0; border-radius:24px; overflow:hidden; aspect-ratio:16 / 9; background:#ffffff14; border:1px solid #ffffff2e; box-shadow:0 30px 60px #0006; }
+    .ex-slide-pic img { width:100%; height:100%; object-fit:cover; display:block; }
+    .ex-slide-art { aspect-ratio:16 / 9; display:grid; place-items:center; font-size:clamp(4rem, 10vw, 7.5rem); border-radius:24px; background:linear-gradient(135deg, #ffffff26, #ffffff08); border:1px solid #ffffff2e; }
+    .ex-slider-ctl { position:relative; z-index:2; display:flex; align-items:center; justify-content:center; gap:.9rem; margin-top:clamp(1.4rem, 3vw, 2.2rem); }
+    .ex-slider-ctl .ex-arrow { width:2.7rem; height:2.7rem; border-radius:50%; border:1px solid #ffffff55; background:#ffffff1a; color:#fff; font-size:1.05rem; cursor:pointer; }
+    .ex-slider-ctl .ex-arrow:hover, .ex-slider-ctl .ex-arrow:focus-visible { background:#ffffff33; }
+    .ex-dots { display:flex; flex-wrap:wrap; justify-content:center; gap:.45rem; }
+    .ex-dots button { width:.72rem; height:.72rem; border-radius:999px; border:0; padding:0; background:#ffffff59; cursor:pointer; transition:width .3s, background .3s; }
+    .ex-dots button[aria-current="true"] { width:1.9rem; background:#ffc94d; }
+    .ex-grid.ex-carousel { display:flex; overflow-x:auto; scroll-snap-type:x mandatory; scroll-behavior:smooth; padding:.5rem .2rem 1rem; scrollbar-width:none; }
+    .ex-grid.ex-carousel::-webkit-scrollbar { display:none; }
+    .ex-carousel > .ex-card { flex:0 0 calc((100% - 3.3rem) / 4); scroll-snap-align:start; }
+    .ex-card .i img { width:100%; height:100%; object-fit:cover; border-radius:inherit; }
+    .ex-car-ctl { display:flex; justify-content:center; gap:.7rem; margin-top:.6rem; }
+    .ex-car-ctl button { width:2.6rem; height:2.6rem; border-radius:50%; border:1px solid var(--line); background:#fff; color:#22248f; font-size:1rem; cursor:pointer; box-shadow:0 6px 18px #1418461a; }
+    .ex-car-ctl button:hover, .ex-car-ctl button:focus-visible { background:#eef0ff; }
+    @media (max-width: 1020px) { .ex-carousel > .ex-card { flex-basis:calc((100% - 1.1rem) / 2); } }
+    @media (max-width: 640px) { .ex-carousel > .ex-card { flex-basis:86%; } }
+    @media (prefers-reduced-motion: reduce) { .ex-slide, .ex-dots button { transition:none; } .ex-grid.ex-carousel { scroll-behavior:auto; } }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="container nav">
+      <a class="logo" href="index.html"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#fff"/><path d="M32 14 8 25l24 11 18-8.3V40h4V25L32 14Z" fill="#3b3fd8"/><path d="M18 33v8c0 4 6.3 8 14 8s14-4 14-8v-8l-14 6.4L18 33Z" fill="#8f93f0"/></svg><span>Student Cart Online</span></a>
+      <button class="menu-toggle" type="button" aria-controls="nav-links" aria-expanded="false" aria-label="Open menu">&#9776; Menu</button>
+      <ul class="nav-links" id="nav-links">
+        <li><a href="index.html" aria-current="page">Home</a></li>
+        <li><a href="exams.html">Exams</a></li>
+        <li><a href="notices.php">Notices</a></li>
+        <li><a href="about.html">About</a></li>
+        <li><a href="shop.php">Shop</a></li>
+        <li><a href="faq.html">FAQ</a></li>
+        <li><a href="contact.html">Contact</a></li>
+        <li><a href="login.html">Log in</a></li>
+        <li><a class="btn btn-light btn-sm" href="register.html">Register free</a></li>
+      </ul>
+    </div>
+  </header>
+
+  <main id="main" class="ex">
+    <section class="ex-hero" data-hero-slider aria-roledescription="carousel" aria-label="Highlights">
+      <div class="ex-slides">
+      <div class="ex-wrap ex-hero-grid ex-slide is-on" role="group" aria-roledescription="slide" aria-label="Welcome">
+        <div>
+          <span class="ex-badge"><span class="ex-live" aria-hidden="true"></span> Online exam portal for every student</span>
+          <h1>Online exams that feel like <em>the real exam hall.</em></h1>
+          <p class="ex-lead">Timed, full-screen practice exams with your score in seconds, a full answer review and a certificate you can share – on any phone or computer.</p>
+          <p class="ex-bn" lang="bn">অনুশীলন করুন, পরীক্ষা দিন, এগিয়ে চলুন।</p>
+          <div class="ex-btns">
+            <a class="ex-btn ex-btn-sun" href="exams.html">Start a free exam →</a>
+            <a class="ex-btn ex-btn-line" href="register.html">Create free account</a>
+          </div>
+          <ul class="ex-checks">
+            <li>Free account</li>
+            <li>Result in seconds</li>
+            <li>Works on any phone</li>
+          </ul>
+        </div>
+
+        <div class="ex-mock" role="img" aria-label="Preview of an exam: a timer, question 7 of 20 with four options, Previous and Save &amp; Next buttons, and a question palette">
+          <div class="ex-win" aria-hidden="true">
+            <div class="ex-win-top">
+              <span><b>Class 10 · Mathematics</b><small>Practice test · 20 questions · 40 marks</small></span>
+              <span class="ex-timer">⏱ 24:59</span>
+            </div>
+            <div class="ex-prog"><i></i></div>
+            <div class="ex-win-body">
+              <div class="ex-q">
+                <span class="ex-qn">Question 7 of 20 · 2 marks</span>
+                <p class="ex-qt">If 2x + 5 = 17, what is the value of x?</p>
+                <ul class="ex-opts">
+                  <li><span>A</span>5</li>
+                  <li class="on"><span>B</span>6</li>
+                  <li><span>C</span>7</li>
+                  <li><span>D</span>11</li>
+                </ul>
+                <div class="ex-nav"><span class="pv">◀ Previous</span><span class="nx">Save &amp; Next ▶</span></div>
+              </div>
+              <div class="ex-pal">
+                <b>Questions</b>
+                <ol>
+                  <li class="a">1</li><li class="a">2</li><li class="a">3</li><li class="s">4</li>
+                  <li class="a">5</li><li class="a">6</li><li class="c">7</li><li>8</li>
+                  <li>9</li><li>10</li><li>11</li><li>12</li>
+                  <li>13</li><li>14</li><li>15</li><li>16</li>
+                </ol>
+                <ul class="ex-legend">
+                  <li><i style="background:#e3f8ee"></i>Answered</li>
+                  <li><i style="background:#fff3d6"></i>Skipped</li>
+                  <li><i style="background:#3b3fd8"></i>Current</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+          <div class="ex-chip ex-chip1" aria-hidden="true"><span class="i c-green">🎯</span><span><strong>18 / 20</strong><small>Passed · 90%</small></span></div>
+          <div class="ex-chip ex-chip2" aria-hidden="true"><span class="i c-sun">🏅</span><span><strong>Certificate</strong><small>Ready to download</small></span></div>
+        </div>
+      </div>
+      </div>
+    </section>
+
+    <section class="ex-bar" aria-label="What you get">
+      <div class="ex-wrap ex-bar-row">
+        <div><span class="i c-blue" aria-hidden="true">⏱️</span><span><strong>Timed exams</strong><small>The clock runs on our server</small></span></div>
+        <div><span class="i c-green" aria-hidden="true">⚡</span><span><strong>Instant results</strong><small>Every answer checked</small></span></div>
+        <div><span class="i c-sun" aria-hidden="true">🏅</span><span><strong>Certificates</strong><small>Anyone can check they are real</small></span></div>
+        <div><span class="i c-org" aria-hidden="true">🔒</span><span><strong>Fair &amp; secure</strong><small>Full-screen exam mode</small></span></div>
+      </div>
+    </section>
+
+    <section class="ex-sec">
+      <div class="ex-wrap">
+        <div class="ex-c">
+          <span class="ex-tag">Exam categories</span>
+          <h2 class="ex-h2">Find the right exam for you</h2>
+          <p class="ex-sub">Practice tests for school, board, competitive and job exams. Pick your class or goal and start.</p>
+        </div>
+        <div class="ex-cats">
+          <a class="ex-cat" href="exams.html"><span class="i c-blue" aria-hidden="true">🏫</span><span><h3>School · Class 6–12</h3><p>Chapter tests for every subject</p></span></a>
+          <a class="ex-cat" href="exams.html"><span class="i c-purple" aria-hidden="true">📘</span><span><h3>Board exams</h3><p>Full mock papers with marking</p></span></a>
+          <a class="ex-cat" href="exams.html"><span class="i c-org" aria-hidden="true">🏆</span><span><h3>Competitive &amp; job exams</h3><p>Timed sets with negative marking</p></span></a>
+          <a class="ex-cat" href="exams.html"><span class="i c-green" aria-hidden="true">🎓</span><span><h3>College</h3><p>Semester and entrance practice</p></span></a>
+          <a class="ex-cat" href="exams.html"><span class="i c-sun" aria-hidden="true">🌏</span><span><h3>GK &amp; quizzes</h3><p>Quick daily quizzes</p></span></a>
+          <a class="ex-cat" href="exams.html"><span class="i c-pink" aria-hidden="true">💻</span><span><h3>Computers</h3><p>Basics, office and coding tests</p></span></a>
+        </div>
+      </div>
+    </section>
+
+    <section class="ex-sec ex-alt">
+      <div class="ex-wrap">
+        <div class="ex-c">
+          <span class="ex-tag">Built for exams</span>
+          <h2 class="ex-h2">Everything a real exam needs</h2>
+          <p class="ex-sub">A clean, distraction-free exam screen with the tools students and teachers expect.</p>
+        </div>
+        <div class="ex-grid">
+          <div class="ex-card"><div class="i c-blue" aria-hidden="true">⏱️</div><h3>Server timer</h3><p>The exam sends itself when time is up, even if the phone loses its connection.</p></div>
+          <div class="ex-card"><div class="i c-purple" aria-hidden="true">◀▶</div><h3>Previous &amp; next</h3><p>Go back with ◀ Previous to change an answer before you submit.</p></div>
+          <div class="ex-card"><div class="i c-green" aria-hidden="true">⚖️</div><h3>Smart marking</h3><p>Marks per question, Easy / Medium / Hard levels and negative marking.</p></div>
+          <div class="ex-card"><div class="i c-org" aria-hidden="true">🔀</div><h3>Fair question sets</h3><p>Questions and options can be shuffled, so every student gets a fair paper.</p></div>
+          <div class="ex-card"><div class="i c-pink" aria-hidden="true">🖥️</div><h3>Full-screen mode</h3><p>Leaving the exam is counted, and copying and right-click are blocked.</p></div>
+          <div class="ex-card"><div class="i c-sun" aria-hidden="true">📊</div><h3>Answer review</h3><p>See every right and wrong answer, so you know exactly what to revise.</p></div>
+          <div class="ex-card"><div class="i c-blue" aria-hidden="true">🔁</div><h3>Retake to improve</h3><p>Practise the same test again and watch your score go up.</p></div>
+          <div class="ex-card"><div class="i c-green" aria-hidden="true">📱</div><h3>Any device</h3><p>Works on phones, tablets and computers. Install it as a free app.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="ex-sec">
+      <div class="ex-wrap ex-split">
+        <div>
+          <span class="ex-tag">Instant results</span>
+          <h2 class="ex-h2">Your score the moment you finish</h2>
+          <p class="ex-sub" style="margin-bottom:1.6rem">No waiting for the teacher to check papers. The result page tells you exactly where you stand.</p>
+          <ul class="ex-list">
+            <li>Marks, percentage, grade and pass or fail</li>
+            <li>Correct, wrong and skipped answers, question by question</li>
+            <li>A certificate with a unique code when you pass</li>
+            <li>Results can be emailed to parents</li>
+          </ul>
+          <a class="ex-btn ex-btn-ind" href="exams.html">Try a practice exam →</a>
+        </div>
+        <div class="ex-res" role="img" aria-label="Example result: 85 percent, grade A, 17 correct, 2 wrong, 1 skipped, with a certificate ready">
+          <div aria-hidden="true">
+            <div class="ex-res-head"><span><b>Result · Class 10 Mathematics</b><small>Practice test · 20 questions</small></span><span class="ex-pass">PASSED · Grade A</span></div>
+            <div class="ex-res-body">
+              <div class="ex-ring"><div><span><strong>85%</strong><br><small>34 / 40</small></span></div></div>
+              <div class="ex-nums">
+                <div class="ok"><strong>17</strong><small>Correct</small></div>
+                <div class="no"><strong>2</strong><small>Wrong</small></div>
+                <div class="sk"><strong>1</strong><small>Skipped</small></div>
+              </div>
+            </div>
+            <ul class="ex-review">
+              <li><span>Q6 · Linear equations</span><span class="r">✓ Correct</span></li>
+              <li><span>Q7 · Value of x</span><span class="r">✓ Correct</span></li>
+              <li><span>Q12 · Quadratic roots</span><span class="w">✗ Answer: (b)</span></li>
+            </ul>
+            <div class="ex-cert">🏅 Certificate ready – download PDF</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="ex-sec ex-alt">
+      <div class="ex-wrap ex-c">
+        <span class="ex-tag">Simple steps</span>
+        <h2 class="ex-h2">How it works</h2>
+        <p class="ex-sub">From sign-up to certificate in four easy steps.</p>
+        <ol class="ex-steps">
+          <li><h3>Register free</h3><p>Sign up with your name, email and a password.</p></li>
+          <li><h3>Pick an exam</h3><p>Choose a test for your class, subject or goal.</p></li>
+          <li><h3>Take the exam</h3><p>Answer in full screen. Use ◀ Previous to change an answer.</p></li>
+          <li><h3>See your result</h3><p>Score, answer review and your certificate.</p></li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="ex-sec">
+      <div class="ex-wrap">
+        <div class="ex-fair">
+          <svg viewBox="0 0 96 96" aria-hidden="true"><path d="M48 6 14 19v25c0 22 14 38 34 46 20-8 34-24 34-46V19z" fill="#ffc94d"/><path d="M48 14 22 24v20c0 17 10 30 26 37 16-7 26-20 26-37V24z" fill="#fff" opacity=".35"/><path d="m33 48 10 10 21-22" fill="none" stroke="#22248f" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <div>
+            <h2>Full-screen exams <em>keep every result honest.</em></h2>
+            <p>Questions show only in full screen. If a student leaves the exam, it is counted, and after too many times the exam is sent by itself. So a good score really means good work.</p>
+          </div>
+          <ul>
+            <li>Copying and right-click blocked</li>
+            <li>Every time out counted</li>
+            <li>The timer runs on our server</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="ex-sec" style="padding-top:0">
+      <div class="ex-wrap ex-duo">
+        <div class="ex-duo-card ex-shop">
+          <span class="i" aria-hidden="true">📚</span>
+          <h3>Study material shop</h3>
+          <p>Notes, question banks, e-books and video courses to prepare for your exams. Choose how you pay:</p>
+          <ul class="ex-pay" aria-label="Ways to pay">
+            <li>📷 UPI QR</li><li>🔢 UPI ID</li><li>🟢 Google Pay</li><li>📱 PhonePe</li><li>💳 Razorpay</li><li>👛 Wallet</li>
+          </ul>
+          <a class="ex-btn ex-btn-org" href="shop.php">Visit the shop →</a>
+        </div>
+        <div class="ex-duo-card ex-certc">
+          <span class="i" aria-hidden="true">🎓</span>
+          <h3>Certificates you can trust</h3>
+          <p>Every certificate shows the student's name, exam and score, with a unique code. Schools and parents can check online that it is real.</p>
+          <a class="ex-btn ex-btn-ind" href="certificate.php">Check a certificate →</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="ex-sec ex-alt" id="features">
+      <div class="ex-wrap">
+        <div class="ex-c">
+          <span class="ex-tag">For schools &amp; teachers</span>
+          <h2 class="ex-h2">Run your whole exam work in one place</h2>
+          <p class="ex-sub">From the first question to the last report – for coaching centres, schools and teachers.</p>
+        </div>
+        <div class="ex-grid" data-feature-slider aria-label="Features" tabindex="0">
+          <div class="ex-card"><div class="i c-orange c-org" aria-hidden="true">📥</div><h3>Import questions</h3><p>Type, paste a question paper, or upload a PDF and let the AI copy every question.</p></div>
+          <div class="ex-card"><div class="i c-green" aria-hidden="true">🏫</div><h3>Classes &amp; groups</h3><p>Students by class, section and subject; exams for one group only.</p></div>
+          <div class="ex-card"><div class="i c-blue" aria-hidden="true">📈</div><h3>Six reports</h3><p>By exam, student, class, question, group and day – print or export to Excel.</p></div>
+          <div class="ex-card"><div class="i c-purple" aria-hidden="true">👩‍🏫</div><h3>Teachers &amp; parents</h3><p>Teacher sign-ins with set permissions, and parent accounts to follow progress.</p></div>
+          <div class="ex-card"><div class="i c-pink" aria-hidden="true">✉️</div><h3>Messages</h3><p>Write to a class, a group or one student; it arrives in their account and by email.</p></div>
+          <div class="ex-card"><div class="i c-sun" aria-hidden="true">📌</div><h3>Notices &amp; events</h3><p>A <a href="notices.php">notice board</a> for exam dates, holidays and news.</p></div>
+          <div class="ex-card"><div class="i c-green" aria-hidden="true">🏅</div><h3>Auto certificates</h3><p>Made and emailed by themselves, with designs to choose from.</p></div>
+          <div class="ex-card"><div class="i c-blue" aria-hidden="true">💾</div><h3>Safe &amp; backed up</h3><p>Private accounts, safely stored passwords and one-click backup.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="ex-sec">
+      <div class="ex-wrap">
+        <div class="ex-cta">
+          <div>
+            <h2>Every mistake you see today is a mark you earn tomorrow.</h2>
+            <p>Create a free account and take your first practice exam in minutes.</p>
+          </div>
+          <div class="ex-btns">
+            <a class="ex-btn ex-btn-sun" href="register.html">Register free →</a>
+            <a class="ex-btn ex-btn-line" href="contact.html">Ask a question</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div>
+          <h2>Student Cart Online</h2>
+          <p class="small">Practise today, score better tomorrow. Online practice exams, instant results, certificates and study material for every student.</p>
+          <p class="small" data-contact="email">Email: <a href="#">email</a></p>
+          <p class="small" data-contact="phone">Phone: <a href="#">phone</a></p>
+        </div>
+        <div>
+          <h2>Website</h2>
+          <ul>
+            <li><a href="index.html">Home</a></li>
+            <li><a href="exams.html">Exams</a></li>
+            <li><a href="about.html">About us</a></li>
+            <li><a href="contact.html">Contact us</a></li>
+          </ul>
+        </div>
+        <div>
+          <h2>Students</h2>
+          <ul>
+            <li><a href="register.html">Create an account</a></li>
+            <li><a href="login.html">Log in</a></li>
+            <li><a href="student.php">My results</a></li>
+            <li><a href="faq.html">Help &amp; FAQ</a></li>
+          </ul>
+        </div>
+        <div>
+          <h2>Policies</h2>
+          <ul>
+            <li><a href="privacy.html">Privacy policy</a></li>
+            <li><a href="terms.html">Terms and conditions</a></li>
+            <li><a href="refund.html">Refund policy</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>&copy; <span data-year>2026</span> Student Cart Online. All rights reserved.</span>
+        <span><span data-developer hidden>Website developed by <strong data-developer-name></strong><span data-developer-phone-wrap> · 📞 <a data-developer-phone href="#"></a></span> · </span>studentcartonline.in</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="assets/site.js?v=20271217"></script>
+</body>
+</html>

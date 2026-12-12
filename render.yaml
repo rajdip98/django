@@ -1,0 +1,40 @@
+# Render Blueprint: in Render choose New > Blueprint, pick this repository and
+# fill in ADMIN_PASSWORD (and ANTHROPIC_API_KEY for the AI features).
+# It creates the website and a PostgreSQL database. See DEPLOY.md.
+services:
+  - type: web
+    name: exam-portal
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    autoDeploy: true
+    envVars:
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        fromDatabase:
+          name: exam-portal-db
+          property: connectionString
+      - key: DATABASE_SSLMODE
+        value: prefer
+      # Your own domain(s), added under Settings > Custom Domains. The
+      # onrender.com address is allowed automatically.
+      - key: ALLOWED_HOSTS
+        value: studentcartonline.in,www.studentcartonline.in,exam.studentcartonline.in
+      - key: ADMIN_USERNAME
+        value: admin
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: SEED_DEMO
+        value: "1"
+      - key: WEB_CONCURRENCY
+        value: "2"
+
+databases:
+  - name: exam-portal-db
+    plan: free
+    databaseName: student2_exam_portal
+    user: exam_portal

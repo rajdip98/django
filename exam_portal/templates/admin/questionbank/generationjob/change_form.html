@@ -1,0 +1,7 @@
+{% extends "admin/change_form.html" %}
+{% block extrahead %}
+  {{ block.super }}
+  {% if original.status == "pending" or original.status == "running" %}
+    <meta http-equiv="refresh" content="10">
+  {% endif %}
+{% endblock %}

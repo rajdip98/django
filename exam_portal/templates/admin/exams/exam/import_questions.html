@@ -1,0 +1,71 @@
+{% extends "admin/base_site.html" %}
+{% load i18n admin_urls %}
+{% block breadcrumbs %}
+<div class="breadcrumbs">
+  <a href="{% url 'admin:index' %}">{% translate 'Home' %}</a>
+  &rsaquo; <a href="{% url 'admin:app_list' app_label=opts.app_label %}">{{ opts.app_config.verbose_name }}</a>
+  &rsaquo; <a href="{% url opts|admin_urlname:'changelist' %}">{{ opts.verbose_name_plural|capfirst }}</a>
+  &rsaquo; <a href="{% url opts|admin_urlname:'change' original.pk %}">{{ original }}</a>
+  &rsaquo; Import questions
+</div>
+{% endblock %}
+{% block content %}
+<div id="content-main">
+  {% if result %}
+    <div class="module">
+      <h2>Result</h2>
+      <p style="padding: 8px 10px">{{ result.summary }}.</p>
+      {% if result.skipped %}
+        <table style="width:100%">
+          <thead><tr><th>Row</th><th>Why it was skipped</th></tr></thead>
+          <tbody>
+          {% for row, reason in result.skipped %}<tr><td>{{ row }}</td><td>{{ reason }}</td></tr>{% endfor %}
+          </tbody>
+        </table>
+        <p style="padding: 8px 10px">Fix these rows and import a file with only them; the other rows are already saved.</p>
+      {% endif %}
+      <p style="padding: 8px 10px"><a href="{% url opts|admin_urlname:'change' original.pk %}">Back to the exam</a></p>
+    </div>
+  {% endif %}
+
+  <form method="post" enctype="multipart/form-data">
+    {% csrf_token %}
+    <fieldset class="module aligned">
+      <h2>Upload questions and answers</h2>
+      {% for field in form %}
+        <div class="form-row">
+          {{ field.errors }}
+          <div>
+            {{ field.label_tag }} {{ field }}
+            {% if field.help_text %}<div class="help">{{ field.help_text }}</div>{% endif %}
+          </div>
+        </div>
+      {% endfor %}
+    </fieldset>
+    <div class="submit-row"><input type="submit" class="default" value="Import"></div>
+  </form>
+
+  <div class="module">
+    <h2>File format</h2>
+    <div style="padding: 8px 10px">
+      <p><strong>CSV</strong> (UTF-8, so Bengali and other scripts work) with a header row of these columns.
+         <a href="{% url 'admin:exams_exam_import_sample' %}">Download a sample CSV</a>.</p>
+      <pre>type, question, option_a, option_b, option_c, option_d, answer, explanation, difficulty, page, marks</pre>
+      <ul>
+        <li><code>type</code>: <code>mcq</code>, <code>true_false</code>, <code>fill_blank</code>, <code>short</code> or <code>conceptual</code>.</li>
+        <li><code>answer</code>: for <code>mcq</code> the letter (A–D) or the text of the correct option;
+            for <code>true_false</code> True or False; for <code>fill_blank</code> the missing word
+            (separate accepted alternatives with <code>|</code>); for <code>short</code> and <code>conceptual</code> the model answer.</li>
+        <li><code>difficulty</code> (easy, medium, hard), <code>explanation</code>, <code>page</code> and <code>marks</code> are optional.
+            Up to six options (<code>option_e</code>, <code>option_f</code>) are allowed.</li>
+      </ul>
+      <p><strong>JSON</strong>: a list of objects with the same keys, where <code>options</code> is a list:</p>
+      <pre>[{"type": "mcq", "question": "Which plant group has vascular tissue?",
+  "options": ["Algae", "Bryophytes", "Pteridophytes", "Fungi"], "answer": "Pteridophytes",
+  "explanation": "...", "difficulty": "medium", "page": "Page 34"}]</pre>
+      <p>Only approved multiple choice, true / false and fill-in-the-blank questions appear in exams.
+         Short and conceptual questions appear on the exam's revision page.</p>
+    </div>
+  </div>
+</div>
+{% endblock %}
