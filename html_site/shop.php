@@ -23,7 +23,7 @@ try {
     if (isset($_GET['cover'])) {                         // an item's cover photo (items on sale, and items someone bought)
         $p = shop_product((string) $_GET['cover']);
         $shown = $p && ($p['published'] || db_value("SELECT COUNT(*) FROM site_orders WHERE product_id = ? AND status = 'approved'", [$p['id']]));
-        shop_send_image($shown ? shop_path('covers', $p['cover']) : null);
+        shop_send_image($shown ? shop_path('covers', $p['cover']) : null, 1600, 'public, max-age=3600');
     }
     if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') === 'buy') {
         $id = (string) ($_POST['id'] ?? '');

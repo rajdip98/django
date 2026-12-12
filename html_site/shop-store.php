@@ -118,19 +118,20 @@ function shop_keep_image($f, $sub, $max) {
     return [$name, ''];
 }
 
-/* Sends a kept picture to the browser (the QR code to buyers, a screenshot to the admin). */
-function shop_send_image($path) {
+/*
+ * Sends an uploaded picture and stops. $max > 0 sends a copy at most that many pixels on its longest
+ * side (covers and hero slides: the uploaded photo can be several MB); 0 sends the file as it is
+ * (payment screenshots and UPI QR codes, which must stay sharp, and private).
+ */
+function shop_send_image($path, $max = 0, $cache = 'private, max-age=300') {
     $type = $path ? shop_image_type($path) : '';
     if ($type === '') {
         http_response_code(404);
         exit;
     }
-    header('Content-Type: ' . $type);
-    header('Content-Length: ' . filesize($path));
-    header('X-Content-Type-Options: nosniff');
-    header('Cache-Control: private, max-age=300');
-    readfile($path);
-    exit;
+    $small = $max > 0 ? site_picture_small($path, $max) : $path;
+    $type = shop_image_type($small) ?: $type;
+    site_send_picture($small, $type, $cache);
 }
 
 /* ------------------------------------------------------------------ money ---- */

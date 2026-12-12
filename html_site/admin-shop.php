@@ -387,7 +387,7 @@ function admin_shop_get($settings) {
     }
     if (isset($_GET['cover'])) {
         $p = shop_product((string) $_GET['cover']);
-        shop_send_image($p ? shop_path('covers', $p['cover']) : null);
+        shop_send_image($p ? shop_path('covers', $p['cover']) : null, 1600);
     }
     if (isset($_GET['file'])) {
         $p = shop_product((string) $_GET['file']);

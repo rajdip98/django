@@ -24,7 +24,7 @@ function admin_slides_titles() {
 function admin_slides_get($view) {
     if ($view === 'sliders' && isset($_GET['img'])) {
         $s = slide_get((string) $_GET['img']);
-        shop_send_image($s && $s['image'] !== '' ? shop_path('slides', $s['image']) : null);
+        shop_send_image($s && $s['image'] !== '' ? shop_path('slides', $s['image']) : null, 1600);
     }
 }
 

@@ -109,6 +109,111 @@ function site_picture_type($file) {
     return '';
 }
 
+/*
+ * A small copy of an uploaded picture, for showing on the website: at most $max pixels on its longest
+ * side. A phone photo or a 2 MB PNG would otherwise be sent whole to every visitor (the logo shows at
+ * about 40 pixels on every page). The copy is made once, kept in the private folder (pictures/), and
+ * made again when the picture changes. Pictures with see-through parts stay PNG; others become JPEG.
+ * Returns the copy's path, or $path itself when it is already small or no copy can be made.
+ */
+function site_picture_small($path, $max) {
+    $max = max(16, (int) $max);
+    $info = $path && is_file($path) ? @getimagesize($path) : false;
+    if (!$info || !function_exists('imagecreatetruecolor')) {
+        return $path;
+    }
+    [$w, $h] = $info;
+    $size = (int) filesize($path);
+    if ($w <= 0 || $h <= 0 || ($w <= $max && $h <= $max && $size <= 300000) || $w * $h > 40000000) {
+        return $path;                                     // small enough already, or too big to open safely
+    }
+    $base = contact_storage_dir();
+    $dir = $base ? "$base/pictures" : null;
+    if (!$dir || (!is_dir($dir) && !@mkdir($dir, 0700, true))) {
+        return $path;
+    }
+    $key = substr(sha1($path . '|' . filemtime($path) . '|' . $size . '|' . $max), 0, 24);
+    foreach (['png', 'jpg'] as $ext) {
+        if (is_file("$dir/$key.$ext")) {
+            return "$dir/$key.$ext";
+        }
+    }
+    $type = site_picture_type($path);
+    $src = null;
+    if ($type === 'image/png' && function_exists('imagecreatefrompng')) {
+        $src = @imagecreatefrompng($path);
+    } elseif ($type === 'image/jpeg' && function_exists('imagecreatefromjpeg')) {
+        $src = @imagecreatefromjpeg($path);
+    } elseif ($type === 'image/webp' && function_exists('imagecreatefromwebp')) {
+        $src = @imagecreatefromwebp($path);
+    }
+    if (!$src) {
+        return $path;
+    }
+    $scale = min(1, $max / max($w, $h));
+    $nw = max(1, (int) round($w * $scale));
+    $nh = max(1, (int) round($h * $scale));
+    // See-through parts: a PNG or WebP whose colour type can hold them, with at least one pixel that is.
+    $alpha = false;
+    if ($type !== 'image/jpeg' && !imageistruecolor($src)) {
+        $alpha = imagecolortransparent($src) >= 0;
+    } elseif ($type !== 'image/jpeg') {
+        $step = max(1, (int) floor(min($w, $h) / 64));
+        for ($y = 0; $y < $h && !$alpha; $y += $step) {
+            for ($x = 0; $x < $w; $x += $step) {
+                if (((imagecolorat($src, $x, $y) >> 24) & 0x7F) > 0) {
+                    $alpha = true;
+                    break;
+                }
+            }
+        }
+    }
+    $dst = imagecreatetruecolor($nw, $nh);
+    if ($alpha) {
+        imagealphablending($dst, false);
+        imagesavealpha($dst, true);
+        imagefill($dst, 0, 0, imagecolorallocatealpha($dst, 0, 0, 0, 127));
+    } else {
+        imagefill($dst, 0, 0, imagecolorallocate($dst, 255, 255, 255));
+    }
+    imagecopyresampled($dst, $src, 0, 0, 0, 0, $nw, $nh, $w, $h);
+    $ext = $alpha ? 'png' : 'jpg';
+    $tmp = "$dir/$key." . bin2hex(random_bytes(4)) . '.tmp';
+    $ok = $alpha ? @imagepng($dst, $tmp, 9) : @imagejpeg($dst, $tmp, 84);
+    imagedestroy($src);
+    imagedestroy($dst);
+    if (!$ok || !is_file($tmp) || filesize($tmp) >= $size) {
+        @unlink($tmp);
+        return $path;                                     // the copy would not be smaller
+    }
+    @chmod($tmp, 0600);
+    if (!@rename($tmp, "$dir/$key.$ext")) {
+        @unlink($tmp);
+        return is_file("$dir/$key.$ext") ? "$dir/$key.$ext" : $path;
+    }
+    return "$dir/$key.$ext";
+}
+
+/*
+ * Sends a picture file and stops. Browsers that already have it (the same ETag) get "304 Not Modified"
+ * and nothing else, so a returning visitor does not download it again.
+ */
+function site_send_picture($path, $type, $cache) {
+    $etag = '"' . substr(sha1($path . '|' . filemtime($path) . '|' . filesize($path)), 0, 20) . '"';
+    header('Content-Type: ' . $type);
+    header('X-Content-Type-Options: nosniff');
+    header('Cache-Control: ' . $cache);
+    header('ETag: ' . $etag);
+    $seen = (string) ($_SERVER['HTTP_IF_NONE_MATCH'] ?? '');
+    if ($seen !== '' && in_array($etag, array_map('trim', explode(',', $seen)), true)) {
+        http_response_code(304);
+        exit;
+    }
+    header('Content-Length: ' . filesize($path));
+    readfile($path);
+    exit;
+}
+
 /* The uploaded logo's file name ('' for none) and its full path. */
 function site_logo_name($settings) {
     $name = (string) ($settings['site_logo'] ?? '');
@@ -135,7 +240,7 @@ function site_logo_html($settings = null) {
         return SITE_LOGO_SVG . '<span>' . $name . '</span>';
     }
     $showName = (string) ($settings['site_logo_name'] ?? '1') !== '0';
-    return '<img class="logo-img" src="' . $url . '" alt="' . ($showName ? '' : $name) . '">' . ($showName ? '<span>' . $name . '</span>' : '');
+    return '<img class="logo-img" src="' . $url . '" decoding="async" alt="' . ($showName ? '' : $name) . '">' . ($showName ? '<span>' . $name . '</span>' : '');
 }
 
 /* Keeps an uploaded logo ($_FILES entry). Returns [file name, problem]. */

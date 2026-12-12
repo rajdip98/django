@@ -1094,6 +1094,64 @@ echo json_encode(['rows' => $rows, 'parts' => $parts, 'sql' => $out]);
         self.assertLess(body.index("if (!$refund"), body.index("shop_order($refund['order_id'])"))
         self.assertIn("Strict-Transport-Security", (HTML_SITE / ".htaccess").read_text(encoding="utf-8"))
 
+    @skipUnless(shutil.which("php"), "PHP is not installed")
+    def test_big_uploaded_pictures_are_sent_small(self):
+        """A 2 MB logo or hero photo is sent as a small copy (made once, kept privately); QR codes and screenshots stay whole."""
+        check = subprocess.run(["php", "-r", "exit(function_exists('imagecreatetruecolor') ? 0 : 1);"])
+        if check.returncode:
+            self.skipTest("PHP has no GD")
+        import json
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            site = Path(tmp) / "public_html"
+            shutil.copytree(HTML_SITE, site, ignore=shutil.ignore_patterns("contact-messages", "contact-settings.php"))
+            script = r"""
+            require 'contact-storage.php';
+            $dir = sys_get_temp_dir() . '/pics-' . getmypid(); @mkdir($dir);
+            $noise = function ($w, $h, $alpha) {
+                $im = imagecreatetruecolor($w, $h);
+                imagealphablending($im, false); imagesavealpha($im, true);
+                for ($y = 0; $y < $h; $y += 2) for ($x = 0; $x < $w; $x += 2) {
+                    imagefilledrectangle($im, $x, $y, $x + 1, $y + 1, imagecolorallocatealpha($im, mt_rand(0, 255), mt_rand(0, 255), mt_rand(0, 255), $alpha && $x < 20 ? 127 : 0));
+                }
+                return $im;
+            };
+            imagepng($noise(1254, 1254, false), "$dir/logo.png");
+            imagepng($noise(1200, 800, true), "$dir/clear.png");
+            imagejpeg($noise(3000, 2000, false), "$dir/photo.jpg", 95);
+            imagepng($noise(40, 40, false), "$dir/tiny.png");
+            $out = [];
+            foreach (['logo.png' => 256, 'clear.png' => 256, 'photo.jpg' => 1600, 'tiny.png' => 256] as $f => $max) {
+                $p = "$dir/$f"; $s = site_picture_small($p, $max); $again = site_picture_small($p, $max);
+                $i = getimagesize($s);
+                $out[$f] = ['same' => $s === $p, 'again' => $again === $s, 'w' => $i[0], 'h' => $i[1], 'type' => site_picture_type($s),
+                            'before' => filesize($p), 'after' => filesize($s), 'private' => strpos($s, contact_storage_dir()) === 0];
+            }
+            echo json_encode($out);
+            """
+            run = subprocess.run(["php", "-r", script], cwd=site, capture_output=True, text=True, timeout=120)
+            self.assertEqual(run.returncode, 0, run.stderr + run.stdout)
+            out = json.loads(run.stdout)
+            logo, clear, photo, tiny = out["logo.png"], out["clear.png"], out["photo.jpg"], out["tiny.png"]
+            self.assertFalse(logo["same"])
+            self.assertTrue(logo["again"])
+            self.assertEqual((logo["w"], logo["h"]), (256, 256))
+            self.assertEqual(logo["type"], "image/jpeg")
+            self.assertTrue(logo["private"])
+            self.assertLess(logo["after"], logo["before"] / 5)
+            self.assertEqual(clear["type"], "image/png")              # see-through parts stay see-through
+            self.assertEqual((clear["w"], clear["h"]), (256, 171))
+            self.assertEqual(max(photo["w"], photo["h"]), 1600)
+            self.assertTrue(tiny["same"])
+        shop = (HTML_SITE / "shop-store.php").read_text(encoding="utf-8")
+        self.assertIn("function shop_send_image($path, $max = 0, $cache = 'private, max-age=300')", shop)
+        self.assertIn("site_picture_small($path, 256)", (HTML_SITE / "logo.php").read_text(encoding="utf-8"))
+        self.assertIn(", 1600, 'public, max-age=3600');", (HTML_SITE / "shop.php").read_text(encoding="utf-8"))
+        self.assertIn(", 1600, 'public, max-age=3600');", (HTML_SITE / "slides.php").read_text(encoding="utf-8"))
+        admin = (HTML_SITE / "admin-shop.php").read_text(encoding="utf-8")
+        self.assertIn("shop_send_image($o ? shop_path('shots', $o['screenshot']) : null);", admin)
+        self.assertIn("shop_send_image(shop_path('qr', $settings['upi_qr'] ?? ''));", admin)
+
     def test_pages_never_wait_for_the_automatic_jobs(self):
         """The jobs start from tick.php after a page has loaded, and the chat widget loads after the page too."""
         layout = (HTML_SITE / "site-layout.php").read_text(encoding="utf-8")

@@ -12,7 +12,7 @@ header('X-Content-Type-Options: nosniff');
 try {
     if (isset($_GET['img'])) {
         $s = slide_get((string) $_GET['img']);
-        shop_send_image($s && $s['published'] && $s['image'] !== '' ? shop_path('slides', $s['image']) : null);
+        shop_send_image($s && $s['published'] && $s['image'] !== '' ? shop_path('slides', $s['image']) : null, 1600, 'public, max-age=3600');
     }
     $out = slides_public(contact_settings());
 } catch (DbUnavailable | PDOException $e) {
