@@ -12,7 +12,7 @@ header('X-Content-Type-Options: nosniff');
 try {
     if (isset($_GET['img'])) {
         $s = slide_get((string) $_GET['img']);
-        shop_send_image($s && $s['published'] && $s['image'] !== '' ? shop_path('slides', $s['image']) : null, 1600, 'public, max-age=3600');
+        shop_send_image($s && $s['published'] && $s['image'] !== '' ? shop_path('slides', $s['image']) : null, 1600, shop_pic_cache($s ? $s['image'] : ''));
     }
     $out = slides_public(contact_settings());
 } catch (DbUnavailable | PDOException $e) {
@@ -22,6 +22,14 @@ try {
     }
     $out = ['hero' => [], 'features' => []];       // the home page keeps its own slide and cards
 }
+// The browser checks every time (what the admin changes shows at once); an unchanged list is answered "304 Not Modified".
+$json = json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+$etag = '"' . substr(sha1($json), 0, 20) . '"';
 header('Content-Type: application/json; charset=utf-8');
-header('Cache-Control: public, max-age=120');
-echo json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+header('Cache-Control: no-cache');
+header('ETag: ' . $etag);
+if (in_array($etag, array_map('trim', explode(',', (string) ($_SERVER['HTTP_IF_NONE_MATCH'] ?? ''))), true)) {
+    http_response_code(304);
+    exit;
+}
+echo $json;

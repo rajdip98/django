@@ -1033,7 +1033,7 @@ function admin_portal_page_students($csrf, $settings, $form) {
     $items = school_items();
     $rows = array_values(array_filter($students, function ($s) use ($find, $class) {
         return ($class === '' || $s['class_level'] === $class) &&
-               ($find === '' || stripos(implode(' ', [$s['first_name'], $s['last_name'], $s['email'], $s['phone'], $s['guardian_email'], student_id_code($s['email'])]), $find) !== false);
+               ($find === '' || stripos(implode(' ', [$s['first_name'], $s['last_name'], $s['email'], $s['phone'], $s['guardian_email'], student_id_of($s)]), $find) !== false);
     }));
     $page = max(1, (int) ($_GET['page'] ?? 1));
     $shown = array_slice(array_reverse($rows), ($page - 1) * ADMIN_PER_PAGE, ADMIN_PER_PAGE);
@@ -1079,7 +1079,7 @@ function admin_portal_page_students($csrf, $settings, $form) {
           <thead><tr><th>Student</th><th>ID</th><th>Class</th><th>Parent’s email</th><th>Joined</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
           <tbody><?php foreach ($shown as $s): $name = trim($s['first_name'] . ' ' . $s['last_name']); ?>
             <tr><td><strong><?= h($name) ?></strong><br><span class="small"><a href="mailto:<?= h(rawurlencode($s['email'])) ?>"><?= h($s['email']) ?></a><?= $s['phone'] !== '' ? ' · ' . h($s['phone']) : '' ?></span></td>
-              <td class="small nowrap"><?= h(student_id_code($s['email'])) ?></td>
+              <td class="small nowrap"><?= h(student_id_of($s)) ?></td>
               <td><?= h(trim($s['class_level'] . ($s['section'] !== '' ? ' – ' . $s['section'] : ''))) ?></td>
               <td class="small"><?= h($s['guardian_email']) ?></td>
               <td class="small nowrap"><?= h(substr($s['created'], 0, 10)) ?></td>
@@ -1251,7 +1251,7 @@ function admin_portal_page_idcards($csrf, $settings, $form) {
     $year = form_one_line($_GET['year'] ?? date('Y') . '–' . (date('y') + 1), 20);
     $students = array_values(array_filter(students_all(), function ($s) use ($class, $section, $find) {
         return ($class === '' || $s['class_level'] === $class) && ($section === '' || $s['section'] === $section) &&
-               ($find === '' || stripos($s['first_name'] . ' ' . $s['last_name'] . ' ' . $s['email'] . ' ' . student_id_code($s['email']), $find) !== false);
+               ($find === '' || stripos($s['first_name'] . ' ' . $s['last_name'] . ' ' . $s['email'] . ' ' . student_id_of($s), $find) !== false);
     }));
     usort($students, function ($a, $b) { return strnatcasecmp($a['first_name'] . $a['last_name'], $b['first_name'] . $b['last_name']); });
     $students = array_slice($students, 0, 300);
@@ -1280,7 +1280,7 @@ function admin_portal_page_idcards($csrf, $settings, $form) {
               <div>
                 <strong class="id-card-name"><?= h($name) ?></strong>
                 <dl>
-                  <dt>ID</dt><dd><?= h(student_id_code($s['email'])) ?></dd>
+                  <dt>ID</dt><dd><?= h(student_id_of($s)) ?></dd>
                   <dt>Class</dt><dd><?= h(trim($s['class_level'] . ($s['section'] !== '' ? ' – ' . $s['section'] : '')) ?: '–') ?></dd>
                   <?php if ($s['phone'] !== ''): ?><dt>Phone</dt><dd><?= h($s['phone']) ?></dd><?php endif; ?>
                   <dt>Session</dt><dd><?= h($year) ?></dd>

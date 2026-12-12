@@ -280,7 +280,7 @@ page_start('Parent portal', 'parent', 'portal-parent'); ?>
         <div class="child-head">
           <span class="child-avatar" aria-hidden="true"><?= h(strtoupper(substr($c['first_name'], 0, 1))) ?></span>
           <div><h2 style="margin:0"><?= h($name) ?></h2>
-            <p class="small muted" style="margin:0">ID <?= h(student_id_code($c['email'])) ?><?= $c['class_level'] !== '' ? ' · Class ' . h($c['class_level']) . ($c['section'] !== '' ? ' – ' . h($c['section']) : '') : '' ?></p></div>
+            <p class="small muted" style="margin:0">ID <?= h(student_id_of($c)) ?><?= $c['class_level'] !== '' ? ' · Class ' . h($c['class_level']) . ($c['section'] !== '' ? ' – ' . h($c['section']) : '') : '' ?></p></div>
           <a class="btn btn-primary btn-sm" href="marksheet.php?student=<?= h(rawurlencode($c['email'])) ?>">📄 Marksheet</a>
         </div>
         <div class="grid grid-4 admin-stats" style="margin-top:16px">

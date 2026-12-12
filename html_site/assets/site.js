@@ -1059,6 +1059,95 @@ var SITE = {
     });
 })();
 
+// Live updates: what the admin changes (an exam, the shop, a notice, the sliders, the logo, a setting…) and a
+// new copy of the website reach everyone who has a page or the app open. The newest version (version.php)
+// is asked for when the visitor comes back to the page, and every 10 minutes while they look at it. If it
+// changed, a page the visitor has typed nothing into loads again by itself when they come back; otherwise a
+// bar offers "Refresh". The installed app gets its new service worker at the same time. Never in the admin,
+// during an exam, or on pages made for printing (a page can also say no with <body data-no-live>).
+(function () {
+  var b = document.body;
+  if (!b || !window.fetch || b.hasAttribute("data-no-live") ||
+      /(^|\s)(admin|taking-exam|qp|cert-page|marksheet-page)(\s|$)/.test(b.className)) return;
+  var meta = document.querySelector('meta[name="site-rev"]');
+  var mine = meta ? meta.getAttribute("content") || "" : "";
+  var posted = !!(meta && meta.hasAttribute("data-post"));   // a page made by a sent form: loading it again would send it again
+  var EVERY = 600000, AWAY = 30000, KEY = "sco-live-reload";
+  var typed = false, busy = false, bar = null, hiddenAt = 0, lastCheck = Date.now();
+
+  document.addEventListener("input", function (e) {
+    var t = e.target;
+    if (t && t.closest && t.closest("form")) typed = true;
+  }, true);
+  var calm = function () {
+    var chat = document.getElementById("chat-input");
+    return !typed && !(chat && chat.value.trim()) && !document.querySelector("dialog[open]");
+  };
+  var reload = function () {
+    try { sessionStorage.setItem(KEY, String(Date.now())); } catch (e) {}
+    if (posted) location.replace(location.pathname + location.search);
+    else location.reload();
+  };
+  var reloadedJustNow = function () {
+    var at = 0;
+    try { at = +sessionStorage.getItem(KEY) || 0; } catch (e) {}
+    return Date.now() - at < 60000;
+  };
+  var show = function () {
+    if (!bar) {
+      bar = document.createElement("div");
+      bar.className = "live-bar";
+      bar.setAttribute("role", "status");
+      bar.innerHTML = '<span class="live-text"><strong>✨ This website was just updated.</strong> Refresh to see what is new.</span>' +
+        '<button class="btn btn-primary btn-sm" type="button" data-live-go>Refresh</button>' +
+        '<button class="install-close" type="button" data-live-close aria-label="Close" title="Close">&times;</button>';
+      b.appendChild(bar);
+      bar.querySelector("[data-live-go]").addEventListener("click", reload);
+      bar.querySelector("[data-live-close]").addEventListener("click", function () { bar.hidden = true; b.classList.remove("has-live-bar"); });
+    }
+    bar.hidden = false;
+    b.classList.add("has-live-bar");
+  };
+  var check = function (back) {
+    if (busy || navigator.onLine === false) return;
+    busy = true;
+    lastCheck = Date.now();
+    fetch("/version.php", { cache: "no-store", credentials: "omit" })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        busy = false;
+        var v = d && typeof d.v === "string" ? d.v : "";
+        if (!v || v === mine) return;
+        if (!mine) { mine = v; return; }   // a page without a version (the .html pages): this is the one it was made with
+        mine = v;
+        // The app gets its new service worker first (at most 1.5 seconds), then the page loads again or shows the bar.
+        var swDone = new Promise(function (done) {
+          setTimeout(done, 1500);
+          if (navigator.serviceWorker && navigator.serviceWorker.getRegistration) {
+            navigator.serviceWorker.getRegistration().then(function (reg) { return reg && reg.update(); }).then(done, done);
+          } else done();
+        });
+        if (back && !posted && calm() && !reloadedJustNow()) swDone.then(function () { if (calm()) reload(); else show(); });
+        else show();
+      })
+      .catch(function () { busy = false; });
+  };
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "hidden") { hiddenAt = Date.now(); return; }
+    var now = Date.now(), back = hiddenAt > 0 && now - hiddenAt >= AWAY;
+    if (back || now - lastCheck >= EVERY) check(back);
+  });
+  window.addEventListener("pageshow", function (e) { if (e.persisted) check(true); });   // back to a page the browser kept
+  window.addEventListener("online", function () { check(false); });
+  setInterval(function () {
+    if (document.visibilityState !== "hidden" && Date.now() - lastCheck >= EVERY) check(false);
+  }, 60000);
+  if (!mine) {
+    var first = function () { setTimeout(function () { check(false); }, 3000); };
+    if (document.readyState === "complete") first(); else window.addEventListener("load", first);
+  }
+})();
+
 // The home page's sliders (index.html). Hero: the welcome slide, then the admin's slides and the
 // newest exam, notice, notes, PDF, e-book and video course (slides.php; Admin → Settings → Home page
 // sliders), with arrows, dots, swiping and autoplay that stops while the visitor points at it or uses

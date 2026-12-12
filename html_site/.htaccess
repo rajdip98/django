@@ -61,9 +61,11 @@ RedirectMatch 404 ^/(leadvoice|node_modules|\.git)(/|$)
   AddType application/manifest+json .webmanifest
 </IfModule>
 
-# The app (install on a phone or computer): browsers must always check sw.js and the
-# manifest for a newer copy, so an update reaches everyone who installed the app.
-<FilesMatch "^(sw\.js|manifest\.webmanifest)$">
+# The app (install on a phone or computer) and live updates: browsers must always check the pages,
+# the scripts (site.js holds the help email, phone, notice bar and logo), sw.js and the manifest for
+# a newer copy, so what the admin changes reaches every visitor and everyone who installed the app.
+# (An unchanged file is not sent again: the browser only gets "304 Not Modified".)
+<FilesMatch "(\.html|^site\.js|^chat\.js|^admin-exams\.js|^admin-shop\.js|^sw\.js|^manifest\.webmanifest)$">
   <IfModule mod_headers.c>
     Header set Cache-Control "no-cache"
   </IfModule>
@@ -72,7 +74,7 @@ RedirectMatch 404 ^/(leadvoice|node_modules|\.git)(/|$)
   </IfModule>
 </FilesMatch>
 
-# Let browsers keep the style sheet, script, icon and logo for a week.
+# Let browsers keep the style sheet (its address changes with each new version), icons and pictures for a week.
 <IfModule mod_expires.c>
   ExpiresActive On
   ExpiresByType text/css "access plus 7 days"

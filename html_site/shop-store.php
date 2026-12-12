@@ -123,7 +123,7 @@ function shop_keep_image($f, $sub, $max) {
  * side (covers and hero slides: the uploaded photo can be several MB); 0 sends the file as it is
  * (payment screenshots and UPI QR codes, which must stay sharp, and private).
  */
-function shop_send_image($path, $max = 0, $cache = 'private, max-age=300') {
+function shop_send_image($path, $max = 0, $cache = 'private, no-cache') {
     $type = $path ? shop_image_type($path) : '';
     if ($type === '') {
         http_response_code(404);
@@ -132,6 +132,22 @@ function shop_send_image($path, $max = 0, $cache = 'private, max-age=300') {
     $small = $max > 0 ? site_picture_small($path, $max) : $path;
     $type = shop_image_type($small) ?: $type;
     site_send_picture($small, $type, $cache);
+}
+
+/* A short version of an uploaded picture (a new upload has a new file name), put in its address (&v=…): a changed
+   picture has a new address, so visitors and the app see it at once, and an unchanged one is kept by the browser. */
+function shop_cover_url($p) {
+    return 'shop.php?cover=' . rawurlencode($p['id']) . '&v=' . shop_pic_v($p['cover']);
+}
+
+function shop_pic_v($file) {
+    return substr(sha1((string) $file), 0, 8);
+}
+
+/* How long the browser may keep a picture asked for with that version: a year when it is the picture now, else it checks. */
+function shop_pic_cache($file) {
+    $v = (string) ($_GET['v'] ?? '');
+    return $file !== '' && $v !== '' && hash_equals(shop_pic_v($file), $v) ? 'public, max-age=31536000, immutable' : 'no-cache';
 }
 
 /* ------------------------------------------------------------------ money ---- */

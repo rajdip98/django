@@ -1,7 +1,8 @@
 <?php
 /*
  * Student accounts on the website: log in, log out, "My account" (results and exams, and the wallet
- * when that add-on is on), change password, and "forgot password" (a link by email, valid for one hour).
+ * when that add-on is on), My profile (name, phone, school, parent's email; a new email address after a code
+ * sent to it), change password, and "forgot password" (a link by email, valid for one hour).
  * Accounts are created by register.php.
  */
 
@@ -162,6 +163,90 @@ if ($method === 'POST' && $action === 'login') {
         site_flash('Your choice could not be saved. Please try again.');
     }
     site_redirect('student.php#my-class');
+} elseif ($method === 'POST' && $action === 'profile') {
+    // My profile: name, phone, "I am a", school / college and the parent's email.
+    $student = student_current();
+    if (!$student || !student_csrf_ok()) {
+        site_redirect('login.html');
+    }
+    list($f, $problem) = student_profile_input($_POST, $student);
+    if (!$f) {
+        site_flash($problem . ' Nothing was changed.');
+    } elseif (student_update_profile($student['email'], $f)) {
+        $isSchool = $f['learner_type'] === 'school';
+        site_flash('Your profile is saved.' . ($isSchool && ($student['board'] === '' || $student['class_level'] === '')
+            ? ' Now choose your board and class under “My class & subjects”: your exams are made for them.' : ''));
+    } else {
+        site_flash('Your profile could not be saved. Please try again.');
+    }
+    site_redirect('student.php#profile');
+} elseif ($method === 'POST' && $action === 'email_code') {
+    // A new email address: the student types their password, and a code is sent to the new address to show it is theirs.
+    $student = student_current();
+    if (!$student || !student_csrf_ok()) {
+        site_redirect('login.html');
+    }
+    $dir = contact_storage_dir();
+    $to = strtolower(form_one_line($_POST['new_email'] ?? '', 254));
+    if (!password_verify((string) ($_POST['current'] ?? ''), $student['password'])) {
+        site_flash('Your password is not right. Your email was not changed.');
+    } elseif (!filter_var($to, FILTER_VALIDATE_EMAIL) || strlen($to) > 191) {
+        site_flash('Please type a valid new email address.');
+    } elseif ($to === $student['email']) {
+        site_flash('This is already your email address.');
+    } elseif (student_get($to)) {
+        site_flash('There is already an account with this email address.');
+    } elseif ($dir && form_rate_limited($dir, 'email-change', 5)) {
+        site_flash('Several codes were sent from here in the last hour. Please try again later.');
+    } else {
+        $code = (string) random_int(100000, 999999);
+        $_SESSION['email_change'] = ['to' => $to, 'hash' => hash('sha256', $code . '|' . $to), 'until' => time() + 900, 'tries' => 0];
+        $sent = form_mail(contact_settings(), $to, 'Your code to change your email – Student Cart Online',
+            'Hello ' . $student['first_name'] . ",\n\nYour code to make this your Student Cart Online email address is:\n\n    $code\n\n" .
+            "Type it on the My account page within 15 minutes.\nIf you did not ask for this, ignore this email: nothing changes.\n");
+        site_flash($sent ? 'We emailed a 6-digit code to ' . $to . '. Type it below to change your email (look in the spam folder too).'
+                         : 'The code could not be emailed just now. Please try again later, or ask us on the contact page.');
+        if (!$sent) {
+            unset($_SESSION['email_change']);
+        }
+    }
+    site_redirect('student.php#profile');
+} elseif ($method === 'POST' && $action === 'email_confirm') {
+    $student = student_current();
+    if (!$student || !student_csrf_ok()) {
+        site_redirect('login.html');
+    }
+    $pending = $_SESSION['email_change'] ?? null;
+    $code = preg_replace('/\D+/', '', (string) ($_POST['code'] ?? ''));
+    if (!is_array($pending) || (int) $pending['until'] < time()) {
+        unset($_SESSION['email_change']);
+        site_flash('The code is too old. Please ask for a new one.');
+    } elseif (++$_SESSION['email_change']['tries'] > 5) {
+        unset($_SESSION['email_change']);
+        site_flash('The code was typed wrong too many times. Please ask for a new one.');
+    } elseif (!hash_equals((string) $pending['hash'], hash('sha256', $code . '|' . $pending['to']))) {
+        site_flash('The code is not right. Please look at the email again.');
+    } else {
+        $old = $student['email'];
+        $problem = student_change_email($old, $pending['to']);
+        unset($_SESSION['email_change']);
+        if ($problem !== '') {
+            site_flash($problem);
+        } else {
+            student_sync_registration($pending['to']);
+            student_sign_in($pending['to']);
+            form_mail(contact_settings(), $old, 'Your email was changed – Student Cart Online',
+                'Hello ' . $student['first_name'] . ",\n\nThe email address of your Student Cart Online account was changed to " .
+                $pending['to'] . ".\nFrom now on, log in with the new address.\n\nIf you did not do this, please tell us at once on the contact page.\n");
+            site_flash('Your email is now ' . $pending['to'] . '. Log in with it from now on. Your results, certificates, purchases and wallet are all here.');
+        }
+    }
+    site_redirect('student.php#profile');
+} elseif ($method === 'POST' && $action === 'email_cancel') {
+    if (student_current() && student_csrf_ok()) {
+        unset($_SESSION['email_change']);
+    }
+    site_redirect('student.php#profile');
 } elseif ($method === 'POST' && $action === 'password') {
     $student = student_current();
     if (!$student || !student_csrf_ok()) {
@@ -307,10 +392,11 @@ page_start('My account', 'account'); ?>
       <h1>Hello, <?= h($student['first_name']) ?></h1>
       <p><?= h($student['email']) ?><?= $student['class_level'] !== '' ? ' · Class ' . h($student['class_level']) . (($student['section'] ?? '') !== '' ? ' – ' . h($student['section']) : '') : '' ?></p>
       <p class="btn-row account-quick">
-        <span class="tag tag-id">ID <?= h(student_id_code($student['email'])) ?></span>
+        <span class="tag tag-id">ID <?= h(student_id_of($student)) ?></span>
         <a class="btn btn-ghost btn-sm" href="marksheet.php">📄 My marksheet</a>
         <?php if (site_addon('library', $settings)): ?><a class="btn btn-ghost btn-sm" href="library.php">📚 Study library</a><?php endif; ?>
         <?php if ($wallet): ?><a class="btn btn-ghost btn-sm" href="#wallet">👛 Wallet <?= h(shop_rupees($wallet['balance'])) ?></a><?php endif; ?>
+        <a class="btn btn-ghost btn-sm" href="#profile">✏️ Edit my profile</a>
         <a class="btn btn-ghost btn-sm" href="#my-class">🎓 My class &amp; subjects</a>
         <a class="btn btn-ghost btn-sm" href="#password">🔑 Change password</a>
         <?php if ($unread): ?><a class="btn btn-accent btn-sm" href="#inbox">✉️ <?= $unread ?> new message<?= $unread > 1 ? 's' : '' ?> from your teachers</a><?php endif; ?>
@@ -489,6 +575,55 @@ page_start('My account', 'account'); ?>
         <?php endif; ?>
       </div>
       <?php endif; ?>
+
+      <div class="card admin-section" id="profile">
+        <h2>My profile</h2>
+        <p class="muted">Change your details whenever you like. Your teachers, your parent and the school see them as they are now.
+          Your ID number (<?= h(student_id_of($student)) ?>) stays the same.</p>
+        <form method="post" action="student.php" data-profile>
+          <?= site_csrf_field() ?><input type="hidden" name="action" value="profile">
+          <div class="exam-choice-grid exam-choice-grid-2">
+            <div class="field"><label for="pf-first">First name</label><input id="pf-first" name="first_name" required maxlength="150" autocomplete="given-name" value="<?= h($student['first_name']) ?>"></div>
+            <div class="field"><label for="pf-last">Last name</label><input id="pf-last" name="last_name" required maxlength="150" autocomplete="family-name" value="<?= h($student['last_name']) ?>"></div>
+            <div class="field"><label for="pf-phone">Mobile number (optional)</label><input id="pf-phone" name="phone" type="tel" maxlength="30" autocomplete="tel" value="<?= h($student['phone']) ?>"></div>
+            <div class="field"><label for="pf-type">I am a</label><select id="pf-type" name="learner_type">
+              <?php $myType = (string) $student['learner_type']; foreach (LEARNER_TYPES as $v => $label): ?><option value="<?= h($v) ?>"<?= $myType === $v ? ' selected' : '' ?>><?= h($label) ?></option><?php endforeach; ?>
+              <?php if ($myType !== '' && !isset(LEARNER_TYPES[$myType])): ?><option value="<?= h($myType) ?>" selected><?= h($myType) ?></option><?php endif; ?></select></div>
+            <div class="field"><label for="pf-school">School / college (optional)</label><input id="pf-school" name="institution" maxlength="200" autocomplete="organization" value="<?= h($student['institution']) ?>"></div>
+            <div class="field"><label for="pf-guardian">Parent / guardian email (optional)</label><input id="pf-guardian" name="guardian_email" type="email" maxlength="254" value="<?= h($student['guardian_email']) ?>"></div>
+          </div>
+          <p class="small muted" style="margin:0 0 10px">Your board, class, subject and chapter are under <a href="#my-class">My class &amp; subjects</a> below.</p>
+          <button class="btn btn-primary" type="submit">Save my profile</button>
+        </form>
+        <?php $emailChange = $_SESSION['email_change'] ?? null; $emailPending = is_array($emailChange) && (int) $emailChange['until'] >= time(); ?>
+        <div class="profile-email" id="email">
+          <h3>Email address</h3>
+          <p class="muted" style="margin-top:0">You log in with <strong><?= h($student['email']) ?></strong>.</p>
+          <?php if ($emailPending): ?>
+          <form method="post" action="student.php" class="profile-email-code">
+            <?= site_csrf_field() ?><input type="hidden" name="action" value="email_confirm">
+            <div class="field"><label for="pf-code">Code we emailed to <?= h($emailChange['to']) ?></label>
+              <input id="pf-code" name="code" required inputmode="numeric" pattern="[0-9 ]{6,8}" maxlength="8" autocomplete="one-time-code" placeholder="6 digits"></div>
+            <p class="btn-row" style="margin:0"><button class="btn btn-primary" type="submit">Change my email</button></p>
+          </form>
+          <form method="post" action="student.php" style="margin-top:8px"><?= site_csrf_field() ?><input type="hidden" name="action" value="email_cancel">
+            <button class="btn btn-ghost btn-sm" type="submit">Cancel – keep my email</button></form>
+          <?php else: ?>
+          <details>
+            <summary class="btn btn-ghost btn-sm">✉️ Change my email</summary>
+            <form method="post" action="student.php" style="margin-top:12px">
+              <?= site_csrf_field() ?><input type="hidden" name="action" value="email_code">
+              <div class="exam-choice-grid exam-choice-grid-2">
+                <div class="field"><label for="pf-new-email">New email address</label><input id="pf-new-email" name="new_email" type="email" required maxlength="191" autocomplete="email"></div>
+                <div class="field"><label for="pf-current">Your password</label><input id="pf-current" name="current" type="password" required autocomplete="current-password"></div>
+              </div>
+              <p class="small muted" style="margin:0 0 10px">We email a code to the new address. Your results, certificates, purchases and wallet move with you.</p>
+              <button class="btn btn-primary" type="submit">Email me a code</button>
+            </form>
+          </details>
+          <?php endif; ?>
+        </div>
+      </div>
 
       <div class="card admin-section" id="my-class">
         <h2>My class &amp; subjects</h2>

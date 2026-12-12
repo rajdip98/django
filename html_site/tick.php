@@ -9,6 +9,7 @@
  * a time, however often this is asked for. It answers at once with "204 No Content".
  */
 require __DIR__ . '/site-layout.php';
+$GLOBALS['SITE_REV_WATCH'] = true;   // jobs that publish something: open pages and the app update (contact-storage.php)
 
 header('Cache-Control: no-store');
 header('X-Robots-Tag: noindex, nofollow');

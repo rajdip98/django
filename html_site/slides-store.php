@@ -203,7 +203,7 @@ function slide_auto($category, $settings) {
         return ['category' => $category, 'title' => $newest['title'],
                 'body' => trim(text_cut((string) ($newest['description'] ?? ''), 150) . ' ' . (($newest['price_paise'] ?? 0) > 0 ? $price : 'Free')),
                 'link' => 'shop.php?id=' . rawurlencode($newest['id']), 'button' => $category === 'video' ? 'Watch the course' : 'Get it now',
-                'image' => $newest['cover'] !== '' ? 'shop.php?cover=' . rawurlencode($newest['id']) : '', 'auto' => true];
+                'image' => $newest['cover'] !== '' ? shop_cover_url($newest) : '', 'auto' => true];
     } catch (DbUnavailable | PDOException $e) {
         return null;
     }
@@ -225,7 +225,7 @@ function slides_public($settings) {
     foreach (slides_all('', true) as $s) {
         $item = ['category' => $s['category'], 'category_text' => SLIDE_CATEGORIES[$s['category']], 'title' => $s['title'], 'body' => $s['body'],
                  'link' => $s['link'], 'button' => $s['button'], 'icon' => $s['icon'],
-                 'image' => $s['image'] !== '' && shop_path('slides', $s['image']) ? 'slides.php?img=' . rawurlencode($s['id']) : ''];
+                 'image' => $s['image'] !== '' && shop_path('slides', $s['image']) ? 'slides.php?img=' . rawurlencode($s['id']) . '&v=' . shop_pic_v($s['image']) : ''];
         $out[$s['kind'] === 'feature' ? 'features' : 'hero'][] = $item;
     }
     foreach (slides_auto_on($settings) as $category) {

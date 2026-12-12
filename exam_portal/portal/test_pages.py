@@ -641,7 +641,7 @@ class HtmlSiteTests(TestCase):
                                           {"board": "TBSE", "class_level": "Nursery", "subject": "", "chapter": ""},   # an old class kept; no chapter without a subject
                                           ["TBSE", "Nursery", "", ""]])
         self.assertEqual(data["emails"], ["the exam", "the download"])
-        self.assertEqual(data["upgrade"], ["17", 0, 3])
+        self.assertEqual(data["upgrade"], ["18", 0, 3])
 
     def test_no_locked_aggregates(self):
         """PostgreSQL refuses SELECT MAX(…) … FOR UPDATE (making a group failed there): lock a row, not an aggregate."""
@@ -983,7 +983,7 @@ echo json_encode(['rows' => $rows, 'parts' => $parts, 'sql' => $out]);
         self.assertEqual(data["plain"], "For an outstanding performance in Light, Science, scoring 96%. Keep learning and keep shining!")
         self.assertEqual(data["noai"], "no AI key")
         self.assertEqual(data["render2"], [True, True, True, True, True, True, True])   # logo, class, details; the grade only on older ones
-        self.assertEqual(data["upgrade"], ["17", True, True, 1, ""])
+        self.assertEqual(data["upgrade"], ["18", True, True, 1, ""])
         self.assertTrue((HTML_SITE / "assets" / "cert-logo.webp").read_bytes()[8:12] == b"WEBP")
 
     @skipUnless(shutil.which("php"), "PHP is not installed")
@@ -1156,10 +1156,10 @@ echo json_encode(['rows' => $rows, 'parts' => $parts, 'sql' => $out]);
             self.assertEqual(max(photo["w"], photo["h"]), 1600)
             self.assertTrue(tiny["same"])
         shop = (HTML_SITE / "shop-store.php").read_text(encoding="utf-8")
-        self.assertIn("function shop_send_image($path, $max = 0, $cache = 'private, max-age=300')", shop)
+        self.assertIn("function shop_send_image($path, $max = 0, $cache = 'private, no-cache')", shop)
         self.assertIn("site_picture_small($path, 256)", (HTML_SITE / "logo.php").read_text(encoding="utf-8"))
-        self.assertIn(", 1600, 'public, max-age=3600');", (HTML_SITE / "shop.php").read_text(encoding="utf-8"))
-        self.assertIn(", 1600, 'public, max-age=3600');", (HTML_SITE / "slides.php").read_text(encoding="utf-8"))
+        self.assertIn(", 1600, shop_pic_cache($p['cover']));", (HTML_SITE / "shop.php").read_text(encoding="utf-8"))
+        self.assertIn(", 1600, shop_pic_cache($s ? $s['image'] : ''));", (HTML_SITE / "slides.php").read_text(encoding="utf-8"))
         admin = (HTML_SITE / "admin-shop.php").read_text(encoding="utf-8")
         self.assertIn("shop_send_image($o ? shop_path('shots', $o['screenshot']) : null);", admin)
         self.assertIn("shop_send_image(shop_path('qr', $settings['upi_qr'] ?? ''));", admin)
@@ -1279,7 +1279,7 @@ echo json_encode(['rows' => $rows, 'parts' => $parts, 'sql' => $out]);
             ["The sun is a star.", ["True", "False"], 0, ""]])
         self.assertEqual(data["why"], ["Saved", "In the text."])
         self.assertEqual(data["shown"], ["Which is the capital of India?", "New Delhi", "✓"])
-        self.assertEqual(data["migrated"], ["17", [
+        self.assertEqual(data["migrated"], ["18", [
             ["Which is the capital of India?", ["Mumbai", "New Delhi", "Kolkata", "Chennai"], 1, ""],
             ["Which planet is the biggest?", ["Mars", "Jupiter", "Venus"], 1, "It is the largest planet."],
             ["Choose the correct answer: 2 + 2 = ?", ["3", "4", "5"], 1, ""]]])
@@ -1419,6 +1419,176 @@ echo json_encode(['rows' => $rows, 'parts' => $parts, 'sql' => $out]);
             self.assertEqual(codes, [200] * 30 + [429])
 
     @skipUnless(shutil.which("php"), "PHP is not installed")
+    def test_students_edit_their_profile(self):
+        """My account → My profile: the student changes their name, phone, "I am a", school and parent's email (checked as
+        on the register page); a new email address needs the password and a code sent to it, and the results, wallet,
+        groups and registration move with the account while the ID number stays the same."""
+        check = subprocess.run(["php", "-r", "exit(class_exists('PDO') && in_array('sqlite', PDO::getAvailableDrivers()) ? 0 : 1);"])
+        if check.returncode:
+            self.skipTest("PHP has no pdo_sqlite")
+        with tempfile.TemporaryDirectory() as tmp:
+            site = Path(tmp) / "public_html"
+            shutil.copytree(HTML_SITE, site, ignore=shutil.ignore_patterns("contact-messages", "contact-settings.php"))
+            (site / "contact-settings.php").write_text("<?php\nreturn ['to' => 'owner@example.test', 'password' => 'test-admin-pass'];\n",
+                                                       encoding="utf-8")
+            script = r"""
+            require 'site-layout.php';
+            $a = 'mitu@example.test'; $b = 'mitu.new@example.test';
+            student_create(['email' => $a, 'first_name' => 'Mitu', 'last_name' => 'D', 'phone' => '', 'learner_type' => 'school',
+                            'board' => 'CBSE', 'class_level' => '10', 'institution' => '', 'guardian_email' => ''], 'secret-pass-1');
+            db_insert('site_registrations', ['id' => 'r1', 'seq' => 1, 'created_at' => db_now(), 'first_name' => 'Mitu', 'last_name' => 'D',
+                      'email' => $a, 'phone' => '', 'learner_type' => 'school', 'board' => 'CBSE', 'class_level' => '10', 'institution' => '',
+                      'guardian_email' => '']);
+            db_insert('site_wallets', ['email' => $a, 'balance_paise' => 5000, 'updated_at' => db_now()]);
+            db_insert('site_group_members', ['group_id' => 'g1', 'email' => $a]);
+            db_insert('site_group_members', ['group_id' => 'g1', 'email' => $b]);          // left from an old account: no clash
+            db_insert('site_inbox', ['id' => 'm1', 'created_at' => db_now(), 'sender' => 'Teacher', 'to_kind' => 'student', 'to_value' => $a,
+                      'subject' => 'Hi', 'body' => 'Hello', 'emailed' => 0]);
+            $id = student_id_of(student_get($a));
+            $out = ['id' => $id, 'same_as_code' => $id === student_id_code($a)];
+            list($f, $why) = student_profile_input(['first_name' => ' Mitu ', 'last_name' => 'Debn', 'phone' => '98765 43210',
+                'learner_type' => 'college', 'institution' => 'Town College', 'guardian_email' => 'Parent@Example.test'], student_get($a));
+            $out['input'] = [$f, $why];
+            $out['saved'] = student_update_profile($a, $f);
+            $s = student_get($a);
+            $out['after'] = [$s['first_name'], $s['last_name'], $s['phone'], $s['learner_type'], $s['institution'], $s['guardian_email'], $s['board'], $s['class_level']];
+            $out['no_name'] = student_profile_input(['first_name' => '', 'last_name' => 'x'], $s)[1];
+            $out['bad_parent'] = student_profile_input(['first_name' => 'a', 'last_name' => 'x', 'guardian_email' => 'nope'], $s)[1];
+            $out['odd_type'] = student_profile_input(['first_name' => 'a', 'last_name' => 'x', 'learner_type' => 'pilot'], $s)[0]['learner_type'];
+            student_set_choice($a, ['board' => 'TBSE', 'class_level' => '9'], true);
+            $reg = db_one('SELECT * FROM site_registrations WHERE id = ?', ['r1']);
+            $out['reg'] = [$reg['first_name'], $reg['last_name'], $reg['phone'], $reg['learner_type'], $reg['board'], $reg['class_level'], $reg['guardian_email']];
+            $out['to_self'] = student_change_email($a, $a);
+            student_create(['email' => 'other@example.test', 'first_name' => 'O', 'last_name' => 'T'], 'secret-pass-2');
+            $out['taken'] = student_change_email($a, 'other@example.test');
+            $out['changed'] = student_change_email($a, strtoupper($b));
+            $n = student_get($b);
+            $out['old_gone'] = student_get($a) === null;
+            $out['new'] = [$n['first_name'], student_id_of($n), $n['id_code'], (bool) student_check_password($b, 'secret-pass-1')];
+            $out['moved'] = [db_value('SELECT email FROM site_registrations WHERE id = ?', ['r1']),
+                             db_value('SELECT balance_paise FROM site_wallets WHERE email = ?', [$b]),
+                             db_value('SELECT COUNT(*) FROM site_group_members WHERE email = ?', [$b]),
+                             db_value('SELECT COUNT(*) FROM site_group_members WHERE email = ?', [$a]),
+                             db_value('SELECT to_value FROM site_inbox WHERE id = ?', ['m1'])];
+            echo json_encode($out);
+            """
+            run = subprocess.run(["php", "-r", script], cwd=site, capture_output=True, text=True, timeout=120)
+            self.assertEqual(run.returncode, 0, run.stderr + run.stdout)
+            self.assertNotIn("Warning", run.stdout + run.stderr)
+            out = json.loads(run.stdout)
+        self.assertTrue(out["same_as_code"])
+        self.assertEqual(out["input"][1], "")
+        self.assertEqual(out["input"][0]["guardian_email"], "parent@example.test")
+        self.assertTrue(out["saved"])
+        self.assertEqual(out["after"], ["Mitu", "Debn", "98765 43210", "college", "Town College", "parent@example.test", "CBSE", "10"])
+        self.assertIn("first name and last name", out["no_name"])
+        self.assertIn("guardian email address is not valid", out["bad_parent"])
+        self.assertEqual(out["odd_type"], "other")
+        self.assertEqual(out["reg"], ["Mitu", "Debn", "98765 43210", "college", "TBSE", "9", "parent@example.test"])
+        self.assertIn("already your email", out["to_self"])
+        self.assertIn("already an account", out["taken"])
+        self.assertEqual(out["changed"], "")
+        self.assertTrue(out["old_gone"])
+        self.assertEqual(out["new"], ["Mitu", out["id"], out["id"], True])        # the ID number stays; the password too
+        self.assertEqual(out["moved"], ["mitu.new@example.test", 5000, 1, 0, "mitu.new@example.test"])
+        page = (HTML_SITE / "student.php").read_text(encoding="utf-8")
+        for needle in ('id="profile"', '✏️ Edit my profile', "$action === 'profile'", "$action === 'email_code'", "$action === 'email_confirm'",
+                       "$action === 'email_cancel'", "password_verify((string) ($_POST['current'] ?? ''), $student['password'])",
+                       "random_int(100000, 999999)", "'until' => time() + 900", "++$_SESSION['email_change']['tries'] > 5",
+                       "hash_equals((string) $pending['hash']", "form_rate_limited($dir, 'email-change', 5)", "student_sign_in($pending['to']);",
+                       "foreach (LEARNER_TYPES as $v => $label)", 'autocomplete="one-time-code"'):
+            self.assertIn(needle, page)
+        register = (HTML_SITE / "register.php").read_text(encoding="utf-8")
+        self.assertNotIn("const LEARNER_TYPES", register)
+        self.assertIn("isset(LEARNER_TYPES[$_POST['learner_type']])", register)
+        for name in ("admin-portal.php", "marksheet.php", "parent.php", "student.php"):
+            code = (HTML_SITE / name).read_text(encoding="utf-8")
+            self.assertNotIn("student_id_code(", code, name)
+            self.assertIn("student_id_of(", code, name)
+
+    def test_live_updates_reach_every_visitor(self):
+        """What the admin changes reaches everyone with a page or the app open: version.php gives the website's version,
+        which changes when the admin (or a job) changes an exam, the shop, slides, notices… or a setting visitors see, and
+        when a new copy of the website is uploaded; pages carry it, and assets/site.js asks for it and refreshes."""
+        check = subprocess.run(["php", "-r", "exit(class_exists('PDO') && in_array('sqlite', PDO::getAvailableDrivers()) ? 0 : 1);"])
+        if check.returncode:
+            self.skipTest("PHP has no pdo_sqlite")
+        with tempfile.TemporaryDirectory() as tmp:
+            site = Path(tmp) / "public_html"
+            shutil.copytree(HTML_SITE, site, ignore=shutil.ignore_patterns("contact-messages", "contact-settings.php"))
+            (site / "contact-settings.php").write_text("<?php\nreturn ['to' => 'owner@example.test', 'password' => 'test-admin-pass'];\n",
+                                                       encoding="utf-8")
+
+            def php(code):
+                r = subprocess.run(["php", "-r", code], cwd=site, capture_output=True, text=True, timeout=60)
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+                self.assertNotIn("Warning", r.stdout + r.stderr)
+                return r.stdout
+
+            def version():
+                r = subprocess.run(["php", "version.php"], cwd=site, capture_output=True, text=True, timeout=60)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                return json.loads(r.stdout)["v"]
+
+            v1 = version()
+            self.assertRegex(v1, r"^[0-9a-f]{12}$")
+            self.assertEqual(version(), v1)                                     # the same until something changes
+            php("require 'site-layout.php'; db_insert('site_notices', ['id' => 'n1', 'kind' => 'notice', 'title' => 'T', 'body' => 'B', "
+                "'event_date' => '', 'event_time' => '', 'place' => '', 'audience' => 'all', 'pinned' => 0, 'author' => 'A', "
+                "'created_at' => db_now()]);")
+            self.assertEqual(version(), v1)                                     # a write outside the admin's pages: no change
+            php("require 'site-layout.php'; $GLOBALS['SITE_REV_WATCH'] = true; db_run('SELECT COUNT(*) FROM site_notices');")
+            self.assertEqual(version(), v1)                                     # reading changes nothing
+            php("require 'site-layout.php'; $GLOBALS['SITE_REV_WATCH'] = true; db_run('UPDATE site_notices SET title = ? WHERE id = ?', ['New', 'n1']);")
+            v2 = version()
+            self.assertNotEqual(v2, v1)                                         # the admin changed a notice
+            php("require 'site-layout.php'; require 'admin-tools.php'; $s = contact_settings(); $s['shop_notify'] = '1'; tools_save_settings($s);")
+            self.assertEqual(version(), v2)                                     # a private setting: no change
+            php("require 'site-layout.php'; require 'admin-tools.php'; $s = contact_settings(); $s['exam_fee'] = '2500'; tools_save_settings($s);")
+            v3 = version()
+            self.assertNotEqual(v3, v2)                                         # the exam fee visitors see
+            php("require 'site-layout.php'; require 'admin-tools.php'; tools_save_site_values(['notice' => 'Holiday on Monday']);")
+            v4 = version()
+            self.assertNotEqual(v4, v3)                                         # the notice bar (assets/site.js)
+            index = site / "index.html"
+            index.write_text(index.read_text(encoding="utf-8") + "\n<!-- new upload -->\n", encoding="utf-8")
+            self.assertNotEqual(version(), v4)                                  # a new copy of the website
+            page = php("$_SERVER['REQUEST_METHOD'] = 'GET'; require 'site-layout.php'; ob_start(); page_start('Test'); "
+                       "echo ob_get_clean(), '|', site_rev();")
+            html, _, rev = page.rpartition("|")
+            self.assertIn('<meta name="site-rev" content="%s">' % rev, html)
+            # Pictures: a changed one has a new address; the one of that address is kept, any other is checked.
+            pics = json.loads(php("require 'site-layout.php'; $_GET['v'] = shop_pic_v('abc.jpg'); $keep = shop_pic_cache('abc.jpg'); "
+                                  "$_GET['v'] = 'deadbeef'; echo json_encode([$keep, shop_pic_cache('abc.jpg'), "
+                                  "shop_cover_url(['id' => 'p1', 'cover' => 'abc.jpg'])]);"))
+            self.assertEqual(pics[0], "public, max-age=31536000, immutable")
+            self.assertEqual(pics[1], "no-cache")
+            self.assertEqual(pics[2], "shop.php?cover=p1&v=" + pics[2][-8:])
+        version_php = (HTML_SITE / "version.php").read_text(encoding="utf-8")
+        self.assertIn("header('Cache-Control: no-store, max-age=0');", version_php)
+        self.assertNotIn("site-layout.php", version_php)                       # no database, no session: cheap to ask
+        for name in ("admin.php", "cron.php", "tick.php"):
+            self.assertIn("$GLOBALS['SITE_REV_WATCH'] = true;", (HTML_SITE / name).read_text(encoding="utf-8"), name)
+        self.assertIn("site_rev_watch($sql);", (HTML_SITE / "site-db.php").read_text(encoding="utf-8"))
+        htaccess = (HTML_SITE / ".htaccess").read_text(encoding="utf-8")
+        self.assertIn('<FilesMatch "(\\.html|^site\\.js|^chat\\.js|^admin-exams\\.js|^admin-shop\\.js|^sw\\.js|^manifest\\.webmanifest)$">', htaccess)
+        self.assertIn('Header set Cache-Control "no-cache"', htaccess)
+        root = (Path(settings.BASE_DIR).parent / ".htaccess").read_text(encoding="utf-8")
+        self.assertIn("|version\\.php|", root)
+        self.assertIn("'version.php'", (HTML_SITE / "admin-tools.php").read_text(encoding="utf-8"))
+        slides = (HTML_SITE / "slides.php").read_text(encoding="utf-8")
+        self.assertIn("header('Cache-Control: no-cache');", slides)
+        self.assertIn("http_response_code(304);", slides)
+        self.assertIn("'no-cache'", (HTML_SITE / "logo.php").read_text(encoding="utf-8"))
+        site_js = (HTML_SITE / "assets" / "site.js").read_text(encoding="utf-8")
+        for needle in ('fetch("/version.php", { cache: "no-store", credentials: "omit" })', 'document.addEventListener("visibilitychange"',
+                       'window.addEventListener("pageshow"', "return reg && reg.update();", "This website was just updated.", "data-live-go",
+                       'meta.hasAttribute("data-post")', 'document.getElementById("chat-input")', "EVERY = 600000, AWAY = 30000",
+                       '(admin|taking-exam|qp|cert-page|marksheet-page)(\\s|$)/.test(b.className)) return;'):
+            self.assertIn(needle, site_js)
+        sw = (HTML_SITE / "sw.js").read_text(encoding="utf-8")
+        self.assertIn("live updates", sw)
+
     def test_certificate_made_and_emailed_when_an_exam_ends(self):
         """The moment a logged-in student's exam ends, a certificate by their marks is made and emailed to their registered address."""
         check = subprocess.run(["php", "-r", "exit(class_exists('PDO') && in_array('sqlite', PDO::getAvailableDrivers()) ? 0 : 1);"])
@@ -1854,7 +2024,7 @@ echo json_encode($out);
         self.assertEqual(data["others"], [None, 1, 1])
         self.assertEqual(data["remove"], [True, False, 0])           # sold: hidden, not deleted
         self.assertEqual(data["remove2"], ["“Unsold” was removed.", None, "This item is not on sale.", 0])
-        self.assertEqual(data["upgrade"], ["17", 0, 0])
+        self.assertEqual(data["upgrade"], ["18", 0, 0])
 
     @skipUnless(shutil.which("php"), "PHP is not installed")
     def test_payments_approved_by_the_ai_only_when_every_check_passes(self):

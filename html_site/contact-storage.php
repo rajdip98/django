@@ -76,6 +76,58 @@ function contact_storage_dir() {
     return null;
 }
 
+/* ---- Live updates: the website's version, which changes when the admin changes something visitors see ----
+ *
+ * Every page carries it (<meta name="site-rev">) and version.php tells it; assets/site.js asks for it now and
+ * then, and an open page or the app then shows (or quietly loads) the new version. It is made of a number kept
+ * in the private folder (site-rev.txt, changed by site_rev_bump()) and the date and size of the files a new zip
+ * replaces, so uploading the website again counts as a change too.
+ */
+const SITE_REV_FILES = ['sw.js', 'index.html', 'assets/site.js', 'assets/style.css', 'assets/chat.js'];
+
+function site_rev() {
+    static $rev = null;
+    if ($rev === null) {
+        $dir = contact_storage_dir();
+        $parts = [$dir ? trim((string) @file_get_contents($dir . '/site-rev.txt')) : ''];
+        clearstatcache();
+        foreach (SITE_REV_FILES as $file) {
+            $path = __DIR__ . '/' . $file;
+            $parts[] = $file . ':' . (int) @filemtime($path) . ':' . (int) @filesize($path);
+        }
+        $rev = substr(sha1(implode('|', $parts)), 0, 12);
+    }
+    return $rev;
+}
+
+/* Marks the website as changed (once per request, when it ends): open pages and the app pick it up. */
+function site_rev_bump() {
+    static $planned = false;
+    if ($planned) {
+        return;
+    }
+    $planned = true;
+    register_shutdown_function(function () {
+        $dir = contact_storage_dir();
+        if ($dir) {
+            @file_put_contents($dir . '/site-rev.txt', bin2hex(random_bytes(8)) . ' ' . time() . "\n", LOCK_EX);
+        }
+    });
+}
+
+/* Tables that hold what visitors see: a change to one of them by the admin (or by the website's own jobs) is an update. */
+const SITE_REV_TABLES = ['site_exams', 'site_questions', 'site_products', 'site_slides', 'site_notices', 'site_library',
+                         'site_school_items', 'site_groups', 'site_group_members'];
+
+/* Called by db_run() for each statement: the admin pages, tick.php and cron.php set $GLOBALS['SITE_REV_WATCH']. */
+function site_rev_watch($sql) {
+    if (!empty($GLOBALS['SITE_REV_WATCH']) &&
+        preg_match('/^\s*(?:INSERT\s+INTO|UPDATE|DELETE\s+FROM|REPLACE\s+INTO)\s+[`"]?(\w+)/i', $sql, $m) &&
+        in_array(strtolower($m[1]), SITE_REV_TABLES, true)) {
+        site_rev_bump();
+    }
+}
+
 /* ---- The website's logo (Admin → Settings → Logo): kept in the private folder, shown by logo.php ---- */
 
 const SITE_LOGO_MAX = 2097152;                                      // 2 MB

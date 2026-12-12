@@ -347,7 +347,7 @@ page_start('Order ' . $code, $isExam ? 'exams' : ($isTopup ? 'account' : 'shop')
       <?php if ($isExam): ?><p class="notice notice-info">💳 The fee of this exam is <strong><?= h($amount) ?></strong> for one attempt. The exam opens as soon as the payment is confirmed.</p><?php endif; ?>
       <?php if ($isTopup): ?><p class="notice notice-info">👛 You are adding <strong><?= h($amount) ?></strong> to your wallet. The money is in your wallet as soon as the payment is confirmed.
         <a href="student.php#wallet">Change the amount</a>.</p><?php endif; ?>
-      <?php if ($product && shop_is_video($product)): ?><div class="notice notice-info course-locked"><?php if ($product['cover'] !== ''): ?><img src="shop.php?cover=<?= h($product['id']) ?>" alt="" width="160" height="90"><?php endif; ?>
+      <?php if ($product && shop_is_video($product)): ?><div class="notice notice-info course-locked"><?php if ($product['cover'] !== ''): ?><img src="<?= h(shop_cover_url($product)) ?>" alt="" width="160" height="90"><?php endif; ?>
         <p>🔒 <strong>Buy this video course to watch it.</strong> <?= h(shop_duration_text($product['duration_minutes'])) ?> of video for <strong><?= h($amount) ?></strong>.
           It plays on this page as soon as the payment is confirmed. Choose how to pay below: wallet, UPI QR code, UPI ID, Google Pay, PhonePe or Razorpay.</p></div><?php endif; ?>
       <?php if (!$ways): ?>
@@ -501,7 +501,7 @@ page_start('Order ' . $code, $isExam ? 'exams' : ($isTopup ? 'account' : 'shop')
         <?php if ($order['admin_note'] !== ''): ?><p class="notice notice-info"><?= h($order['admin_note']) ?></p><?php endif; ?>
         <?php if (shop_video_type(shop_path('files', $product['file_path']))): ?>
         <div class="course-player"><video id="course-video" controls controlsList="nodownload" disablePictureInPicture preload="metadata" playsinline
-          <?= $product['cover'] !== '' ? 'poster="shop.php?cover=' . h($product['id']) . '"' : '' ?> src="order.php?id=<?= h($order['id']) ?>&amp;watch=1"></video></div>
+          <?= $product['cover'] !== '' ? 'poster="' . h(shop_cover_url($product)) . '"' : '' ?> src="order.php?id=<?= h($order['id']) ?>&amp;watch=1"></video></div>
         <p class="small muted"><?= h(shop_duration_text($product['duration_minutes'])) ?> · Watch it here as often as you like, from any device you sign in on
           (My account → My purchases). If it stops, press play again: it goes on where it was.</p>
         <?php else: ?>

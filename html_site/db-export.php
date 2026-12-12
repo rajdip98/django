@@ -28,7 +28,8 @@ function db_export_notes() {
             'class_level' => 'Class, e.g. 10', 'guardian_email' => 'Parent / guardian email (optional)',
             'password_hash' => 'The password, scrambled with password_hash() (never the password itself)',
             'reset_hash' => '"Forgot password" link (SHA-256 of its token)', 'reset_until' => 'When that link stops working (Unix time)',
-            'subject' => 'The subject the student studies now (their exams are chosen by it)', 'chapter' => 'The chapter the student studies now']],
+            'subject' => 'The subject the student studies now (their exams are chosen by it)', 'chapter' => 'The chapter the student studies now',
+            'id_code' => 'The student\'s ID number, kept when they change their email (empty: made from the email)']],
         'site_exams' => ['Exams written in Admin → Exams.', [
             'id' => 'Exam number (exam.php?id=…)', 'chapter' => 'Chapter (used on certificates)', 'duration_minutes' => 'Time allowed',
             'pass_percent' => 'Percentage needed to pass', 'attempts_allowed' => '0 = any number', 'questions_per_attempt' => '0 = all questions',

@@ -16,7 +16,7 @@ const WEBSITE_PAGES = [
 ];
 /* The other files the website needs. */
 const WEBSITE_FILES = ['contact.php', 'register.php', 'contact-storage.php', 'admin.php', 'admin-tools.php',
-                       'admin-exams.php', 'admin-extras.php', 'admin-shop.php', 'cert-store.php', 'reply-store.php', 'shop-store.php', 'school-store.php', 'admin-school.php', 'portal-store.php', 'admin-portal.php', 'pay-store.php', 'admin-pay.php', 'auto-store.php', 'admin-auto.php', 'security-store.php', 'admin-security.php', 'slides-store.php', 'admin-slides.php', 'slides.php', 'tick.php', 'admin-super.php', 'chat.php', 'chat-store.php', 'admin-chat.php', 'payment-webhook.php', 'cron.php', 'db-export.php', 'certificate.php', 'shop.php', 'order.php', 'notices.php', 'parent.php', 'marksheet.php', 'library.php', 'exam.php', 'student.php', 'exam-store.php', 'site-layout.php', 'site-db.php',
+                       'admin-exams.php', 'admin-extras.php', 'admin-shop.php', 'cert-store.php', 'reply-store.php', 'shop-store.php', 'school-store.php', 'admin-school.php', 'portal-store.php', 'admin-portal.php', 'pay-store.php', 'admin-pay.php', 'auto-store.php', 'admin-auto.php', 'security-store.php', 'admin-security.php', 'slides-store.php', 'admin-slides.php', 'slides.php', 'tick.php', 'admin-super.php', 'chat.php', 'chat-store.php', 'admin-chat.php', 'version.php', 'payment-webhook.php', 'cron.php', 'db-export.php', 'certificate.php', 'shop.php', 'order.php', 'notices.php', 'parent.php', 'marksheet.php', 'library.php', 'exam.php', 'student.php', 'exam-store.php', 'site-layout.php', 'site-db.php',
                        'contact-messages.php', 'assets/site.js', 'assets/style.css', 'assets/favicon.svg', 'assets/login-study.svg',
                        'assets/admin-exams.js', 'assets/admin-shop.js', 'assets/chat.js', 'assets/pdfjs/pdf.min.js', 'assets/pdfjs/pdf.worker.min.js',
                        '.htaccess', 'robots.txt', 'sitemap.xml'];
@@ -189,6 +189,7 @@ function tools_save_site_values($new) {
     if ($dir) {
         @file_put_contents($dir . '/' . SITE_SAVED, json_encode(array_intersect_key(tools_site_values(), array_flip(SITE_KEYS))), LOCK_EX);
     }
+    site_rev_bump();   // the help email, phone, notice bar, logo…: open pages and the app update
     return '';
 }
 
@@ -241,6 +242,7 @@ function tools_save_settings($settings) {
            "// Changed in the website admin, Settings.\n" .
            'return ' . var_export($keep, true) . ";\n";
     $file = __DIR__ . '/contact-settings.php';
+    $before = is_file($file) ? contact_settings() : [];
     if (@file_put_contents($file, $php, LOCK_EX) === false) {
         return false;
     }
@@ -248,8 +250,20 @@ function tools_save_settings($settings) {
     if (function_exists('opcache_invalidate')) {
         @opcache_invalidate($file, true);
     }
+    // A setting visitors see (the name, logo, add-ons, prices, payment ways, chat, slides…): open pages and the app update.
+    foreach (TOOLS_PUBLIC_SETTINGS as $key) {
+        if ((string) ($before[$key] ?? '') !== (string) ($keep[$key] ?? '')) {
+            site_rev_bump();
+            break;
+        }
+    }
     return true;
 }
+
+const TOOLS_PUBLIC_SETTINGS = ['site_name', 'site_logo', 'site_logo_name', 'addon_shop', 'addon_library', 'addon_notices', 'addon_parents',
+    'addon_register', 'addon_wallet', 'addon_gateway', 'addon_phonepe', 'wallet_min', 'wallet_max', 'wallet_cap', 'wallet_topup', 'gw_only',
+    'upi_id', 'upi_name', 'upi_qr', 'shop_note', 'shop_need_shot', 'exam_fee', 'grade_scale', 'level_marks', 'chat_off', 'chat_name', 'chat_hello',
+    'slides_auto', 'slides_fit', 'cert_org', 'cert_title', 'cert_design', 'cert_auto', 'cert_participation'];
 
 function tools_valid_emails($list) {
     $emails = array_filter(array_map('trim', explode(',', $list)), 'strlen');

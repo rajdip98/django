@@ -184,11 +184,12 @@ function page_start($title, $active = '', $bodyClass = '', $description = '') {
   <title><?= h($title) ?> – Student Cart Online</title>
   <meta name="description" content="<?= h(site_meta_description($description, $active)) ?>">
   <meta name="theme-color" content="#22248f">
+  <meta name="site-rev" content="<?= h(site_rev()) ?>"<?= ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' ? ' data-post' : '' ?>>
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-title" content="Student Cart">
-  <link rel="stylesheet" href="assets/style.css?v=20271216">
+  <link rel="stylesheet" href="assets/style.css?v=20271217">
 </head>
 <body<?= $bodyClass ? ' class="' . h($bodyClass) . '"' : '' ?>>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -228,7 +229,7 @@ function page_end() {
       </div>
     </div>
   </footer>
-  <script src="assets/site.js?v=20271216"></script>
+  <script src="assets/site.js?v=20271217"></script>
 </body>
 </html>
 <?php

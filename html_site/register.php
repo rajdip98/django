@@ -15,8 +15,6 @@ header('X-Content-Type-Options: nosniff');
 
 require __DIR__ . '/site-layout.php';
 
-const LEARNER_TYPES = ['school', 'college', 'aspirant', 'professional', 'other'];
-
 if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
     form_reply(405, false, 'Please use the form on the register page.');
 }
@@ -32,7 +30,7 @@ $first = form_one_line($_POST['first_name'] ?? '', 150);
 $last = form_one_line($_POST['last_name'] ?? '', 150);
 $email = strtolower(form_one_line($_POST['email'] ?? '', 254));
 $phone = form_one_line($_POST['phone'] ?? '', 30);
-$type = in_array($_POST['learner_type'] ?? '', LEARNER_TYPES, true) ? $_POST['learner_type'] : 'other';
+$type = is_string($_POST['learner_type'] ?? null) && isset(LEARNER_TYPES[$_POST['learner_type']]) ? $_POST['learner_type'] : 'other';   // exam-store.php
 $board = form_one_line($_POST['board'] ?? '', 40);
 $class = (string) ($_POST['class_level'] ?? '');
 $class = ctype_digit($class) && (int) $class >= 1 && (int) $class <= 12 ? $class : '';

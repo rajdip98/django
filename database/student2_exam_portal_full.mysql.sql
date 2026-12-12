@@ -1,6 +1,6 @@
 -- =====================================================================================
 -- Student Cart Online (studentcartonline.in) – the website's database "student2_exam_portal"
--- MySQL / MariaDB, schema version 17, no data yet.
+-- MySQL / MariaDB, schema version 18, no data yet.
 -- =====================================================================================
 -- Made by html_site/db-export.php from html_site/site-db.php; write it again after changing the tables.
 --
@@ -64,7 +64,7 @@ CREATE TABLE IF NOT EXISTS `site_meta` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='The database''s own notes: its version (schema), when it was made, the next exam number.';
 
 INSERT IGNORE INTO `site_meta` (`name`, `value`) VALUES
-('schema', '17');
+('schema', '18');
 
 -- -------------------------------------------------------------------------------------
 -- site_students: Student accounts (register.php). Students log in with their email and password.
@@ -86,6 +86,7 @@ CREATE TABLE IF NOT EXISTS `site_students` (
   `section` VARCHAR(40) NOT NULL DEFAULT '',
   `subject` VARCHAR(100) NOT NULL DEFAULT '' COMMENT 'The subject the student studies now (their exams are chosen by it)',
   `chapter` VARCHAR(150) NOT NULL DEFAULT '' COMMENT 'The chapter the student studies now',
+  `id_code` VARCHAR(20) NOT NULL DEFAULT '' COMMENT 'The student''s ID number, kept when they change their email (empty: made from the email)',
   PRIMARY KEY (`email`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Student accounts (register.php). Students log in with their email and password.';
 

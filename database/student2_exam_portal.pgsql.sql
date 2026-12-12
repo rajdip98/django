@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS site_students (
   section VARCHAR(40) NOT NULL DEFAULT '',
   subject VARCHAR(100) NOT NULL DEFAULT '',
   chapter VARCHAR(150) NOT NULL DEFAULT '',
+  id_code VARCHAR(20) NOT NULL DEFAULT '',
   PRIMARY KEY (email)
 );
 

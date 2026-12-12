@@ -27,7 +27,7 @@ if (basename($_SERVER['SCRIPT_FILENAME'] ?? '') === basename(__FILE__)) {
 require_once __DIR__ . '/contact-storage.php';
 
 const DB_NAME = 'student2_exam_portal';
-const DB_SCHEMA_VERSION = '17';   // 2: site_certificates and site_replies; 3: chapters, and certificate details from the AI; 4: the shop; 5: admin emails of orders; 6: payments approved by the AI; 7: full-screen exams; 8: classes, groups, teachers, notices, messages to students, question levels; 9: parent accounts, password links for teachers, the study library; 10: board, fee and one question at a time for exams, the subject and chapter a student studies, paid attempts and retests; 11: the wallet, online payment, the AI automation log and the AI's feedback on exams; 12: the admin's sign-in history and trusted browsers (two-step sign-in); 13: PhonePe beside Instamojo (which gateway an order was paid with), and refunds (site_refunds); 14: video courses (an item's cover photo and running time); 15: the home page's sliders (site_slides); 16: answer marks (a ✓ by an option, "Ans: (b)" after a question) taken out of the questions students see; 17: the website's chat (site_chats)
+const DB_SCHEMA_VERSION = '18';   // 2: site_certificates and site_replies; 3: chapters, and certificate details from the AI; 4: the shop; 5: admin emails of orders; 6: payments approved by the AI; 7: full-screen exams; 8: classes, groups, teachers, notices, messages to students, question levels; 9: parent accounts, password links for teachers, the study library; 10: board, fee and one question at a time for exams, the subject and chapter a student studies, paid attempts and retests; 11: the wallet, online payment, the AI automation log and the AI's feedback on exams; 12: the admin's sign-in history and trusted browsers (two-step sign-in); 13: PhonePe beside Instamojo (which gateway an order was paid with), and refunds (site_refunds); 14: video courses (an item's cover photo and running time); 15: the home page's sliders (site_slides); 16: answer marks (a ✓ by an option, "Ans: (b)" after a question) taken out of the questions students see; 17: the website's chat (site_chats); 18: a student's ID number kept when they change their email (site_students.id_code)
 const DB_DRIVERS = ['mysql' => 'MySQL / MariaDB', 'pgsql' => 'PostgreSQL', 'sqlite' => 'Database file (SQLite)'];
 
 /* Where the database cannot be used: the pages show a short "try again later" instead of an error. */
@@ -65,6 +65,7 @@ function db_tables() {
                 'section' => "VARCHAR(40) NOT NULL DEFAULT ''",
                 'subject' => "VARCHAR(100) NOT NULL DEFAULT ''",
                 'chapter' => "VARCHAR(150) NOT NULL DEFAULT ''",
+                'id_code' => "VARCHAR(20) NOT NULL DEFAULT ''",
             ],
             'primary' => 'email',
         ],
@@ -879,6 +880,7 @@ function db_for_update($pdo = null) {
 }
 
 function db_run($sql, $params = [], $pdo = null) {
+    site_rev_watch($sql);   // contact-storage.php: a change visitors see makes open pages update
     $st = ($pdo ?: db())->prepare($sql);
     $st->execute(array_map(function ($v) {
         return is_bool($v) ? (int) $v : $v;   // false would be sent as '', which MySQL (strict) and PostgreSQL refuse for a number
@@ -1026,6 +1028,7 @@ function db_student_from_row($r) {
         'institution' => $r['institution'], 'guardian_email' => $r['guardian_email'],
         'password' => $r['password_hash'], 'created' => (string) $r['created_at'], 'section' => (string) ($r['section'] ?? ''),
         'subject' => (string) ($r['subject'] ?? ''), 'chapter' => (string) ($r['chapter'] ?? ''),
+        'id_code' => (string) ($r['id_code'] ?? ''),
     ];
 }
 
@@ -1038,7 +1041,7 @@ function db_student_row($s) {
         'guardian_email' => (string) ($s['guardian_email'] ?? ''), 'password_hash' => (string) ($s['password'] ?? ''),
         'reset_hash' => null, 'reset_until' => null, 'created_at' => db_date_from($s['created'] ?? ''),
         'section' => (string) ($s['section'] ?? ''), 'subject' => (string) ($s['subject'] ?? ''),
-        'chapter' => (string) ($s['chapter'] ?? ''),
+        'chapter' => (string) ($s['chapter'] ?? ''), 'id_code' => (string) ($s['id_code'] ?? ''),
     ];
 }
 

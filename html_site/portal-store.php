@@ -355,6 +355,12 @@ function student_id_code($email) {
     return 'SCO-' . strtoupper(substr(base_convert(substr(hash('sha256', strtolower(trim((string) $email))), 0, 12), 16, 36), 0, 6));
 }
 
+/* The student's ID number (ID card, marksheet): made from the email, and kept as it was when the email changes. */
+function student_id_of($student) {
+    $kept = (string) ($student['id_code'] ?? '');
+    return $kept !== '' ? $kept : student_id_code($student['email'] ?? '');
+}
+
 /* A student's marksheet: every finished exam with marks, percentage, grade and result, and the totals. */
 function marksheet_for($student, $settings) {
     $rows = array_reverse(results_for($student['email']));

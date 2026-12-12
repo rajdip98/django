@@ -173,6 +173,20 @@ file for you.)
     press and hold its icon and choose Uninstall / Remove App (on a computer:
     open the app, then the menu at the top right, Uninstall). The bar never
     shows during an exam or in the admin. Browsers offer this only on https.
+  * Live updates: what you change in the admin (an exam, the shop, a notice,
+    the sliders, the logo, the notice bar, a price or any other setting that
+    visitors see) reaches everyone who has the website or the app open. When
+    a visitor comes back to a page, it loads again by itself; a page they are
+    looking at shows "This website was just updated" with a Refresh button
+    (also when they have typed something, so nothing is lost). Uploading a new
+    copy of the website counts as a change too. It never interrupts an exam.
+  * Students change their own details in My account → My profile: name,
+    phone, "I am a", school / college and the parent's email; board, class,
+    subject and chapter under "My class & subjects". A new email address needs
+    their password and the 6-digit code emailed to it; their results,
+    certificates, purchases, wallet and messages move with them and their ID
+    number stays the same. Your list of registrations shows the details as
+    they are now.
 
 
 4. Your first exam

@@ -135,6 +135,98 @@ function student_token_ok($email, $token) {
            hash_equals((string) $reset['reset_hash'], hash('sha256', $token));
 }
 
+/* ---------------------------------------------------------- the student's profile ---- */
+
+// "I am a" on the register page and in My account → My profile.
+const LEARNER_TYPES = ['school' => 'School student', 'college' => 'College / university student', 'aspirant' => 'Competitive exam aspirant',
+                       'professional' => 'Working professional', 'other' => 'Other / lifelong learner'];
+
+/*
+ * The details a student may change in My account → My profile, checked as on the register page.
+ * $current is the account (an "I am a" from an old import that is not in the list stays when it is not changed).
+ * Returns [fields, ''] or [null, why not].
+ */
+function student_profile_input($post, $current) {
+    $type = is_string($post['learner_type'] ?? null) ? $post['learner_type'] : '';
+    $f = [
+        'first_name' => form_one_line($post['first_name'] ?? '', 150), 'last_name' => form_one_line($post['last_name'] ?? '', 150),
+        'phone' => form_one_line($post['phone'] ?? '', 30),
+        'learner_type' => isset(LEARNER_TYPES[$type]) || ($type !== '' && $type === (string) ($current['learner_type'] ?? '')) ? $type : 'other',
+        'institution' => form_one_line($post['institution'] ?? '', 200),
+        'guardian_email' => strtolower(form_one_line($post['guardian_email'] ?? '', 254)),
+    ];
+    if ($f['first_name'] === '' || $f['last_name'] === '') {
+        return [null, 'Please fill in your first name and last name.'];
+    }
+    if ($f['guardian_email'] !== '' && !filter_var($f['guardian_email'], FILTER_VALIDATE_EMAIL)) {
+        return [null, 'The parent / guardian email address is not valid.'];
+    }
+    return [$f, ''];
+}
+
+/* Saves My profile. The admin's list of registrations shows the details as they are now. */
+function student_update_profile($email, $f) {
+    $row = array_intersect_key($f, array_flip(['first_name', 'last_name', 'phone', 'learner_type', 'institution', 'guardian_email']));
+    $ok = db_update('site_students', $row, ['email' => strtolower($email)]) >= 0;
+    if ($ok) {
+        student_sync_registration($email);
+    }
+    return $ok;
+}
+
+/* Copies the account's details to its line in the admin's Registrations (when there is one). */
+function student_sync_registration($email) {
+    $s = db_one('SELECT * FROM site_students WHERE email = ?', [strtolower($email)]);
+    if ($s) {
+        db_update('site_registrations', ['first_name' => $s['first_name'], 'last_name' => $s['last_name'], 'phone' => $s['phone'],
+            'learner_type' => $s['learner_type'], 'board' => $s['board'], 'class_level' => $s['class_level'], 'institution' => $s['institution'],
+            'guardian_email' => $s['guardian_email']], ['email' => strtolower($email)]);
+    }
+}
+
+/*
+ * A new email address for the account (after the student typed the code sent to it): results, certificates,
+ * orders, the wallet, refunds, messages from teachers and groups all move with it, and the ID number stays.
+ * Returns '' when done, or why not.
+ */
+function student_change_email($old, $new) {
+    require_once __DIR__ . '/portal-store.php';   // student_id_of
+    $old = strtolower(trim((string) $old));
+    $new = strtolower(trim((string) $new));
+    if ($old === $new) {
+        return 'This is already your email address.';
+    }
+    try {
+        return db_tx(function ($pdo) use ($old, $new) {
+            $me = db_one('SELECT * FROM site_students WHERE email = ?' . db_for_update($pdo), [$old], $pdo);
+            if (!$me) {
+                return 'Your account was not found. Please log in again.';
+            }
+            if (db_value('SELECT 1 FROM site_students WHERE email = ?', [$new], $pdo)) {
+                return 'There is already an account with this email address.';
+            }
+            if (db_value('SELECT 1 FROM site_wallets WHERE email = ?', [$new], $pdo)) {
+                return 'This email address was used by another account before. Please use another one, or ask us on the contact page.';
+            }
+            // Rows the new address already has (left from an account deleted long ago) would clash: the account's own win.
+            foreach (['site_group_members' => 'group_id', 'site_inbox_read' => 'message_id'] as $table => $key) {
+                foreach (db_all("SELECT $key FROM $table WHERE email = ?", [$new], $pdo) as $r) {
+                    db_run("DELETE FROM $table WHERE email = ? AND $key = ?", [$old, $r[$key]], $pdo);
+                }
+            }
+            db_update('site_students', ['email' => $new, 'id_code' => student_id_of($me + ['email' => $old])], ['email' => $old], $pdo);
+            foreach (['site_attempts', 'site_certificates', 'site_orders', 'site_wallets', 'site_wallet_tx', 'site_refunds', 'site_feedback',
+                      'site_group_members', 'site_inbox_read', 'site_registrations'] as $table) {
+                db_run("UPDATE $table SET email = ? WHERE email = ?", [$new, $old], $pdo);
+            }
+            db_run("UPDATE site_inbox SET to_value = ? WHERE to_kind = 'student' AND to_value = ?", [$new, $old], $pdo);
+            return '';
+        });
+    } catch (PDOException $e) {
+        return db_is_duplicate($e) ? 'There is already an account with this email address.' : 'Your email could not be changed just now. Please try again later.';
+    }
+}
+
 /* ------------------------------------------------------------------ exams ---- */
 
 function exam_defaults() {
@@ -399,7 +491,13 @@ function student_set_choice($email, $f, $withClass = false, $keepClass = '') {
         $ok = (ctype_digit($class) && (int) $class >= 1 && (int) $class <= 12) || ($class !== '' && $class === (string) $keepClass);
         $row = ['board' => form_one_line($f['board'] ?? '', 40), 'class_level' => $ok ? $class : ''] + $row;
     }
-    return db_update('site_students', $row, ['email' => strtolower($email)]) >= 0 ? $row : null;
+    if (db_update('site_students', $row, ['email' => strtolower($email)]) < 0) {
+        return null;
+    }
+    if ($withClass) {
+        student_sync_registration($email);   // the admin's Registrations show the board and class as they are now
+    }
+    return $row;
 }
 
 /*

@@ -27,6 +27,8 @@ require __DIR__ . '/admin-chat.php';
 require __DIR__ . '/admin-super.php';
 require __DIR__ . '/db-export.php';
 
+$GLOBALS['SITE_REV_WATCH'] = true;   // a change to exams, the shop, slides, notices… reaches open pages and the app (contact-storage.php)
+
 const ADMIN_IDLE_SECONDS = 7200;      // signed out after 2 hours without a click
 const ADMIN_MAX_WRONG = 10;           // wrong passwords per hour, per visitor
 const ADMIN_PER_PAGE = 50;
@@ -301,7 +303,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             $problem = 'The developer’s phone number may only contain digits, spaces, + ( ) and -.';
         }
         $problem = $problem ?: tools_save_site_values($new);
-        admin_flash($problem ?: 'Saved. The website shows the new details within a few minutes (reload the page).');
+        admin_flash($problem ?: 'Saved. Everyone sees the new details now: open pages and the app update by themselves.');
         admin_redirect(['view' => 'settings']);
     } elseif ($action === 'save_logo') {
         list($name, $problem) = site_logo_keep($_FILES['logo'] ?? null);
@@ -540,7 +542,7 @@ $titles = admin_exam_titles() + admin_extra_titles() + admin_shop_titles() + adm
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-title" content="Student Cart">
-  <link rel="stylesheet" href="assets/style.css?v=20271216">
+  <link rel="stylesheet" href="assets/style.css?v=20271217">
 </head>
 <body class="admin<?= $signedIn ? ' admin-signed-in' : '' ?>">
   <a class="skip-link" href="#main">Skip to content</a>
@@ -1049,12 +1051,12 @@ $titles = admin_exam_titles() + admin_extra_titles() + admin_shop_titles() + adm
       </div>
     </div>
   </footer>
-  <script src="assets/site.js?v=20271216"></script>
+  <script src="assets/site.js?v=20271217"></script>
 <?php if ($signedIn && $view === 'exam'): ?>
-  <script src="assets/admin-exams.js?v=20271216"></script>
+  <script src="assets/admin-exams.js?v=20271217"></script>
 <?php endif; ?>
 <?php if ($signedIn && in_array($view, ['shop', 'courses', 'library'], true)): ?>
-  <script src="assets/admin-shop.js?v=20271216"></script>
+  <script src="assets/admin-shop.js?v=20271217"></script>
 <?php endif; ?>
 </body>
 </html>

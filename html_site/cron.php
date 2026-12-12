@@ -10,6 +10,7 @@
  * without https) sets the website's address for the links in emails, until the admin is next opened.
  */
 require __DIR__ . '/site-layout.php';
+$GLOBALS['SITE_REV_WATCH'] = true;   // jobs that publish something: open pages and the app update (contact-storage.php)
 
 $cli = PHP_SAPI === 'cli';
 $settings = contact_settings();

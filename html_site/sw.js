@@ -1,13 +1,14 @@
 /*
  * Student Cart Online as an app (installed on a phone or computer): this service worker only
  * shows a friendly "You are offline" page when there is no internet. Every page still comes
- * fresh from the server (nothing is kept, so exams, results and payments are always up to date),
- * and forms, payments, downloads and the admin are never touched.
+ * fresh from the server (nothing is kept, so exams, results, payments and whatever the admin
+ * changes are always up to date), and forms, payments, downloads and the admin are never touched.
+ * When the website changes, assets/site.js asks the browser for this file again (live updates).
  * Change VERSION (and the style sheet's ?v=) when the offline page or the style sheet changes.
  */
-var VERSION = "sco-20271216";
+var VERSION = "sco-20271217";
 var OFFLINE = "/offline.html";
-var KEEP = [OFFLINE, "/assets/style.css?v=20271216", "/assets/favicon.svg", "/assets/icon-192.png"];
+var KEEP = [OFFLINE, "/assets/style.css?v=20271217", "/assets/favicon.svg", "/assets/icon-192.png"];
 
 self.addEventListener("install", function (event) {
   event.waitUntil(caches.open(VERSION).then(function (cache) { return cache.addAll(KEEP); })

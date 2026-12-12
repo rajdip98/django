@@ -81,7 +81,7 @@ page_start('Marksheet – ' . $name, 'account', 'marksheet-page'); ?>
         </header>
         <dl class="marksheet-who">
           <div><dt>Student</dt><dd><?= h($name) ?></dd></div>
-          <div><dt>ID number</dt><dd><?= h(student_id_code($student['email'])) ?></dd></div>
+          <div><dt>ID number</dt><dd><?= h(student_id_of($student)) ?></dd></div>
           <div><dt>Class</dt><dd><?= h(trim($student['class_level'] . ($student['section'] !== '' ? ' – ' . $student['section'] : '')) ?: '–') ?></dd></div>
           <div><dt>Email</dt><dd><?= h($student['email']) ?></dd></div>
           <?php if (($student['institution'] ?? '') !== ''): ?><div><dt>School / college</dt><dd><?= h($student['institution']) ?></dd></div><?php endif; ?>
