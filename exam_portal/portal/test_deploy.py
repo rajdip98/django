@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -254,3 +255,58 @@ class UnzipInstallerTests(TestCase):
         for needle in ("ZipArchive::CHECKCONS", "USABLE_SECONDS = 2 * 3600", "@unlink($zipPath);", "@unlink($self);",
                        "'index.html', 'admin.php', 'site-db.php', 'assets/site.js', '.htaccess'", "!== 'POST'"):
             self.assertIn(needle, code)
+
+    def test_another_programs_files_in_assets_are_moved_out(self):
+        """An app unpacked into public_html/assets brings its own .htaccess and index.html, which answer for the
+        style sheet and scripts. The installer names them, moves them to the private folder and keeps the rest."""
+        import tempfile
+        import zipfile
+        if subprocess.run(["php", "-r", "exit(class_exists('ZipArchive') ? 0 : 1);"]).returncode:
+            self.skipTest("PHP has no ZipArchive")
+        installer = Path(__file__).resolve().parents[2] / "deploy" / "unzip-site.php"
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            pub = home / "public_html"
+            (pub / "assets" / "assets").mkdir(parents=True)
+            (pub / "assets" / "pdfjs").mkdir()
+            foreign = {"assets/.htaccess": "RewriteEngine On\nRewriteRule . index.html [L]\n",
+                       "assets/index.html": "<title>FLOOD AI</title>", "assets/manifest.webmanifest": "{}",
+                       "assets/assets/index-CPJO_c-S.js": "app()", "assets/pdfjs/extra.js": "x"}
+            for name, text in foreign.items():
+                (pub / name).write_text(text, encoding="utf-8")
+            (pub / "assets" / "style.css").write_text("old style", encoding="utf-8")
+            (pub / "my-other-page.html").write_text("mine", encoding="utf-8")       # the owner's own file: stays
+            with zipfile.ZipFile(pub / "website_public_html.zip", "w") as z:
+                for name in ("index.html", "admin.php", "site-db.php", ".htaccess", "assets/site.js", "assets/style.css",
+                             "assets/pdfjs/pdf.min.js"):
+                    z.writestr(name, "new " + name)
+            shutil.copy(installer, pub / "unzip-site.php")
+            run = lambda method: subprocess.run(
+                ["php", "-r", f"$_SERVER['REQUEST_METHOD'] = '{method}'; $_SERVER['HTTP_HOST'] = 'example.test'; "
+                              "$_SERVER['SCRIPT_NAME'] = '/unzip-site.php'; include 'unzip-site.php';"],
+                cwd=pub, capture_output=True, text=True, timeout=60)
+            ready = run("GET")
+            self.assertEqual(ready.returncode, 0, ready.stderr)
+            self.assertIn("Files of another program are in the website", ready.stdout)
+            for name in ("assets/.htaccess", "assets/assets", "assets/index.html", "assets/manifest.webmanifest", "assets/pdfjs/extra.js"):
+                self.assertIn("<code>" + name + "</code>", ready.stdout)        # a foreign folder is named as one
+            for name in foreign:
+                self.assertTrue((pub / name).exists(), name)                     # nothing moves before Install
+            done = run("POST")
+            self.assertEqual(done.returncode, 0, done.stderr)
+            self.assertEqual(done.stderr, "")
+            self.assertIn("The website is installed", done.stdout)
+            self.assertIn("5 file(s) of another program were moved out", done.stdout)
+            self.assertIn("assets-check", done.stdout)                         # the browser checks the style sheet arrives
+            moved = list((home / "contact-messages" / "removed-from-website").iterdir())
+            self.assertEqual(len(moved), 1)
+            for name, text in foreign.items():
+                self.assertFalse((pub / name).exists(), name)
+                self.assertEqual((moved[0] / name).read_text(encoding="utf-8"), text)   # kept, not deleted
+            self.assertFalse((pub / "assets" / "assets").exists())
+            self.assertEqual((pub / "assets" / "style.css").read_text(encoding="utf-8"), "new assets/style.css")
+            self.assertEqual((pub / "assets" / "pdfjs" / "pdf.min.js").read_text(encoding="utf-8"), "new assets/pdfjs/pdf.min.js")
+            self.assertEqual((pub / "my-other-page.html").read_text(encoding="utf-8"), "mine")
+            self.assertTrue((home / "contact-messages" / ".htaccess").exists())
+            self.assertFalse((pub / "unzip-site.php").exists())
+            self.assertFalse((pub / "website_public_html.zip").exists())

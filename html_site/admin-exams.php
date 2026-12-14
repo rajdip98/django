@@ -698,7 +698,7 @@ function admin_questions_print($id, $settings) {
     </section>
   <?php endforeach; ?>
   </main>
-  <script src="assets/site.js?v=20271217"></script>
+  <script src="assets/site.js?v=20271218"></script>
 </body>
 </html>
 <?php

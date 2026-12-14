@@ -131,6 +131,14 @@ file for you.)
      the website": it checks the zip arrived whole (a cut-off upload is the
      usual reason the site shows "Index of /"), extracts it, then deletes the
      zip and itself. It only works for 2 hours after you upload it.
+     The assets folder belongs to the website only: never unpack another app
+     (its index.html, .htaccess or its own "assets" folder) into it, or every
+     page loads without its style, scripts and pictures. The installer moves
+     such files into contact-messages/removed-from-website/ (nothing is
+     deleted), then checks in your browser that the style and scripts load.
+     Admin → Website check finds them too ("Move them off the website").
+     Another app needs its own sub-domain or folder (for example
+     public_html/flood or flood.yourdomain), never public_html/assets.
      Make sure index.html ends up directly inside public_html, not inside a
      sub-folder.
      (Test: if yourdomain/html_site/ shows the site but yourdomain/ shows 403,

@@ -1164,6 +1164,45 @@ echo json_encode(['rows' => $rows, 'parts' => $parts, 'sql' => $out]);
         self.assertIn("shop_send_image($o ? shop_path('shots', $o['screenshot']) : null);", admin)
         self.assertIn("shop_send_image(shop_path('qr', $settings['upi_qr'] ?? ''));", admin)
 
+    def test_another_programs_files_in_assets_are_found_and_moved(self):
+        """The admin's website check knows every file of assets/; another app's .htaccess or index.html there (which
+        answers for the style sheet and scripts) is a problem, and "Move them off the website" moves it away."""
+        import json
+        import tempfile
+        on_disk = sorted(str(p.relative_to(HTML_SITE / "assets")) for p in (HTML_SITE / "assets").rglob("*"))
+        listed = subprocess.run(["php", "-r", "require 'contact-storage.php'; require 'admin-tools.php'; echo json_encode(WEBSITE_ASSETS);"],
+                                cwd=HTML_SITE, capture_output=True, text=True, timeout=60)
+        self.assertEqual(sorted(json.loads(listed.stdout)), on_disk)            # a new file in assets/ goes in WEBSITE_ASSETS too
+        with tempfile.TemporaryDirectory() as tmp:
+            site = Path(tmp) / "public_html"
+            shutil.copytree(HTML_SITE, site, ignore=shutil.ignore_patterns("contact-messages", "contact-settings.php"))
+            (site / "assets" / ".htaccess").write_text("RewriteRule . index.html [L]\n", encoding="utf-8")
+            (site / "assets" / "index.html").write_text("<title>FLOOD AI</title>", encoding="utf-8")
+            (site / "assets" / "assets").mkdir()
+            (site / "assets" / "assets" / "index-1.js").write_text("app()", encoding="utf-8")
+            script = r"""
+            require 'contact-storage.php'; require 'admin-tools.php';
+            $check = tools_check([]);
+            $found = [];
+            foreach ($check['move'] as $m) { $found[tools_relative($m['path'])] = $m['why']; }
+            list($moved, $folder, $errors) = tools_fix(contact_storage_dir(), []);
+            echo json_encode(['found' => $found, 'moved' => $moved, 'errors' => $errors, 'folder' => $folder,
+                              'left' => array_values(array_diff(scandir('assets'), ['.', '..']))]);
+            """
+            run = subprocess.run(["php", "-d", "error_reporting=-1", "-r", script], cwd=site, capture_output=True, text=True, timeout=60)
+            self.assertEqual(run.returncode, 0, run.stderr + run.stdout)
+            out = json.loads(run.stdout)
+            self.assertEqual(sorted(out["found"]), ["assets/.htaccess", "assets/assets", "assets/index.html"])
+            self.assertIn("stops the website's style, scripts and pictures", out["found"]["assets/.htaccess"])
+            self.assertEqual(out["moved"], 3)
+            self.assertEqual(out["errors"], [])
+            self.assertEqual(sorted(out["left"]), sorted(p.name for p in (HTML_SITE / "assets").iterdir()))
+            self.assertEqual((Path(out["folder"]) / "assets" / "index.html").read_text(encoding="utf-8"), "<title>FLOOD AI</title>")
+        # Long words wrap on a phone, and pictures fit the screen even if the style sheet does not arrive.
+        self.assertIn("overflow-wrap: break-word; }", (HTML_SITE / "assets" / "style.css").read_text(encoding="utf-8"))
+        layout = (HTML_SITE / "site-layout.php").read_text(encoding="utf-8")
+        self.assertLess(layout.index("<style>img{max-width:100%;height:auto}body{overflow-wrap:break-word}</style>"), layout.index('<link rel="stylesheet" href="assets/style.css'))
+
     def test_a_missing_shop_cover_is_a_quiet_not_found(self):
         """shop.php?cover=<an item that is not there> answers "not found" without a PHP warning."""
         import tempfile

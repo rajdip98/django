@@ -23,7 +23,8 @@
 
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
-body { margin: 0; font-family: var(--font); color: var(--ink); background: var(--bg); line-height: 1.6; min-height: 100vh; display: flex; flex-direction: column; }
+body { margin: 0; font-family: var(--font); color: var(--ink); background: var(--bg); line-height: 1.6; min-height: 100vh; display: flex; flex-direction: column;
+       overflow-wrap: break-word; }   /* a long word or web address wraps instead of making the page wider than a phone */
 main { flex: 1; }
 img { max-width: 100%; height: auto; }
 a { color: var(--brand); }

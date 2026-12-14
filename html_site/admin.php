@@ -542,7 +542,7 @@ $titles = admin_exam_titles() + admin_extra_titles() + admin_shop_titles() + adm
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-title" content="Student Cart">
-  <link rel="stylesheet" href="assets/style.css?v=20271217">
+  <link rel="stylesheet" href="assets/style.css?v=20271218">
 </head>
 <body class="admin<?= $signedIn ? ' admin-signed-in' : '' ?>">
   <a class="skip-link" href="#main">Skip to content</a>
@@ -1051,12 +1051,12 @@ $titles = admin_exam_titles() + admin_extra_titles() + admin_shop_titles() + adm
       </div>
     </div>
   </footer>
-  <script src="assets/site.js?v=20271217"></script>
+  <script src="assets/site.js?v=20271218"></script>
 <?php if ($signedIn && $view === 'exam'): ?>
-  <script src="assets/admin-exams.js?v=20271217"></script>
+  <script src="assets/admin-exams.js?v=20271218"></script>
 <?php endif; ?>
 <?php if ($signedIn && in_array($view, ['shop', 'courses', 'library'], true)): ?>
-  <script src="assets/admin-shop.js?v=20271217"></script>
+  <script src="assets/admin-shop.js?v=20271218"></script>
 <?php endif; ?>
 </body>
 </html>

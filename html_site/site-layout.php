@@ -189,7 +189,8 @@ function page_start($title, $active = '', $bodyClass = '', $description = '') {
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-title" content="Student Cart">
-  <link rel="stylesheet" href="assets/style.css?v=20271217">
+  <style>img{max-width:100%;height:auto}body{overflow-wrap:break-word}</style><!-- two rules of the style sheet: the page fits a phone even if the style sheet does not arrive -->
+  <link rel="stylesheet" href="assets/style.css?v=20271218">
 </head>
 <body<?= $bodyClass ? ' class="' . h($bodyClass) . '"' : '' ?>>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -229,7 +230,7 @@ function page_end() {
       </div>
     </div>
   </footer>
-  <script src="assets/site.js?v=20271217"></script>
+  <script src="assets/site.js?v=20271218"></script>
 </body>
 </html>
 <?php

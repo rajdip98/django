@@ -20,6 +20,12 @@ const WEBSITE_FILES = ['contact.php', 'register.php', 'contact-storage.php', 'ad
                        'contact-messages.php', 'assets/site.js', 'assets/style.css', 'assets/favicon.svg', 'assets/login-study.svg',
                        'assets/admin-exams.js', 'assets/admin-shop.js', 'assets/chat.js', 'assets/pdfjs/pdf.min.js', 'assets/pdfjs/pdf.worker.min.js',
                        '.htaccess', 'robots.txt', 'sitemap.xml'];
+/* Every file of the website's own folders (assets/ and assets/pdfjs/). Anything else in them belongs to another
+   program: an app unpacked into assets/ brings its own .htaccess and index.html, which then answer for the style
+   sheet, the scripts and the pictures, so every page loads without them. The check moves such files away. */
+const WEBSITE_ASSETS = ['admin-exams.js', 'admin-shop.js', 'apple-touch-icon.png', 'cert-logo.webp', 'chat.js', 'favicon.svg',
+                        'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'login-study.svg', 'site.js', 'style.css',
+                        'pdfjs', 'pdfjs/LICENSE.txt', 'pdfjs/pdf.min.js', 'pdfjs/pdf.worker.min.js'];
 /* Files and folders of the exam portal or of the setup that must never be on the public website. */
 const PRIVATE_NAMES = '/^(CPANEL-SETUP\.txt|\.env.*|.+\.zip|.+\.py|.+\.pyc|.+\.sqlite3|requirements\.txt|DEPLOY\.md|' .
                       'README\.md|Procfile|Dockerfile|compose\.yaml|render\.yaml|vercel\.json|stderr\.log)$/i';
@@ -86,6 +92,17 @@ function tools_check($settings) {
         }
     };
     $walk(__DIR__, 0);
+    // Another program's files in the website's own folders.
+    foreach (['', 'pdfjs/'] as $sub) {
+        foreach (@scandir(__DIR__ . '/assets/' . $sub) ?: [] as $name) {
+            if ($name !== '.' && $name !== '..' && !in_array($sub . $name, WEBSITE_ASSETS, true)) {
+                $result['move'][] = ['path' => __DIR__ . '/assets/' . $sub . $name,
+                                     'why' => $name === '.htaccess' || preg_match('/^index\./i', $name)
+                                         ? "another program's file: it stops the website's style, scripts and pictures from loading"
+                                         : "not part of the website (another program's file in its assets folder)"];
+            }
+        }
+    }
     // Settings worth a look.
     $htaccess = @file_get_contents(__DIR__ . '/.htaccess');
     if ($htaccess !== false && (strpos($htaccess, 'contact-settings') === false || strpos($htaccess, 'site-db') === false || strpos($htaccess, 'reply-store') === false)) {
