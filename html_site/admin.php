@@ -41,7 +41,7 @@ header('X-Content-Type-Options: nosniff');
 header('X-Robots-Tag: noindex, nofollow');
 header('Referrer-Policy: same-origin');
 header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " .
-       "img-src 'self' data:; connect-src 'self' https:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
+       "img-src 'self' data: blob:; connect-src 'self' https:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");   // blob: a picture made smaller before it is sent
 
 function h($v) { return htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8'); }
 
@@ -542,7 +542,7 @@ $titles = admin_exam_titles() + admin_extra_titles() + admin_shop_titles() + adm
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-title" content="Student Cart">
-  <link rel="stylesheet" href="assets/style.css?v=20271218">
+  <link rel="stylesheet" href="assets/style.css?v=20271219">
 </head>
 <body class="admin<?= $signedIn ? ' admin-signed-in' : '' ?>">
   <a class="skip-link" href="#main">Skip to content</a>
@@ -1051,12 +1051,12 @@ $titles = admin_exam_titles() + admin_extra_titles() + admin_shop_titles() + adm
       </div>
     </div>
   </footer>
-  <script src="assets/site.js?v=20271218"></script>
+  <script src="assets/site.js?v=20271219"></script>
 <?php if ($signedIn && $view === 'exam'): ?>
-  <script src="assets/admin-exams.js?v=20271218"></script>
+  <script src="assets/admin-exams.js?v=20271219"></script>
 <?php endif; ?>
 <?php if ($signedIn && in_array($view, ['shop', 'courses', 'library'], true)): ?>
-  <script src="assets/admin-shop.js?v=20271218"></script>
+  <script src="assets/admin-shop.js?v=20271219"></script>
 <?php endif; ?>
 </body>
 </html>

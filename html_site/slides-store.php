@@ -21,11 +21,36 @@ const SLIDE_CATEGORIES = ['exam' => 'Exam', 'notice' => 'Notice / notification',
                           'ebook' => 'E-book', 'video' => 'Video course', 'other' => 'Other'];
 const SLIDE_AUTO = ['exam' => 'The newest open exam', 'notice' => 'The newest notice for everyone', 'notes' => 'The newest notes',
                     'pdf' => 'The newest PDF (question bank)', 'ebook' => 'The newest e-book', 'video' => 'The newest video course'];
-const SLIDE_IMAGE_MAX = 5 * 1024 * 1024;
+const SLIDE_IMAGE_MAX = 10 * 1024 * 1024;                // the admin page makes a big photo smaller before it is sent
 const SLIDES_MAX = 40;                                   // of each kind
 
+/*
+ * The home page's own welcome slide and its 8 feature cards, as rows the admin can change, hide, move and delete.
+ * They are put in the first time the admin opens Home page sliders (site_meta "slides_std" remembers it, so a
+ * deleted one does not come back by itself); "Put back the standard slides and cards" adds the missing ones again.
+ * Until then index.html shows its own copy of them, which is the same.
+ */
+const SLIDE_WELCOME = 'std-welcome';
+const SLIDES_STD = [
+    'std-welcome' => ['hero', 'Online exams that feel like the real exam hall.', 'Timed, full-screen practice exams with your score in seconds, a full answer review and a certificate you can share – on any phone or computer.', 'exams.html', 'Start a free exam', ''],
+    'std-card-1' => ['feature', 'Import questions', 'Type, paste a question paper, or upload a PDF and let the AI copy every question.', '', '', '📥'],
+    'std-card-2' => ['feature', 'Classes & groups', 'Students by class, section and subject; exams for one group only.', '', '', '🏫'],
+    'std-card-3' => ['feature', 'Six reports', 'By exam, student, class, question, group and day – print or export to Excel.', '', '', '📈'],
+    'std-card-4' => ['feature', 'Teachers & parents', 'Teacher sign-ins with set permissions, and parent accounts to follow progress.', '', '', '👩‍🏫'],
+    'std-card-5' => ['feature', 'Messages', 'Write to a class, a group or one student; it arrives in their account and by email.', '', '', '✉️'],
+    'std-card-6' => ['feature', 'Notices & events', 'A notice board for exam dates, holidays and news.', 'notices.php', '', '📌'],
+    'std-card-7' => ['feature', 'Auto certificates', 'Made and emailed by themselves, with designs to choose from.', '', '', '🏅'],
+    'std-card-8' => ['feature', 'Safe & backed up', 'Private accounts, safely stored passwords and one-click backup.', '', '', '💾'],
+];
+
+/* 'welcome', 'card-3' … for the standard rows, '' for the admin's own. */
+function slide_std_name($id) {
+    return strncmp((string) $id, 'std-', 4) === 0 && isset(SLIDES_STD[$id]) ? substr($id, 4) : '';
+}
+
+/* (PostgreSQL gives a CHAR(20) back padded with spaces, so a short id such as std-welcome is trimmed.) */
 function slide_from_row($r) {
-    return ['id' => (string) $r['id'], 'kind' => isset(SLIDE_KINDS[$r['kind']]) ? $r['kind'] : 'hero',
+    return ['id' => rtrim((string) $r['id']), 'kind' => isset(SLIDE_KINDS[$r['kind']]) ? $r['kind'] : 'hero',
             'category' => isset(SLIDE_CATEGORIES[$r['category']]) ? $r['category'] : 'other',
             'title' => (string) $r['title'], 'body' => (string) $r['body'], 'link' => (string) $r['link'],
             'button' => (string) $r['button'], 'icon' => (string) $r['icon'], 'image' => (string) $r['image'],
@@ -48,8 +73,83 @@ function slides_all($kind = '', $publishedOnly = false) {
 }
 
 function slide_get($id) {
-    $r = db_one('SELECT * FROM site_slides WHERE id = ?', [(string) $id]);
+    $id = (string) $id;
+    if ($id === '' || strlen($id) > 20) {
+        return null;
+    }
+    $r = db_one('SELECT * FROM site_slides WHERE id = ?', [$id]);
     return $r ? slide_from_row($r) : null;
+}
+
+/* Has the admin's list taken over the home page's own welcome slide and cards? */
+function slides_managed() {
+    return db_meta('slides_std') !== null;
+}
+
+/*
+ * Puts the standard welcome slide and cards in as rows. The first time ($restore false) it only runs once, and
+ * keeps the home page as it was: the welcome slide first, and the standard cards shown only if the admin has no
+ * cards of their own yet (their own cards used to replace them). $restore puts back the ones that were deleted,
+ * shown: the welcome slide first, the cards after the others. Returns how many were added.
+ */
+function slides_std_seed($restore = false) {
+    if (!$restore && slides_managed()) {
+        return 0;
+    }
+    $have = [];
+    foreach (slides_all() as $s) {
+        $have[$s['id']] = true;
+    }
+    $ownCards = (int) db_value("SELECT COUNT(*) FROM site_slides WHERE kind = 'feature' AND id NOT LIKE 'std-%'") > 0;
+    $first = (int) db_value("SELECT MIN(sort_order) FROM site_slides WHERE kind = 'hero'");
+    $last = (int) db_value("SELECT MAX(sort_order) FROM site_slides WHERE kind = 'feature'");
+    $added = 0;
+    $at = 0;
+    foreach (SLIDES_STD as $id => list($kind, $title, $body, $link, $button, $icon)) {
+        $at++;
+        if (isset($have[$id])) {
+            continue;
+        }
+        db_insert('site_slides', ['id' => $id, 'kind' => $kind, 'category' => 'other', 'title' => $title, 'body' => $body,
+                                  'link' => $link, 'button' => $button, 'icon' => $icon, 'image' => '',
+                                  'sort_order' => $kind === 'hero' ? max(-9999, $first - 10) : min(9999, $last + $at * 10),
+                                  'published' => $kind === 'hero' || $restore || !$ownCards ? 1 : 0, 'created_at' => db_now()]);
+        $added++;
+    }
+    slides_renumber('hero');
+    slides_renumber('feature');
+    if (!slides_managed()) {
+        db_meta_set('slides_std', date('Y-m-d H:i:s'));
+    }
+    return $added;
+}
+
+/* Numbers the slides of one kind 10, 20, 30… in their order (so "move up" and new slides have room). */
+function slides_renumber($kind, $list = null) {
+    $n = 0;
+    foreach ($list ?? slides_all($kind) as $s) {
+        $n += 10;
+        if ($s['sort_order'] !== $n) {
+            db_update('site_slides', ['sort_order' => $n], ['id' => $s['id']]);
+        }
+    }
+}
+
+/* Moves a slide one place up ($dir -1) or down (+1) among those of its kind. */
+function slide_move($id, $dir) {
+    $s = slide_get($id);
+    if (!$s) {
+        return false;
+    }
+    $list = slides_all($s['kind']);
+    $at = array_search($s['id'], array_column($list, 'id'), true);
+    $to = $at + ($dir < 0 ? -1 : 1);
+    if ($at === false || $to < 0 || $to >= count($list)) {
+        return false;
+    }
+    [$list[$at], $list[$to]] = [$list[$to], $list[$at]];
+    slides_renumber($s['kind'], $list);
+    return true;
 }
 
 /* A link the home page may use: a page of this website ("shop.php?kind=notes", "exams.html#x") or an https address. */
@@ -92,9 +192,11 @@ function slide_save($f, $image = '') {
         'link' => $link,
         'button' => form_one_line($f['button'] ?? '', 60),
         'icon' => $icon,
-        'sort_order' => max(-9999, min(9999, (int) ($f['sort_order'] ?? 0))),
         'published' => empty($f['published']) ? 0 : 1,
     ];
+    if (isset($f['sort_order']) && $f['sort_order'] !== '') {
+        $row['sort_order'] = max(-9999, min(9999, (int) $f['sort_order']));
+    }
     $id = (string) ($f['id'] ?? '');
     if ($id !== '') {
         $old = slide_get($id);
@@ -102,6 +204,9 @@ function slide_save($f, $image = '') {
             return [null, 'That slide is no longer there.'];
         }
         $row['kind'] = $old['kind'];
+        if ($id === SLIDE_WELCOME) {
+            $row['category'] = 'other';                 // the welcome slide has no category badge
+        }
         if ($image !== '') {
             $row['image'] = $image;
         }
@@ -116,6 +221,9 @@ function slide_save($f, $image = '') {
     }
     $id = store_seq_id();                               // sorts in the order they were made
     $row['id'] = $id;
+    if (!isset($row['sort_order'])) {                   // a new one goes last
+        $row['sort_order'] = min(9999, (int) db_value('SELECT MAX(sort_order) FROM site_slides WHERE kind = ?', [$kind]) + 10);
+    }
     $row['image'] = $image;
     $row['created_at'] = db_now();
     db_insert('site_slides', $row);
@@ -219,12 +327,17 @@ function slides_fit($settings) {
     return isset(SLIDE_FITS[$fit]) ? $fit : 'fit';
 }
 
-/* What the home page shows: ['hero' => [...], 'features' => [...], 'hero_fit' => 'fit' | 'fill']. */
+/*
+ * What the home page shows: ['hero' => [...], 'features' => [...], 'hero_fit' => 'fit' | 'fill', 'managed' => bool].
+ * managed: the admin's list has taken over the page's own welcome slide and cards (each standard one says which it
+ * is in 'std'), so one that is not in the list was hidden or deleted. Before that, the page keeps its own and adds these.
+ */
 function slides_public($settings) {
-    $out = ['hero' => [], 'features' => [], 'hero_fit' => slides_fit($settings)];
+    $out = ['hero' => [], 'features' => [], 'hero_fit' => slides_fit($settings), 'managed' => slides_managed()];
     foreach (slides_all('', true) as $s) {
-        $item = ['category' => $s['category'], 'category_text' => SLIDE_CATEGORIES[$s['category']], 'title' => $s['title'], 'body' => $s['body'],
-                 'link' => $s['link'], 'button' => $s['button'], 'icon' => $s['icon'],
+        $std = slide_std_name($s['id']);
+        $item = ['category' => $s['category'], 'category_text' => $std === 'welcome' ? '' : SLIDE_CATEGORIES[$s['category']], 'title' => $s['title'], 'body' => $s['body'],
+                 'link' => $s['link'], 'button' => $s['button'], 'icon' => $s['icon'], 'std' => $std,
                  'image' => $s['image'] !== '' && shop_path('slides', $s['image']) ? 'slides.php?img=' . rawurlencode($s['id']) . '&v=' . shop_pic_v($s['image']) : ''];
         $out[$s['kind'] === 'feature' ? 'features' : 'hero'][] = $item;
     }
@@ -232,6 +345,7 @@ function slides_public($settings) {
         if ($auto = slide_auto($category, $settings)) {
             $auto['category_text'] = SLIDE_CATEGORIES[$category];
             $auto['icon'] = '';
+            $auto['std'] = '';
             $out['hero'][] = $auto;
         }
     }

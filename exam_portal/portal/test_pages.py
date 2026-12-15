@@ -1067,7 +1067,7 @@ echo json_encode(['rows' => $rows, 'parts' => $parts, 'sql' => $out]);
         self.assertIn("min-height:calc(100svh - var(--hdr, 64px) + var(--under))", index)
         self.assertIn(".ex-hero.has-pics .ex-mock { display:none; }", index)
         self.assertIn('el("div", "ex-slide ex-slide-full" + (fill ? " is-fill" : ""))', js)
-        self.assertIn("startHero(Array.isArray(data.hero) ? data.hero : [], data.hero_fit)", js)
+        self.assertIn("startHero(Array.isArray(data.hero) ? data.hero : [], data.hero_fit, !!data.managed)", js)
         self.assertIn("'hero_fit' => slides_fit($settings)", store)
         self.assertIn("'slides_fit'", admin)
         self.assertIn("'slides_fit'", (HTML_SITE / "admin-tools.php").read_text(encoding="utf-8"))
@@ -1163,6 +1163,78 @@ echo json_encode(['rows' => $rows, 'parts' => $parts, 'sql' => $out]);
         admin = (HTML_SITE / "admin-shop.php").read_text(encoding="utf-8")
         self.assertIn("shop_send_image($o ? shop_path('shots', $o['screenshot']) : null);", admin)
         self.assertIn("shop_send_image(shop_path('qr', $settings['upi_qr'] ?? ''));", admin)
+
+    @skipUnless(shutil.which("php"), "PHP is not installed")
+    def test_every_home_page_slide_and_card_can_be_changed(self):
+        """The welcome slide and the 8 feature cards become rows the admin can edit, move, hide, delete and put back."""
+        check = subprocess.run(["php", "-r", "exit(class_exists('PDO') && in_array('sqlite', PDO::getAvailableDrivers()) ? 0 : 1);"])
+        if check.returncode:
+            self.skipTest("PHP has no pdo_sqlite")
+        script = r"""
+        require 'slides-store.php';
+        db(new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]));
+        db_prepare(db(), false);
+        $none = ['slides_auto' => ','];
+        $ids = function ($kind) { return array_column(slides_all($kind), 'id'); };
+        $out = [];
+        // made before the standard ones came in: the admin's own card used to replace the 8 standard cards
+        list($own) = slide_save(['kind' => 'feature', 'title' => 'My card', 'icon' => '⭐', 'published' => '1']);
+        list($mine) = slide_save(['kind' => 'hero', 'title' => 'My slide', 'category' => 'exam', 'published' => '1']);
+        $out['before'] = slides_public($none)['managed'];
+        $out['seed'] = [slides_std_seed(), slides_std_seed()];
+        $out['hero'] = $ids('hero');
+        $out['cards'] = array_map(function ($s) { return $s['id'] . ':' . (int) $s['published']; }, slides_all('feature'));
+        $pub = slides_public($none);
+        $out['public'] = [$pub['managed'], array_column($pub['hero'], 'std'), array_column($pub['features'], 'title')];
+        $out['move'] = [slide_move($mine, -1), slide_move($mine, -1), $ids('hero'), array_column(slides_all('hero'), 'sort_order')];
+        slide_delete(SLIDE_WELCOME);
+        slide_delete('std-card-3');
+        $out['restore'] = [slides_std_seed(), slides_std_seed(true), slides_std_seed(true)];
+        $out['after'] = [$ids('hero')[0], slide_get('std-card-3')['published'], count(slides_all('feature'))];
+        slide_save(['id' => SLIDE_WELCOME, 'kind' => 'hero', 'title' => 'Hello', 'category' => 'exam', 'published' => '1']);
+        $out['welcome'] = [slide_get(SLIDE_WELCOME)['title'], slide_get(SLIDE_WELCOME)['category'], slides_public($none)['hero'][0]['category_text']];
+        list($last) = slide_save(['kind' => 'hero', 'title' => 'Last', 'published' => '1']);
+        $hero = $ids('hero');
+        $out['last'] = end($hero) === $last;
+        $out['bad'] = [slide_get(str_repeat('x', 30)), slide_move('nope', 1), slide_std_name('std-nope'), slide_std_name($mine)];
+        $out['std'] = array_map(function ($r) { return $r[1]; }, SLIDES_STD);
+        echo json_encode($out, JSON_UNESCAPED_UNICODE);
+        """
+        result = subprocess.run(["php", "-r", script], capture_output=True, text=True, cwd=HTML_SITE)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        data = json.loads(result.stdout)
+        cards = ["std-card-%d" % i for i in range(1, 9)]
+        self.assertEqual(data["before"], False)
+        self.assertEqual(data["seed"], [9, 0])                       # once only: a deleted one does not come back by itself
+        self.assertEqual(data["hero"][0], "std-welcome")             # the welcome slide stays first
+        self.assertTrue(data["cards"][0].endswith(":1"))
+        self.assertEqual(data["cards"][1:], [c + ":0" for c in cards])   # the home page looks as before: the admin's own card only
+        self.assertEqual(data["public"], [True, ["welcome", ""], ["My card"]])
+        self.assertEqual(data["move"][:2], [True, False])
+        self.assertEqual(data["move"][2][1], "std-welcome")
+        self.assertEqual(data["move"][3], [10, 20])
+        self.assertEqual(data["restore"], [0, 2, 0])
+        self.assertEqual(data["after"], ["std-welcome", True, 9])
+        self.assertEqual(data["welcome"], ["Hello", "other", ""])   # the welcome slide has no category badge
+        self.assertTrue(data["last"])                                # a new slide goes last
+        self.assertEqual(data["bad"], [None, False, "", ""])
+
+        # The standard rows are the home page's own welcome slide and cards, so taking over changes nothing at first.
+        import html as htmlmod
+        page = (HTML_SITE / "index.html").read_text(encoding="utf-8")
+        h1 = re.search(r"<h1>(.*?)</h1>", page, re.S).group(1)
+        self.assertEqual(htmlmod.unescape(re.sub(r"<[^>]+>", "", h1)), data["std"]["std-welcome"])
+        slider = page[page.index("data-feature-slider"):page.index("</section>", page.index("data-feature-slider"))]
+        titles = [htmlmod.unescape(t) for t in re.findall(r'<div class="ex-card">.*?<h3>(.*?)</h3>', slider)]
+        self.assertEqual(titles, [data["std"][c] for c in cards])
+        self.assertIn('localStorage.getItem("sco-hero-own")', page)
+        self.assertIn(".hero-wait .ex-hero .ex-slides { visibility:hidden; }", page)
+        # Pictures are made smaller in the browser before they are sent: slides, shop and course covers.
+        js = (HTML_SITE / "assets" / "site.js").read_text(encoding="utf-8")
+        self.assertIn("function shrinkPicture(file, max)", js)
+        self.assertIn("input[type=file][data-shrink]", js)
+        self.assertIn('data-shrink="<?= $isFeature ? 400 : 1600 ?>"', (HTML_SITE / "admin-slides.php").read_text(encoding="utf-8"))
+        self.assertIn('name="cover" type="file" accept="image/jpeg,image/png,image/webp" data-shrink="1600"', (HTML_SITE / "admin-shop.php").read_text(encoding="utf-8"))
 
     def test_another_programs_files_in_assets_are_found_and_moved(self):
         """The admin's website check knows every file of assets/; another app's .htaccess or index.html there (which

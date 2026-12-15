@@ -718,6 +718,49 @@ var SITE = {
     document.querySelectorAll("[data-if-no-contact]").forEach(function (el) { el.hidden = !!anyContact; });
     document.querySelectorAll("[data-if-contact]").forEach(function (el) { el.hidden = !anyContact; });
 
+    // Admin picture uploads (Home page sliders, shop and course covers): a big photo is made smaller on this device
+    // before it is sent (data-shrink: its longest side in pixels), so a 6 MB phone photo goes up as a few hundred KB.
+    document.querySelectorAll("input[type=file][data-shrink]").forEach(function (input) {
+      var form = input.form, job = null;
+      var note = document.createElement("span");
+      note.className = "shrink-note";
+      note.setAttribute("aria-live", "polite");
+      note.hidden = true;
+      input.parentNode.insertBefore(note, input.nextSibling);
+      function size(n) { return n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB"; }
+      input.addEventListener("change", function () {
+        var file = input.files && input.files[0];
+        note.hidden = !file;
+        job = null;
+        if (!file) return;
+        if (!/^image\/(jpeg|png|webp)$/.test(file.type) || !window.DataTransfer || !window.File || !window.URL || !URL.createObjectURL) {
+          note.textContent = "Ready: " + size(file.size) + ".";
+          return;
+        }
+        note.textContent = "Making the picture smaller for a fast upload…";
+        var mine = job = shrinkPicture(file, parseInt(input.getAttribute("data-shrink"), 10) || 1600).then(function (small) {
+          if (!input.files || input.files[0] !== file) return;         // another picture was picked meanwhile
+          if (small && small.size < file.size) {
+            var dt = new DataTransfer();
+            dt.items.add(small);
+            input.files = dt.files;
+            note.textContent = "Ready: made smaller from " + size(file.size) + " to " + size(small.size) + ", so it uploads fast.";
+          } else note.textContent = "Ready: " + size(file.size) + ".";
+        }, function () {
+          note.textContent = "Ready: " + size(file.size) + ".";
+        }).then(function () { if (job === mine) job = null; });
+      });
+      if (form) form.addEventListener("submit", function (e) {
+        if (!job || e.defaultPrevented) return;               // (the shop's own upload sends this form when its file is in)
+        e.preventDefault();                                   // the smaller copy is nearly ready: send it, not the big one
+        var button = e.submitter;
+        job.then(function () {
+          if (form.requestSubmit) form.requestSubmit(button && button.form === form ? button : undefined);
+          else form.submit();
+        });
+      });
+    });
+
     // Admin pages: ask before deleting.
     document.querySelectorAll("form[data-confirm]").forEach(function (form) {
       form.addEventListener("submit", function (e) {
@@ -1148,11 +1191,52 @@ var SITE = {
   }
 })();
 
+// A smaller copy of a picture (at most max pixels on its longest side), as WebP where the browser can make it
+// (it keeps see-through parts), else JPEG; null when the picture is small already or cannot be made smaller here.
+function shrinkPicture(file, max) {
+  return new Promise(function (ok, fail) {
+    var url = URL.createObjectURL(file), img = new Image();
+    img.onload = function () {
+      var w = img.naturalWidth, h = img.naturalHeight;
+      URL.revokeObjectURL(url);
+      if (!w || !h) return fail(new Error("no size"));
+      var scale = Math.min(1, max / Math.max(w, h));
+      if (scale === 1 && file.size <= 350000) return ok(null);
+      var c = document.createElement("canvas");
+      c.width = Math.max(1, Math.round(w * scale));
+      c.height = Math.max(1, Math.round(h * scale));
+      var g = c.getContext("2d");
+      if (!g || !c.toBlob) return fail(new Error("no canvas"));
+      g.imageSmoothingQuality = "high";
+      var name = (file.name || "picture").replace(/\.[^.]*$/, "") || "picture";
+      var jpeg = function () {
+        var j = document.createElement("canvas");             // JPEG has no see-through parts: put them on white
+        j.width = c.width; j.height = c.height;
+        var jg = j.getContext("2d");
+        jg.fillStyle = "#fff";
+        jg.fillRect(0, 0, j.width, j.height);
+        jg.drawImage(c, 0, 0);
+        j.toBlob(function (b) { ok(b ? new File([b], name + ".jpg", { type: "image/jpeg" }) : null); }, "image/jpeg", 0.85);
+      };
+      g.drawImage(img, 0, 0, c.width, c.height);
+      c.toBlob(function (b) {
+        if (b && b.type === "image/webp") return ok(new File([b], name + ".webp", { type: "image/webp" }));
+        if (file.type === "image/png" && file.size <= 1500000) return ok(null);   // a small PNG (maybe see-through) stays as it is
+        jpeg();
+      }, "image/webp", 0.82);
+    };
+    img.onerror = function () { URL.revokeObjectURL(url); fail(new Error("not a picture")); };
+    img.src = url;
+  });
+}
+
 // The home page's sliders (index.html). Hero: the welcome slide, then the admin's slides and the
 // newest exam, notice, notes, PDF, e-book and video course (slides.php; Admin → Settings → Home page
 // sliders), with arrows, dots, swiping and autoplay that stops while the visitor points at it or uses
 // it. Features: the cards slide sideways, by themselves and with arrows; the admin's own cards replace
-// the standard ones. Without slides.php (or with nothing in it) the page stays as it is.
+// the standard ones. Once the admin's list has taken over ("managed"), it decides everything: the
+// welcome slide is changed, moved or left out as it says, and so are the cards. Without slides.php
+// (or with nothing in it) the page stays as it is.
 (function () {
   var hero = document.querySelector("[data-hero-slider]");
   var feat = document.querySelector("[data-feature-slider]");
@@ -1214,12 +1298,53 @@ var SITE = {
     return slide;
   }
 
-  function startHero(list, fit) {
+  function same(a, b) { return String(a || "").replace(/\s+/g, " ").trim() === String(b || "").replace(/\s+/g, " ").trim(); }
+
+  // The page's own welcome slide with the admin's words, button and link (its exam preview and ticks stay).
+  // Says whether anything differs from the page's own copy.
+  function editWelcome(w, s) {
+    var changed = false;
+    var h1 = w.querySelector("h1");
+    if (h1 && !same(h1.textContent, s.title)) { h1.textContent = s.title; changed = true; }
+    var lead = w.querySelector(".ex-lead");
+    if (lead && !same(lead.textContent, s.body)) { lead.textContent = s.body || ""; lead.hidden = !s.body; changed = true; }
+    var btn = w.querySelector(".ex-btn-sun"), link = safeLink(s.link);
+    if (btn) {
+      var text = (s.button || "Open") + " →";
+      if (!link) { btn.hidden = true; changed = true; }
+      else if (btn.getAttribute("href") !== link || !same(btn.textContent, text)) {
+        btn.setAttribute("href", link);
+        btn.textContent = text;
+        if (/^https:/i.test(link)) { btn.target = "_blank"; btn.rel = "noopener"; }
+        changed = true;
+      }
+    }
+    return changed;
+  }
+
+  // Returns whether the welcome slide is not the page's own any more (index.html then hides the hero for a moment
+  // on the next visit, until this has run, so the old one does not flash first).
+  function startHero(list, fit, managed) {
     var box = hero.querySelector(".ex-slides");
-    if (!box || !list.length) return;
-    list.forEach(function (s) { if (s && s.title) box.appendChild(heroSlide(s, fit === "fill")); });
+    if (!box) return false;
+    list = list.filter(function (s) { return s && s.title; });
+    if (!list.length) return false;                    // nothing (or everything hidden): the page's own welcome slide stays
+    var welcome = box.querySelector(".ex-slide"), own = false;
+    if (managed) {
+      var kept = false;
+      list.forEach(function (s, i) {
+        if (s.std === "welcome" && welcome && !kept && !safeLink(s.image)) {
+          if (editWelcome(welcome, s) || i > 0) own = true;
+          box.appendChild(welcome);                       // where the admin put it
+          kept = true;
+        } else box.appendChild(heroSlide(s, fit === "fill"));
+      });
+      if (welcome && !kept) { welcome.parentNode.removeChild(welcome); own = true; }
+    } else {
+      list.forEach(function (s) { box.appendChild(heroSlide(s, fit === "fill")); });
+    }
     var slides = box.querySelectorAll(".ex-slide");
-    if (slides.length < 2) return;
+    slides.forEach(function (s, j) { s.classList.toggle("is-on", j === 0); });
     if (box.querySelector(".ex-slide-full")) {
       hero.classList.add("has-pics");
       // The hero is one screen under the header: measure the header (it is taller on computers).
@@ -1228,6 +1353,7 @@ var SITE = {
       fitHeight();
       window.addEventListener("resize", fitHeight);
     }
+    if (slides.length < 2) return own;
     var at = 0, timer = null, held = false;
     var ctl = el("div", "ex-wrap ex-slider-ctl");
     var prev = el("button", "ex-arrow", "◀"), next = el("button", "ex-arrow", "▶");
@@ -1279,17 +1405,25 @@ var SITE = {
     });
     go(0);
     play();
+    return own;
   }
 
   var COLORS = ["c-blue", "c-green", "c-sun", "c-org", "c-purple", "c-pink"];
-  function startFeatures(list) {
+  var STD_COLORS = { "card-1": "c-orange c-org", "card-2": "c-green", "card-3": "c-blue", "card-4": "c-purple",
+                     "card-5": "c-pink", "card-6": "c-sun", "card-7": "c-green", "card-8": "c-blue" };   // as in index.html
+  function startFeatures(list, managed) {
     if (!feat) return;
+    list = list.filter(function (f) { return f && f.title; });
+    if (managed && !list.length) {                     // the admin took every card off: no empty features part
+      var sec = feat.closest ? feat.closest("section") : null;
+      if (sec) sec.hidden = true;
+      return;
+    }
     if (list.length) {
       feat.textContent = "";
       list.forEach(function (f, i) {
-        if (!f || !f.title) return;
         var card = el("div", "ex-card");
-        var icon = el("div", "i " + COLORS[i % COLORS.length]);
+        var icon = el("div", "i " + (STD_COLORS[f.std] || COLORS[i % COLORS.length]));
         icon.setAttribute("aria-hidden", "true");
         var img = safeLink(f.image);
         if (img) { var im = el("img"); im.src = img; im.alt = ""; im.loading = "lazy"; icon.appendChild(im); }
@@ -1349,9 +1483,16 @@ var SITE = {
   function run(data) {
     if (done) return;
     done = true;
+    var loaded = !!data;
     data = data || {};
-    if (hero) startHero(Array.isArray(data.hero) ? data.hero : [], data.hero_fit);
-    startFeatures(Array.isArray(data.features) ? data.features : []);
+    var own = false;
+    try {
+      if (hero) own = startHero(Array.isArray(data.hero) ? data.hero : [], data.hero_fit, !!data.managed);
+      startFeatures(Array.isArray(data.features) ? data.features : [], !!data.managed);
+    } finally {
+      document.documentElement.classList.remove("hero-wait");
+      try { if (loaded) localStorage.setItem("sco-hero-own", own ? "1" : "0"); } catch (e) { /* private mode */ }
+    }
   }
   if (!window.fetch) { run(null); return; }
   fetch("slides.php", { credentials: "same-origin", headers: { Accept: "application/json" } })

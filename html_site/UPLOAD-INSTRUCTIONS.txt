@@ -612,15 +612,27 @@ website are copied into the database the first time it is used.
 
 Home page sliders (Admin → Settings → Home page sliders)
 -------------------------------------------------------
+Everything on the two sliders is listed there, in the order of the home
+page, each with its buttons: Edit (words, button, link, picture), ↑ ↓ (move),
+Hide / Show, and Delete. That includes the welcome slide and the 8 standard
+feature cards the website comes with: the first time the page is opened they
+are added to the list, so the home page looks the same until you change them.
+"Put back the standard slides and cards" brings back any you deleted.
 Hero slides: the big slides at the top of the home page. Each has a picture
-(JPG, PNG or WebP up to 5 MB, best 1600 × 900), a category (exam, notice,
-notes, PDF, e-book, video course or other), a title, a few words, a link and
-the text of its button. The welcome slide always comes first. Tick "Slides the
-website adds by itself" to show the newest exam, notice, notes, PDF (question
-bank), e-book and video course too: they change when you add something new.
-Features slider: your own feature cards (an emoji or a small picture, a title
-and a line of text) slide sideways in "Run your whole exam work in one place".
-Without your own cards the 8 standard cards slide. The pictures are kept in
+(JPG, PNG or WebP, best 1600 × 900), a category (exam, notice, notes, PDF,
+e-book, video course or other), a title, a few words, a link and the text of
+its button. Tick "Slides the website adds by itself" to show the newest exam,
+notice, notes, PDF (question bank), e-book and video course too: they change
+when you add something new. They are listed last; "Turn off" stops one, and
+"Edit as my own slide" copies it into a slide you can change (the automatic
+one is then turned off, so it does not show twice).
+Features slider: the feature cards (an emoji or a small picture, a title and a
+line of text) slide sideways in "Run your whole exam work in one place". If
+you delete or hide every card, that part of the home page is not shown.
+Fast uploads: a big photo from a phone or camera is made smaller on your own
+device before it is sent (at most 1600 pixels wide for a slide, 400 for a
+card, and the same for shop and course covers), so a 10 MB photo goes up as a
+few hundred KB in a few seconds. The pictures are kept in
 contact-messages/shop/slides (private), and the slides in the database
 (site_slides). Only the main admin can change the sliders.
 

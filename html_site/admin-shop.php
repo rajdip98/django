@@ -483,7 +483,7 @@ function admin_shop_cover_field($edit, $prefix) {
                 <?php if ($edit && $edit['cover'] !== '' && shop_path('covers', $edit['cover'])): ?>
                 <p><img class="admin-thumb" src="admin.php?view=shop&amp;cover=<?= h($edit['id']) ?>" alt="The cover photo now"> <label class="field-check small"><input type="checkbox" name="cover_remove" value="1"> Remove it</label></p>
                 <?php endif; ?>
-                <input id="<?= $prefix ?>-cover" name="cover" type="file" accept="image/jpeg,image/png,image/webp">
+                <input id="<?= $prefix ?>-cover" name="cover" type="file" accept="image/jpeg,image/png,image/webp" data-shrink="1600">
                 <span class="small muted">JPG, PNG or WebP up to 5 MB, best 1280 × 720 (16:9). Shown in the shop<?= $prefix === 'c' ? ' and before the video plays' : '' ?>.</span></div>
 <?php
     return ob_get_clean();

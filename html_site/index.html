@@ -15,7 +15,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-title" content="Student Cart">
-  <link rel="stylesheet" href="assets/style.css?v=20271218">
+  <link rel="stylesheet" href="assets/style.css?v=20271219">
   <style>
     /* Home page design (this page only). Menu and footer keep the site's own style. */
     .ex { --ink:#0d1033; --ind:#22248f; --ind2:#3b3fd8; --sun:#ffc94d; --org:#ff8a1f; --ok:#14a06a; --bad:#e5484d; --soft:#f4f5ff; --line:#e3e6f2; --mut:#5f6480; }
@@ -230,6 +230,7 @@
     @media (max-width: 1020px) { .ex-hero.has-pics .ex-mock { display:none; } }   /* one column: the welcome slide is one screen too, like the picture slides */
     @media (max-width: 640px) { .ex-slide-cap .ex-btns .ex-btn { width:auto; } }
     .ex-slide:not(.is-on) { opacity:0; visibility:hidden; pointer-events:none; }
+    .hero-wait .ex-hero .ex-slides { visibility:hidden; }   /* the admin changed the welcome slide: wait for the slides (at most 2.5 s) */
     .ex-hero .ex-slide-h { color:#fff; font-size:clamp(2rem, 1rem + 3.4vw, 3.4rem); line-height:1.08; margin:1.1rem 0 1rem; font-weight:800; overflow-wrap:anywhere; }
     .ex-slide-pic { margin:0; border-radius:24px; overflow:hidden; aspect-ratio:16 / 9; background:#ffffff14; border:1px solid #ffffff2e; box-shadow:0 30px 60px #0006; }
     .ex-slide-pic img { width:100%; height:100%; object-fit:cover; display:block; }
@@ -251,6 +252,7 @@
     @media (max-width: 640px) { .ex-carousel > .ex-card { flex-basis:86%; } }
     @media (prefers-reduced-motion: reduce) { .ex-slide, .ex-dots button { transition:none; } .ex-grid.ex-carousel { scroll-behavior:auto; } }
   </style>
+  <script>try{if(localStorage.getItem("sco-hero-own")==="1"){document.documentElement.classList.add("hero-wait");setTimeout(function(){document.documentElement.classList.remove("hero-wait")},2500)}}catch(e){}</script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -547,6 +549,6 @@
     </div>
   </footer>
 
-  <script src="assets/site.js?v=20271218"></script>
+  <script src="assets/site.js?v=20271219"></script>
 </body>
 </html>
