@@ -1,0 +1,15 @@
+{% extends "account/base_entrance.html" %}
+{% block head_title %}Log in{% endblock head_title %}
+{% block content %}
+<h1 class="h3 fw-bold mb-1">Log in</h1>
+<p class="text-muted mb-4">Students, teachers and admins all sign in here.</p>
+<form method="post" action="{% url 'login' %}" novalidate>
+  {% csrf_token %}
+  {% include "accounts/_form_fields.html" %}
+  {{ redirect_field }}
+  <button type="submit" class="btn btn-brand w-100 py-2">Log in</button>
+</form>
+<p class="small mt-2 mb-0"><a href="{% url 'account_reset_password' %}">Forgot your password?</a></p>
+{% include "accounts/_google_button.html" with process="login" css="mt-4" %}
+<p class="text-center mt-4 mb-0 small">New here? <a href="{{ signup_url }}">Create an account</a></p>
+{% endblock content %}

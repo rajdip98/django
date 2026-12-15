@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Not allowed{% endblock %}
+{% block content %}
+<div class="row justify-content-center"><div class="col-md-8 col-lg-6 text-center py-5">
+  <div class="display-1 fw-bold text-brand opacity-50">403</div>
+  <h1 class="h3 fw-bold">You cannot open this page</h1>
+  {% if user.is_authenticated %}
+    <p class="text-muted">Your account ({{ user.get_username }}) does not have permission for this page. If you think it should, ask the site's administrator to give your account access.</p>
+    <div class="d-flex flex-wrap gap-2 justify-content-center">
+      <a href="{% url 'dashboard' %}" class="btn btn-brand">Go to my dashboard</a>
+      {% if user.is_staff %}<a href="{% url 'admin:index' %}" class="btn btn-outline-secondary">Admin home</a>{% endif %}
+    </div>
+  {% else %}
+    <p class="text-muted">Please log in first.</p>
+    <a href="{% url 'account_login' %}?next={{ request.path|urlencode }}" class="btn btn-brand">Log in</a>
+  {% endif %}
+</div></div>
+{% endblock %}

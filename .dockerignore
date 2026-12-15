@@ -1,0 +1,11 @@
+.git
+**/__pycache__
+**/*.pyc
+**/.env
+**/.venv
+**/venv
+.vercel
+app
+exam_portal/db.sqlite3
+exam_portal/media
+exam_portal/staticfiles
