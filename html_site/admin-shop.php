@@ -218,7 +218,7 @@ function admin_shop_post($action, $settings) {
             $anchor = $back === 'courses' ? 'course' : 'item';
             $p = [
                 'id' => $old ? $old['id'] : '', 'kind' => $_POST['kind'] ?? '', 'title' => $_POST['title'] ?? '',
-                'description' => $_POST['description'] ?? '', 'class_level' => $_POST['class_level'] ?? '', 'subject' => $_POST['subject'] ?? '',
+                'description' => $_POST['description'] ?? '', 'class_level' => shop_classes_text($_POST['item_classes'] ?? ''), 'subject' => $_POST['subject'] ?? '',
                 'price_paise' => shop_paise_from($_POST['price'] ?? ''), 'pages' => $_POST['pages'] ?? '',
                 'published' => !empty($_POST['published']), 'sort_order' => (int) ($_POST['sort_order'] ?? 0),
                 'file_path' => $old ? $old['file_path'] : '', 'duration_minutes' => (int) ($_POST['duration_minutes'] ?? 0),
@@ -499,7 +499,7 @@ function admin_courses_render($csrf, $settings) {
     unset($_SESSION['shop_form']);
     $f = function ($k, $default = '') use ($form, $edit) {
         if (array_key_exists($k, $form)) {
-            return (string) $form[$k];
+            return is_array($form[$k]) ? '' : (string) $form[$k];
         }
         if ($edit) {
             return $k === 'price' ? number_format($edit['price_paise'] / 100, $edit['price_paise'] % 100 ? 2 : 0, '.', '') : (string) ($edit[$k] ?? $default);
@@ -542,7 +542,7 @@ function admin_courses_render($csrf, $settings) {
                 $n = count(array_filter($orders, function ($o) use ($c) { return $o['product_id'] === $c['id'] && $o['status'] === 'approved'; }));
                 $path = shop_path('files', $c['file_path']); ?>
               <tr><td><?= $c['cover'] !== '' && shop_path('covers', $c['cover']) ? '<img class="admin-thumb" src="admin.php?view=shop&amp;cover=' . h($c['id']) . '" alt="">' : '<span class="tag">No photo</span>' ?></td>
-                <td><strong><?= h($c['title']) ?></strong><?= $c['subject'] !== '' || $c['class_level'] !== '' ? '<br><span class="small muted">' . h(trim($c['subject'] . ($c['class_level'] !== '' ? ' · Class ' . $c['class_level'] : ''), ' ·')) . '</span>' : '' ?></td>
+                <td><strong><?= h($c['title']) ?></strong><?= $c['subject'] !== '' || $c['class_level'] !== '' ? '<br><span class="small muted">' . h(trim($c['subject'] . ($c['class_level'] !== '' ? ' · ' . shop_classes_label($c['class_level']) : ''), ' ·')) . '</span>' : '' ?></td>
                 <td class="nowrap"><?= h(shop_duration_text($c['duration_minutes'])) ?></td>
                 <td class="nowrap"><?= h(shop_rupees($c['price_paise'])) ?></td>
                 <td><?= $path ? '<a href="admin.php?view=shop&amp;file=' . h($c['id']) . '">' . h($c['file_name']) . '</a><br><span class="small muted">' . h(shop_size_text($c['file_size'])) . (shop_video_type($path) ? '' : ' · ⚠ not MP4/WebM') . '</span>' : '<span class="tag tag-red">No video</span>' ?></td>
@@ -578,8 +578,8 @@ function admin_courses_render($csrf, $settings) {
               </div>
               <div class="field"><label for="c-desc">What the course teaches (optional)</label>
                 <textarea id="c-desc" name="description" rows="4" maxlength="3000" placeholder="Topics, who it is for, what to keep ready…"><?= h($f('description')) ?></textarea></div>
+              <?= admin_shop_class_field($form ? ($form['item_classes'] ?? '') : $f('class_level'), 'c') ?>
               <div class="grid grid-2">
-                <div class="field"><label for="c-class">Class (optional)</label><input type="text" id="c-class" name="class_level" maxlength="40" value="<?= h($f('class_level')) ?>" placeholder="10"></div>
                 <div class="field"><label for="c-subject">Subject (optional)</label><input type="text" id="c-subject" name="subject" maxlength="100" value="<?= h($f('subject')) ?>" placeholder="Mathematics"></div>
                 <div class="field"><label for="c-order">Order in the shop</label><input id="c-order" name="sort_order" type="number" min="-999" max="999" value="<?= h($f('sort_order', '0')) ?>"><span class="small muted">Smaller numbers come first.</span></div>
               </div>
@@ -631,7 +631,7 @@ function admin_shop_render($csrf, $settings, $q, $page) {
     unset($_SESSION['shop_form']);
     $f = function ($k, $default = '') use ($form, $edit) {
         if (array_key_exists($k, $form)) {
-            return (string) $form[$k];
+            return is_array($form[$k]) ? '' : (string) $form[$k];
         }
         if ($edit) {
             return $k === 'price' ? number_format($edit['price_paise'] / 100, $edit['price_paise'] % 100 ? 2 : 0, '.', '') : (string) ($edit[$k] ?? $default);
@@ -775,7 +775,7 @@ function admin_shop_render($csrf, $settings, $q, $page) {
             <?php foreach ($products as $p):
                 $sold = count(array_filter($orders, function ($o) use ($p) { return $o['product_id'] === $p['id'] && $o['status'] === 'approved'; }));
                 $hasFile = (bool) shop_path('files', $p['file_path']); ?>
-              <tr><td><strong><?= h($p['title']) ?></strong><?= $p['subject'] !== '' || $p['class_level'] !== '' ? '<br><span class="small muted">' . h(trim($p['subject'] . ($p['class_level'] !== '' ? ' · Class ' . $p['class_level'] : ''), ' ·')) . '</span>' : '' ?></td>
+              <tr><td><strong><?= h($p['title']) ?></strong><?= $p['subject'] !== '' || $p['class_level'] !== '' ? '<br><span class="small muted">' . h(trim($p['subject'] . ($p['class_level'] !== '' ? ' · ' . shop_classes_label($p['class_level']) : ''), ' ·')) . '</span>' : '' ?></td>
                 <td><?= h(SHOP_KINDS[$p['kind']]) ?></td><td class="nowrap"><?= h(shop_rupees($p['price_paise'])) ?></td>
                 <td><?= $hasFile ? '<a href="admin.php?view=shop&amp;file=' . h($p['id']) . '">' . h($p['file_name']) . '</a><br><span class="small muted">' . h(shop_size_text($p['file_size'])) . '</span>' : '<span class="tag tag-red">No file</span>' ?></td>
                 <td><?= $sold ?></td>
@@ -810,8 +810,8 @@ function admin_shop_render($csrf, $settings, $q, $page) {
                 <input type="text" id="p-title" name="title" required maxlength="200" value="<?= h($f('title')) ?>" placeholder="Class 10 Science – Complete Notes"></div>
               <div class="field"><label for="p-desc">Description (optional)</label>
                 <textarea id="p-desc" name="description" rows="4" maxlength="3000" placeholder="What is inside: chapters, number of questions, solutions…"><?= h($f('description')) ?></textarea></div>
+              <?= admin_shop_class_field($form ? ($form['item_classes'] ?? '') : $f('class_level'), 'p') ?>
               <div class="grid grid-2">
-                <div class="field"><label for="p-class">Class (optional)</label><input type="text" id="p-class" name="class_level" maxlength="40" value="<?= h($f('class_level')) ?>" placeholder="10"></div>
                 <div class="field"><label for="p-subject">Subject (optional)</label><input type="text" id="p-subject" name="subject" maxlength="100" value="<?= h($f('subject')) ?>" placeholder="Science"></div>
                 <div class="field"><label for="p-pages">Pages (optional)</label><input type="text" id="p-pages" name="pages" maxlength="20" value="<?= h($f('pages')) ?>" placeholder="120"></div>
                 <div class="field"><label for="p-minutes">Running time, minutes (video course only)</label><input type="number" id="p-minutes" name="duration_minutes" min="0" max="<?= SHOP_VIDEO_MINUTES[1] ?>" value="<?= h($f('duration_minutes', '')) ?>" placeholder="90"></div>
@@ -898,4 +898,16 @@ function admin_shop_render($csrf, $settings, $q, $page) {
           </div>
         </div>
 <?php
+}
+
+/* The classes an item is for: a box for each class (none ticked: every class). $value: the saved text or the ticked boxes.
+   (The boxes are item_classes[], a list field: contact-storage.php FORM_LIST_FIELDS.) */
+function admin_shop_class_field($value, $prefix) {
+    $on = shop_item_classes($value);
+    $out = '<fieldset class="field class-ticks"><legend>For which classes? <span class="small muted">(tick none: for every class)</span></legend><div>';
+    for ($c = 1; $c <= 12; $c++) {
+        $out .= '<label><input type="checkbox" name="item_classes[]" value="' . $c . '"' . (in_array($c, $on, true) ? ' checked' : '') . '> ' . $c . '</label>';
+    }
+    return $out . '</div><span class="small muted">Signed-in students see the items of their own class (and those for every class) first; ' .
+           'visitors who have not registered see everything.</span></fieldset>';
 }

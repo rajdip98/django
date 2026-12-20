@@ -235,9 +235,11 @@ function tools_restore_site_values() {
 function tools_save_settings($settings) {
     $keep = [];
     foreach (['to', 'from', 'site_name', 'salt', 'password_sha256', 'password', 'anthropic_key', 'gemini_key', 'gemini_model', 'ai_first', 'ai_speed',
+              'openrouter_key', 'openrouter_model', 'free_service', 'free_key', 'free_model',
+              'custom_service', 'custom_url', 'custom_name', 'custom_key', 'custom_model',
               'cert_org', 'cert_title', 'cert_signer', 'cert_signer_role', 'cert_design', 'cert_auto', 'cert_mail', 'cert_participation', 'cert_ai',
               'site_logo', 'site_logo_name', 'site_logo_cert', 'grade_scale', 'level_marks',
-              'addon_shop', 'addon_library', 'addon_notices', 'addon_parents', 'addon_register', 'addon_wallet', 'addon_gateway', 'addon_phonepe', 'addon_automation',
+              'addon_shop', 'addon_library', 'addon_notices', 'addon_parents', 'addon_register', 'addon_regcode', 'addon_wallet', 'addon_gateway', 'addon_phonepe', 'addon_automation',
               'wallet_min', 'wallet_max', 'wallet_cap', 'wallet_topup',
               'gw_key_id', 'gw_key_secret', 'gw_webhook_secret', 'gw_only', 'gw_mail',
               'pp_client_id', 'pp_client_secret', 'pp_client_version', 'pp_mode', 'pp_hook_user', 'pp_hook_pass',
@@ -254,7 +256,7 @@ function tools_save_settings($settings) {
         }
     }
     $php = "<?php\n// Website settings (private): \"to\" receives the contact and registration emails\n" .
-           "// (several: separate with commas); \"gemini_key\" (Google, free) and/or \"anthropic_key\" (Claude) are the AI keys for PDFs;\n" .
+           "// (several: separate with commas); \"gemini_key\" (Google, free), \"anthropic_key\" (Claude), \"openrouter_key\", \"free_key\", \"custom_key\" are AI keys;\n" .
            "// \"db_...\" is the MySQL database (student2_exam_portal) the website keeps its data in.\n" .
            "// Changed in the website admin, Settings.\n" .
            'return ' . var_export($keep, true) . ";\n";

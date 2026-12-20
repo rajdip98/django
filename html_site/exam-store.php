@@ -47,6 +47,9 @@ if (!defined('GEMINI_UPLOAD_CHUNK')) {
 if (!defined('GEMINI_UPLOAD_SECONDS')) {
     define('GEMINI_UPLOAD_SECONDS', 90);   // then the request ends and the page asks again (hosting time limits)
 }
+if (!defined('OPENROUTER_URL')) {
+    define('OPENROUTER_URL', 'https://openrouter.ai/api/v1');
+}
 
 /* ---------------------------------------------------------------- helpers ---- */
 
@@ -1500,9 +1503,68 @@ function exam_split_options($text) {
     return [$text, []];
 }
 
-/* --------------------------------------- AI (Google Gemini and Claude, either one) ---- */
+/* ------------------- AI (Google Gemini, Claude, OpenRouter, free AI services, any other: one or more) ---- */
 
-const AI_NAMES = ['gemini' => 'Gemini', 'claude' => 'Claude'];
+const AI_NAMES = ['gemini' => 'Gemini', 'claude' => 'Claude', 'openrouter' => 'OpenRouter', 'free' => 'Free AI', 'custom' => 'Other AI'];
+const AI_DEFAULT_ORDER = ['gemini', 'claude', 'openrouter', 'free', 'custom'];
+
+/*
+ * The free AI services (an OpenAI-style API, a free plan with a key): [name, API address, where to get a
+ * key, how its keys start (or '')]. They read text and (some models) pictures, not PDFs.
+ */
+const AI_FREE_SERVICES = [
+    'groq' => ['Groq', 'https://api.groq.com/openai/v1', 'https://console.groq.com/keys', 'gsk_'],
+    'cerebras' => ['Cerebras', 'https://api.cerebras.ai/v1', 'https://cloud.cerebras.ai', 'csk-'],
+    'mistral' => ['Mistral', 'https://api.mistral.ai/v1', 'https://console.mistral.ai/api-keys', ''],
+    'nvidia' => ['NVIDIA', 'https://integrate.api.nvidia.com/v1', 'https://build.nvidia.com', 'nvapi-'],
+    'sambanova' => ['SambaNova', 'https://api.sambanova.ai/v1', 'https://cloud.sambanova.ai/apis', ''],
+];
+
+/* Other AI services with an OpenAI-style API (paid), and 'url' for any other address. */
+const AI_OTHER_SERVICES = [
+    'openai' => ['OpenAI', 'https://api.openai.com/v1', 'https://platform.openai.com/api-keys', 'sk-'],
+    'deepseek' => ['DeepSeek', 'https://api.deepseek.com/v1', 'https://platform.deepseek.com/api_keys', 'sk-'],
+    'xai' => ['xAI (Grok)', 'https://api.x.ai/v1', 'https://console.x.ai', 'xai-'],
+    'together' => ['Together AI', 'https://api.together.xyz/v1', 'https://api.together.ai/settings/api-keys', ''],
+    'url' => ['Another service (its address)', '', '', ''],
+];
+
+/* The name an AI is shown with: "Gemini", "Claude", "OpenRouter", "Groq", "DeepSeek", … */
+function ai_name($p, $settings = null) {
+    $settings = $settings ?? contact_settings();
+    if ($p === 'free') {
+        return AI_FREE_SERVICES[$settings['free_service'] ?? ''][0] ?? AI_NAMES['free'];
+    }
+    if ($p === 'custom') {
+        $service = (string) ($settings['custom_service'] ?? '');
+        if ($service === 'url') {
+            $name = form_one_line($settings['custom_name'] ?? '', 40);
+            return $name !== '' ? $name : (parse_url((string) ($settings['custom_url'] ?? ''), PHP_URL_HOST) ?: AI_NAMES['custom']);
+        }
+        return AI_OTHER_SERVICES[$service][0] ?? AI_NAMES['custom'];
+    }
+    return AI_NAMES[$p] ?? $p;
+}
+
+/* The AI (gemini, claude, …) shown with this name, or ''. */
+function ai_from_name($name, $settings = null) {
+    foreach (array_keys(AI_NAMES) as $p) {
+        if ($name !== '' && ($name === ai_name($p, $settings) || $name === AI_NAMES[$p])) {
+            return $p;
+        }
+    }
+    return '';
+}
+
+/* Can this AI do the job? Only Gemini, Claude and OpenRouter read PDFs. */
+function ai_can($p, $job) {
+    return empty($job['file']) || in_array($p, ['gemini', 'claude', 'openrouter'], true);
+}
+
+/* The AIs with a key that can read PDFs (Read with AI, Add answers with AI). */
+function ai_pdf_ready($settings) {
+    return array_values(array_filter(ai_preference($settings), function ($p) { return ai_can($p, ['file' => true]); }));
+}
 
 const AI_SYSTEM_PROMPT = <<<'TXT'
 You copy questions from a question paper (an exam paper, worksheet or question bank) into an online exam on a school website. Students take timed tests made from the questions, and the website marks the answers automatically.
@@ -1581,25 +1643,31 @@ function ai_answers_schema() {
 }
 
 /*
- * The AI keys: the ones saved in Settings, else the server's default keys (GEMINI_API_KEY and
- * ANTHROPIC_API_KEY, e.g. "SetEnv GEMINI_API_KEY …" in the .htaccess above public_html).
+ * The AI keys: the ones saved in Settings, else the server's default keys (GEMINI_API_KEY,
+ * ANTHROPIC_API_KEY and OPENROUTER_API_KEY, e.g. "SetEnv GEMINI_API_KEY …" in the .htaccess above public_html).
+ * A free AI or other AI key counts only with its service (and address) chosen.
  */
 function ai_keys($settings) {
     $keys = [
         'gemini' => trim((string) ($settings['gemini_key'] ?? '')) ?: trim((string) getenv('GEMINI_API_KEY')),
         'claude' => trim((string) ($settings['anthropic_key'] ?? '')) ?: trim((string) getenv('ANTHROPIC_API_KEY')),
+        'openrouter' => trim((string) ($settings['openrouter_key'] ?? '')) ?: trim((string) getenv('OPENROUTER_API_KEY')),
+        'free' => oai_base('free', $settings) !== '' ? trim((string) ($settings['free_key'] ?? '')) : '',
+        'custom' => oai_base('custom', $settings) !== '' ? trim((string) ($settings['custom_key'] ?? '')) : '',
     ];
     return array_filter($keys, 'strlen');
 }
 
-/* The AIs in the order Settings asks for them (Gemini first unless Claude is chosen), those with a key. */
+/* The AIs in the order Settings asks for them (the one chosen to ask first, then Gemini, Claude, OpenRouter,
+   the free AI and the other AI), those with a key. */
 function ai_preference($settings) {
     $keys = ai_keys($settings);
-    $order = ($settings['ai_first'] ?? '') === 'claude' ? ['claude', 'gemini'] : ['gemini', 'claude'];
+    $first = (string) ($settings['ai_first'] ?? '');
+    $order = isset(AI_NAMES[$first]) ? array_merge([$first], array_diff(AI_DEFAULT_ORDER, [$first])) : AI_DEFAULT_ORDER;
     return array_values(array_filter($order, function ($p) use ($keys) { return isset($keys[$p]); }));
 }
 
-/* The AI asked first: 'gemini', 'claude', or '' (no key). */
+/* The AI asked first: a key of AI_NAMES ('gemini', 'claude', 'openrouter', 'free', 'custom'), or '' (no key). */
 function ai_provider($settings) {
     return ai_preference($settings)[0] ?? '';
 }
@@ -1674,7 +1742,7 @@ function ai_resting($settings) {
         if ((int) ($health[$p]['until'] ?? 0) <= time()) {
             return '';
         }
-        $why[] = AI_NAMES[$p] . ': ' . (string) ($health[$p]['why'] ?? 'resting');
+        $why[] = ai_name($p, $settings) . ': ' . (string) ($health[$p]['why'] ?? 'resting');
     }
     return implode(' · ', $why);
 }
@@ -1694,7 +1762,16 @@ function ai_run($settings, $job) {
     $errors = [];
     $wait = 0;
     foreach (ai_order($settings) as $p) {
-        list($text, $error, $w, $down) = $p === 'gemini' ? gemini_run($keys[$p], $settings, $job) : claude_run($keys[$p], $settings, $job);
+        if (!ai_can($p, $job)) {
+            continue;                                    // a PDF: only Gemini, Claude and OpenRouter read them
+        }
+        if ($p === 'gemini') {
+            list($text, $error, $w, $down) = gemini_run($keys[$p], $settings, $job);
+        } elseif ($p === 'claude') {
+            list($text, $error, $w, $down) = claude_run($keys[$p], $settings, $job);
+        } else {
+            list($text, $error, $w, $down) = oai_run($p, $keys[$p], $settings, $job);
+        }
         if ($down === -1) {
             return [null, $error, 1, '', true];           // the PDF is being sent to Gemini in parts: the next step goes on
         }
@@ -1702,10 +1779,10 @@ function ai_run($settings, $job) {
             list($result, $error) = ($job['check'])($text);
             if ($error === '') {
                 ai_health_set($p, 0);
-                return [$result, '', 0, AI_NAMES[$p], false];
+                return [$result, '', 0, ai_name($p, $settings), false];
             }
         }
-        $errors[] = AI_NAMES[$p] . ': ' . $error;
+        $errors[] = ai_name($p, $settings) . ': ' . $error;
         if ($down > 0) {
             ai_health_set($p, $down, $error);
         }
@@ -1714,7 +1791,9 @@ function ai_run($settings, $job) {
         }
     }
     if (!$errors) {
-        return [null, 'Add a free Google Gemini AI key (or a Claude key) in Settings first.', 0, '', false];
+        return [null, !empty($job['file']) && $keys
+            ? 'Reading a PDF needs a Google Gemini key (free), a Claude key or an OpenRouter key: the free AI services read text only. Add one in Settings → AI.'
+            : 'Add a free Google Gemini AI key (or another AI key) in Settings → AI first.', 0, '', false];
     }
     return [null, implode(' · ', $errors), $wait, '', false];
 }
@@ -2304,4 +2383,305 @@ function claude_run($key, $settings, $job) {
         return [null, 'Claude said: ' . $message, 0, 0];
     }
     return [null, 'Claude could not be used.', 0, 600];
+}
+
+/* ---- AIs with an OpenAI-style API: OpenRouter (one key, hundreds of models, free ones too), the free AI
+        services (Groq, Cerebras, Mistral, NVIDIA, SambaNova) and any other (OpenAI, DeepSeek, xAI, …) ---- */
+
+/* The API address of 'openrouter', 'free' or 'custom' (without the last /), or '' when none is chosen. */
+function oai_base($p, $settings) {
+    if (defined('OAI_URL_OVERRIDE')) {                   // tests: one stand-in server for all of them
+        $real = $p === 'openrouter' || ($p === 'free' && isset(AI_FREE_SERVICES[$settings['free_service'] ?? '']))
+             || ($p === 'custom' && oai_custom_url($settings) !== '');
+        return $real ? OAI_URL_OVERRIDE . '/' . $p : '';
+    }
+    if ($p === 'openrouter') {
+        return OPENROUTER_URL;
+    }
+    if ($p === 'free') {
+        return AI_FREE_SERVICES[$settings['free_service'] ?? ''][1] ?? '';
+    }
+    return $p === 'custom' ? oai_custom_url($settings) : '';
+}
+
+function oai_custom_url($settings) {
+    $service = (string) ($settings['custom_service'] ?? '');
+    if ($service === 'url') {
+        return oai_url_ok((string) ($settings['custom_url'] ?? '')) ? rtrim((string) $settings['custom_url'], '/') : '';
+    }
+    return AI_OTHER_SERVICES[$service][1] ?? '';
+}
+
+/* An address the website may send an AI key to: https://, a real host name, no user name or password in it. */
+function oai_url_ok($url) {
+    $parts = parse_url(trim($url));
+    if (!$parts || strtolower($parts['scheme'] ?? '') !== 'https' || empty($parts['host']) || isset($parts['user']) || isset($parts['pass'])
+        || isset($parts['query']) || isset($parts['fragment']) || strlen($url) > 200) {
+        return false;
+    }
+    $host = strtolower($parts['host']);
+    if ($host === 'localhost' || substr($host, -6) === '.local' || substr($host, -9) === '.internal' || strpos($host, '.') === false) {
+        return false;
+    }
+    if (filter_var(trim($host, '[]'), FILTER_VALIDATE_IP)) {
+        return (bool) filter_var(trim($host, '[]'), FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE);
+    }
+    return true;
+}
+
+function oai_headers($p, $key) {
+    $headers = ['Content-Type: application/json', 'Authorization: Bearer ' . $key];
+    if ($p === 'openrouter') {                           // OpenRouter shows which website asked (optional)
+        list($site) = form_site_host();
+        $name = trim(preg_replace('/[^\x20-\x7e]/', '', (string) (contact_settings()['site_name'] ?? 'Student Cart Online')));
+        $headers[] = 'HTTP-Referer: https://' . $site . '/';
+        $headers[] = 'X-Title: ' . ($name !== '' ? substr($name, 0, 80) : 'Student Cart Online');
+    }
+    return $headers;
+}
+
+/* The error message in an OpenAI-style answer. */
+function oai_error_text($data, $raw, $status) {
+    $e = is_array($data) ? ($data['error'] ?? $data['message'] ?? $data['detail'] ?? null) : null;
+    if (is_array($e)) {
+        $text = (string) ($e['message'] ?? json_encode($e));
+        $meta = $e['metadata']['raw'] ?? '';
+        if (is_string($meta) && $meta !== '' && strlen($text) < 60) {
+            $text .= ' (' . $meta . ')';                 // OpenRouter: the model provider's own words
+        }
+    } else {
+        $text = is_string($e) ? $e : trim(strip_tags(substr((string) $raw, 0, 300)));
+    }
+    return text_cut($text !== '' ? $text : 'error ' . $status, 400);
+}
+
+/* Words in a model's id that mean it does not chat (speech, pictures, search vectors, safety filters). */
+const OAI_NOT_CHAT = '/whisper|tts|embed|guard|moderation|rerank|transcri|speech|audio|dall-e|image-gen|imagen|playai|orpheus|ocr|lyria|veo|sora|safety/i';
+
+/* Models tried first when the admin chose none: big, good at following instructions and at JSON. */
+const OAI_GOOD_MODELS = ['gpt-oss-120b', 'llama-3\.3-70b', 'llama-4-maverick', 'qwen-?3-235b', 'deepseek-(?:v3|chat)', 'mistral-large',
+                         'mistral-medium', 'gpt-5-mini', 'gpt-4\.1-mini', 'gpt-4o-mini', 'grok-[34]', 'llama-4-scout', 'qwen-?3-32b',
+                         'mistral-small', 'gemma-3-27b', 'gpt-oss-20b', 'llama-3\.1-8b'];
+
+/* The file that keeps an AI's model list (a day, then it is read again). */
+function oai_models_file($p) {
+    $dir = contact_storage_dir();
+    return $dir ? "$dir/ai-models-$p.json" : null;
+}
+
+/*
+ * The AI's models: [['id', 'name', 'free' (costs nothing), 'vision' (reads pictures), 'file' (reads PDFs itself),
+ * 'json' (takes a JSON schema), 'ctx' (how much text it takes)], …], best first. Asked once a day (or $refresh).
+ * Returns [models, error].
+ */
+function oai_models($p, $settings, $refresh = false) {
+    $keys = ai_keys($settings);
+    $base = oai_base($p, $settings);
+    if (!isset($keys[$p]) || $base === '') {
+        return [[], ''];
+    }
+    $file = oai_models_file($p);
+    $stamp = hash('sha256', $base . '|' . $keys[$p]);
+    $saved = $file && is_file($file) ? json_decode((string) @file_get_contents($file), true) : null;
+    $old = is_array($saved) && ($saved['stamp'] ?? '') === $stamp ? (array) ($saved['models'] ?? []) : [];
+    if (!$refresh && $old && (int) ($saved['at'] ?? 0) > time() - 86400) {
+        return [$old, ''];
+    }
+    if (!function_exists('curl_init')) {
+        return [$old, 'This server’s PHP has no curl.'];
+    }
+    list($status, $data, $raw, , $curlError) = ai_http('GET', $base . '/models', oai_headers($p, $keys[$p]), null, 30);
+    if ($status !== 200 || !is_array($data['data'] ?? null)) {
+        return [$old, $curlError !== '' ? 'Could not reach ' . ai_name($p, $settings) . ' (' . $curlError . ').' : oai_error_text($data, $raw, $status)];
+    }
+    $models = [];
+    foreach ($data['data'] as $m) {
+        $id = is_array($m) ? (string) ($m['id'] ?? '') : '';
+        if ($id === '' || strlen($id) > 150 || !preg_match('#^[\w.:/@+\-]+$#', $id) || preg_match(OAI_NOT_CHAT, $id) || ($m['active'] ?? true) === false
+            || (isset($m['capabilities']['completion_chat']) && !$m['capabilities']['completion_chat'])
+            || (isset($m['architecture']['output_modalities']) && !in_array('text', (array) $m['architecture']['output_modalities'], true))) {
+            continue;
+        }
+        $inputs = (array) ($m['architecture']['input_modalities'] ?? []);
+        $price = $m['pricing'] ?? null;
+        $params = (array) ($m['supported_parameters'] ?? []);
+        $models[] = [
+            'id' => $id,
+            'name' => form_one_line(is_string($m['name'] ?? null) ? $m['name'] : $id, 120),
+            'free' => $p === 'free' || (is_array($price) ? (float) ($price['prompt'] ?? 1) == 0 && (float) ($price['completion'] ?? 1) == 0 : substr($id, -5) === ':free'),
+            'vision' => in_array('image', $inputs, true) || !empty($m['capabilities']['vision']) ||
+                        (!$inputs && (bool) preg_match('/vision|-vl\b|vl-|4o|gpt-4\.1|gpt-5|maverick|scout|pixtral|gemma-3|llama-4|grok-4/i', $id)),
+            'file' => in_array('file', $inputs, true),
+            'json' => $params ? (in_array('structured_outputs', $params, true) || in_array('response_format', $params, true)) : true,
+            'ctx' => (int) ($m['context_length'] ?? $m['context_window'] ?? $m['max_context_length'] ?? 0),
+        ];
+    }
+    usort($models, 'oai_model_cmp');
+    if ($file && $models) {
+        @file_put_contents($file, json_encode(['stamp' => $stamp, 'at' => time(), 'models' => $models]), LOCK_EX);
+        @chmod($file, 0600);
+    }
+    return [$models, $models ? '' : 'The list of models was empty.'];
+}
+
+/* Best first: free ones, then the known good ones, then those that take a JSON schema, then the biggest. */
+function oai_model_cmp($a, $b) {
+    $rank = function ($m) {
+        foreach (OAI_GOOD_MODELS as $i => $re) {
+            if (preg_match('/' . $re . '/i', $m['id'])) {
+                return $i;
+            }
+        }
+        return 99;
+    };
+    return [!$a['free'], $rank($a), !$a['json'], -$a['ctx'], $a['id']] <=> [!$b['free'], $rank($b), !$b['json'], -$b['ctx'], $b['id']];
+}
+
+/*
+ * The models to try for a job, in turn: the one the admin chose, else the best few that suit the job
+ * (pictures: models that read pictures; OpenRouter: only free models, so nothing is paid by surprise).
+ */
+function oai_models_for($p, $settings, $job) {
+    $chosen = trim((string) ($settings[$p . '_model'] ?? ''));
+    if ($chosen !== '') {
+        return [$chosen];
+    }
+    list($models) = oai_models($p, $settings);
+    $list = array_values(array_filter($models, function ($m) use ($p, $job) {
+        return ($p !== 'openrouter' || $m['free']) && (empty($job['image']) || $m['vision']);
+    }));
+    return array_slice(array_column($list, 'id'), 0, 4);
+}
+
+/* One job (see ai_run) with an OpenAI-style AI. Returns [text, error, seconds to wait, seconds to rest it for]. */
+function oai_run($p, $key, $settings, $job) {
+    $name = ai_name($p, $settings);
+    $base = oai_base($p, $settings);
+    $models = oai_models_for($p, $settings, $job);
+    if (!$models) {
+        list(, $why) = oai_models($p, $settings);
+        if ($why !== '' && preg_match('/\bkey\b|auth|401|403|unauthori[sz]ed|invalid/i', $why)) {
+            return [null, "$name did not accept the AI key ($why). Check the key in Settings → AI.", 0, 3600];
+        }
+        if (!empty($job['image'])) {
+            return [null, "No $name model that reads pictures was found. Choose one in Settings → AI.", 0, 0];
+        }
+        return [null, ($p === 'openrouter' ? 'No free OpenRouter model is available just now' : "No $name model could be found") .
+                      ($why !== '' ? " ($why)" : '') . '. Choose a model in Settings → AI.', 0, 600];
+    }
+    $user = [['type' => 'text', 'text' => $job['prompt']]];
+    if (!empty($job['image'])) {
+        array_unshift($user, ['type' => 'image_url', 'image_url' => ['url' => 'data:' . $job['image']['mime'] . ';base64,' .
+                                                                    base64_encode(file_get_contents($job['image']['path']))]]);
+    }
+    $plugins = null;
+    if (!empty($job['file'])) {                          // only OpenRouter (ai_can): it reads the PDF, or turns it into text
+        if ((int) @filesize($job['file']) > 30 * 1024 * 1024) {
+            return [null, "This PDF is too big for $name (up to 30 MB).", 0, 0];
+        }
+        array_unshift($user, ['type' => 'file', 'file' => ['filename' => 'paper.pdf',
+                              'file_data' => 'data:application/pdf;base64,' . base64_encode(file_get_contents($job['file']))]]);
+        $plugins = [['id' => 'file-parser', 'pdf' => ['engine' => 'pdf-text']]];   // the free way (a scanned PDF needs Gemini or Claude)
+    }
+    $ways = [                                            // how to ask for JSON: the schema, any JSON, or only in words
+        ['type' => 'json_schema', 'json_schema' => ['name' => 'answer', 'strict' => true, 'schema' => $job['schema']]],
+        ['type' => 'json_object'],
+        null,
+    ];
+    $way = 0;
+    $maxTokens = (int) ($job['max_tokens'] ?? 8000);
+    $lastError = '';
+    $wait = 0;
+    for ($round = 0; $round < 12 && $models; $round++) {
+        $model = $models[0];
+        $system = $job['system'] . ($way > 0 ? "\n\nAnswer with JSON only (no other words), in this form: " .
+                                               json_encode($job['example'], JSON_UNESCAPED_UNICODE) : '');
+        $body = ['model' => $model, 'temperature' => (float) ($job['temperature'] ?? 0.2),
+                 'messages' => [['role' => 'system', 'content' => $system], ['role' => 'user', 'content' => count($user) === 1 ? $job['prompt'] : $user]]];
+        if ($maxTokens > 0) {
+            $body['max_tokens'] = $maxTokens;
+        }
+        if ($ways[$way] !== null) {
+            $body['response_format'] = $ways[$way];
+        }
+        if ($plugins) {
+            $body['plugins'] = $plugins;
+        }
+        list($status, $data, $raw, $headers, $curlError) = ai_http('POST', $base . '/chat/completions', oai_headers($p, $key),
+                                                                   json_encode($body), $job['timeout'] ?? 280);
+        if ($curlError !== '') {
+            return [null, "Could not reach $name ($curlError).", 0, 120];
+        }
+        $message = oai_error_text($data, $raw, $status);
+        if ($status === 200 && isset($data['choices'][0])) {
+            $choice = $data['choices'][0];
+            $content = $choice['message']['content'] ?? '';
+            if (is_array($content)) {                    // some send the answer in parts
+                $content = implode('', array_map(function ($c) { return is_array($c) ? (string) ($c['text'] ?? '') : (string) $c; }, $content));
+            }
+            $content = trim((string) $content);
+            if (($choice['finish_reason'] ?? '') === 'length' && ai_json($content) === null) {
+                return [null, "$name’s answer was cut off. Try a smaller PDF (fewer pages) or another model.", 0, 0];
+            }
+            if ($content !== '') {
+                return [$content, '', 0, 0];
+            }
+            $lastError = !empty($choice['message']['refusal']) ? 'the model declined' : 'the model gave an empty answer';
+            array_shift($models);                        // try the next model
+            continue;
+        }
+        if ($status === 200) {
+            $lastError = $message;                       // OpenRouter can answer 200 with an error inside
+            array_shift($models);
+            continue;
+        }
+        if ($status === 401 || ($status === 403 && preg_match('/\bkey\b|auth|permission|forbidden/i', $message))) {
+            return [null, "$name did not accept the AI key ($message). Check the key in Settings → AI.", 0, 3600];
+        }
+        if ($status === 400 && $way < 2 && preg_match('/response_format|json_schema|json_object|structured|schema|strict/i', $message)) {
+            $way++;                                      // this model does not take that way of asking for JSON
+            continue;
+        }
+        if ($status === 400 && $maxTokens > 0 && preg_match('/max_tokens|max_completion_tokens|maximum.*tokens/i', $message)) {
+            $maxTokens = 0;                              // let the model use its own limit
+            continue;
+        }
+        if ($status === 429 && preg_match('/free-models-per-day|per.?day|daily/i', $message)) {
+            return [null, "The free $name limit for today is used up (it starts again tomorrow).", 0, 3600];
+        }
+        if ($status === 402 || ($status !== 429 && preg_match('/insufficient.?(?:balance|quota|funds|credits)|no credits|billing/i', $message))) {
+            return [null, "The $name account has no credit left ($message).", 0, 3600];
+        }
+        if ($status === 404 || $status === 413 || $status === 429 || $status >= 500 ||
+            ($status === 400 && preg_match('/model|not (found|supported|available)|decommission|image|vision|context|too long|too large/i', $message))) {
+            // This model is gone, busy, too small for the text or does not read pictures: try the next one.
+            $lastError = $message;
+            if ($status === 429 || $status >= 500) {
+                $w = max(5, min(120, (int) ($headers['retry-after'] ?? 20)));
+                $wait = $wait ? min($wait, $w) : $w;
+            }
+            array_shift($models);
+            continue;
+        }
+        return [null, "$name said: $message", 0, 0];
+    }
+    if ($wait > 0) {
+        return [null, "$name is busy at the moment ($lastError): waiting a moment, then going on.", $wait, $wait];
+    }
+    return [null, "No $name model could do this" . ($lastError !== '' ? " ($lastError)" : '') . '. Choose another model in Settings → AI.', 0,
+            !empty($job['image']) ? 0 : 300];
+}
+
+/* Checks a new key (OpenRouter: its key page; the others: their model list). Returns '' or what is wrong. */
+function oai_key_check($p, $settings) {
+    $keys = ai_keys($settings);
+    $base = oai_base($p, $settings);
+    if (!isset($keys[$p]) || $base === '' || !function_exists('curl_init')) {
+        return '';
+    }
+    list($status, $data, $raw, , $curlError) = ai_http('GET', $base . ($p === 'openrouter' ? '/key' : '/models'), oai_headers($p, $keys[$p]), null, 25);
+    if ($curlError !== '') {
+        return 'Could not reach ' . ai_name($p, $settings) . " to check the key ($curlError).";
+    }
+    return in_array($status, [401, 403], true) ? ai_name($p, $settings) . ' did not accept the key: ' . oai_error_text($data, $raw, $status) : '';
 }

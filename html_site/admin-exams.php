@@ -235,8 +235,8 @@ function admin_ai_import($settings) {
     if (!$exam) {
         admin_json(404, ['ok' => false, 'message' => 'This exam no longer exists.']);
     }
-    if (ai_provider($settings) === '') {
-        admin_json(400, ['ok' => false, 'message' => 'Add your free Gemini AI key in Settings first, or use “Read the questions (no AI)”.']);
+    if (!ai_pdf_ready($settings)) {
+        admin_json(400, ['ok' => false, 'message' => 'Reading a PDF needs a Google Gemini key (free), a Claude key or an OpenRouter key: add one in Settings → AI, or use “Read the questions (no AI)”.']);
     }
     list($file, $upload) = admin_pdf_upload();
     $later = !empty($_POST['answers_later']);
@@ -273,8 +273,8 @@ function admin_ai_answers($settings) {
     if (!$exam['questions']) {
         admin_json(400, ['ok' => false, 'message' => 'Add the questions first (box 1), then their answers.']);
     }
-    if (ai_provider($settings) === '') {
-        admin_json(400, ['ok' => false, 'message' => 'Add your free Gemini AI key in Settings first, or use “Read the answers (no AI)”.']);
+    if (!ai_pdf_ready($settings)) {
+        admin_json(400, ['ok' => false, 'message' => 'Reading a PDF needs a Google Gemini key (free), a Claude key or an OpenRouter key: add one in Settings → AI, or use “Read the answers (no AI)”.']);
     }
     list($file, $upload) = admin_pdf_upload();
     $from = max(0, (int) ($_POST['from'] ?? 0));
@@ -502,13 +502,18 @@ function admin_exams_post($action, $settings) {
         case 'save_ai':
             $provider = (string) ($_POST['provider'] ?? 'gemini');
             if ($provider === 'prefs') {
-                $settings['ai_first'] = ($_POST['ai_first'] ?? '') === 'claude' ? 'claude' : 'gemini';
+                $first = (string) ($_POST['ai_first'] ?? '');
+                $settings['ai_first'] = isset(AI_NAMES[$first]) ? $first : 'gemini';
                 $settings['ai_speed'] = in_array($_POST['ai_speed'] ?? '', ['fastest', 'careful'], true) ? $_POST['ai_speed'] : 'fast';
-                admin_flash(tools_save_settings($settings) ? 'Saved. ' . (count(ai_keys($settings)) === 2
-                    ? AI_NAMES[ai_provider($settings)] . ' is asked first; if it does not work, the other AI takes over.'
-                    : 'Add both keys to have one AI take over when the other one does not work.')
+                $order = array_map(function ($p) use ($settings) { return ai_name($p, $settings); }, ai_preference($settings));
+                admin_flash(tools_save_settings($settings) ? 'Saved. ' . (count($order) >= 2
+                    ? $order[0] . ' is asked first; if it does not work, ' . implode(', then ', array_slice($order, 1)) . ' takes over.'
+                    : 'Add two or more keys to have another AI take over when one does not work.')
                     : 'contact-settings.php could not be saved: check its permissions in cPanel → File Manager.');
                 admin_redirect(['view' => 'settings', '#' => 'ai']);
+            }
+            if (in_array($provider, ['openrouter', 'free', 'custom'], true)) {
+                admin_ai_save_oai($settings, $provider);
             }
             $field = $provider === 'claude' ? 'anthropic_key' : 'gemini_key';
             $key = trim((string) ($_POST[$field] ?? ''));
@@ -536,11 +541,19 @@ function admin_exams_post($action, $settings) {
                 }
                 $settings['gemini_model'] = $model;
             }
-            $order = array_map(function ($p) { return AI_NAMES[$p]; }, ai_preference($settings));
+            $order = array_map(function ($p) use ($settings) { return ai_name($p, $settings); }, ai_preference($settings));
             admin_flash(tools_save_settings($settings) ? (!empty($_POST['remove']) ? 'The ' . ($field === 'gemini_key' ? 'Gemini' : 'Claude') . ' key was removed.' : 'Saved.') .
-                        ($order ? ' The AI reads with ' . implode(', and if that does not work with ', $order) . '.' : '')
+                        ($order ? ' The AI works with ' . implode(', and if that does not work with ', $order) . '.' : '')
                         : 'contact-settings.php could not be saved: check its permissions in cPanel → File Manager.');
             admin_redirect(['view' => 'settings', '#' => 'ai']);
+        case 'ai_models':                                // "Read the list of models again"
+            $p = (string) ($_POST['provider'] ?? '');
+            if (in_array($p, ['openrouter', 'free', 'custom'], true)) {
+                list($models, $why) = oai_models($p, $settings, true);
+                admin_flash($why !== '' ? 'The list of models could not be read: ' . $why
+                    : count($models) . ' ' . ai_name($p, $settings) . ' models' . admin_ai_free_count($p, $models) . ' are in the list.');
+            }
+            admin_redirect(['view' => 'settings', '#' => 'ai-' . $p]);
     }
     return false;
 }
@@ -698,7 +711,7 @@ function admin_questions_print($id, $settings) {
     </section>
   <?php endforeach; ?>
   </main>
-  <script src="assets/site.js?v=20271219"></script>
+  <script src="assets/site.js?v=20271220"></script>
 </body>
 </html>
 <?php
@@ -903,7 +916,7 @@ function admin_exams_render($view, $csrf, $settings, $q, $page) {
         <p><a href="admin.php?view=exams">← All exams</a></p>
         <div class="card"><h2>New exam</h2><?php admin_exam_settings_form($csrf, $exam); ?></div>
         <?php return; endif;
-        $hasKey = ai_provider($settings) !== '';
+        $hasKey = (bool) ai_pdf_ready($settings);
         $missing = exam_missing_answers($exam);
         $results = count(array_filter(results_all(), function ($r) use ($id) { return (int) $r['Exam ID'] === $id; }));
         ?>
@@ -970,7 +983,7 @@ function admin_exams_render($view, $csrf, $settings, $q, $page) {
                   <?php if ($hasKey): ?><button class="btn btn-primary" type="submit" data-mode="ai">✨ Read with AI</button><?php endif; ?>
                   <button class="btn <?= $hasKey ? 'btn-ghost' : 'btn-primary' ?>" type="<?= $hasKey ? 'button' : 'submit' ?>" data-mode="text">Read the questions (no AI)</button>
                 </p>
-                <?php if (!$hasKey): ?><p class="small muted">To read with AI, add a free Google Gemini AI key in <a href="admin.php?view=settings#ai">Settings</a>.</p><?php endif; ?>
+                <?php if (!$hasKey): ?><p class="small muted">To read with AI, add a free Google Gemini AI key (or a Claude or OpenRouter key) in <a href="admin.php?view=settings#ai">Settings → AI</a>.</p><?php endif; ?>
               </form>
               <p class="notice notice-info admin-progress" data-import-status role="status" hidden style="margin:12px 0 0"></p>
               <p class="small muted" style="margin:12px 0 0">Without the tick, the AI takes the answers from the paper, or works
@@ -1165,5 +1178,168 @@ Answer: 100"></textarea></div>
         </table></div>
         <?php endif; ?>
         <?= admin_pages(count($rows), $page, ['view' => 'results', 'exam' => $examId ?: '', 'q' => $q]) ?>
+<?php
+}
+
+/* " (12 free)" for OpenRouter's model list, else ''. */
+function admin_ai_free_count($p, $models) {
+    if ($p !== 'openrouter') {
+        return '';
+    }
+    return ' (' . count(array_filter($models, function ($m) { return $m['free']; })) . ' free)';
+}
+
+/* Saves (or removes) the OpenRouter, free AI or other AI key, service, address and model. Redirects. */
+function admin_ai_save_oai($settings, $p) {
+    $back = ['view' => 'settings', '#' => 'ai-' . $p];
+    $fields = ['openrouter' => ['openrouter_key', 'openrouter_model'], 'free' => ['free_key', 'free_model', 'free_service'],
+               'custom' => ['custom_key', 'custom_model', 'custom_service', 'custom_url', 'custom_name']][$p];
+    if (!empty($_POST['remove'])) {
+        $name = ai_name($p, $settings);
+        foreach ($fields as $f) {
+            unset($settings[$f]);
+        }
+        $file = oai_models_file($p);
+        if ($file && is_file($file)) {
+            @unlink($file);
+        }
+        ai_health_set($p, 0);
+        admin_flash(tools_save_settings($settings) ? "The $name key was removed." : 'contact-settings.php could not be saved: check its permissions in cPanel → File Manager.');
+        admin_redirect($back);
+    }
+    $before = ai_keys($settings)[$p] ?? '';
+    $beforeBase = oai_base($p, $settings);
+    if ($p === 'free') {
+        $service = (string) ($_POST['free_service'] ?? '');
+        if (!isset(AI_FREE_SERVICES[$service])) {
+            admin_flash('Choose the free AI service the key is from.');
+            admin_redirect($back);
+        }
+        $settings['free_service'] = $service;
+    } elseif ($p === 'custom') {
+        $service = (string) ($_POST['custom_service'] ?? '');
+        if (!isset(AI_OTHER_SERVICES[$service])) {
+            admin_flash('Choose the AI service the key is from.');
+            admin_redirect($back);
+        }
+        $settings['custom_service'] = $service;
+        $url = trim((string) ($_POST['custom_url'] ?? ''));
+        if ($service === 'url') {
+            if (!oai_url_ok($url)) {
+                admin_flash('Type the service’s API address, starting with https:// (for example https://api.example.com/v1).');
+                admin_redirect($back);
+            }
+            $settings['custom_url'] = rtrim($url, '/');
+            $settings['custom_name'] = form_one_line($_POST['custom_name'] ?? '', 40);
+        } else {
+            unset($settings['custom_url'], $settings['custom_name']);
+        }
+    }
+    $key = trim((string) ($_POST[$p . '_key'] ?? ''));
+    if ($key !== '') {
+        if (!preg_match('/^[A-Za-z0-9_\-.:]{16,400}$/', $key)) {
+            admin_flash('That does not look like an AI key: copy the whole key (letters, digits and - _ . only).');
+            admin_redirect($back);
+        }
+        $settings[$p . '_key'] = $key;
+    } elseif (trim((string) ($settings[$p . '_key'] ?? '')) === '' && !($p === 'openrouter' && getenv('OPENROUTER_API_KEY'))) {
+        admin_flash('Paste the API key first.');
+        admin_redirect($back);
+    }
+    $model = trim((string) ($_POST[$p . '_model'] ?? ''));
+    if ($model !== '' && !preg_match('#^[\w.:/@+\-]{1,150}$#', $model)) {
+        admin_flash('That model name has letters a model name cannot have.');
+        admin_redirect($back);
+    }
+    if (($settings[$p . '_key'] ?? '') !== $before || oai_base($p, $settings) !== $beforeBase) {
+        $model = $model !== '' && oai_base($p, $settings) === $beforeBase ? $model : '';   // another service: its own models
+    }
+    $settings[$p . '_model'] = $model;
+    if (!tools_save_settings($settings)) {
+        admin_flash('contact-settings.php could not be saved: check its permissions in cPanel → File Manager.');
+        admin_redirect($back);
+    }
+    ai_health_set($p, 0);                                // a new key or model: try it again at once
+    $name = ai_name($p, $settings);
+    $why = oai_key_check($p, $settings);
+    if ($why !== '') {
+        admin_flash("Saved, but: $why. Check that you copied the whole key" . ($p !== 'openrouter' ? ' and chose the right service' : '') . '.');
+        admin_redirect($back);
+    }
+    list($models, $listWhy) = oai_models($p, $settings, true);
+    $order = array_map(function ($q) use ($settings) { return ai_name($q, $settings); }, ai_preference($settings));
+    admin_flash("Saved. $name: " . ($models ? count($models) . ' models' . admin_ai_free_count($p, $models) . ' found' . ($model !== '' ? ", $model is used" : ', the best one is chosen by itself') . '.'
+                                             : 'its list of models could not be read' . ($listWhy !== '' ? " ($listWhy)" : '') . '; type a model name if it needs one.') .
+                ' The AIs are asked in this order: ' . implode(', ', $order) . '.' .
+                ($p !== 'openrouter' ? " $name reads text and (with a model that reads pictures) payment screenshots; PDFs are read by Gemini, Claude or OpenRouter." : ''));
+    admin_redirect($back);
+}
+
+/* One box of Settings → AI for OpenRouter, a free AI service or another AI service: key, service, model (all its models). */
+function admin_ai_oai_box($csrf, $settings, $p) {
+    $saved = trim((string) ($settings[$p . '_key'] ?? ''));
+    $has = isset(ai_keys($settings)[$p]);
+    list($models) = $has ? oai_models($p, $settings) : [[], ''];
+    $chosen = trim((string) ($settings[$p . '_model'] ?? ''));
+    $titles = ['openrouter' => 'OpenRouter (many models, free ones too)', 'free' => 'Free AI services', 'custom' => 'Other AI service'];
+    ?>
+                <form method="post" action="admin.php" class="ai-key-box" id="ai-<?= h($p) ?>">
+                  <h3><?= h($titles[$p]) ?></h3>
+                  <input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="provider" value="<?= h($p) ?>">
+                  <input type="hidden" name="action" value="save_ai"><?php /* first: the button pressed (sent after it) wins */ ?>
+                  <?php if ($p === 'openrouter'): ?>
+                  <p class="small muted">One key for hundreds of AI models (GPT, Llama, DeepSeek, Qwen, Mistral, Gemini, Claude, …). Free key:
+                    sign in at <a href="https://openrouter.ai/keys" rel="noopener" target="_blank">openrouter.ai/keys</a> → “Create key”. Models
+                    marked “free” cost nothing (a daily limit applies); others use the credit you add there. Reads PDFs with text (scanned
+                    papers: use Gemini or Claude).</p>
+                  <?php elseif ($p === 'free'): $service = (string) ($settings['free_service'] ?? ''); ?>
+                  <p class="small muted">Fast AI services with a free plan. Get a free key from the one you choose:
+                    <?php $links = []; foreach (AI_FREE_SERVICES as $k => $sv) { $links[] = '<a href="' . h($sv[2]) . '" rel="noopener" target="_blank">' . h($sv[0]) . '</a>'; } echo implode(', ', $links); ?>.
+                    They read text and (some models) payment screenshots, not PDFs.</p>
+                  <div class="field"><label for="s-<?= h($p) ?>-service">Service</label>
+                    <select id="s-<?= h($p) ?>-service" name="free_service" required>
+                      <option value="">— choose —</option>
+                      <?php foreach (AI_FREE_SERVICES as $k => $sv): ?><option value="<?= h($k) ?>"<?= $service === $k ? ' selected' : '' ?>><?= h($sv[0]) ?></option><?php endforeach; ?>
+                    </select></div>
+                  <?php else: $service = (string) ($settings['custom_service'] ?? ''); ?>
+                  <p class="small muted">Any other AI service with an OpenAI-style API: OpenAI, DeepSeek, xAI (Grok), Together AI, or another
+                    one by its API address (it must work like OpenAI’s, with <code>/chat/completions</code> and <code>/models</code>).</p>
+                  <div class="field"><label for="s-<?= h($p) ?>-service">Service</label>
+                    <select id="s-<?= h($p) ?>-service" name="custom_service" required data-ai-url-toggle>
+                      <option value="">— choose —</option>
+                      <?php foreach (AI_OTHER_SERVICES as $k => $sv): ?><option value="<?= h($k) ?>"<?= $service === $k ? ' selected' : '' ?>><?= h($sv[0]) ?></option><?php endforeach; ?>
+                    </select></div>
+                  <div class="grid grid-2" style="gap:0 12px" data-ai-url<?= $service === 'url' ? '' : ' hidden' ?>>
+                    <div class="field"><label for="s-custom-url">API address</label>
+                      <input type="url" id="s-custom-url" name="custom_url" maxlength="200" value="<?= h($settings['custom_url'] ?? '') ?>" placeholder="https://api.example.com/v1"></div>
+                    <div class="field"><label for="s-custom-name">Its name (optional)</label>
+                      <input type="text" id="s-custom-name" name="custom_name" maxlength="40" value="<?= h($settings['custom_name'] ?? '') ?>" placeholder="My AI"></div>
+                  </div>
+                  <?php endif; ?>
+                  <div class="field"><label for="s-<?= h($p) ?>-key"><?= $saved !== '' ? 'New API key (leave empty to keep it)' : 'API key' ?></label>
+                    <input type="password" id="s-<?= h($p) ?>-key" name="<?= h($p) ?>_key" autocomplete="new-password" placeholder="<?= $p === 'openrouter' ? 'sk-or-…' : 'paste the key' ?>"></div>
+                  <div class="field"><label for="s-<?= h($p) ?>-model">Model</label>
+                    <?php if ($models): $free = array_filter($models, function ($m) { return $m['free']; }); $paid = array_filter($models, function ($m) { return !$m['free']; }); ?>
+                    <select id="s-<?= h($p) ?>-model" name="<?= h($p) ?>_model">
+                      <option value="">Chosen by itself (recommended<?= $p === 'openrouter' ? ': the best free models' : '' ?>)</option>
+                      <?php if ($chosen !== '' && !in_array($chosen, array_column($models, 'id'), true)): ?><option value="<?= h($chosen) ?>" selected><?= h($chosen) ?> (not in the list now)</option><?php endif; ?>
+                      <?php foreach ($p === 'openrouter' ? ['Free models' => $free, 'Paid models (use your OpenRouter credit)' => $paid] : ['All models' => $models] as $label => $group): if (!$group) continue; ?>
+                      <optgroup label="<?= h($label) ?> (<?= count($group) ?>)">
+                        <?php foreach ($group as $m): ?><option value="<?= h($m['id']) ?>"<?= $chosen === $m['id'] ? ' selected' : '' ?>><?= h($m['name'] !== $m['id'] ? $m['name'] . ' – ' . $m['id'] : $m['id']) ?><?= $m['vision'] ? ' 🖼' : '' ?></option><?php endforeach; ?>
+                      </optgroup>
+                      <?php endforeach; ?>
+                    </select>
+                    <span class="small muted"><?= count($models) ?> models<?= admin_ai_free_count($p, $models) ?>. 🖼 reads pictures (payment screenshots).
+                      Chosen by itself: the best <?= $p === 'openrouter' ? 'free ' : '' ?>models in turn, so when one is busy the next one answers.</span>
+                    <?php else: ?>
+                    <input type="text" id="s-<?= h($p) ?>-model" name="<?= h($p) ?>_model" maxlength="150" value="<?= h($chosen) ?>" placeholder="empty: chosen by itself">
+                    <span class="small muted"><?= $has ? 'The list of models could not be read just now: press “Read the list of models again”, or type a model’s name.'
+                                                       : 'Save the key: then every model of the service is listed here to choose from.' ?></span>
+                    <?php endif; ?>
+                  </div>
+                  <p class="btn-row"><button class="btn btn-primary" name="action" value="save_ai">Save</button>
+                    <?php if ($has): ?><button class="btn btn-ghost btn-sm" name="action" value="ai_models" formnovalidate>Read the list of models again</button><?php endif; ?>
+                    <?php if ($saved !== ''): ?><button class="btn btn-ghost admin-danger" name="remove" value="1" formnovalidate>Remove key</button><?php endif; ?></p>
+                </form>
 <?php
 }

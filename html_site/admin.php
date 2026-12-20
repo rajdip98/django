@@ -542,7 +542,7 @@ $titles = admin_exam_titles() + admin_extra_titles() + admin_shop_titles() + adm
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-title" content="Student Cart">
-  <link rel="stylesheet" href="assets/style.css?v=20271219">
+  <link rel="stylesheet" href="assets/style.css?v=20271220">
 </head>
 <body class="admin<?= $signedIn ? ' admin-signed-in' : '' ?>">
   <a class="skip-link" href="#main">Skip to content</a>
@@ -697,7 +697,8 @@ $titles = admin_exam_titles() + admin_extra_titles() + admin_shop_titles() + adm
                 <?= trim((string) ($settings['to'] ?? '')) !== '' ? h($settings['to'])
                     : '<span class="tag tag-orange">not set</span> add <code>"to" =&gt; "you@example.com"</code> to <code>contact-settings.php</code>' ?></li>
               <li><strong>Database:</strong> <?= h(db_describe($dbConfig)) ?> · <a href="admin.php?view=settings#database"><?= $dbConfig['driver'] === 'sqlite' ? 'use MySQL' : 'change' ?></a></li>
-              <li><strong>AI for PDFs:</strong> <?= ai_provider($settings) !== '' ? '<span class="tag tag-green">' . implode(' + ', array_map(function ($p) { return $p === 'gemini' ? 'Google Gemini' : 'Claude'; }, ai_preference($settings))) . ' key added</span>'
+              <li><strong>AI:</strong> <?= ai_provider($settings) !== '' ? '<span class="tag tag-green">' . h(implode(' + ', array_map(function ($p) use ($settings) { return ai_name($p, $settings); }, ai_preference($settings)))) . ' key added</span>' .
+                    (ai_pdf_ready($settings) ? '' : ' <span class="small muted">(PDFs need a Gemini, Claude or OpenRouter key)</span>')
                     : '<span class="tag">no key</span> <a href="admin.php?view=settings#ai">add it</a> (optional)' ?></li>
               <li><strong>Download:</strong> <a href="admin.php?download=results">results.csv</a> · <a href="admin.php?download=messages">messages.csv</a> ·
                 <a href="admin.php?download=registrations">registrations.csv</a></li>
@@ -920,30 +921,33 @@ $titles = admin_exam_titles() + admin_extra_titles() + admin_shop_titles() + adm
               </form>
             </div>
             <div class="card" style="margin-top:24px" id="ai">
-              <h2>AI for PDF questions and answers</h2>
+              <h2>AI keys</h2>
               <?php $gemKey = trim((string) ($settings['gemini_key'] ?? '')); $claudeKey = trim((string) ($settings['anthropic_key'] ?? ''));
                     $aiKeys = ai_keys($settings); $aiOrder = ai_preference($settings); $aiHealth = ai_health(); ?>
-              <p class="muted small">Optional. With an AI key, <strong>Read with AI</strong> and <strong>Add answers with AI</strong>
-                (Exams → an exam → Add questions) read any PDF – also scanned papers. Add a <strong>Google Gemini</strong> key (free:
-                sign in at <a href="https://aistudio.google.com/apikey" rel="noopener" target="_blank">aistudio.google.com/apikey</a>
-                with a Google account → “Create API key”), a <strong>Claude</strong> key (paid:
-                <a href="https://console.anthropic.com" rel="noopener" target="_blank">console.anthropic.com</a> → API keys), or both:
-                with both, when the first one fails, is out of credit or busy, the other one reads the PDF at once. Gemini’s free plan
-                allows a few requests a minute and a daily limit (and Google may use what is sent to improve its products: send
-                question papers, not students’ personal data). The keys are kept in the private <code>contact-settings.php</code>.</p>
+              <p class="muted small">Optional. With an AI key the website reads question papers (<strong>Read with AI</strong> and
+                <strong>Add answers with AI</strong>), answers contact messages and the website chat, checks payment screenshots and writes
+                certificates and feedback. Add one key or several: when the first AI fails, is out of credit or busy, the next one takes
+                over at once. <strong>Google Gemini</strong> is free and reads every PDF, also scanned papers. <strong>OpenRouter</strong>
+                is one key for hundreds of models (many free). The <strong>free AI services</strong> (Groq, Cerebras, Mistral, NVIDIA,
+                SambaNova) are fast and free, but read text only: PDFs are read by Gemini, Claude or OpenRouter. Free plans allow a few
+                requests a minute and a daily limit, and may use what is sent to improve their products: send question papers, not
+                students’ personal data. The keys are kept in the private <code>contact-settings.php</code>.</p>
               <p>
-                <?php foreach (['gemini' => $gemKey, 'claude' => $claudeKey] as $p => $saved): if (!isset($aiKeys[$p])) continue;
+                <?php foreach (array_keys(AI_NAMES) as $p): if (!isset($aiKeys[$p])) continue;
+                      $saved = trim((string) ($settings[['gemini' => 'gemini_key', 'claude' => 'anthropic_key'][$p] ?? $p . '_key'] ?? ''));
                       $rest = (int) ($aiHealth[$p]['until'] ?? 0) - time(); ?>
-                  <span class="tag tag-green"><?= AI_NAMES[$p] ?> key added</span> <code>…<?= h(substr($aiKeys[$p], -4)) ?></code><?= $saved === '' ? ' <span class="small muted">(the server’s default key)</span>' : '' ?>
+                  <span class="tag tag-green"><?= h(ai_name($p, $settings)) ?> key added</span> <code>…<?= h(substr($aiKeys[$p], -4)) ?></code><?= $saved === '' ? ' <span class="small muted">(the server’s default key)</span>' : '' ?>
                   <?php if ($rest > 0): ?><span class="tag tag-red" title="<?= h($aiHealth[$p]['why'] ?? '') ?>">resting <?= max(1, (int) ceil($rest / 60)) ?> min: <?= h(text_cut($aiHealth[$p]['why'] ?? '', 90)) ?></span><?php endif; ?><br>
                 <?php endforeach; ?>
-                <?php if (count($aiOrder) === 2): ?><span class="small muted">Asked first: <strong><?= AI_NAMES[$aiOrder[0]] ?></strong>; if it does not work, <?= AI_NAMES[$aiOrder[1]] ?> takes over.</span>
+                <?php if (count($aiOrder) >= 2): ?><span class="small muted">Asked in this order: <strong><?= h(implode(' → ', array_map(function ($p) use ($settings) { return ai_name($p, $settings); }, $aiOrder))) ?></strong>.</span>
                 <?php elseif (!$aiOrder): ?><span class="small muted">No AI key yet.</span><?php endif; ?>
               </p>
-              <div class="grid grid-2">
-                <form method="post" action="admin.php">
-                  <h3 style="margin-top:0">Google Gemini (free)</h3>
+              <div class="grid grid-2 ai-keys">
+                <form method="post" action="admin.php" class="ai-key-box">
+                  <h3>Google Gemini (free)</h3>
                   <input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="provider" value="gemini">
+                  <p class="small muted">Free key: sign in at <a href="https://aistudio.google.com/apikey" rel="noopener" target="_blank">aistudio.google.com/apikey</a>
+                    with a Google account → “Create API key”. Reads every PDF.</p>
                   <div class="field"><label for="s-gem"><?= $gemKey !== '' ? 'New Gemini API key (leave empty to keep it)' : 'Gemini API key' ?></label>
                     <input type="password" id="s-gem" name="gemini_key" autocomplete="new-password" placeholder="AIza…"></div>
                   <div class="field"><label for="s-gem-model">Gemini model (optional)</label>
@@ -953,23 +957,29 @@ $titles = admin_exam_titles() + admin_extra_titles() + admin_shop_titles() + adm
                     <?php if ($gemKey !== ''): ?><button class="btn btn-ghost admin-danger" name="remove" value="1" formnovalidate>Remove key</button>
                     <input type="hidden" name="action" value="save_ai"><?php endif; ?></p>
                 </form>
-                <form method="post" action="admin.php">
-                  <h3 style="margin-top:0">Claude (paid)</h3>
+                <form method="post" action="admin.php" class="ai-key-box">
+                  <h3>Claude (paid)</h3>
                   <input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="provider" value="claude">
+                  <p class="small muted">Paid key: <a href="https://console.anthropic.com" rel="noopener" target="_blank">console.anthropic.com</a> → API keys. Reads every PDF.</p>
                   <div class="field"><label for="s-claude"><?= $claudeKey !== '' ? 'New Claude API key (leave empty to keep it)' : 'Claude API key' ?></label>
                     <input type="password" id="s-claude" name="anthropic_key" autocomplete="new-password" placeholder="sk-ant-…"></div>
                   <p class="btn-row"><button class="btn btn-primary" name="action" value="save_ai">Save</button>
                     <?php if ($claudeKey !== ''): ?><button class="btn btn-ghost admin-danger" name="remove" value="1" formnovalidate>Remove key</button>
                     <input type="hidden" name="action" value="save_ai"><?php endif; ?></p>
                 </form>
+<?php admin_ai_oai_box($csrf, $settings, 'openrouter'); ?>
+<?php admin_ai_oai_box($csrf, $settings, 'free'); ?>
+<?php admin_ai_oai_box($csrf, $settings, 'custom'); ?>
               </div>
               <form method="post" action="admin.php" style="margin-top:8px">
                 <input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="provider" value="prefs">
                 <div class="grid grid-2">
                   <div class="field"><label for="s-ai-first">Ask first</label>
                     <select id="s-ai-first" name="ai_first">
-                      <option value="gemini"<?= ($settings['ai_first'] ?? '') !== 'claude' ? ' selected' : '' ?>>Gemini, then Claude</option>
-                      <option value="claude"<?= ($settings['ai_first'] ?? '') === 'claude' ? ' selected' : '' ?>>Claude, then Gemini</option>
+                      <?php $firstNow = isset(AI_NAMES[$settings['ai_first'] ?? '']) ? $settings['ai_first'] : 'gemini';
+                            foreach (array_keys(AI_NAMES) as $p): ?>
+                      <option value="<?= h($p) ?>"<?= $firstNow === $p ? ' selected' : '' ?>><?= h(ai_name($p, $settings)) ?><?= isset($aiKeys[$p]) ? '' : ' (no key yet)' ?>, then the others</option>
+                      <?php endforeach; ?>
                     </select></div>
                   <div class="field"><label for="s-ai-speed">Speed</label>
                     <select id="s-ai-speed" name="ai_speed">
@@ -978,8 +988,9 @@ $titles = admin_exam_titles() + admin_extra_titles() + admin_shop_titles() + adm
                       <?php endforeach; ?>
                     </select></div>
                 </div>
-                <p class="small muted" style="margin-top:0">Fast: quick models (Gemini Flash, Claude Haiku) with little thinking.
-                  Fastest: Gemini Flash-Lite first. Careful: slower, and thinks more about answers it has to work out.</p>
+                <p class="small muted" style="margin-top:0">The others follow in this order: Gemini, Claude, OpenRouter, the free AI, the other AI.
+                  Fast: quick models (Gemini Flash, Claude Haiku) with little thinking. Fastest: Gemini Flash-Lite first. Careful: slower,
+                  and thinks more about answers it has to work out.</p>
                 <button class="btn btn-ghost btn-sm" name="action" value="save_ai">Save these choices</button>
               </form>
             </div>
@@ -1051,12 +1062,12 @@ $titles = admin_exam_titles() + admin_extra_titles() + admin_shop_titles() + adm
       </div>
     </div>
   </footer>
-  <script src="assets/site.js?v=20271219"></script>
+  <script src="assets/site.js?v=20271220"></script>
 <?php if ($signedIn && $view === 'exam'): ?>
-  <script src="assets/admin-exams.js?v=20271219"></script>
+  <script src="assets/admin-exams.js?v=20271220"></script>
 <?php endif; ?>
 <?php if ($signedIn && in_array($view, ['shop', 'courses', 'library'], true)): ?>
-  <script src="assets/admin-shop.js?v=20271219"></script>
+  <script src="assets/admin-shop.js?v=20271220"></script>
 <?php endif; ?>
 </body>
 </html>

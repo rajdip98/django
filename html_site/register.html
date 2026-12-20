@@ -15,7 +15,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-title" content="Student Cart">
-  <link rel="stylesheet" href="assets/style.css?v=20271219">
+  <link rel="stylesheet" href="assets/style.css?v=20271220">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -50,7 +50,7 @@
         <div class="grid grid-2">
           <div class="card">
             <h2>Register</h2>
-            <p class="muted small">Free. When you finish, you are logged in and can take an exam straight away.</p>
+            <p class="muted small">Free. We email you a 6-digit code to check your email address; when you type it in, you are logged in and can take an exam straight away.</p>
             <form id="register-form" method="post" action="register.php" data-ajax-form>
               <div class="grid grid-2" style="gap:0 16px">
                 <div class="field"><label for="first_name">First name</label><input type="text" id="first_name" name="first_name" required maxlength="150" autocomplete="given-name"></div>
@@ -87,7 +87,12 @@
               <div class="field"><label for="guardian_email">Parent / guardian email (optional)</label><input id="guardian_email" name="guardian_email" type="email" maxlength="254"></div>
               <div class="field"><label><input type="checkbox" name="agree" value="1" required style="width:auto"> I accept the <a href="terms.html">terms</a> and the <a href="privacy.html">privacy policy</a>.</label></div>
               <div class="hp" aria-hidden="true"><label for="website">Leave this empty</label><input type="text" id="website" name="website" tabindex="-1" autocomplete="off"></div>
-              <button class="btn btn-primary" type="submit">Register</button>
+              <div class="field reg-code" data-code-step hidden>
+                <label for="email_code">6-digit code from your email</label>
+                <input id="email_code" name="email_code" type="text" inputmode="numeric" pattern="[0-9 ]{6,7}" maxlength="7" autocomplete="one-time-code" placeholder="123456">
+                <span class="small muted">Not in your inbox? Look in the Spam folder, or <button type="button" class="link-btn" data-resend-code>send a new code</button>.</span>
+              </div>
+              <button class="btn btn-primary" type="submit" data-code-label="Check code and register">Register</button>
               <p class="notice notice-info small" data-form-status role="status" hidden style="margin:16px 0 0"></p>
             </form>
           </div>
@@ -150,6 +155,6 @@
     </div>
   </footer>
 
-  <script src="assets/site.js?v=20271219"></script>
+  <script src="assets/site.js?v=20271220"></script>
 </body>
 </html>

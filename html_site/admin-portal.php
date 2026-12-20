@@ -131,7 +131,7 @@ function admin_menu() {
             $i('Refunds & returns', ['view' => 'refunds'], 'owner'),
         ], false],
         ['AI Assistant', '🤖', null, null, [
-            $i('AI keys (Gemini / Claude)', ['view' => 'settings', '#' => 'ai'], 'owner'),
+            $i('AI keys (Gemini, Claude, OpenRouter, free AI)', ['view' => 'settings', '#' => 'ai'], 'owner'),
             $i('Website chat', ['view' => 'chats'], 'owner'),
             $i('AI Automation', ['view' => 'automation'], 'owner'),
         ], false],

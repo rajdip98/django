@@ -77,13 +77,36 @@ try {
 
 $kind = isset(SHOP_KINDS[$_GET['kind'] ?? '']) ? $_GET['kind'] : '';
 $q = form_one_line($_GET['q'] ?? '', 80);
+/* Which class to show. Visitors see everything. A signed-in student sees the
+   items for their own class (and the items for every class) until they choose
+   "All classes" or another class. */
+$myClass = $student && ctype_digit((string) ($student['class_level'] ?? '')) ? (int) $student['class_level'] : 0;
+$myClass = $myClass >= 1 && $myClass <= 12 ? $myClass : 0;
+$classParam = is_string($_GET['class'] ?? null) ? $_GET['class'] : '';
+$classFilter = $classParam === 'all' ? 0
+    : (ctype_digit($classParam) && (int) $classParam >= 1 && (int) $classParam <= 12 ? (int) $classParam : $myClass);
+$allCount = count($products);
 if (!$product) {
-    $products = array_values(array_filter($products, function ($p) use ($kind, $q) {
+    $products = array_values(array_filter($products, function ($p) use ($kind, $q, $classFilter) {
         if ($kind !== '' && $p['kind'] !== $kind) {
             return false;
         }
-        return $q === '' || stripos($p['title'] . ' ' . $p['subject'] . ' ' . $p['class_level'] . ' ' . $p['description'], $q) !== false;
+        if ($classFilter && !shop_for_class($p, $classFilter)) {
+            return false;
+        }
+        return $q === '' || stripos($p['title'] . ' ' . $p['subject'] . ' ' . $p['class_level'] . ' ' . shop_classes_label($p['class_level']) . ' ' . $p['description'], $q) !== false;
     }));
+}
+/* A link to the list with these choices, changing some of them. */
+function shop_list_url(array $change) {
+    global $kind, $q, $classFilter, $myClass;
+    $now = ['kind' => $kind, 'class' => $classFilter ? (string) $classFilter : ($myClass ? 'all' : ''), 'q' => $q];
+    $now = array_merge($now, $change);
+    if ($myClass && $now['class'] === (string) $myClass) {
+        $now['class'] = '';   // their own class is what they see anyway
+    }
+    $query = http_build_query(array_filter($now, function ($v) { return $v !== ''; }));
+    return 'shop.php' . ($query !== '' ? '?' . $query : '');
 }
 $flash = site_flash();
 $payMethods = pay_methods($settings, ['product_id' => '']);
@@ -117,9 +140,7 @@ function shop_cover($p, $class = 'shop-cover') {
 
 function shop_tags($p) {
     $out = '<span class="tag">' . h(SHOP_KINDS[$p['kind']]) . '</span>';
-    if ($p['class_level'] !== '') {
-        $out .= '<span class="tag tag-orange">Class ' . h($p['class_level']) . '</span>';
-    }
+    $out .= '<span class="tag tag-orange">' . h($p['class_level'] !== '' ? shop_classes_label($p['class_level']) : 'Every class') . '</span>';
     if ($p['subject'] !== '') {
         $out .= '<span class="tag tag-green">' . h($p['subject']) . '</span>';
     }
@@ -132,7 +153,7 @@ if ($product) {
     <section class="page-head"><div class="container">
       <p><a class="page-head-back" href="shop.php">← Shop</a></p>
       <h1><?= h($product['title']) ?></h1>
-      <p><?= h(SHOP_KINDS[$product['kind']]) ?><?= $product['subject'] !== '' ? ' · ' . h($product['subject']) : '' ?><?= $product['class_level'] !== '' ? ' · Class ' . h($product['class_level']) : '' ?></p>
+      <p><?= h(SHOP_KINDS[$product['kind']]) ?><?= $product['subject'] !== '' ? ' · ' . h($product['subject']) : '' ?><?= $product['class_level'] !== '' ? ' · ' . h(shop_classes_label($product['class_level'])) : '' ?></p>
     </div></section>
     <section class="section"><div class="container narrow">
       <?php if ($flash): ?><p class="notice notice-info" role="status"><?= h($flash) ?></p><?php endif; ?>
@@ -190,18 +211,38 @@ page_start('Shop', 'shop', '', isset($kindWords[$kind])
     </div></section>
     <section class="section"><div class="container">
       <?php if ($flash): ?><p class="notice notice-info" role="status"><?= h($flash) ?></p><?php endif; ?>
+      <?php if ($myClass && $classFilter === $myClass): ?>
+      <p class="notice notice-info shop-class-note" role="status"><span>Showing what is for <strong>Class <?= $myClass ?></strong> (your class) and for every class.</span> <a href="<?= h(shop_list_url(['class' => 'all'])) ?>">See all classes</a></p>
+      <?php elseif ($myClass && $classFilter === 0): ?>
+      <p class="notice notice-info shop-class-note" role="status"><span>Showing every class.</span> <a href="<?= h(shop_list_url(['class' => (string) $myClass])) ?>">Show only Class <?= $myClass ?> (your class)</a></p>
+      <?php elseif (!$student && $classFilter === 0): ?>
+      <p class="small muted">Everything in the shop is shown here. <a href="register.html">Register</a> or <a href="login.html">sign in</a> and the shop shows what is for your class first.</p>
+      <?php endif; ?>
       <form class="shop-filter" method="get" action="shop.php">
-        <a class="btn btn-sm <?= $kind === '' ? 'btn-primary' : 'btn-ghost' ?>" href="shop.php">All</a>
+        <a class="btn btn-sm <?= $kind === '' ? 'btn-primary' : 'btn-ghost' ?>" href="<?= h(shop_list_url(['kind' => '', 'q' => ''])) ?>">All</a>
         <?php foreach (SHOP_KINDS as $k => $label): ?>
-        <a class="btn btn-sm <?= $kind === $k ? 'btn-primary' : 'btn-ghost' ?>" href="shop.php?kind=<?= $k ?>"><?= h($label) ?></a>
+        <a class="btn btn-sm <?= $kind === $k ? 'btn-primary' : 'btn-ghost' ?>" href="<?= h(shop_list_url(['kind' => $k, 'q' => ''])) ?>"><?= h($label) ?></a>
         <?php endforeach; ?>
         <?php if ($kind !== ''): ?><input type="hidden" name="kind" value="<?= h($kind) ?>"><?php endif; ?>
+        <label class="visually-hidden" for="shop-class">Class</label>
+        <select id="shop-class" name="class" data-autosubmit>
+          <option value="all"<?= $classFilter === 0 ? ' selected' : '' ?>>All classes</option>
+          <?php for ($c = 1; $c <= 12; $c++): ?>
+          <option value="<?= $c ?>"<?= $classFilter === $c ? ' selected' : '' ?>>Class <?= $c ?><?= $c === $myClass ? ' (yours)' : '' ?></option>
+          <?php endfor; ?>
+        </select>
         <label class="visually-hidden" for="shop-q">Search</label>
         <input id="shop-q" type="search" name="q" value="<?= h($q) ?>" placeholder="Search by subject, class…">
         <button class="btn btn-ghost btn-sm" type="submit">Search</button>
       </form>
       <?php if (!$products): ?>
-        <div class="card"><p class="muted" style="margin:0"><?= $q !== '' || $kind !== '' ? 'Nothing matches. Try another search.' : ($kind === 'video' ? 'New video courses are coming soon. Please check again later.' : 'New e-books, notes, question banks and video courses are coming soon. Please check again later.') ?></p></div>
+        <div class="card"><p class="muted" style="margin:0"><?php
+          if ($classFilter && $allCount > 0 && $q === '') {
+              echo 'Nothing ' . ($kind !== '' ? 'of this kind ' : '') . 'for Class ' . $classFilter . ' yet. <a href="' . h(shop_list_url(['class' => 'all'])) . '">See all classes</a>.';
+          } else {
+              echo $q !== '' || $kind !== '' ? 'Nothing matches. Try another search.' : ($kind === 'video' ? 'New video courses are coming soon. Please check again later.' : 'New e-books, notes, question banks and video courses are coming soon. Please check again later.');
+          }
+        ?></p></div>
       <?php else: ?>
       <div class="grid grid-3">
         <?php foreach ($products as $p): ?>

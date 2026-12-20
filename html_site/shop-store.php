@@ -249,6 +249,49 @@ function shop_upi_link($settings, $order) {
 
 /* ------------------------------------------------------------------ products ---- */
 
+/* The classes (1–12) an item is for, read from its "Class" text ("10", "9, 10", "Class 9-12"); [] = every class. */
+function shop_item_classes($text) {
+    $classes = [];
+    $text = is_array($text) ? implode(',', array_filter($text, 'is_string')) : (string) $text;
+    if (preg_match_all('/(\d{1,2})\s*(?:-|–|to)\s*(\d{1,2})|(\d{1,2})/u', $text, $m, PREG_SET_ORDER)) {
+        foreach ($m as $x) {
+            list($a, $b) = ($x[3] ?? '') !== '' ? [(int) $x[3], (int) $x[3]] : [(int) $x[1], (int) $x[2]];
+            for ($c = max(1, min($a, $b)); $c <= min(12, max($a, $b)); $c++) {
+                $classes[$c] = $c;
+            }
+        }
+    }
+    ksort($classes);
+    return array_values($classes);
+}
+
+/* What the admin's form sends as an item's classes (ticked boxes, or older forms' text) as text: "9, 10" or "". */
+function shop_classes_text($value) {
+    if (!is_array($value)) {
+        return form_one_line($value, 40);
+    }
+    return implode(', ', shop_item_classes(implode(',', array_filter($value, 'is_string'))));
+}
+
+/* Whether an item is shown to a student of this class: items for every class, and items for their class. */
+function shop_for_class($p, $class) {
+    $classes = shop_item_classes($p['class_level']);
+    return !$classes || in_array((int) $class, $classes, true);
+}
+
+/* "Class 10", "Classes 9, 10", "Classes 9–12", or the item's own words ("College"). */
+function shop_classes_label($text) {
+    $classes = shop_item_classes($text);
+    if (!$classes) {
+        return trim((string) $text);
+    }
+    if (count($classes) === 1) {
+        return 'Class ' . $classes[0];
+    }
+    $run = end($classes) - $classes[0] + 1 === count($classes) && count($classes) > 2;
+    return 'Classes ' . ($run ? $classes[0] . '–' . end($classes) : implode(', ', $classes));
+}
+
 function shop_product_from_row($r) {
     return [
         'id' => $r['id'], 'kind' => isset(SHOP_KINDS[$r['kind']]) ? $r['kind'] : 'ebook', 'title' => $r['title'],
@@ -643,9 +686,14 @@ function shop_ai_recheck_schema() {
  * Returns [facts, AI's name, error].
  */
 function shop_ai_recheck($settings, $shotPath, $firstAi) {
-    $keys = ai_keys($settings);
-    $first = array_search($firstAi, AI_NAMES, true) ?: 'gemini';
-    $other = $first === 'gemini' ? 'claude' : 'gemini';
+    $first = ai_from_name($firstAi, $settings) ?: 'gemini';
+    $other = '';                                         // the next AI in Settings' order (not the one that looked first)
+    foreach (ai_preference($settings) as $p) {
+        if ($p !== $first) {
+            $other = $p;
+            break;
+        }
+    }
     $job = [
         'system' => SHOP_AI_RECHECK_SYSTEM, 'schema' => shop_ai_recheck_schema(), 'file' => null,
         'image' => ['path' => $shotPath, 'mime' => shop_image_type($shotPath)],
@@ -661,7 +709,7 @@ function shop_ai_recheck($settings, $shotPath, $firstAi) {
             return [$d, ''];
         },
     ];
-    list($d, $error, , $ai) = ai_run(array_merge($settings, ['ai_first' => isset($keys[$other]) ? $other : $first]), $job);
+    list($d, $error, , $ai) = ai_run(array_merge($settings, ['ai_first' => $other !== '' ? $other : $first]), $job);
     return $d ? [$d, $ai, ''] : [null, '', $error];
 }
 
@@ -856,8 +904,7 @@ function shop_ai_check($settings, $order, $utr, $shotPath) {
             return [$d, ''];
         },
     ];
-    $first = ($settings['ai_first'] ?? '') === 'claude' ? $settings : array_merge($settings, ['ai_first' => 'gemini']);
-    list($d, $error, , $ai) = ai_run($first, $job);
+    list($d, $error, , $ai) = ai_run($settings, $job);
     if (!$d) {
         return ['', [], '', $error, null];
     }

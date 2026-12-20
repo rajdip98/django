@@ -900,6 +900,24 @@ var SITE = {
       });
     }
 
+    // Admin, Settings → AI → Other AI service: the address box shows only for "Another service (its address)".
+    document.querySelectorAll("select[data-ai-url-toggle]").forEach(function (sel) {
+      var box = sel.form && sel.form.querySelector("[data-ai-url]");
+      if (!box) return;
+      sel.addEventListener("change", function () {
+        box.hidden = sel.value !== "url";
+        box.querySelector("input[type=url]").required = sel.value === "url";
+      });
+    });
+
+    // Shop: choosing a class shows that class at once.
+    document.querySelectorAll("select[data-autosubmit]").forEach(function (sel) {
+      sel.addEventListener("change", function () {
+        if (!sel.form) return;
+        if (sel.form.requestSubmit) sel.form.requestSubmit(); else sel.form.submit();
+      });
+    });
+
     // Forms sent by PHP (contact.php, register.php): the answer is shown under the form
     // (register.php then opens the exams page).
     // Where PHP is not available, the contact form opens the visitor's email app (or WhatsApp).
@@ -926,13 +944,36 @@ var SITE = {
           show("WhatsApp should open with the message ready. Press Send there.");
         }
       }
+      // A form that checks an email code first (register.php): the answer {need_code: true} shows the code
+      // box; "send a new code" sends the form again without the code.
+      var codeStep = form.querySelector("[data-code-step]"), resend = false;
+      function askCode() {
+        if (!codeStep) return;
+        var first = codeStep.hidden, input = codeStep.querySelector("input");
+        codeStep.hidden = false;
+        input.required = true;
+        if (button.getAttribute("data-code-label")) button.textContent = button.getAttribute("data-code-label");
+        if (first) input.focus();
+      }
+      form.querySelectorAll("[data-resend-code]").forEach(function (b) {
+        b.addEventListener("click", function () {
+          var input = codeStep && codeStep.querySelector("input");
+          if (input) { input.value = ""; input.required = false; }
+          resend = true;
+          if (form.requestSubmit) form.requestSubmit(); else form.dispatchEvent(new Event("submit", { cancelable: true }));
+        });
+      });
       form.addEventListener("submit", function (e) {
         e.preventDefault();
+        var again = resend;
+        resend = false;
         if (!form.reportValidity()) return;
+        var body = new FormData(form);
+        if (again) body.append("resend", "1");
         button.disabled = true;
         show("Sending…");
         fetch(form.getAttribute("action"), {
-          method: "POST", body: new FormData(form), headers: { "Accept": "application/json" }
+          method: "POST", body: body, headers: { "Accept": "application/json" }
         })
           .then(function (r) {
             var type = r.headers.get("Content-Type") || "";
@@ -941,7 +982,8 @@ var SITE = {
           })
           .then(function (res) {
             show(res.data.message || (res.ok ? "Thank you." : "Please check the form."));
-            if (res.ok && res.data.ok) form.reset();
+            if (res.data.need_code) askCode();
+            else if (res.ok && res.data.ok) form.reset();
             if (res.data.ok && res.data.redirect) setTimeout(function () { location.href = res.data.redirect; }, 1200);
           })
           .catch(fallback)

@@ -8,7 +8,7 @@ if (basename($_SERVER['SCRIPT_FILENAME'] ?? '') === basename(__FILE__)) {
 
 /* Fields are single values, except the few lists the forms send on purpose (name[]=… or name[key]=…). Any other field
    that arrives as a list (only a hand-made request does that) is taken as empty: no PHP warnings, no surprises further on. */
-const FORM_LIST_FIELDS = ['q', 'perm', 'groups', 'pick', 'addon', 'job', 'step'];
+const FORM_LIST_FIELDS = ['q', 'perm', 'groups', 'pick', 'addon', 'job', 'step', 'item_classes'];
 foreach ($_GET as $formKey => $formValue) {
     if (is_array($formValue)) {
         $_GET[$formKey] = '';
@@ -421,6 +421,7 @@ const ADDONS = [
     'notices' => ['Notice board', 'The public Notices page (notices.php) and the notices in My account.', true],
     'parents' => ['Parent portal', 'Parents sign in to see their children’s results, marksheets and certificates (parent.php).', true],
     'register' => ['Student registration', 'New students can make their own account (register.html). Off: only the admin adds students.', true],
+    'regcode' => ['Email code at registration', 'New students get a 6-digit code by email and type it in before their account is made, so every account has a real email address that belongs to the student. Off: the account is made at once.', true],
     'wallet' => ['Wallet', 'Each student has a wallet: they add money once (by UPI or online) and pay exam fees and shop items from it in one tap. You can add money (cash paid at the office), take it, and refund orders into it (Shop → Wallet).', false],
     'gateway' => ['Online payment (Razorpay)', 'Buyers pay by UPI, card, net banking or wallet on Razorpay’s page, and the exam or download unlocks by itself as soon as Razorpay confirms the money. Needs your Razorpay keys (Shop → Online payment).', false],
     'phonepe' => ['Online payment (PhonePe)', 'Buyers pay by UPI, card or net banking on PhonePe’s secure page, and the exam or download unlocks by itself as soon as PhonePe confirms the money. Works beside Razorpay or on its own. Needs your PhonePe keys (Shop → PhonePe payment).', false],

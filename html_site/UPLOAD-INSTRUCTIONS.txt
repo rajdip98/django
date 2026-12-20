@@ -216,7 +216,8 @@ file for you.)
      For the AI, add a free Google Gemini key in Settings first
      (https://aistudio.google.com/apikey → "Create API key"). You can add a
      Claude key too: when one AI fails, is out of credit or busy, the other one
-     reads the PDF at once. Settings → Speed: "Fast" is the default.
+     reads the PDF at once. An OpenRouter key also reads PDFs with text (see
+     "AI keys" at the end). Settings → Speed: "Fast" is the default.
   3. Check the questions, then click "Open for students".
      FULL SCREEN AND NO GOING BACK (always on for every exam; it cannot be
      turned off): the questions show only while the student's screen is in
@@ -233,7 +234,9 @@ file for you.)
      leaving the page or the browser is counted. No website can stop a
      second phone or computer.
   4. Students open https://studentcartonline.in/exams.html, register, and take
-     the exam. Their results are in the admin → Results.
+     the exam. Their results are in the admin → Results. When they register,
+     a 6-digit code is emailed to them; the account is made once they type it
+     (see "Email code at registration" at the end).
 
      BOARD, CLASS, SUBJECT, CHAPTER: students register by choosing their board
      (CBSE, TBSE…), class and subject from lists. After logging in, the Exams
@@ -277,7 +280,13 @@ Shop: e-books, notes, question banks and video courses (paid by UPI)
      "Email these admins to check each UTR" the admins' email addresses
      (separate them with commas). Save, then "Send a test email to the admins".
   2. Admin → Shop → Add an item: type, title, price, the file (0 KB to 3 GB;
-     keep the page open while a big file uploads), "On sale".
+     keep the page open while a big file uploads), "On sale". "For which
+     classes?": tick the classes it is for (for example 9 and 10), or tick none
+     for every class.
+     WHO SEES WHAT: visitors who have not registered see everything that is on
+     sale. A signed-in student sees the e-books, notes, question banks and
+     video courses of their own class (the class they registered with) and the
+     items for every class; "See all classes" and the class list show the rest.
   3. Buyers log in and press Buy. The order page first asks HOW they want
      to pay, and they choose: Wallet, UPI QR code, UPI ID / number, Google
      Pay, PhonePe or Razorpay (only the ways you turned on are shown; they
@@ -482,7 +491,8 @@ THE ASSISTANT (same page): type what you want in plain words, e.g. "make a
   answers with a plan; tick the steps you want and press Run. Nothing changes
   before that, and it can only post notices, message students, make, open or
   close exams, add or take wallet money and run the jobs above.
-The AI parts need an AI key (Settings → AI key: Gemini or Claude).
+The AI parts need an AI key (Settings → AI keys: Gemini, Claude, OpenRouter,
+a free AI service or another AI service).
 The jobs start when someone opens a page (at most every 5 minutes). To run
 them and the transaction check at night too, add a cron job: cPanel → Cron Jobs → "Once Per Five
 Minutes" (*/5 * * * *) with the command the AI Automation page shows, e.g.
@@ -512,7 +522,7 @@ either: in cPanel → File Manager, open contact-settings.php and change
 
 AI replies to contact messages
 ------------------------------
-Website admin → Settings → AI replies (it uses the same Gemini / Claude key).
+Website admin → Settings → AI replies (it uses the same AI keys).
   "Write a draft" (default): each new message gets a reply written by the AI,
     with a line saying what the person needs. Admin → Messages: read it, change
     it if needed, "Send reply".
@@ -649,3 +659,42 @@ a one-time form there: the admin password now, the super admin's email and
 password, then the code emailed to that address. The super admin can change
 their own password the same way ("Change the super admin password").
 After 5 wrong super admin passwords in an hour it waits an hour.
+
+Email code at registration (on by itself)
+-----------------------------------------
+A new student fills in the form and presses Register: the website emails a
+6-digit code to the address they typed, and a box for it opens under the form.
+The account is made only when they type the right code ("Check code and
+register"), so nobody can register with someone else's email address.
+  * The code works for 10 minutes; after 5 wrong tries it stops and they ask
+    for a new one ("send a new code", at most once a minute, 8 an hour).
+  * The email comes from your website like the other emails: if students say
+    it does not arrive, ask them to look in Spam, and check that your hosting
+    sends email (cPanel → Email Deliverability).
+  * Turn it off in Admin → Administrator → Add-ons → "Email code at
+    registration": the account is then made at once, as before.
+
+AI keys: Gemini, Claude, OpenRouter, free AI services, another AI
+---------------------------------------------------------------
+Admin → Settings → AI keys. Add one key or several: when the first AI fails, is
+busy or out of credit, the next one takes over at once. "Ask first" chooses
+which one goes first.
+  * Google Gemini (free): reads every PDF, also scanned papers.
+  * Claude (paid): reads every PDF.
+  * OpenRouter: one key for hundreds of models (Llama, DeepSeek, Qwen, Mistral,
+    Gemma, GPT, Claude…), many of them free. Get it at
+    https://openrouter.ai/keys. After saving, every model is listed (free and
+    paid in separate groups, 🖼 = reads pictures); leave "Chosen by itself" and
+    only free models are used, the best first. Reads PDFs with text.
+  * Free AI services: Groq, Cerebras, Mistral, NVIDIA or SambaNova. Choose the
+    service, paste its free key, Save: its models are listed. Fast, but they
+    read text only (not PDFs): keep a Gemini, Claude or OpenRouter key for
+    reading question papers.
+  * Another AI service: OpenAI, DeepSeek, xAI (Grok), Together AI, or any
+    service with an OpenAI-style API (choose "Another service" and type its
+    https:// API address, which must end like …/v1).
+  "Read the list of models again" fetches a fresh list; "Remove key" deletes
+  the key. Free plans have limits (a few requests a minute, a daily limit) and
+  may use what is sent to improve their products: the website sends question
+  papers, contact messages and payment screenshots to the AI, never passwords.
+  The keys are kept in the private contact-settings.php.

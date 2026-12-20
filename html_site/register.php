@@ -3,6 +3,11 @@
  * Registration on the website (register.html): creates the student's account and logs them in,
  * so they can take exams straight away (exam.php).
  *
+ * First the email address is checked (add-on "Email code at registration", on until the admin turns it
+ * off): the form is sent once without a code, a 6-digit code goes to the address, and the form is sent
+ * again with the code. Only the code's fingerprint is kept, in the visitor's session, for 10 minutes and
+ * at most 5 tries; a new code can be asked for once a minute.
+ *
  * The account is kept in the website's database (site-db.php, table site_students; the password
  * only as a password_hash() fingerprint). Each registration is also added to site_registrations
  * (the admin's Students page and its download), you get an email, and the student gets a
@@ -70,9 +75,14 @@ if (student_get($email)) {
     form_reply(400, false, 'There is already an account with this email address. Please log in ' .
                            '(or use “Forgot your password?” on the log in page).', ['redirect' => 'login.html']);
 }
-if (form_rate_limited($dir, 'register', 5)) {
+if (form_rate_limited($dir, 'register', 5, false)) {
     form_reply(429, false, 'Several registrations were sent from here in the last hour. Please try again later.');
 }
+
+if (site_addon('regcode', $settings)) {
+    register_email_check($settings, $dir, $email, $first);      // replies (and stops) until the right code is typed
+}
+form_rate_limited($dir, 'register', 5);
 
 $why = student_create([
     'email' => $email, 'first_name' => $first, 'last_name' => $last, 'phone' => $phone, 'learner_type' => $type,
@@ -111,3 +121,67 @@ form_mail($settings, $email, "Welcome to $siteName",
 
 form_reply(200, true, "Welcome, $first! Your account is ready and you are logged in. Opening the exams…",
            ['redirect' => 'exams.html']);
+
+/*
+ * The email code. Without the right code it replies (and stops): it sends a code (the first time, after
+ * "send a new code", or when the email address was changed), or says why the typed code is not right.
+ * With the right code it returns, and the account is made.
+ */
+function register_email_check($settings, $dir, $email, $first) {
+    $max = 5;                                            // wrong codes before a new one is needed
+    student_session_start();
+    $pending = $_SESSION['reg_code'] ?? null;
+    if (!is_array($pending) || ($pending['email'] ?? '') !== $email) {
+        $pending = null;                                 // none yet, or for another address: a new code
+    }
+    $typed = preg_replace('/\D/', '', is_string($_POST['email_code'] ?? null) ? $_POST['email_code'] : '');
+    $resend = !empty($_POST['resend']);
+    if ($pending && !$resend && $typed !== '') {
+        if (time() > (int) $pending['until']) {
+            unset($_SESSION['reg_code']);
+            form_reply(400, false, 'This code is more than 10 minutes old. Press “send a new code” and use the new one.', ['need_code' => true]);
+        }
+        if (strlen($typed) === 6 && hash_equals((string) $pending['hash'], register_code_hash($typed, $email, (string) $pending['salt']))) {
+            unset($_SESSION['reg_code']);
+            return;
+        }
+        $_SESSION['reg_code']['tries'] = $tries = (int) $pending['tries'] + 1;
+        if ($tries >= $max) {
+            unset($_SESSION['reg_code']);
+            form_reply(400, false, 'That code was not right too many times. Press “send a new code” and use the new one.', ['need_code' => true]);
+        }
+        $left = $max - $tries;
+        form_reply(400, false, 'That code is not right. Check the newest email from us and type its 6 digits (' . $left .
+                               ($left === 1 ? ' try' : ' tries') . ' left).', ['need_code' => true]);
+    }
+    if ($pending && !$resend) {
+        form_reply(400, false, "Please type the 6-digit code we emailed to $email.", ['need_code' => true]);
+    }
+    if ($pending && time() - (int) $pending['sent'] < 60) {
+        $wait = 60 - (time() - (int) $pending['sent']);
+        form_reply(429, false, "A code was sent to $email a moment ago. Please wait $wait seconds before asking for a new one " .
+                               '(and look in the Spam folder too).', ['need_code' => true]);
+    }
+    if (form_rate_limited($dir, 'register_code', 8)) {
+        form_reply(429, false, 'Several codes were sent from here in the last hour. Please try again later.');
+    }
+    $code = (string) random_int(100000, 999999);
+    list($site) = form_site_host();
+    $siteName = form_one_line($settings['site_name'] ?? 'Student Cart Online', 80);
+    $sent = form_mail($settings, $email, "$code is your $siteName code",
+        "Hello $first,\n\nYour code to finish registering on $siteName is:\n\n    $code\n\n" .
+        "Type it on the register page. It works for 10 minutes.\n\n" .
+        "Did not ask for it? Then someone typed your email address by mistake: you can ignore this email.\n\n$siteName\nhttps://$site/\n");
+    if (!$sent) {
+        form_reply(500, false, 'The code could not be emailed just now. Please try again in a few minutes, or contact us.');
+    }
+    $salt = bin2hex(random_bytes(16));
+    $_SESSION['reg_code'] = ['email' => $email, 'hash' => register_code_hash($code, $email, $salt), 'salt' => $salt,
+                             'until' => time() + 600, 'sent' => time(), 'tries' => 0];
+    form_reply(200, true, "We emailed a 6-digit code to $email. Type it below and press “Check code and register”. " .
+                          'Not there in a minute? Look in the Spam folder.', ['need_code' => true]);
+}
+
+function register_code_hash($code, $email, $salt) {
+    return hash_hmac('sha256', $code . '|' . $email, $salt);
+}

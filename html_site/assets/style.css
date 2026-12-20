@@ -891,6 +891,26 @@ body.has-install-bar { padding-bottom: 104px; }
   .slide-acts { grid-column: auto; justify-content: flex-end; max-width: 330px; }
 }
 .shrink-note { display: block; margin-top: 4px; color: #0e7a50; font-weight: 600; }
+/* The email code at registration (register.html) */
+.link-btn { background: none; border: 0; padding: 0; font: inherit; color: var(--brand); text-decoration: underline; cursor: pointer; }
+.link-btn:hover { color: var(--brand-dark); }
+.reg-code input { font-size: 1.4rem; letter-spacing: .35em; max-width: 12em; display: block; }
+.reg-code > span { display: block; margin-top: 6px; }
+/* Shop items' classes: tick boxes in the admin, the class chooser in the shop (shop.php) */
+.class-ticks { border: 1px solid var(--line, #e3e6f0); border-radius: 12px; padding: 10px 14px 12px; margin: 0 0 16px; }
+.class-ticks legend { font-weight: 600; padding: 0 6px; }
+.class-ticks > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); gap: 6px 10px; margin: 4px 0 8px; }
+.class-ticks label { display: flex; align-items: center; gap: 6px; font-weight: 400; margin: 0; }
+.class-ticks input { width: auto; }
+.shop-class-note { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.shop-filter select { width: auto; min-width: 9em; }
+/* Settings → AI: the key boxes */
+.ai-key-box { border-top: 1px solid var(--line, #e3e6f0); padding-top: 12px; min-width: 0; }
+.ai-key-box h3 { margin: 0 0 6px; }
+.ai-key-box select { max-width: 100%; }
+.ai-keys.grid-2 { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
+.ai-key-box [data-ai-url].grid-2 { grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); }
+.ai-key-box [data-ai-url][hidden] { display: none; }
 
 /* Phones: a grid's card never grows wider than the screen (its tables scroll inside it), and the
    14-day bar chart's labels shrink to fit. */

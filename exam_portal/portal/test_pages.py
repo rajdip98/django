@@ -2807,3 +2807,124 @@ class AdminImportantPagesTests(TestCase):
         self.assertIn(reverse("admin:exams_exam_changelist"), html)
         self.assertNotIn(reverse("admin:portal_sitesettings_changelist"), html)
         self.assertNotIn(reverse("admin:payments_wallet_changelist"), html)
+
+
+class RegistrationCodeAiKeysShopClassTests(TestCase):
+    """The email code at registration, the OpenRouter / free AI / other AI keys, and the shop by class."""
+
+    def php(self, script):
+        result = subprocess.run(["php", "-d", "error_reporting=-1", "-d", "display_errors=stderr", "-r", script],
+                                capture_output=True, text=True, cwd=HTML_SITE)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr.strip(), "")
+        return json.loads(result.stdout)
+
+    def test_registration_asks_for_the_emailed_code(self):
+        page = (HTML_SITE / "register.php").read_text(encoding="utf-8")
+        self.assertIn("register_email_check($settings, $dir, $email, $first)", page)
+        self.assertIn("random_int(100000, 999999)", page)
+        self.assertIn("hash_hmac('sha256'", page)
+        self.assertIn("time() + 600", page)                       # the code lasts 10 minutes
+        self.assertIn("form_rate_limited($dir, 'register_code', 8", page)
+        # The account is only counted (and made) once the code is right.
+        self.assertLess(page.index("register_email_check($settings"), page.index("form_rate_limited($dir, 'register', 5);"))
+        html = (HTML_SITE / "register.html").read_text(encoding="utf-8")
+        self.assertIn('data-code-step hidden', html)
+        self.assertIn('autocomplete="one-time-code"', html)
+        self.assertIn("data-resend-code", html)
+        data = self.php(r"""
+        require 'contact-storage.php';
+        echo json_encode(['addon' => ADDONS['regcode'], 'on' => site_addon('regcode', []), 'off' => site_addon('regcode', ['addon_regcode' => '0'])]);
+        """)
+        self.assertEqual(data["addon"][0], "Email code at registration")
+        self.assertTrue(data["on"])                               # on unless the admin turns it off
+        self.assertFalse(data["off"])
+        tools = (HTML_SITE / "admin-tools.php").read_text(encoding="utf-8")
+        for key in ("'addon_regcode'", "'openrouter_key'", "'free_service'", "'free_key'", "'custom_url'", "'custom_key'", "'custom_model'"):
+            self.assertIn(key, tools)
+
+    def test_every_ai_service_can_be_added_and_asked_in_turn(self):
+        data = self.php(r"""
+        require 'exam-store.php';
+        $s = ['gemini_key' => 'AIzaTest-0123456789abcdefghij', 'openrouter_key' => 'sk-or-v1-test', 'free_service' => 'groq',
+              'free_key' => 'gsk_test', 'custom_service' => 'url', 'custom_url' => 'https://api.example.com/v1', 'custom_name' => 'My AI',
+              'custom_key' => 'k-test'];
+        $groqOnly = ['free_service' => 'groq', 'free_key' => 'gsk_test'];
+        $urls = ['https://api.example.com/v1', 'http://api.example.com/v1', 'https://localhost/v1', 'https://api.groq.com/openai/v1',
+                 'https://10.0.0.5/v1', 'https://user:pw@api.example.com/v1', 'https://api.example.com/v1?x=1', 'https://intranet/v1'];
+        $models = [['id' => 'z-big', 'free' => false, 'json' => true, 'ctx' => 900000],
+                   ['id' => 'meta-llama/llama-3.3-70b-instruct:free', 'free' => true, 'json' => true, 'ctx' => 131072],
+                   ['id' => 'small:free', 'free' => true, 'json' => false, 'ctx' => 8000]];
+        usort($models, 'oai_model_cmp');
+        echo json_encode([
+            'names' => array_keys(AI_NAMES),
+            'order' => ai_preference($s),
+            'first' => ai_preference($s + ['ai_first' => 'free']),
+            'pdf' => ai_pdf_ready($s), 'pdfGroq' => ai_pdf_ready($groqOnly),
+            'label' => [ai_name('free', $s), ai_name('custom', $s), ai_name('openrouter', $s)],
+            'from' => [ai_from_name('Groq', $s), ai_from_name('OpenRouter', $s), ai_from_name('nobody', $s)],
+            'urls' => array_map('oai_url_ok', $urls),
+            'free' => array_keys(AI_FREE_SERVICES), 'other' => array_keys(AI_OTHER_SERVICES),
+            'can' => [ai_can('free', ['file' => 'x.pdf']), ai_can('openrouter', ['file' => 'x.pdf']), ai_can('free', ['prompt' => 'hi'])],
+            'ranked' => array_column($models, 'id'),
+            'noUrl' => isset(ai_keys(['free_key' => 'x'])['free']),
+        ]);
+        """)
+        self.assertEqual(data["names"], ["gemini", "claude", "openrouter", "free", "custom"])
+        self.assertEqual(data["order"], ["gemini", "openrouter", "free", "custom"])
+        self.assertEqual(data["first"], ["free", "gemini", "openrouter", "custom"])
+        self.assertEqual(data["pdf"], ["gemini", "openrouter"])   # free AI services read text only
+        self.assertEqual(data["pdfGroq"], [])
+        self.assertEqual(data["label"], ["Groq", "My AI", "OpenRouter"])
+        self.assertEqual(data["from"], ["free", "openrouter", ""])
+        self.assertEqual(data["urls"], [True, False, False, True, False, False, False, False])
+        for name in ("groq", "cerebras", "mistral", "nvidia", "sambanova"):
+            self.assertIn(name, data["free"])
+        for name in ("openai", "deepseek", "xai", "url"):
+            self.assertIn(name, data["other"])
+        self.assertEqual(data["can"], [False, True, True])
+        self.assertEqual(data["ranked"][0], "meta-llama/llama-3.3-70b-instruct:free")   # free and known good first
+        self.assertEqual(data["ranked"][-1], "z-big")                                    # paid last
+        self.assertFalse(data["noUrl"])                           # a free key without its service is not used
+
+    def test_admin_ai_page_has_a_box_for_each_service(self):
+        admin = (HTML_SITE / "admin.php").read_text(encoding="utf-8")
+        for p in ("openrouter", "free", "custom"):
+            self.assertIn(f"admin_ai_oai_box($csrf, $settings, '{p}')", admin)
+        exams = (HTML_SITE / "admin-exams.php").read_text(encoding="utf-8")
+        self.assertIn("case 'ai_models':", exams)
+        self.assertIn("oai_key_check(", exams)
+        self.assertIn('value="ai_models" formnovalidate', exams)
+        js = (HTML_SITE / "assets" / "site.js").read_text(encoding="utf-8")
+        self.assertIn("select[data-ai-url-toggle]", js)
+        self.assertIn("need_code", js)
+
+    def test_shop_items_are_for_some_classes_or_every_class(self):
+        data = self.php(r"""
+        require 'shop-store.php';
+        $c = function ($t) { return shop_item_classes($t); };
+        echo json_encode([
+            'parse' => [$c('9-12'), $c('9 to 10'), $c('Class 10'), $c('9, 10'), $c(['9', '10', 'x']), $c('College'), $c(''), $c('0, 13, 99')],
+            'label' => [shop_classes_label('10'), shop_classes_label('9,10'), shop_classes_label('9-12'), shop_classes_label('College'), shop_classes_label('')],
+            'text' => [shop_classes_text(['10', '9', '9']), shop_classes_text([]), shop_classes_text(' Class 8 ')],
+            'for' => [shop_for_class(['class_level' => '9,10'], 9), shop_for_class(['class_level' => '9,10'], 12), shop_for_class(['class_level' => ''], 12),
+                      shop_for_class(['class_level' => 'College'], 5)],
+        ]);
+        """)
+        self.assertEqual(data["parse"], [[9, 10, 11, 12], [9, 10], [10], [9, 10], [9, 10], [], [], []])
+        self.assertEqual(data["label"], ["Class 10", "Classes 9, 10", "Classes 9–12", "College", ""])
+        self.assertEqual(data["text"], ["9, 10", "", "Class 8"])
+        self.assertEqual(data["for"], [True, False, True, True])
+
+    def test_shop_shows_everything_to_visitors_and_the_class_first_to_students(self):
+        shop = (HTML_SITE / "shop.php").read_text(encoding="utf-8")
+        self.assertIn("shop_for_class($p, $classFilter)", shop)
+        self.assertIn("$classParam === 'all' ? 0", shop)
+        self.assertIn("See all classes", shop)
+        self.assertIn('name="class" data-autosubmit', shop)
+        self.assertIn("shop_classes_label(", shop)
+        admin = (HTML_SITE / "admin-shop.php").read_text(encoding="utf-8")
+        self.assertIn('name="item_classes[]"', admin)
+        self.assertIn("shop_classes_text($_POST['item_classes'] ?? '')", admin)
+        storage = (HTML_SITE / "contact-storage.php").read_text(encoding="utf-8")
+        self.assertRegex(storage, r"FORM_LIST_FIELDS = \[[^\]]*'item_classes'")

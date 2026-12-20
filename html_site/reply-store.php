@@ -171,7 +171,7 @@ function reply_more_facts($settings, $site) {
         if ($items) {
             $facts .= "Shop (https://$site/shop.php), items on sale:\n";
             foreach (array_slice($items, 0, 40) as $p) {
-                $facts .= '- ' . $p['title'] . ' (' . (SHOP_KINDS[$p['kind']] ?? $p['kind']) . '), ' . shop_rupees($p['price_paise']) . "\n";
+                $facts .= '- ' . $p['title'] . ' (' . (SHOP_KINDS[$p['kind']] ?? $p['kind']) . ($p['class_level'] !== '' && function_exists('shop_classes_label') ? ', ' . shop_classes_label($p['class_level']) : ', every class') . '), ' . shop_rupees($p['price_paise']) . "\n";
             }
         }
     }
