@@ -1,6 +1,6 @@
 -- =====================================================================================
 -- Student Cart Online (studentcartonline.in) – the website's database "student2_exam_portal"
--- MySQL / MariaDB, schema version 18, no data yet.
+-- MySQL / MariaDB, schema version 19, no data yet.
 -- =====================================================================================
 -- Made by html_site/db-export.php from html_site/site-db.php; write it again after changing the tables.
 --
@@ -64,7 +64,7 @@ CREATE TABLE IF NOT EXISTS `site_meta` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='The database''s own notes: its version (schema), when it was made, the next exam number.';
 
 INSERT IGNORE INTO `site_meta` (`name`, `value`) VALUES
-('schema', '18');
+('schema', '19');
 
 -- -------------------------------------------------------------------------------------
 -- site_students: Student accounts (register.php). Students log in with their email and password.
@@ -116,6 +116,7 @@ CREATE TABLE IF NOT EXISTS `site_exams` (
   `board` VARCHAR(60) NOT NULL DEFAULT '' COMMENT 'CBSE, TBSE… (empty: for every board)',
   `fee_paise` INTEGER NOT NULL DEFAULT -1 COMMENT 'Fee for each attempt in paise (-1 = the site''s exam fee, 0 = free)',
   `one_by_one` SMALLINT NOT NULL DEFAULT 1 COMMENT '1 = one question at a time',
+  `owner` VARCHAR(191) NOT NULL DEFAULT '' COMMENT 'Exam Vault: the email of the teacher who made it (empty: the main admin); only they and the admins open it',
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Exams written in Admin → Exams.';
 
@@ -544,6 +545,7 @@ CREATE TABLE IF NOT EXISTS `site_staff` (
   `last_login` DATETIME NULL,
   `reset_hash` CHAR(64) NULL COMMENT 'SHA-256 of the emailed link to choose a password',
   `reset_until` BIGINT NULL COMMENT 'When that link stops working (Unix time)',
+  `vault_hash` VARCHAR(255) NOT NULL DEFAULT '' COMMENT 'Exam Vault: their own password for opening exams, hashed (empty: not chosen yet)',
   PRIMARY KEY (`email`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='System admins, teachers and office staff who sign in to the admin with their email, and the parts each may use.';
 

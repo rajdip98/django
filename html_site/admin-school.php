@@ -12,6 +12,7 @@
 require_once __DIR__ . '/portal-store.php';    // school-store.php and the portals' data
 require_once __DIR__ . '/admin-portal.php';    // the side menu and its pages
 require_once __DIR__ . '/admin-security.php';  // Security (two-step sign-in): the main admin only
+require_once __DIR__ . '/admin-vault.php';     // Exam Vault: its actions are for everyone signed in
 
 const ADMIN_SCHOOL_VIEWS = ['school', 'teachers', 'notices', 'inbox', 'reports'];
 
@@ -23,7 +24,7 @@ function admin_view_section($view) {
         'overview' => '', 'exams' => 'exams', 'exam' => 'exams', 'results' => 'results', 'result' => 'results',
         'reports' => 'reports', 'certificates' => 'certificates', 'shop' => 'shop', 'courses' => 'shop', 'messages' => 'messages',
         'registrations' => 'students', 'school' => 'students', 'notices' => 'notices', 'inbox' => 'inbox',
-        'teachers' => 'directory', 'wallet' => 'shop', 'security' => 'main',
+        'teachers' => 'directory', 'wallet' => 'shop', 'security' => 'main', 'vault' => '',
     ][$view] ?? admin_portal_view_section($view);
 }
 
@@ -62,6 +63,11 @@ function admin_action_section($action, $post) {
             $map[$a] = 'main';                       // Security: the main admin only, not even a System admin
         }
         $map['me_forget'] = '';                      // anyone may forget their own trusted browsers
+        foreach (ADMIN_VAULT_ACTIONS as $a) {
+            $map[$a] = '';                           // Exam Vault: everyone looks after their own vault password
+        }
+        $map['vault_clear'] = 'owner';               // clearing a teacher's: the main admin and System admins
+        $map['exam_owner'] = 'owner';                // handing an exam to a teacher: the same
     }
     if ($action === 'delete') {
         return ($post['kind'] ?? '') === 'messages' ? 'messages' : 'students';
@@ -80,6 +86,9 @@ function admin_can($section) {
     }
     if ($section === 'main') {
         return false;                       // the main admin's own security settings
+    }
+    if ($section === 'vaultmenu') {         // the Exam Vault in the menu: for those who make exams or see results and reports
+        return $staff['role'] === 'admin' || (bool) array_intersect(['exams', 'results', 'reports'], $staff['permissions']);
     }
     if ($staff['role'] === 'admin') {
         return true;                        // a System admin may do everything, like the owner
@@ -252,7 +261,7 @@ function admin_school_post($action, $settings) {
             $id = (int) ($_POST['exam'] ?? 0);
             $changed = 0;
             $lm = level_marks($settings);
-            exam_change($id, function ($exam) use (&$changed, $lm) {
+            exam_get_visible($id) && exam_change($id, function ($exam) use (&$changed, $lm) {   // Exam Vault: only their own exam
                 foreach ($exam['questions'] as &$q) {
                     if (isset($lm[$q['level'] ?? ''])) {
                         $changed += (int) $q['marks'] !== $lm[$q['level']];
@@ -728,7 +737,7 @@ function admin_reports_page($settings) {
     $needExam = in_array($kind, ['questions', 'answers'], true);
     list($from, $to) = admin_report_dates();
     $examId = (int) ($_GET['exam'] ?? 0);
-    $exams = exams_all();
+    $exams = exams_visible();          // Exam Vault: a teacher reports on their own exams
     if ($needExam && !$examId && $exams) {
         $examId = (int) array_key_first($exams);
     }

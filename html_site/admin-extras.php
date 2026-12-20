@@ -82,7 +82,7 @@ function admin_extras_post($action, $settings) {
                 admin_redirect(['view' => 'certificates']);
             }
             $examId = (int) ($_POST['exam'] ?? 0);
-            $exam = $examId ? exam_get($examId) : null;
+            $exam = $examId ? exam_get_visible($examId) : null;
             if (!$exam) {
                 admin_flash('Please choose an exam.');
                 admin_redirect(['view' => 'certificates']);
@@ -182,7 +182,7 @@ function admin_extras_back() {
  */
 function admin_certs_for_exam($settings, $opts, $examId, $email) {
     $best = [];
-    foreach (results_all() as $r) {
+    foreach (results_visible(results_all()) as $r) {      // a teacher: only their own exams' (Exam Vault)
         $earns = $r['Result'] === 'Passed' || ($opts['participation'] && (int) $r['Correct'] + (int) $r['Wrong'] > 0);
         if (($examId !== null && (int) $r['Exam ID'] !== $examId) || !$earns) {
             continue;
@@ -368,17 +368,17 @@ function admin_reply_settings($csrf, $settings) {
 
 function admin_certificates_render($csrf, $settings, $q, $page) {
     $opts = cert_options($settings);
-    $all = certs_all();
+    $all = certs_visible(certs_all());     // Exam Vault: a teacher sees the certificates of their own exams (and those made by hand)
     $examFilter = (int) ($_GET['exam'] ?? 0);
     $rows = array_values(array_filter($all, function ($c) use ($q, $examFilter) {
         return (!$examFilter || $c['exam_id'] === $examFilter)
             && ($q === '' || stripos(implode(' ', [$c['code'], $c['name'], $c['email'], $c['title'], $c['course']]), $q) !== false);
     }));
     $shown = array_slice($rows, (min($page, max(1, (int) ceil(count($rows) / ADMIN_PER_PAGE))) - 1) * ADMIN_PER_PAGE, ADMIN_PER_PAGE);
-    $exams = exams_all();
+    $exams = exams_visible();
     $passedBy = [];
     $tookAny = [];
-    foreach (results_all() as $r) {
+    foreach (results_visible(results_all()) as $r) {
         if ($r['Result'] === 'Passed' || ($opts['participation'] && (int) $r['Correct'] + (int) $r['Wrong'] > 0)) {
             $passedBy[(int) $r['Exam ID']][strtolower($r['Email'])] = true;
             $tookAny[(int) $r['Exam ID'] . ' ' . strtolower($r['Email'])] = true;

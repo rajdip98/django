@@ -471,6 +471,8 @@ const SEC_EVENTS = [
     'tfa_on' => 'Two-step sign-in turned on', 'tfa_off' => 'Two-step sign-in turned off', 'tfa_change' => 'Security settings changed',
     'backup_new' => 'New backup codes', 'signout_all' => 'Everyone signed out', 'forget' => 'Trusted browser forgotten',
     'signed_out' => 'Signed out', 'password_changed' => 'Password changed', 'session_end' => 'Session ended',
+    'vault_open' => 'Exam Vault opened', 'vault_wrong' => 'Wrong vault password', 'vault_set' => 'Vault password chosen',
+    'vault_reset' => 'A vault password cleared', 'exam_denied' => 'Refused: another’s exam', 'exam_owner' => 'Exam given to a teacher',
 ];
 
 /* Notes one event in the history (never stops the sign-in when the database cannot be used). */

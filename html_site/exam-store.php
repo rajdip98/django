@@ -242,6 +242,7 @@ function exam_defaults() {
         'board' => '',      // CBSE, TBSE… (empty: every board)
         'fee_paise' => -1,  // fee for each attempt (-1: the site's exam fee, Admin → Settings → Payment; 0: free)
         'one_by_one' => true,   // one question at a time
+        'owner' => '',      // Exam Vault: the teacher's email who made it ('' = the main admin)
     ];
 }
 
@@ -271,6 +272,80 @@ function exams_all() {
 function exam_get($id, $pdo = null, $lock = false) {
     $row = db_one('SELECT * FROM site_exams WHERE id = ?' . ($lock ? db_for_update($pdo) : ''), [(int) $id], $pdo);
     return $row ? db_exam_from_row($row, exam_questions_of([(int) $row['id']], $pdo)[(int) $row['id']]) : null;
+}
+
+/*
+ * Exam Vault: who may open which exam in the admin. Every exam belongs to the person who made it: owner is
+ * the teacher's email, or '' for the main admin (every exam made before the Exam Vault too). The main admin
+ * and System admins open every exam; a teacher only their own. admin.php sets $GLOBALS['exam_viewer'] to
+ * the teacher's email; anywhere else (the student pages, the parent portal, the AI's jobs) it is not set
+ * and every exam counts, so nothing changes there.
+ */
+function exam_viewer() {
+    $who = $GLOBALS['exam_viewer'] ?? null;
+    return is_string($who) && $who !== '' ? strtolower($who) : null;
+}
+
+/* Whether the person signed in may open this exam (an exam's array, or its id). */
+function exam_visible($exam) {
+    $who = exam_viewer();
+    if ($who === null) {
+        return true;
+    }
+    if (!is_array($exam)) {
+        $exam = db_one('SELECT owner FROM site_exams WHERE id = ?', [(int) $exam]);
+    }
+    return is_array($exam) && strtolower((string) ($exam['owner'] ?? '')) === $who;
+}
+
+/* exam_get(), but null when the person signed in may not open it (Exam Vault). */
+function exam_get_visible($id) {
+    $exam = is_scalar($id) ? exam_get((int) $id) : null;
+    return $exam && exam_visible($exam) ? $exam : null;
+}
+
+/* The ids of the exams the person signed in may open (null: every exam). */
+function exam_visible_ids() {
+    $who = exam_viewer();
+    if ($who === null) {
+        return null;
+    }
+    return array_map('intval', array_column(db_all('SELECT id FROM site_exams WHERE owner = ?', [$who]), 'id'));
+}
+
+/* exams_all(), only the ones the person signed in may open. */
+function exams_visible() {
+    $all = exams_all();
+    return exam_viewer() === null ? $all : array_filter($all, 'exam_visible');
+}
+
+/* Results (rows of results_all()) of the exams the person signed in may open. */
+function results_visible($results) {
+    $ids = exam_visible_ids();
+    if ($ids === null) {
+        return $results;
+    }
+    $ids = array_flip($ids);
+    return array_values(array_filter($results, function ($r) use ($ids) { return isset($ids[(int) ($r['Exam ID'] ?? $r['exam_id'] ?? 0)]); }));
+}
+
+/* Certificates (rows of certs_all()) the person signed in may see: made by hand (no exam), or of an exam they may open. */
+function certs_visible($certs) {
+    $ids = exam_visible_ids();
+    if ($ids === null) {
+        return $certs;
+    }
+    $ids = array_flip($ids);
+    return array_values(array_filter($certs, function ($c) use ($ids) { return empty($c['exam_id']) || isset($ids[(int) $c['exam_id']]); }));
+}
+
+/* Whether the person signed in may see this attempt (its exam is theirs). Unknown attempts: false for a teacher. */
+function attempt_visible($attemptId) {
+    if (exam_viewer() === null) {
+        return true;
+    }
+    $row = attempt_id_ok((string) $attemptId) ? db_one('SELECT exam_id FROM site_attempts WHERE id = ?', [(string) $attemptId]) : null;
+    return $row && exam_visible((int) $row['exam_id']);
 }
 
 /* Writes the exam's row and its questions (in their order). */

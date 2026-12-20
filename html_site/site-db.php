@@ -27,7 +27,7 @@ if (basename($_SERVER['SCRIPT_FILENAME'] ?? '') === basename(__FILE__)) {
 require_once __DIR__ . '/contact-storage.php';
 
 const DB_NAME = 'student2_exam_portal';
-const DB_SCHEMA_VERSION = '18';   // 2: site_certificates and site_replies; 3: chapters, and certificate details from the AI; 4: the shop; 5: admin emails of orders; 6: payments approved by the AI; 7: full-screen exams; 8: classes, groups, teachers, notices, messages to students, question levels; 9: parent accounts, password links for teachers, the study library; 10: board, fee and one question at a time for exams, the subject and chapter a student studies, paid attempts and retests; 11: the wallet, online payment, the AI automation log and the AI's feedback on exams; 12: the admin's sign-in history and trusted browsers (two-step sign-in); 13: PhonePe beside Instamojo (which gateway an order was paid with), and refunds (site_refunds); 14: video courses (an item's cover photo and running time); 15: the home page's sliders (site_slides); 16: answer marks (a ✓ by an option, "Ans: (b)" after a question) taken out of the questions students see; 17: the website's chat (site_chats); 18: a student's ID number kept when they change their email (site_students.id_code)
+const DB_SCHEMA_VERSION = '19';   // 2: site_certificates and site_replies; 3: chapters, and certificate details from the AI; 4: the shop; 5: admin emails of orders; 6: payments approved by the AI; 7: full-screen exams; 8: classes, groups, teachers, notices, messages to students, question levels; 9: parent accounts, password links for teachers, the study library; 10: board, fee and one question at a time for exams, the subject and chapter a student studies, paid attempts and retests; 11: the wallet, online payment, the AI automation log and the AI's feedback on exams; 12: the admin's sign-in history and trusted browsers (two-step sign-in); 13: PhonePe beside Instamojo (which gateway an order was paid with), and refunds (site_refunds); 14: video courses (an item's cover photo and running time); 15: the home page's sliders (site_slides); 16: answer marks (a ✓ by an option, "Ans: (b)" after a question) taken out of the questions students see; 17: the website's chat (site_chats); 18: a student's ID number kept when they change their email (site_students.id_code); 19: the Exam Vault: who made each exam (site_exams.owner) and each teacher's vault password (site_staff.vault_hash)
 const DB_DRIVERS = ['mysql' => 'MySQL / MariaDB', 'pgsql' => 'PostgreSQL', 'sqlite' => 'Database file (SQLite)'];
 
 /* Where the database cannot be used: the pages show a short "try again later" instead of an error. */
@@ -93,6 +93,7 @@ function db_tables() {
                 'board' => "VARCHAR(60) NOT NULL DEFAULT ''",
                 'fee_paise' => 'INTEGER NOT NULL DEFAULT -1',
                 'one_by_one' => 'SMALLINT NOT NULL DEFAULT 1',
+                'owner' => "VARCHAR(191) NOT NULL DEFAULT ''",   // Exam Vault: the teacher's email who made it ('' = the main admin)
             ],
             'primary' => 'id',
         ],
@@ -483,6 +484,7 @@ function db_tables() {
                 'last_login' => '{DATETIME} NULL',
                 'reset_hash' => 'CHAR(64) NULL',
                 'reset_until' => 'BIGINT NULL',
+                'vault_hash' => "VARCHAR(255) NOT NULL DEFAULT ''",   // Exam Vault: their own password for opening exams
             ],
             'primary' => 'email',
         ],
@@ -1058,6 +1060,7 @@ function db_exam_row($e) {
         'group_ids' => implode(',', array_map('intval', (array) ($e['groups'] ?? []))),
         'board' => (string) ($e['board'] ?? ''), 'fee_paise' => max(-1, (int) ($e['fee_paise'] ?? -1)),
         'one_by_one' => ($e['one_by_one'] ?? true) ? 1 : 0,
+        'owner' => strtolower(substr((string) ($e['owner'] ?? ''), 0, 191)),
     ];
 }
 
@@ -1074,6 +1077,7 @@ function db_exam_from_row($r, $questions) {
         'groups' => array_values(array_filter(array_map('intval', explode(',', (string) ($r['group_ids'] ?? ''))))),
         'board' => (string) ($r['board'] ?? ''), 'fee_paise' => (int) ($r['fee_paise'] ?? -1),
         'one_by_one' => (bool) ($r['one_by_one'] ?? 1),
+        'owner' => strtolower((string) ($r['owner'] ?? '')),   // Exam Vault: '' = the main admin's
     ];
 }
 

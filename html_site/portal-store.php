@@ -276,7 +276,7 @@ function question_groups() {
             $out[$g] = ['count' => 0, 'levels' => []];
         }
     }
-    foreach (exams_all() as $e) {
+    foreach (exams_visible() as $e) {        // a teacher counts only their own exams' questions (Exam Vault)
         foreach ($e['questions'] as $q) {
             $t = trim((string) ($q['topic'] ?? ''));
             if ($t === '') {
@@ -303,7 +303,7 @@ function question_groups_list_save($names) {
 function question_group_rename($old, $new) {
     $new = form_one_line($new, 100);
     $n = 0;
-    foreach (exams_all() as $e) {
+    foreach (exams_visible() as $e) {        // a teacher changes only their own exams (Exam Vault)
         $hit = false;
         foreach ($e['questions'] as $q) {
             $hit = $hit || ($q['topic'] ?? '') === $old;
@@ -321,7 +321,15 @@ function question_group_rename($old, $new) {
             });
         }
     }
-    $list = array_map(function ($g) use ($old, $new) { return $g === $old ? $new : $g; }, (array) json_decode((string) db_meta('question_groups'), true));
+    $list = (array) json_decode((string) db_meta('question_groups'), true);
+    if (exam_viewer() !== null) {            // a teacher: the other teachers' exams keep the old name, so the list keeps it too
+        if ($new !== '' && !in_array($new, $list, true)) {
+            $list[] = $new;
+            question_groups_list_save($list);
+        }
+        return $n;
+    }
+    $list = array_map(function ($g) use ($old, $new) { return $g === $old ? $new : $g; }, $list);
     question_groups_list_save($new === '' ? array_diff($list, ['']) : $list);
     return $n;
 }

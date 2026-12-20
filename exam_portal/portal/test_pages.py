@@ -292,6 +292,7 @@ class HtmlSiteTests(TestCase):
                      "phonepe-store.php", "refund-store.php", "phonepe-token.json", "paycheck-state.json", "paycheck.lock",
                      "security-store.php", "admin-security.php", "security.key", "security.lock", "security-limits.json",
                      "slides-store.php", "admin-slides.php", "admin-super.php", "chat-store.php", "admin-chat.php", "chat-day.json",
+                     "vault-store.php", "admin-vault.php",
                      "student2_exam_portal-2026-12-05-101500.sql"):
             self.assertRegex(name, denied)
         for name in ("payment-webhook.php", "cron.php", "order.php", "student.php", "chat.php"):    # Razorpay, the hosting's cron and the chat call these
@@ -641,7 +642,7 @@ class HtmlSiteTests(TestCase):
                                           {"board": "TBSE", "class_level": "Nursery", "subject": "", "chapter": ""},   # an old class kept; no chapter without a subject
                                           ["TBSE", "Nursery", "", ""]])
         self.assertEqual(data["emails"], ["the exam", "the download"])
-        self.assertEqual(data["upgrade"], ["18", 0, 3])
+        self.assertEqual(data["upgrade"], ["19", 0, 3])
 
     def test_no_locked_aggregates(self):
         """PostgreSQL refuses SELECT MAX(…) … FOR UPDATE (making a group failed there): lock a row, not an aggregate."""
@@ -983,7 +984,7 @@ echo json_encode(['rows' => $rows, 'parts' => $parts, 'sql' => $out]);
         self.assertEqual(data["plain"], "For an outstanding performance in Light, Science, scoring 96%. Keep learning and keep shining!")
         self.assertEqual(data["noai"], "no AI key")
         self.assertEqual(data["render2"], [True, True, True, True, True, True, True])   # logo, class, details; the grade only on older ones
-        self.assertEqual(data["upgrade"], ["18", True, True, 1, ""])
+        self.assertEqual(data["upgrade"], ["19", True, True, 1, ""])
         self.assertTrue((HTML_SITE / "assets" / "cert-logo.webp").read_bytes()[8:12] == b"WEBP")
 
     @skipUnless(shutil.which("php"), "PHP is not installed")
@@ -1403,7 +1404,7 @@ echo json_encode(['rows' => $rows, 'parts' => $parts, 'sql' => $out]);
             ["The sun is a star.", ["True", "False"], 0, ""]])
         self.assertEqual(data["why"], ["Saved", "In the text."])
         self.assertEqual(data["shown"], ["Which is the capital of India?", "New Delhi", "✓"])
-        self.assertEqual(data["migrated"], ["18", [
+        self.assertEqual(data["migrated"], ["19", [
             ["Which is the capital of India?", ["Mumbai", "New Delhi", "Kolkata", "Chennai"], 1, ""],
             ["Which planet is the biggest?", ["Mars", "Jupiter", "Venus"], 1, "It is the largest planet."],
             ["Choose the correct answer: 2 + 2 = ?", ["3", "4", "5"], 1, ""]]])
@@ -2148,7 +2149,7 @@ echo json_encode($out);
         self.assertEqual(data["others"], [None, 1, 1])
         self.assertEqual(data["remove"], [True, False, 0])           # sold: hidden, not deleted
         self.assertEqual(data["remove2"], ["“Unsold” was removed.", None, "This item is not on sale.", 0])
-        self.assertEqual(data["upgrade"], ["18", 0, 0])
+        self.assertEqual(data["upgrade"], ["19", 0, 0])
 
     @skipUnless(shutil.which("php"), "PHP is not installed")
     def test_payments_approved_by_the_ai_only_when_every_check_passes(self):
@@ -2748,7 +2749,7 @@ class ProjectHtaccessTests(TestCase):
                                                     "phonepe-store.php", "refund-store.php",
                                                     "security-store.php", "admin-security.php",
                                                     "slides-store.php", "admin-slides.php", "admin-super.php",
-                                                    "chat-store.php", "admin-chat.php"}]
+                                                    "chat-store.php", "admin-chat.php", "vault-store.php", "admin-vault.php"}]
         self.assertIn("index.html", public)
         for name in ("payment-webhook.php", "cron.php"):
             self.assertIn(name, public)
@@ -2756,7 +2757,8 @@ class ProjectHtaccessTests(TestCase):
         for name in ("pay-store.php", "admin-pay.php", "auto-store.php", "admin-auto.php", "portal-store.php", "admin-portal.php",
                      "phonepe-store.php", "refund-store.php",
                      "security-store.php", "admin-security.php", "security.key", "security.lock",
-                     "slides-store.php", "admin-slides.php", "admin-super.php", "chat-store.php", "admin-chat.php"):
+                     "slides-store.php", "admin-slides.php", "admin-super.php", "chat-store.php", "admin-chat.php",
+                     "vault-store.php", "admin-vault.php"):
             self.assertRegex(name, denied)
         self.assertIn("chat.php", public)
         for path in public:
@@ -2928,3 +2930,138 @@ class RegistrationCodeAiKeysShopClassTests(TestCase):
         self.assertIn("shop_classes_text($_POST['item_classes'] ?? '')", admin)
         storage = (HTML_SITE / "contact-storage.php").read_text(encoding="utf-8")
         self.assertRegex(storage, r"FORM_LIST_FIELDS = \[[^\]]*'item_classes'")
+
+
+@skipUnless(shutil.which("php"), "PHP is not installed")
+class ExamVaultTests(TestCase):
+    """Exam Vault: each exam belongs to the person who made it; teachers open only their own; a vault password of their own."""
+
+    def php(self, script):
+        check = subprocess.run(["php", "-r", "exit(class_exists('PDO') && in_array('sqlite', PDO::getAvailableDrivers()) ? 0 : 1);"])
+        if check.returncode:
+            self.skipTest("PHP has no pdo_sqlite")
+        result = subprocess.run(["php", "-d", "error_reporting=-1", "-d", "display_errors=stderr", "-r", script],
+                                capture_output=True, text=True, cwd=HTML_SITE)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr.strip(), "")
+        return json.loads(result.stdout)
+
+    def test_teachers_see_only_their_own_exams(self):
+        data = self.php(r"""
+        require 'site-layout.php';
+        db(new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]));
+        db_prepare(db(), false);
+        $out = ['schema' => DB_SCHEMA_VERSION, 'default' => exam_defaults()['owner'],
+                'columns' => [in_array('owner', db_columns_of(db(), 'site_exams'), true), in_array('vault_hash', db_columns_of(db(), 'site_staff'), true)]];
+        student_create(['email' => 'mitu@example.test', 'first_name' => 'Mitu', 'last_name' => 'Roy', 'learner_type' => 'school',
+                        'board' => 'CBSE', 'class_level' => '10'], 'secret-pass-1');
+        $ids = [];
+        foreach (['' => 'Admin exam', 'T1@Example.test' => 'One', 't2@example.test' => 'Two'] as $owner => $title) {
+            $e = exam_save(['title' => $title, 'class_level' => '10', 'board' => 'CBSE', 'published' => true, 'fee_paise' => 0, 'owner' => $owner] + exam_defaults());
+            exam_add_items($e['id'], [['type' => 'fill_blank', 'question' => 'Q', 'answer' => '7']]);
+            list($a) = attempt_start(exam_get($e['id']), student_get('mitu@example.test'));
+            attempt_finish($a, []);
+            cert_create(['email' => 'mitu@example.test', 'name' => 'Mitu', 'title' => 'C', 'course' => $title, 'exam_id' => $e['id'], 'attempt_id' => $a['id']]);
+            $ids[$title] = [$e['id'], $a['id']];
+        }
+        cert_create(['email' => 'mitu@example.test', 'name' => 'Mitu', 'title' => 'C', 'course' => 'By hand']);
+        $out['owners'] = array_map(function ($e) { return $e['owner']; }, array_values(exams_all()));
+        $view = function () use ($ids) {
+            return ['exams' => array_values(array_map(function ($e) { return $e['title']; }, exams_visible())),
+                    'results' => count(results_visible(results_all())), 'certs' => count(certs_visible(certs_all())),
+                    'ids' => exam_visible_ids(), 'two' => exam_visible($ids['Two'][0]), 'get' => (bool) exam_get_visible($ids['Two'][0]),
+                    'attempt' => attempt_visible($ids['Two'][1]), 'bad' => attempt_visible('nope')];
+        };
+        $out['admin'] = $view();                                // outside the admin, and for the main admin: every exam
+        $GLOBALS['exam_viewer'] = 't1@example.test';
+        $out['t1'] = $view();
+        $GLOBALS['exam_viewer'] = 'T2@example.test';
+        $out['t2'] = $view();
+        unset($GLOBALS['exam_viewer']);
+        echo json_encode($out);
+        """)
+        self.assertEqual(data["schema"], "19")
+        self.assertEqual(data["default"], "")
+        self.assertEqual(data["columns"], [True, True])
+        self.assertEqual(data["owners"], ["t2@example.test", "t1@example.test", ""])     # emails kept in small letters
+        self.assertEqual(data["admin"]["exams"], ["Two", "One", "Admin exam"])
+        self.assertEqual([data["admin"]["results"], data["admin"]["certs"], data["admin"]["ids"]], [3, 4, None])
+        self.assertTrue(data["admin"]["two"] and data["admin"]["get"] and data["admin"]["attempt"])
+        self.assertEqual(data["t1"]["exams"], ["One"])
+        self.assertEqual([data["t1"]["results"], data["t1"]["certs"]], [1, 2])          # their own, and the certificate made by hand
+        self.assertFalse(data["t1"]["two"] or data["t1"]["get"] or data["t1"]["attempt"] or data["t1"]["bad"])
+        self.assertEqual(data["t2"]["exams"], ["Two"])
+        self.assertTrue(data["t2"]["two"] and data["t2"]["get"] and data["t2"]["attempt"])
+
+    def test_vault_password_opens_for_thirty_minutes(self):
+        data = self.php(r"""
+        require 'contact-storage.php';
+        require 'vault-store.php';
+        $_SESSION = [];
+        $settings = ['password' => 'test-admin-pass', 'vault_hash' => password_hash('vault-pass-1', PASSWORD_DEFAULT)];
+        $out = ['closed' => vault_is_open($settings, null)];
+        vault_open_now($settings, null);
+        $out['open'] = vault_is_open($settings, null);
+        $_SESSION['vault']['until'] = time() - 1;              // 30 minutes without opening an exam page
+        $out['idle'] = vault_is_open($settings, null);
+        vault_open_now($settings, null);
+        $other = $settings;
+        $other['vault_hash'] = password_hash('another-pass', PASSWORD_DEFAULT);   // changed (or cleared) elsewhere
+        $out['changed'] = vault_is_open($other, null);
+        $out['cleared'] = vault_is_open(['vault_hash' => ''] + $settings, null);
+        $out['teacher'] = vault_is_open($settings, ['email' => 't1@example.test', 'password' => '']);   // another person's session
+        vault_lock();
+        $out['locked'] = vault_is_open($settings, null);
+        $out['off'] = vault_is_open(['addon_vault' => '0'] + $settings, null);
+        $out['problems'] = [vault_new_password_problem($settings, null, 'short', 'short'),
+                            vault_new_password_problem($settings, null, 'test-admin-pass', 'test-admin-pass'),
+                            vault_new_password_problem($settings, null, 'vault-pass-2', 'vault-pass-3'),
+                            vault_new_password_problem($settings, null, 'vault-pass-2', 'vault-pass-2')];
+        $_GET = ['view' => 'exam', 'id' => '7', 'x"y' => 'bad', 'q' => ['array']];
+        vault_remember_next();
+        $out['next'] = vault_take_next();
+        $out['again'] = vault_take_next();
+        $out['addon'] = [ADDONS['vault'][0], site_addon('vault', [])];
+        echo json_encode($out);
+        """)
+        self.assertFalse(data["closed"])
+        self.assertTrue(data["open"])
+        for key in ("idle", "changed", "cleared", "teacher", "locked"):
+            self.assertFalse(data[key], key)
+        self.assertTrue(data["off"])                           # the add-on off: no vault password
+        self.assertIn("at least 6", data["problems"][0])
+        self.assertIn("not your sign-in password", data["problems"][1])
+        self.assertIn("not the same", data["problems"][2])
+        self.assertEqual(data["problems"][3], "")
+        self.assertEqual(data["next"], {"view": "exam", "id": "7"})       # only plain names and words go back into the link
+        self.assertEqual(data["again"], {"view": "exams"})
+        self.assertEqual(data["addon"], ["Exam Vault password", True])
+
+    def test_every_exam_page_and_form_goes_through_the_vault(self):
+        admin = (HTML_SITE / "admin.php").read_text(encoding="utf-8")
+        # The checks run before any form is handled and before any download.
+        guard = admin.index("vault_request_problem($view)")
+        lock = admin.index("vault_is_open($settings, $staff)")
+        self.assertLess(guard, admin.index("if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {"))
+        self.assertLess(lock, admin.index("if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {"))
+        self.assertIn("$GLOBALS['exam_viewer'] = $signedIn && $staff && $staff['role'] !== 'admin'", admin)
+        # No admin page lists every exam, result or certificate unfiltered.
+        for name in ("admin-exams.php", "admin-extras.php", "admin-portal.php", "admin-school.php", "admin-vault.php"):
+            text = (HTML_SITE / name).read_text(encoding="utf-8")
+            self.assertNotRegex(text, r"foreach \((array_reverse\()?(exams_all|certs_all)\(\)", name)
+            self.assertNotRegex(text, r"\$\w+ = (exams_all|certs_all)\(\);", name)
+            for line in text.splitlines():
+                if "results_all()" in line and "results_visible(" not in line:
+                    self.assertIn("'Exam ID'] === $id", line, f"{name}: {line.strip()}")   # one exam, already checked
+        # Every exam the admin reads by a number from the form or the link is checked.
+        for name in ("admin-exams.php", "admin-extras.php", "admin-portal.php"):
+            text = (HTML_SITE / name).read_text(encoding="utf-8")
+            self.assertNotRegex(text, r"exam_get\(\$_(POST|GET)", name)
+        tools = (HTML_SITE / "admin-tools.php").read_text(encoding="utf-8")
+        for key in ("'addon_vault'", "'vault_hash'", "'vault-store.php'", "'admin-vault.php'"):
+            self.assertIn(key, tools)
+        vault = (HTML_SITE / "vault-store.php").read_text(encoding="utf-8")
+        self.assertIn("const VAULT_IDLE_SECONDS = 1800;", vault)
+        self.assertIn("const VAULT_MAX_WRONG = 5;", vault)
+        self.assertIn("password_hash($password, PASSWORD_DEFAULT)", vault)
+        self.assertIn("hash_equals((string) $c['hash'], sec_code_hash($code", vault)

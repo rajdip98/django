@@ -53,6 +53,7 @@ CREATE TABLE IF NOT EXISTS site_exams (
   board VARCHAR(60) NOT NULL DEFAULT '',
   fee_paise INTEGER NOT NULL DEFAULT -1,
   one_by_one SMALLINT NOT NULL DEFAULT 1,
+  owner VARCHAR(191) NOT NULL DEFAULT '',
   PRIMARY KEY (id)
 );
 
@@ -437,6 +438,7 @@ CREATE TABLE IF NOT EXISTS site_staff (
   last_login TIMESTAMP(0) NULL,
   reset_hash CHAR(64) NULL,
   reset_until BIGINT NULL,
+  vault_hash VARCHAR(255) NOT NULL DEFAULT '',
   PRIMARY KEY (email)
 );
 

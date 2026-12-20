@@ -54,6 +54,7 @@ CREATE TABLE IF NOT EXISTS site_exams (
   board VARCHAR(60) NOT NULL DEFAULT '',
   fee_paise INTEGER NOT NULL DEFAULT -1,
   one_by_one SMALLINT NOT NULL DEFAULT 1,
+  owner VARCHAR(191) NOT NULL DEFAULT '',
   PRIMARY KEY (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -416,6 +417,7 @@ CREATE TABLE IF NOT EXISTS site_staff (
   last_login DATETIME NULL,
   reset_hash CHAR(64) NULL,
   reset_until BIGINT NULL,
+  vault_hash VARCHAR(255) NOT NULL DEFAULT '',
   PRIMARY KEY (email)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

@@ -698,3 +698,32 @@ which one goes first.
   may use what is sent to improve their products: the website sends question
   papers, contact messages and payment screenshots to the AI, never passwords.
   The keys are kept in the private contact-settings.php.
+
+Exam Vault (each teacher's exams are private)
+---------------------------------------------
+Every exam belongs to the person who made it.
+  * A teacher sees and opens only the exams they made: not another teacher's
+    exam and not the admin's. This covers the exam, its questions, results,
+    answer sheets, reports and certificates.
+  * The main admin and System admins see and open every exam. On an exam's
+    page, "Who owns this exam" gives it to a teacher (or back to the main
+    admin). Exams made before this update belong to the main admin.
+  * Admin → 🔐 Exam Vault → "Who owns the exams" lists every teacher with how
+    many exams they have ("see" shows them).
+Vault password: a second password for the exams, separate for every person.
+  * The first time someone opens Exams, Results or Reports, the website asks
+    them to choose a vault password (at least 6 letters, not the same as their
+    sign-in password). After that it asks for it before showing any exam.
+  * Once typed, the vault stays open for 30 minutes of work and locks at
+    sign-out; "🔒 Lock now" locks it at once. After 5 wrong vault passwords it
+    waits an hour.
+  * Change it on the Exam Vault page. "Forgot my vault password" emails a
+    6-digit code to the person's own address (it works for 10 minutes).
+  * The admin or a System admin can clear a teacher's vault password ("Who
+    owns the exams" → Clear): the teacher then chooses a new one.
+  * Turn the vault password off in Admin → Administrator → Add-ons → "Exam
+    Vault password". Teachers still see only their own exams.
+  * If the main admin forgets the vault password and the email code does not
+    arrive: cPanel → File Manager → public_html/contact-settings.php, delete
+    the line that starts with 'vault_hash' and save. The website then asks for
+    a new vault password.

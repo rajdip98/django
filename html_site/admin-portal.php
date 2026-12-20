@@ -88,6 +88,7 @@ function admin_menu() {
             $i('Question Group', ['view' => 'qgroups'], 'exams'),
             $i('Results', ['view' => 'results', 'also' => 'result'], 'results'),
         ], false],
+        ['Exam Vault', '🔐', ['view' => 'vault'], 'vaultmenu', [], false],
         ['Student', '🎓', null, null, [
             $i('Student', ['view' => 'students'], 'directory'),
             $i('Registrations', ['view' => 'registrations'], 'students', true),
@@ -381,7 +382,7 @@ function admin_portal_post($action, $settings) {
             $examId = (int) ($_POST['exam'] ?? 0);
             $qid = (string) ($_POST['qid'] ?? '');
             $done = false;
-            exam_change($examId, function ($exam) use ($qid, &$done) {
+            exam_get_visible($examId) && exam_change($examId, function ($exam) use ($qid, &$done) {   // Exam Vault: only their own exam
                 $before = count($exam['questions']);
                 $exam['questions'] = array_values(array_filter($exam['questions'], function ($q) use ($qid) { return $q['id'] !== $qid; }));
                 $done = count($exam['questions']) < $before;
@@ -395,7 +396,7 @@ function admin_portal_post($action, $settings) {
                                          'topic' => $_POST['f_topic'] ?? '', 'q' => $_POST['f_q'] ?? ''], 'strlen'));
         case 'q_import_csv':
             $examId = (int) ($_POST['exam'] ?? 0);
-            $exam = exam_get($examId);
+            $exam = exam_get_visible($examId);
             $text = admin_portal_csv_text();
             if (!$exam || $text === '') {
                 admin_flash(!$exam ? 'Please choose the exam.' : 'Please choose the spreadsheet (CSV) or paste its rows.');
@@ -784,7 +785,7 @@ function admin_portal_csrf($csrf) {
 /* ---- Online exam ---- */
 
 function admin_portal_page_qbank($csrf, $settings, $form) {
-    $exams = exams_all();
+    $exams = exams_visible();          // Exam Vault: a teacher sees only their own exams' questions
     $fExam = (int) ($_GET['exam'] ?? 0);
     $fLevel = (string) ($_GET['level'] ?? '');
     $fTopic = form_one_line($_GET['topic'] ?? '', 100);
@@ -848,7 +849,7 @@ function admin_portal_page_qbank($csrf, $settings, $form) {
 function admin_portal_page_qlevels($csrf, $settings, $form) {
     $marks = level_marks($settings);
     $count = array_fill_keys(array_keys(QUESTION_LEVELS), 0) + ['' => 0];
-    foreach (exams_all() as $e) {
+    foreach (exams_visible() as $e) {
         foreach ($e['questions'] as $q) {
             $count[$q['level'] ?? ''] = ($count[$q['level'] ?? ''] ?? 0) + 1;
         }
@@ -967,7 +968,7 @@ function admin_portal_page_instructions($csrf, $settings, $form) {
 }
 
 function admin_portal_page_import_q($csrf, $settings, $form) {
-    $exams = exams_all();
+    $exams = exams_visible();
     $pick = function ($id) use ($exams) {
         $out = '<select id="' . $id . '" name="exam" required><option value="">Choose the exam</option>';
         foreach ($exams as $e) {
@@ -1199,7 +1200,7 @@ function admin_portal_page_academic($csrf, $settings, $form) {
         $count[$key] = ($count[$key] ?? 0) + 1;
     }
     $examCount = [];
-    foreach (exams_all() as $e) {
+    foreach (exams_visible() as $e) {
         $key = $kind === 'subject' ? $e['subject'] : ($kind === 'class' ? $e['class_level'] : '');
         $examCount[$key] = ($examCount[$key] ?? 0) + 1;
     }
@@ -1610,8 +1611,10 @@ function admin_portal_page_me($csrf, $settings, $form) {
             <?php if ($staff): ?>
             <p class="small"><?= h($staff['email']) ?> · <?= h(STAFF_ROLES[$staff['role']][0] ?? '') ?></p>
             <p class="small muted">Forgot it? Ask the admin for a new one, or for a link to choose it yourself.</p>
+            <p class="small">🔐 Your exams have a second password of their own: <a href="admin.php?view=vault">Exam Vault</a>.</p>
             <?php else: ?>
             <p class="small muted">This is the main admin password from contact-settings.php. System admins and teachers sign in with their own email and password.</p>
+            <p class="small">🔐 The exams have a second password of their own: <a href="admin.php?view=vault">Exam Vault</a>.</p>
             <?php endif; ?>
           </div>
         </div>

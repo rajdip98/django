@@ -584,7 +584,7 @@ function report_answer_text($q, $answer) {
 
 /* Results between two dates (Y-m-d, '' = no limit). */
 function report_results($from = '', $to = '') {
-    return array_values(array_filter(results_all(), function ($r) use ($from, $to) {
+    return array_values(array_filter(results_visible(results_all()), function ($r) use ($from, $to) {   // a teacher: their own exams' (Exam Vault)
         $day = substr($r['Date'], 0, 10);
         return ($from === '' || $day >= $from) && ($to === '' || $day <= $to);
     }));
@@ -627,8 +627,14 @@ function report_build($kind, $settings, $from = '', $to = '', $examId = 0) {
                 $by[strtolower($r['Email'])][] = $r;
             }
             $certs = [];
-            foreach (db_all('SELECT email, COUNT(*) AS n FROM site_certificates WHERE revoked_at IS NULL GROUP BY email') as $c) {
-                $certs[strtolower($c['email'])] = (int) $c['n'];
+            if (exam_viewer() === null) {
+                foreach (db_all('SELECT email, COUNT(*) AS n FROM site_certificates WHERE revoked_at IS NULL GROUP BY email') as $c) {
+                    $certs[strtolower($c['email'])] = (int) $c['n'];
+                }
+            } else {                                    // a teacher: the certificates of their own exams, and those made by hand (Exam Vault)
+                foreach (certs_visible(db_all('SELECT email, exam_id FROM site_certificates WHERE revoked_at IS NULL')) as $c) {
+                    $certs[strtolower($c['email'])] = ($certs[strtolower($c['email'])] ?? 0) + 1;
+                }
             }
             $rows = [];
             foreach ($students + array_fill_keys(array_keys($by), null) as $email => $s) {
@@ -668,7 +674,7 @@ function report_build($kind, $settings, $from = '', $to = '', $examId = 0) {
             return ['columns' => ['Class', 'Students', 'Exams taken', 'Average', 'Passed'], 'rows' => $rows, 'chart' => $chart];
         case 'questions':
             $exam = exam_get($examId);
-            if (!$exam) {
+            if (!$exam || !exam_visible($exam)) {
                 return ['columns' => [], 'rows' => [], 'need_exam' => true];
             }
             $stats = [];
@@ -719,7 +725,7 @@ function report_build($kind, $settings, $from = '', $to = '', $examId = 0) {
                     'rows' => $rows, 'chart' => $chart, 'exam' => $exam];
         case 'answers':
             $exam = exam_get($examId);
-            if (!$exam) {
+            if (!$exam || !exam_visible($exam)) {
                 return ['columns' => [], 'rows' => [], 'need_exam' => true];
             }
             $rows = [];
@@ -750,7 +756,7 @@ function report_build($kind, $settings, $from = '', $to = '', $examId = 0) {
                     'rows' => $rows, 'chart' => $chart, 'exam' => $exam];
         case 'certificates':
             $rows = [];
-            foreach (certs_all() as $c) {
+            foreach (certs_visible(certs_all()) as $c) {
                 $day = substr((string) $c['issued_on'], 0, 10);
                 if (($from !== '' && $day < $from) || ($to !== '' && $day > $to)) {
                     continue;
@@ -807,7 +813,7 @@ function report_build($kind, $settings, $from = '', $to = '', $examId = 0) {
 
 /* The dashboard's numbers: exams taken on each of the last 14 days, the average, the pass rate, the best students. */
 function dashboard_stats($settings) {
-    $results = results_all();
+    $results = results_visible(results_all());   // a teacher: their own exams' results (Exam Vault)
     $days = [];
     for ($i = 13; $i >= 0; $i--) {
         $days[date('Y-m-d', strtotime("-$i days"))] = 0;

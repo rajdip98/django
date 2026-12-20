@@ -38,7 +38,8 @@ function db_export_notes() {
             'published' => '1 = open for students', 'lock_screen' => '1 = the exam runs in full screen; leaving it is counted',
             'lock_limit' => 'The exam is sent by itself after leaving this many times (0 = only counted)',
             'board' => 'CBSE, TBSE… (empty: for every board)', 'fee_paise' => 'Fee for each attempt in paise (-1 = the site\'s exam fee, 0 = free)',
-            'one_by_one' => '1 = one question at a time']],
+            'one_by_one' => '1 = one question at a time',
+            'owner' => 'Exam Vault: the email of the teacher who made it (empty: the main admin); only they and the admins open it']],
         'site_questions' => ['The questions of each exam.', [
             'exam_id' => 'site_exams.id', 'id' => 'Question id inside the exam', 'sort_order' => 'Position in the exam',
             'question_type' => 'mcq, true_false or fill_blank', 'options' => 'The choices (JSON list)',
@@ -95,7 +96,8 @@ function db_export_notes() {
         'site_staff' => ['System admins, teachers and office staff who sign in to the admin with their email, and the parts each may use.', [
             'role' => 'admin, teacher, class_teacher, office or manager', 'permissions' => 'The parts of the admin they may use, comma separated',
             'password_hash' => 'Their password, hashed (never stored as text)', 'active' => '1 = may sign in, 0 = turned off',
-            'reset_hash' => 'SHA-256 of the emailed link to choose a password', 'reset_until' => 'When that link stops working (Unix time)']],
+            'reset_hash' => 'SHA-256 of the emailed link to choose a password', 'reset_until' => 'When that link stops working (Unix time)',
+            'vault_hash' => 'Exam Vault: their own password for opening exams, hashed (empty: not chosen yet)']],
         'site_parents' => ['Parents who sign in to the parent portal (parent.php); their children give this email as the parent\'s.', [
             'password_hash' => 'Their password, hashed (empty until they choose it with the emailed link)', 'active' => '1 = may sign in, 0 = turned off',
             'reset_hash' => 'SHA-256 of the emailed link to choose a password', 'reset_until' => 'When that link stops working (Unix time)']],

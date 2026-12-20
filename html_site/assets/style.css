@@ -1002,3 +1002,15 @@ body.has-install-bar .chat-fab { bottom: 104px; }
 @keyframes live-in { from { opacity: 0; transform: translate(-50%, -8px); } to { opacity: 1; transform: translate(-50%, 0); } }
 @media (prefers-reduced-motion: reduce) { .live-bar { animation: none; } }
 @media print { .live-bar { display: none !important; } }
+/* Exam Vault (admin.php?view=vault, and "Who owns this exam" on an exam's page) */
+.vault-owner { background: var(--brand-soft); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; margin: 6px 0 16px; }
+.vault-owner label { display: block; margin-bottom: 6px; }
+.vault-owner-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.vault-owner-row select { flex: 1 1 220px; width: auto; max-width: 100%; }
+.vault-owner-row .btn { margin: 0; }
+p.vault-owner { font-weight: 600; color: var(--brand-dark); }
+.vault-tag { margin-top: 4px; }
+.vault-note { margin: 0 0 14px; }
+.vault-card h2 { margin-top: 0; }
+.vault-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.vault-actions form { margin: 0; }

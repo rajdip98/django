@@ -190,7 +190,7 @@ function page_start($title, $active = '', $bodyClass = '', $description = '') {
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-title" content="Student Cart">
   <style>img{max-width:100%;height:auto}body{overflow-wrap:break-word}</style><!-- two rules of the style sheet: the page fits a phone even if the style sheet does not arrive -->
-  <link rel="stylesheet" href="assets/style.css?v=20271220">
+  <link rel="stylesheet" href="assets/style.css?v=20271221">
 </head>
 <body<?= $bodyClass ? ' class="' . h($bodyClass) . '"' : '' ?>>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -230,7 +230,7 @@ function page_end() {
       </div>
     </div>
   </footer>
-  <script src="assets/site.js?v=20271220"></script>
+  <script src="assets/site.js?v=20271221"></script>
 </body>
 </html>
 <?php

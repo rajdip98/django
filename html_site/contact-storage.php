@@ -425,6 +425,7 @@ const ADDONS = [
     'wallet' => ['Wallet', 'Each student has a wallet: they add money once (by UPI or online) and pay exam fees and shop items from it in one tap. You can add money (cash paid at the office), take it, and refund orders into it (Shop → Wallet).', false],
     'gateway' => ['Online payment (Razorpay)', 'Buyers pay by UPI, card, net banking or wallet on Razorpay’s page, and the exam or download unlocks by itself as soon as Razorpay confirms the money. Needs your Razorpay keys (Shop → Online payment).', false],
     'phonepe' => ['Online payment (PhonePe)', 'Buyers pay by UPI, card or net banking on PhonePe’s secure page, and the exam or download unlocks by itself as soon as PhonePe confirms the money. Works beside Razorpay or on its own. Needs your PhonePe keys (Shop → PhonePe payment).', false],
+    'vault' => ['Exam Vault password', 'Teachers and admins type their own vault password (a second password) before exams, results and reports open; they lock again after 30 minutes without use. Off: no vault password. Either way each teacher opens only the exams they made, and the admin opens every exam.', true],
     'automation' => ['AI automation', 'The AI does the routine work by itself: checks online payments, reminds buyers who did not pay, writes each student feedback after an exam, finishes exams left open, emails you a daily report, and does what you ask it in plain words (AI Automation).', false],
 ];
 

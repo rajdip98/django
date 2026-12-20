@@ -231,7 +231,7 @@ function admin_pdf_upload() {
 
 /* Box 1, "Read with AI": copies the next batch of questions of the question paper PDF. */
 function admin_ai_import($settings) {
-    $exam = exam_get($_POST['exam'] ?? 0);
+    $exam = exam_get_visible($_POST['exam'] ?? 0);
     if (!$exam) {
         admin_json(404, ['ok' => false, 'message' => 'This exam no longer exists.']);
     }
@@ -266,7 +266,7 @@ const ADMIN_ANSWER_BATCH = 100;      // questions matched to the answer key per 
 
 /* Box 2, "Add answers with AI": matches the answer key PDF to the next batch of the exam's questions. */
 function admin_ai_answers($settings) {
-    $exam = exam_get($_POST['exam'] ?? 0);
+    $exam = exam_get_visible($_POST['exam'] ?? 0);
     if (!$exam) {
         admin_json(404, ['ok' => false, 'message' => 'This exam no longer exists.']);
     }
@@ -311,7 +311,7 @@ function admin_ai_answers($settings) {
 
 /* Box 2, "Read the answers (no AI)": the text of a typed answer key (read in the browser). */
 function admin_text_answers() {
-    $exam = exam_get($_POST['exam'] ?? 0);
+    $exam = exam_get_visible($_POST['exam'] ?? 0);
     if (!$exam) {
         admin_json(404, ['ok' => false, 'message' => 'This exam no longer exists.']);
     }
@@ -338,7 +338,7 @@ function admin_text_answers() {
 
 /* Questions from the text of a question paper (pasted, or read from a PDF in the browser). */
 function admin_text_import($ajax) {
-    $exam = exam_get($_POST['exam'] ?? 0);
+    $exam = exam_get_visible($_POST['exam'] ?? 0);
     $text = str_replace("\r", '', (string) ($_POST['text'] ?? ''));
     if (!$exam) {
         $ajax ? admin_json(404, ['ok' => false, 'message' => 'This exam no longer exists.']) : admin_redirect(['view' => 'exams']);
@@ -378,9 +378,13 @@ function admin_exams_post($action, $settings) {
     $toExam = ['view' => 'exam', 'id' => $id];
     switch ($action) {
         case 'exam_save':
-            $exam = $id ? exam_get($id) : exam_defaults();
+            $exam = $id ? exam_get_visible($id) : exam_defaults();
             if (!$exam) {
                 admin_redirect(['view' => 'exams']);
+            }
+            if (!$id) {       // Exam Vault: a new exam belongs to the person who makes it ('' = the main admin)
+                $staff = $GLOBALS['admin_staff'] ?? null;
+                $exam['owner'] = $staff ? strtolower((string) $staff['email']) : '';
             }
             list($exam, $problem) = admin_exam_fields($exam);
             if ($problem) {
@@ -388,7 +392,7 @@ function admin_exams_post($action, $settings) {
                 admin_redirect($id ? $toExam : ['view' => 'exam']);
             }
             $saved = $id ? exam_change($id, function ($old) use ($exam) {
-                return array_merge($old, array_diff_key($exam, ['questions' => 1, 'published' => 1, 'id' => 1, 'created' => 1]));
+                return array_merge($old, array_diff_key($exam, ['questions' => 1, 'published' => 1, 'id' => 1, 'created' => 1, 'owner' => 1]));
             }) : exam_save($exam);
             admin_flash($saved ? ($id ? 'The exam was saved.' : 'The exam was created. Now add its questions below.')
                                : 'The exam could not be saved on the server.');
@@ -427,7 +431,7 @@ function admin_exams_post($action, $settings) {
             admin_flash('The exam was deleted. Its results stay in Results.' . $refunded);
             admin_redirect(['view' => 'exams']);
         case 'exam_cancel':
-            if (!exam_get($id)) {
+            if (!exam_get_visible($id)) {
                 admin_redirect(['view' => 'exams']);
             }
             admin_flash(refund_cancel_exam($settings, $id, (string) ($_POST['reason'] ?? ''), !empty($_POST['taken']), admin_sender_name($settings)));
@@ -565,7 +569,7 @@ function admin_results_download() {
     header('Content-Disposition: attachment; filename="results-' . ($exam ? "exam-$exam-" : '') . date('Y-m-d') . '.csv"');
     $out = fopen('php://output', 'w');
     fputcsv($out, RESULT_HEADER, ',', '"', '\\');
-    foreach (array_reverse(results_all()) as $r) {
+    foreach (array_reverse(results_visible(results_all())) as $r) {   // a teacher: only their own exams' (Exam Vault)
         if (!$exam || (int) $r['Exam ID'] === $exam) {
             fputcsv($out, array_map('form_csv_safe', array_values($r)), ',', '"', '\\');
         }
@@ -580,7 +584,7 @@ const QUESTIONS_CSV_HEADER = ['exam id', 'exam', 'number', 'type', 'question', '
 
 /* The exams to download: one ($id), or all of them (0). */
 function admin_questions_exams($id) {
-    return (int) $id > 0 ? array_filter([exam_get((int) $id)]) : array_reverse(exams_all(), true);
+    return (int) $id > 0 ? array_filter([exam_get_visible((int) $id)]) : array_reverse(exams_visible(), true);   // Exam Vault: only theirs
 }
 
 /* The answer as words: "B) New Delhi", "True", "photosynthesis" ('' while it waits for its answer key). */
@@ -711,7 +715,7 @@ function admin_questions_print($id, $settings) {
     </section>
   <?php endforeach; ?>
   </main>
-  <script src="assets/site.js?v=20271220"></script>
+  <script src="assets/site.js?v=20271221"></script>
 </body>
 </html>
 <?php
@@ -862,15 +866,24 @@ function admin_exam_settings_form($csrf, $exam) {
 /* Draws the Exams / Exam / Results / Result pages. */
 function admin_exams_render($view, $csrf, $settings, $q, $page) {
     if ($view === 'exams') {
-        $exams = exams_all();
+        $exams = exams_visible();          // Exam Vault: a teacher sees only the exams they made
+        $seesAll = exam_viewer() === null;
+        $owners = $seesAll ? admin_vault_owner_choices() : [];
+        $ownerFilter = $seesAll && isset($_GET['owner']) && is_string($_GET['owner']) ? strtolower(trim($_GET['owner'])) : null;
+        if ($ownerFilter !== null) {
+            $exams = array_filter($exams, function ($e) use ($ownerFilter) { return $e['owner'] === $ownerFilter; });
+        }
         $counts = [];
-        foreach (results_all() as $r) {
+        foreach (results_visible(results_all()) as $r) {
             $counts[(int) $r['Exam ID']] = ($counts[(int) $r['Exam ID']] ?? 0) + 1;
         }
         ?>
         <div class="admin-quick admin-section-first" style="margin-top:0"><a class="btn btn-primary" href="admin.php?view=exam">+ New exam</a>
           <a class="btn btn-ghost" href="admin.php?view=results">See results</a>
-          <a class="btn btn-ghost" href="exams.html" target="_blank" rel="noopener">The Exams page students see</a></div>
+          <a class="btn btn-ghost" href="exams.html" target="_blank" rel="noopener">The Exams page students see</a>
+          <a class="btn btn-ghost" href="admin.php?view=vault">🔐 Exam Vault</a></div>
+        <p class="small muted vault-note">🔐 <?= $seesAll ? 'Exam Vault: you see every exam. Each teacher sees only the exams they made.' : 'Exam Vault: these are your exams. Only you and the admin can open them.' ?>
+          <?php if ($ownerFilter !== null): ?> Showing the exams of <strong><?= h($owners[$ownerFilter] ?? $ownerFilter) ?></strong> · <a href="admin.php?view=exams">all exams</a><?php endif; ?></p>
         <?php if (!$exams): ?>
           <div class="card"><h2>No exams yet</h2><p class="muted">Click <strong>New exam</strong>: give it a title and a time, then add
             its questions – type them, paste a question paper, or upload a PDF and let the AI copy the questions.
@@ -879,7 +892,8 @@ function admin_exams_render($view, $csrf, $settings, $q, $page) {
         <div class="admin-table" tabindex="0"><table>
           <thead><tr><th>Exam</th><th>Questions</th><th>Time</th><th>Status</th><th>Results</th><th><span class="visually-hidden">Open</span></th></tr></thead>
           <tbody><?php foreach ($exams as $e): ?>
-            <tr><td><strong><?= h($e['title']) ?></strong><br><span class="small muted"><?= h(exam_for_text($e)) ?> · <?= ($fee = exam_fee_paise($e, $settings)) > 0 ? h(shop_rupees($fee)) . ' each attempt' : 'free' ?></span></td>
+            <tr><td><strong><?= h($e['title']) ?></strong><br><span class="small muted"><?= h(exam_for_text($e)) ?> · <?= ($fee = exam_fee_paise($e, $settings)) > 0 ? h(shop_rupees($fee)) . ' each attempt' : 'free' ?></span>
+              <?php if ($seesAll): ?><br><span class="tag vault-tag">👤 <?= h($e['owner'] === '' ? 'Main admin' : (isset($owners[$e['owner']]) ? preg_replace('/ \(.*$/', '', $owners[$e['owner']]) : $e['owner'])) ?></span><?php endif; ?></td>
               <td><?= count($e['questions']) ?><?= $e['per_attempt'] > 0 ? ' <span class="small muted">(' . (int) $e['per_attempt'] . ' each)</span>' : '' ?></td>
               <td class="nowrap"><?= (int) $e['duration'] ?> min</td>
               <td><?= $e['published'] ? '<span class="tag tag-green">Open</span>' : '<span class="tag tag-orange">Draft</span>' ?></td>
@@ -906,7 +920,7 @@ function admin_exams_render($view, $csrf, $settings, $q, $page) {
     }
 
     if ($view === 'exam') {
-        $exam = isset($_GET['id']) ? exam_get($_GET['id']) : exam_defaults();
+        $exam = isset($_GET['id']) ? exam_get_visible($_GET['id']) : exam_defaults();   // Exam Vault: only theirs
         if (!$exam) {
             echo '<div class="card"><p>This exam no longer exists. <a href="admin.php?view=exams">All exams</a></p></div>';
             return;
@@ -922,6 +936,7 @@ function admin_exams_render($view, $csrf, $settings, $q, $page) {
         ?>
         <p><a href="admin.php?view=exams">← All exams</a></p>
         <h2 style="font-size:1.6rem"><?= h($exam['title']) ?></h2>
+        <?php admin_vault_owner_box($exam, $csrf); ?>
         <div class="grid grid-2">
           <div class="card"><h2>Settings</h2><?php admin_exam_settings_form($csrf, $exam); ?></div>
           <div>
@@ -1092,6 +1107,9 @@ Answer: 100"></textarea></div>
 
     if ($view === 'result') {
         $attempt = attempt_get($_GET['id'] ?? '');
+        if ($attempt && !exam_visible((int) $attempt['exam_id'])) {
+            $attempt = null;               // Exam Vault: a result of someone else's exam
+        }
         if (!$attempt || $attempt['status'] === 'open') {
             echo '<div class="card"><p>This result is not available. <a href="admin.php?view=results">All results</a></p></div>';
             return;
@@ -1124,8 +1142,8 @@ Answer: 100"></textarea></div>
 
     // Results
     $examId = (int) ($_GET['exam'] ?? 0);
-    $exams = exams_all();
-    $all = results_all();
+    $exams = exams_visible();             // Exam Vault: a teacher sees only their own exams' results
+    $all = results_visible(results_all());
     $rows = array_values(array_filter($all, function ($r) use ($examId, $q) {
         return (!$examId || (int) $r['Exam ID'] === $examId)
             && ($q === '' || stripos($r['Name'] . ' ' . $r['Email'] . ' ' . $r['Exam'], $q) !== false);

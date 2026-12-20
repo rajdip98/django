@@ -16,7 +16,7 @@ const WEBSITE_PAGES = [
 ];
 /* The other files the website needs. */
 const WEBSITE_FILES = ['contact.php', 'register.php', 'contact-storage.php', 'admin.php', 'admin-tools.php',
-                       'admin-exams.php', 'admin-extras.php', 'admin-shop.php', 'cert-store.php', 'reply-store.php', 'shop-store.php', 'school-store.php', 'admin-school.php', 'portal-store.php', 'admin-portal.php', 'pay-store.php', 'admin-pay.php', 'auto-store.php', 'admin-auto.php', 'security-store.php', 'admin-security.php', 'slides-store.php', 'admin-slides.php', 'slides.php', 'tick.php', 'admin-super.php', 'chat.php', 'chat-store.php', 'admin-chat.php', 'version.php', 'payment-webhook.php', 'cron.php', 'db-export.php', 'certificate.php', 'shop.php', 'order.php', 'notices.php', 'parent.php', 'marksheet.php', 'library.php', 'exam.php', 'student.php', 'exam-store.php', 'site-layout.php', 'site-db.php',
+                       'admin-exams.php', 'admin-extras.php', 'admin-shop.php', 'cert-store.php', 'reply-store.php', 'shop-store.php', 'school-store.php', 'admin-school.php', 'portal-store.php', 'admin-portal.php', 'pay-store.php', 'admin-pay.php', 'auto-store.php', 'admin-auto.php', 'security-store.php', 'admin-security.php', 'slides-store.php', 'admin-slides.php', 'slides.php', 'tick.php', 'admin-super.php', 'chat.php', 'chat-store.php', 'admin-chat.php', 'vault-store.php', 'admin-vault.php', 'version.php', 'payment-webhook.php', 'cron.php', 'db-export.php', 'certificate.php', 'shop.php', 'order.php', 'notices.php', 'parent.php', 'marksheet.php', 'library.php', 'exam.php', 'student.php', 'exam-store.php', 'site-layout.php', 'site-db.php',
                        'contact-messages.php', 'assets/site.js', 'assets/style.css', 'assets/favicon.svg', 'assets/login-study.svg',
                        'assets/admin-exams.js', 'assets/admin-shop.js', 'assets/chat.js', 'assets/pdfjs/pdf.min.js', 'assets/pdfjs/pdf.worker.min.js',
                        '.htaccess', 'robots.txt', 'sitemap.xml'];
@@ -239,7 +239,7 @@ function tools_save_settings($settings) {
               'custom_service', 'custom_url', 'custom_name', 'custom_key', 'custom_model',
               'cert_org', 'cert_title', 'cert_signer', 'cert_signer_role', 'cert_design', 'cert_auto', 'cert_mail', 'cert_participation', 'cert_ai',
               'site_logo', 'site_logo_name', 'site_logo_cert', 'grade_scale', 'level_marks',
-              'addon_shop', 'addon_library', 'addon_notices', 'addon_parents', 'addon_register', 'addon_regcode', 'addon_wallet', 'addon_gateway', 'addon_phonepe', 'addon_automation',
+              'addon_shop', 'addon_library', 'addon_notices', 'addon_parents', 'addon_register', 'addon_regcode', 'addon_wallet', 'addon_gateway', 'addon_phonepe', 'addon_automation', 'addon_vault', 'vault_hash',
               'wallet_min', 'wallet_max', 'wallet_cap', 'wallet_topup',
               'gw_key_id', 'gw_key_secret', 'gw_webhook_secret', 'gw_only', 'gw_mail',
               'pp_client_id', 'pp_client_secret', 'pp_client_version', 'pp_mode', 'pp_hook_user', 'pp_hook_pass',
