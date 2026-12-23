@@ -84,7 +84,7 @@ codesign --verify --deep --strict "$app"
 
 ln -s /Applications "$work/disk/Applications"
 for try in 1 2 3; do  # sometimes fails with "Resource busy"
-  hdiutil create -quiet -ov -volname Billing -srcfolder "$work/disk" -format ULMO "$out/Billing-Setup.dmg" && break
+  hdiutil create -quiet -ov -volname Billing -srcfolder "$work/disk" -fs HFS+ -format UDZO "$out/Billing-Setup.dmg" && break
   [ $try -lt 3 ] && sleep 5
 done
 hdiutil verify -quiet "$out/Billing-Setup.dmg"
