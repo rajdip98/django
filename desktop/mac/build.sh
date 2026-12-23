@@ -83,16 +83,23 @@ codesign --force --sign - "$app"
 codesign --verify --deep --strict "$app"
 
 ln -s /Applications "$work/disk/Applications"
-# hdiutil create mounts a disk and can hang, so it gets a time limit. The second
-# way mounts nothing.
+# Copied into an empty disk, because "hdiutil create -srcfolder" can hang and
+# "makehybrid" adds Finder data that breaks the signature.
 limit() { perl -e 'alarm shift; exec @ARGV' "$@"; }
+retry() { for _ in 1 2 3; do "$@" && return; sleep 5; done; return 1; }
 dmg="$out/Billing-Setup.dmg"
-rm -f "$dmg"
-if ! limit 90 hdiutil create -ov -volname Billing -srcfolder "$work/disk" -fs HFS+ -format UDZO "$dmg"; then
-  echo 'Packing without mounting instead'
-  rm -f "$dmg"
-  limit 120 hdiutil makehybrid -hfs -hfs-volume-name Billing -o "$work/plain.dmg" "$work/disk"
-  limit 120 hdiutil convert "$work/plain.dmg" -format UDZO -o "$dmg"
-fi
-hdiutil verify -quiet "$dmg"
+size=$(($(du -sm "$work/disk" | cut -f1) * 5 / 4 + 40))
+echo "Packing ${size} MB"
+retry limit 60 hdiutil create -ov -size "${size}m" -volname Billing -fs HFS+ -layout SPUD "$work/plain.dmg"
+mkdir "$work/mounted"
+retry limit 60 hdiutil attach -nobrowse -noautoopen -mountpoint "$work/mounted" "$work/plain.dmg"
+limit 180 ditto "$work/disk" "$work/mounted"
+retry limit 60 hdiutil detach -force "$work/mounted"
+retry limit 180 hdiutil convert "$work/plain.dmg" -ov -format UDZO -o "$dmg"
+limit 60 hdiutil verify -quiet "$dmg"
+
+retry limit 60 hdiutil attach -readonly -nobrowse -noautoopen -mountpoint "$work/mounted" "$dmg"
+codesign --verify --deep --strict "$work/mounted/Billing.app"
+test -L "$work/mounted/Applications"
+retry limit 60 hdiutil detach -force "$work/mounted"
 ls -lh "$dmg"
