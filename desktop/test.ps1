@@ -55,6 +55,20 @@ Start-Sleep 5
 Window | ForEach-Object { [void]$_.CloseMainWindow() }
 Check 'stops again' (WaitFor 60 { -not (Program) })
 
+# A browser already using the profile takes the window over from the one we start.
+$profileDir = "$env:LOCALAPPDATA\Billing\window"
+Check 'browser fully closed' (WaitFor 30 { -not (Test-Path "$profileDir\lockfile") })
+$edge = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
+Start-Process $edge "--user-data-dir=`"$profileDir`" --no-first-run about:blank"
+Check 'browser already running' (WaitFor 30 { Test-Path "$profileDir\lockfile" })
+Start-Sleep 5
+Invoke-Item $link
+Check 'opens with the browser already running' (WaitFor 60 { (Page) -match 'Set up your billing' })
+Start-Sleep 25
+Check 'keeps running with the browser already running' ((Page) -match 'Set up your billing')
+foreach ($i in 1..3) { Window | ForEach-Object { [void]$_.CloseMainWindow() }; Start-Sleep 3 }
+Check 'stops after that too' (WaitFor 60 { -not (Program) })
+
 Start-Process "$dir\Uninstall.exe" '/S' -Wait
 Check 'removes the program' (WaitFor 60 { -not (Test-Path $dir) })
 Check 'removes the icon' (-not (Test-Path $link))

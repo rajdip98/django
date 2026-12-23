@@ -7,10 +7,12 @@ import shutil
 import subprocess
 import sys
 import threading
+import time
 import traceback
 import urllib.error
 import urllib.request
 import webbrowser
+from datetime import datetime
 from pathlib import Path
 
 import run_local
@@ -60,37 +62,62 @@ def find_browser():
     return next(filter(None, map(shutil.which, names)), None)
 
 
-def open_window(port):
-    """Show the app and wait until its window is closed."""
-    url = f'http://localhost:{port}/'
+class Window:
+    """
+    The billing window. The process we start is not always the one that shows it:
+    a browser already running with this profile, even in the background, takes
+    over and ours ends at once. So also look at the profile's lock file, which
+    exists for as long as any browser uses the profile.
+    """
+    HAND_OVER_SECONDS = 15
+
+    def __init__(self, browser, url):
+        base = Path(os.environ.get('LOCALAPPDATA') or Path.home() / '.cache')
+        self.profile = base / 'Billing' / 'window'
+        self.started = time.monotonic()
+        self.process = subprocess.Popen([
+            browser, f'--app={url}', f'--user-data-dir={self.profile}',
+            '--no-first-run', '--no-default-browser-check', '--disable-background-mode',
+            *os.environ.get('BILLING_BROWSER_ARGS', '').split()])
+
+    def is_open(self):
+        return (self.process.poll() is None
+                or os.path.lexists(self.profile / ('lockfile' if WINDOWS else 'SingletonLock'))
+                or time.monotonic() - self.started < self.HAND_OVER_SECONDS)
+
+
+def start_server(port):
+    static = Path(__file__).parent / 'staticfiles'
+    application, _ = run_local.prepare(collect_static=not static.is_dir())
+
+    from waitress import create_server
+
+    server = create_server(application, host='127.0.0.1', port=port, threads=8)
+    threading.Thread(target=server.run, daemon=True).start()
+    print(f'{datetime.now():%Y-%m-%d %H:%M:%S} Billing started on port {port}')
+
+
+def main():
+    port, running = choose_port()
+    if not running:
+        start_server(port)
+
+    url = f'http://127.0.0.1:{port}/'
     browser = find_browser()
     if browser is None:
         webbrowser.open(url)
         show_message('Billing is open in your web browser.\n\n'
                      'Keep this message open while you work. Press OK to stop billing.')
         return
-    # Its own profile keeps this window apart from normal browsing, so the
-    # process ends when the billing window closes.
-    base = Path(os.environ.get('LOCALAPPDATA') or Path.home() / '.cache')
-    subprocess.run([
-        browser, f'--app={url}', f'--user-data-dir={base / "Billing" / "window"}',
-        '--no-first-run', '--no-default-browser-check', '--disable-background-mode',
-        *os.environ.get('BILLING_BROWSER_ARGS', '').split()], check=False)
 
-
-def main():
-    port, running = choose_port()
-    if running:
-        open_window(port)
-        return
-
-    application, _ = run_local.prepare(collect_static=not (Path(__file__).parent / 'staticfiles').is_dir())
-
-    from waitress import create_server
-
-    server = create_server(application, host='127.0.0.1', port=port, threads=8)
-    threading.Thread(target=server.run, daemon=True).start()
-    open_window(port)
+    window = Window(browser, url)
+    while window.is_open():
+        time.sleep(1)
+        # The copy that was already running may stop first, so take over from it.
+        if running and not run_local.already_running(port):
+            start_server(port)
+            running = False
+    print(f'{datetime.now():%Y-%m-%d %H:%M:%S} Window closed')
 
 
 if __name__ == '__main__':
@@ -99,7 +126,9 @@ if __name__ == '__main__':
     try:
         data_dir.mkdir(parents=True, exist_ok=True)
         if sys.stderr is None:  # started without a console
-            sys.stdout = sys.stderr = open(log_path, 'w', encoding='utf-8', buffering=1)
+            too_big = log_path.exists() and log_path.stat().st_size > 1_000_000
+            sys.stdout = sys.stderr = open(
+                log_path, 'w' if too_big else 'a', encoding='utf-8', buffering=1)
         main()
     except Exception as error:
         traceback.print_exc()

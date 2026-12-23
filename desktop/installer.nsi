@@ -38,9 +38,14 @@ VIAddVersionKey "LegalCopyright" ""
     ClearErrors
     FileOpen $0 "$INSTDIR\python\pythonw.exe" a
     ${If} ${Errors}
-      MessageBox MB_RETRYCANCEL "Billing is still open. Close it, then press Retry." /SD IDCANCEL IDRETRY retry
+      MessageBox MB_YESNO "Billing is still running. Save your work, then press Yes to close it and continue." /SD IDNO IDYES stop
       SetErrorLevel 2
       Quit
+  stop:
+      nsExec::Exec `powershell -NoProfile -Command "Get-Process pythonw -ErrorAction SilentlyContinue | Where-Object { $$_.Path -eq (Join-Path $$env:LOCALAPPDATA 'Programs\Billing\python\pythonw.exe') } | Stop-Process -Force"`
+      Pop $0
+      Sleep 1500
+      Goto retry
     ${EndIf}
     FileClose $0
   ${EndIf}

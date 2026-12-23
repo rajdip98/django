@@ -3,7 +3,7 @@
 #   desktop/build.sh [output folder]
 set -euo pipefail
 
-VERSION=1.0.0
+VERSION=1.0.1
 PYTHON_VERSION=3.13.17
 PYTHON_SHA256=dce409744b088f94c6e37ba41f8100c384c27e029e843237364c602d30d475e5
 
