@@ -1,6 +1,6 @@
 #!/bin/bash
-# Install Billing.dmg on a Mac, make and print a bill, reinstall and remove it.
-#   desktop/mac/test.sh Billing.dmg
+# Install Billing-Setup.dmg on a Mac, make and print a bill, reinstall and remove it.
+#   desktop/mac/test.sh Billing-Setup.dmg
 set -uo pipefail
 
 dmg=$1

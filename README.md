@@ -26,7 +26,7 @@ To build the setup file on Linux (needs `nsis`), run `desktop/build.sh`. The **W
 
 ### Mac app
 
-Open `Billing.dmg` and drag **Billing** to **Applications**. It works on Apple and Intel Macs with macOS 12 or newer, and needs no browser or other downloads. The app is not registered with Apple, so the first time, try to open it, then go to **System Settings > Privacy & Security** and choose **Open Anyway**. To update, replace it with a newer one. Bills stay in the `BillingData` folder in your home folder.
+Open `Billing-Setup.dmg` and drag **Billing** to **Applications**. It works on Apple and Intel Macs with macOS 12 or newer, and needs no browser or other downloads. The app is not registered with Apple, so the first time, try to open it, then go to **System Settings > Privacy & Security** and choose **Open Anyway**. To update, replace it with a newer one. Bills stay in the `BillingData` folder in your home folder.
 
 To build it on a Mac, run `desktop/mac/build.sh`. The **Mac app** workflow also builds and tests it.
 

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build Billing.dmg on a Mac, for both Apple and Intel Macs. Needs the Xcode
+# Build Billing-Setup.dmg on a Mac, for both Apple and Intel Macs. Needs the Xcode
 # command line tools and Python 3.13.
 #   desktop/mac/build.sh [output folder]
 set -euo pipefail
@@ -84,8 +84,8 @@ codesign --verify --deep --strict "$app"
 
 ln -s /Applications "$work/disk/Applications"
 for try in 1 2 3; do  # sometimes fails with "Resource busy"
-  hdiutil create -quiet -ov -volname Billing -srcfolder "$work/disk" -format UDZO "$out/Billing.dmg" && break
+  hdiutil create -quiet -ov -volname Billing -srcfolder "$work/disk" -format ULMO "$out/Billing-Setup.dmg" && break
   [ $try -lt 3 ] && sleep 5
 done
-hdiutil verify -quiet "$out/Billing.dmg"
-ls -lh "$out/Billing.dmg"
+hdiutil verify -quiet "$out/Billing-Setup.dmg"
+ls -lh "$out/Billing-Setup.dmg"
