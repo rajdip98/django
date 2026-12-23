@@ -1,9 +1,14 @@
 @echo off
 title Billing
 cd /d "%~dp0app"
-if exist ".venv\ready.txt" goto run
+if not exist ".venv" goto setup
+copy /b /y requirements.txt+requirements-local.txt ".venv\wanted.txt" >nul
+fc /b ".venv\wanted.txt" ".venv\ready.txt" >nul 2>&1
+if not errorlevel 1 goto run
 
-echo Setting up for the first time. This needs the internet and takes a few minutes.
+:setup
+
+echo Setting up. This needs the internet and takes a few minutes.
 py -3.13 --version >nul 2>&1
 if errorlevel 1 (
   echo.
@@ -16,7 +21,7 @@ py -3.13 -m venv .venv
 if errorlevel 1 goto failed
 ".venv\Scripts\python.exe" -m pip install -q -r requirements-local.txt
 if errorlevel 1 goto failed
-echo ok> ".venv\ready.txt"
+copy /b /y requirements.txt+requirements-local.txt ".venv\ready.txt" >nul
 
 :run
 ".venv\Scripts\python.exe" run_local.py %*

@@ -1,0 +1,15 @@
+{% extends 'billing/base.html' %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<h1>{{ title }}</h1>
+{% if search or add %}<form class="filters">
+  {% if search %}<input type="search" name="q" value="{{ q }}" placeholder="{{ search }}" aria-label="Search"><button>Search</button>{% endif %}
+  {% if add %}<a class="button primary" href="{{ add }}">{{ add_label }}</a>{% endif %}
+</form>{% endif %}
+{% if rows %}
+<div class="scroll"><table>
+  <thead><tr>{% for h in headers %}<th class="{{ h.css }}">{{ h.text }}</th>{% endfor %}</tr></thead>
+  <tbody>{% for row in rows %}<tr>{% for c in row %}<td class="{{ c.css }}">{% if c.url %}<a href="{{ c.url }}">{{ c.text }}</a>{% else %}{{ c.text }}{% endif %}</td>{% endfor %}</tr>{% endfor %}</tbody>
+</table></div>{% include 'billing/_pages.html' %}
+{% else %}<p class="empty">{% if q %}Nothing matches this search.{% else %}{{ empty }}{% endif %}</p>{% endif %}
+{% endblock %}

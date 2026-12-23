@@ -1,0 +1,13 @@
+{% extends 'billing/base.html' %}
+{% block title %}Add purchase{% endblock %}
+{% block content %}
+<h1>Add purchase</h1>
+<p>Saving adds the goods to stock and updates their cost prices. <a href="{% url 'billing:supplier_new' %}">Add a supplier</a> or <a href="{% url 'billing:product_new' %}">add an item</a> first if it is missing below.</p>
+<form method="post"><div class="card fields">{% include 'billing/_form.html' %}</div>
+<section class="card" data-rows><h2>Items bought</h2>
+{{ lines.management_form }}{% if lines.non_form_errors %}<div class="wrong">{{ lines.non_form_errors }}</div>{% endif %}
+<div data-list>{% for form in lines %}{% include 'billing/_purchase_line.html' %}{% endfor %}</div>
+<template>{% include 'billing/_purchase_line.html' with form=lines.empty_form %}</template>
+<button type="button" data-add>Add another item</button></section>
+<p><button class="primary">Save purchase</button></p></form>
+{% endblock %}

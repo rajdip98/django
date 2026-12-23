@@ -86,3 +86,17 @@ dialog { border: 0; border-radius: 8px; padding: 1.5rem; width: min(24rem, 92vw)
   .side { flex-direction: row; align-items: center; height: auto; padding: .5rem; z-index: 2; }
   .side > * { flex: none; } .side a.new { margin: 0; } .side .brand { display: none; } .side form { margin: 0; }
 }
+
+h3 { font-size: 1rem; margin: 1.5rem 0 .6rem; }
+.logo { max-height: 5rem; max-width: 14rem; }
+.hub { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(22rem, 100%), 1fr)); gap: 0 2.5rem; }
+.hub ul { list-style: none; margin: 0; padding: 0; } .hub li { padding: .6rem 0; border-top: 1px solid var(--line); color: var(--muted); } .hub a { display: block; font-weight: 600; }
+.field > div:not([class]) label { font-weight: 400; }
+.line { padding: .75rem 0; border-top: 1px solid var(--line); }
+.left { margin-left: 0; }
+#category { margin-top: .6rem; } #save-estimate { margin-top: .6rem; }
+.hook { border-top: 1px solid var(--line); padding: .75rem 0; overflow-wrap: anywhere; }
+code { overflow-wrap: anywhere; } pre { background: #17211e; color: #e8f0ed; padding: 1rem; border-radius: 6px; overflow-x: auto; font-size: .875rem; }
+.guide { max-width: 50rem; } .guide h2 { margin-top: 2rem; } .guide li { margin: .3rem 0; }
+.side { overflow-y: auto; } .side a, .side .link { padding-block: .38rem; }
+.key { white-space: nowrap; }

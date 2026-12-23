@@ -2,7 +2,7 @@
 {% block page %}size: 80mm auto; margin: 3mm;{% endblock %}
 {% block kind %}thermal{% endblock %}
 {% block content %}
-<div class="mid"><h1>{{ bill.seller.name }}</h1><p>{{ bill.seller.address|linebreaksbr }}{% if bill.seller.phone %}<br>{{ bill.seller.phone }}{% endif %}{% if bill.seller.gstin %}<br>GSTIN {{ bill.seller.gstin }}{% endif %}</p><p><b>{{ bill.title }}</b></p></div>
+<div class="mid">{% if biz.logo %}<img class="logo" src="{{ biz.logo }}" alt="">{% endif %}<h1>{{ bill.seller.name }}</h1><p>{{ bill.seller.address|linebreaksbr }}{% if bill.seller.phone %}<br>{{ bill.seller.phone }}{% endif %}{% if bill.seller.gstin %}<br>GSTIN {{ bill.seller.gstin }}{% endif %}</p><p><b>{{ bill.title }}</b></p></div>
 <p>{{ bill.number }}<br>{{ bill.created_at|date:"j M Y, H:i" }}<br>{{ bill.customer_name }}{% if bill.customer_gstin %}<br>GSTIN {{ bill.customer_gstin }}{% endif %}</p>
 <table><tbody>{% for l in lines %}<tr><td colspan="2">{{ l.description }}{% if l.hsn %} <small>{{ l.hsn }}</small>{% endif %}</td></tr><tr class="calc"><td>{{ l.qty|qty }} × {{ l.rate|num }}{% if l.discount_percent %} less {{ l.discount_percent|qty }}%{% endif %}{% if l.gst_rate %}, GST {{ l.gst_rate|qty }}%{% endif %}</td><td class="n">{{ l.total|num }}</td></tr>{% endfor %}</tbody></table>
 <dl>

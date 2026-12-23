@@ -62,6 +62,10 @@ def main():
 
     from defang_sample.wsgi import application
 
+    from billing import webhooks
+
+    threading.Thread(target=webhooks.send_forever, daemon=True).start()
+
     network = '--network' in sys.argv[1:]
     print(f'\nBilling is running at {URL}\nYour data is in {data_dir}')
     if network:

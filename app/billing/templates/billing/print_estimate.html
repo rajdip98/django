@@ -1,0 +1,9 @@
+{% extends 'billing/print_base.html' %}
+{% block title %}{{ estimate.number }}{% endblock %}
+{% block content %}
+<header>{% include 'billing/_print_head.html' %}<div class="right"><h2>Estimate</h2><p>Number <b>{{ estimate.number }}</b><br>Date <b>{{ estimate.date|date:"j M Y" }}</b><br>Valid until <b>{{ estimate.valid_until|date:"j M Y" }}</b></p></div></header>
+<section class="to"><h3>For</h3><p><b>{{ estimate.customer_name }}</b></p></section>
+{% include 'billing/_estimate_lines.html' %}
+{% if estimate.notes %}<p>{{ estimate.notes|linebreaksbr }}</p>{% endif %}
+<p>This is an estimate, not a tax invoice.</p>
+{% endblock %}

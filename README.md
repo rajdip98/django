@@ -8,7 +8,11 @@ GST billing for Indian shops, freelancers, wholesalers and schools. It is a Djan
 - **Stock** that falls as you bill, with low-stock warnings and a history
 - **Dues** with overdue amounts, credit limits and WhatsApp reminder links
 - **Reports** by day, month, GST rate and payment method, with a CSV download
-- **Owner and cashier logins**. Cashiers make bills and take payments. Only owners see reports, stock, staff and settings, or cancel bills.
+- **Estimates** that turn into bills, customer statements and a list of all payments
+- **Purchases, suppliers and expenses**, with cost prices and a profit estimate
+- **Admin area** for categories, stock history, staff, activity log, CSV import and export, backup, logo, UPI QR code and rules
+- **Integrations**: an API and webhooks that connect other software
+- **Owner and cashier logins**. Cashiers make bills and estimates and take payments. Only owners see the admin area, reports and stock, or cancel bills.
 
 The business type in Settings changes the wording and defaults. Every feature works in every type.
 
@@ -55,6 +59,20 @@ Run the tests from the `app` folder:
 ```bash
 python manage.py test
 ```
+
+## Connect other software
+
+A web shop, app or accounting tool can make bills, record payments, and read or change items and customers.
+
+1. As the owner, open **Admin > Integrations** and make a key for the app. A key can be read-only, and you can turn it off at any time.
+2. Give the key and the address `/api/v1/` to the app's developer. The full connection guide is on the same page.
+3. To have billing tell the other app about new bills, payments and stock changes, add its address as a webhook. Messages are signed and tried again if they fail.
+
+Software that cannot use an API can exchange CSV files under **Admin > Import, export and backup**.
+
+By default only software on the same PC can reach the API. Use `--network` for devices on your own network, and an HTTPS server for online services. Webhooks go outward, so they work from a shop PC.
+
+On a server, `python manage.py send_webhooks --loop` retries failed webhooks. The Docker image and `run_local.py` already do this.
 
 ## Settings for a server
 

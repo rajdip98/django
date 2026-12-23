@@ -1,7 +1,7 @@
 {% extends 'billing/print_base.html' %}{% load billing %}
 {% block content %}
 <header>
-  <div><h1>{{ bill.seller.name }}</h1><p>{{ bill.seller.address|linebreaksbr }}</p>
+  <div>{% if biz.logo %}<img class="logo" src="{{ biz.logo }}" alt="">{% endif %}<h1>{{ bill.seller.name }}</h1><p>{{ bill.seller.address|linebreaksbr }}</p>
   <p>{{ bill.seller.state|state_name }} ({{ bill.seller.state }}){% if bill.seller.phone %}<br>{{ bill.seller.phone }}{% endif %}{% if bill.seller.email %}<br>{{ bill.seller.email }}{% endif %}{% if bill.seller.gstin %}<br>GSTIN <b>{{ bill.seller.gstin }}</b>{% endif %}</p></div>
   <div class="right"><h2>{{ bill.title }}</h2><p>Number <b>{{ bill.number }}</b><br>Date <b>{{ bill.date|date:"j M Y" }}</b><br>Place of supply <b>{{ bill.get_place_of_supply_display }} ({{ bill.place_of_supply }})</b></p></div>
 </header>
@@ -26,6 +26,7 @@
   </dl>
 </section>
 {% if bill.balance > 0 %}<section><h3>Payment due</h3><p>{% for r in schedule %}{% if r.left %}{{ r.left|inr }} by {{ r.due_date|date:"j M Y" }}<br>{% endif %}{% endfor %}</p></section>{% endif %}
+{% if upi_qr %}<section class="qr"><img src="{{ upi_qr }}" alt="UPI QR code"><p>Scan with any UPI app to pay {{ bill.balance|inr }}<br>{{ biz.upi_id }}</p></section>{% endif %}
 {% if bill.seller.payment_details and bill.balance > 0 %}<section><h3>How to pay</h3><p>{{ bill.seller.payment_details|linebreaksbr }}</p></section>{% endif %}
 {% if bill.notes %}<section><h3>Notes</h3><p>{{ bill.notes|linebreaksbr }}</p></section>{% endif %}
 <footer><p>{{ bill.seller.terms|linebreaksbr }}</p><p class="sign">For {{ bill.seller.name }}<span>Authorised signatory</span></p></footer>

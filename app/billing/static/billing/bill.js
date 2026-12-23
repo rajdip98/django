@@ -43,8 +43,9 @@ function showProblem(text) {
 
 function showItems() {
   const words = $('find').value.trim().toLowerCase();
-  const found = setup.items.filter(item =>
-    item.name.toLowerCase().includes(words) || item.code.toLowerCase().includes(words));
+  const category = $('category')?.value;
+  const found = setup.items.filter(item => (!category || String(item.category) === category) && (
+    item.name.toLowerCase().includes(words) || item.code.toLowerCase().includes(words)));
   $('items').replaceChildren(...found.slice(0, 60).map(item => {
     const button = el('button', {type: 'button'},
       el('b', {textContent: item.name}), el('span', {textContent: '₹' + item.price}));
@@ -68,6 +69,7 @@ function addItem(item) {
 }
 
 $('find').addEventListener('input', showItems);
+$('category')?.addEventListener('change', showItems);
 $('find').addEventListener('keydown', event => {
   if (event.key !== 'Enter') return;
   event.preventDefault();
@@ -125,7 +127,7 @@ function showLines() {
 
 function payload() {
   return {
-    token: setup.token, customer: customer?.id, place_of_supply: $('place').value,
+    token: setup.token, estimate: setup.estimate?.id, customer: customer?.id, place_of_supply: $('place').value,
     lines: lines.map(({name, ...line}) => line), notes: $('notes').value,
     pay: document.querySelector('[name=pay]:checked').value,
     amount: $('amount').value, method: $('method').value, reference: $('reference').value,
@@ -136,7 +138,7 @@ function payload() {
 function requestQuote() {
   clearTimeout(timer);
   latestQuote += 1;  // anything still on its way is now out of date
-  $('save').disabled = true;
+  allowSaving(false);
   showProblem('');
   if (!lines.length) {
     $('sums').replaceChildren();
@@ -156,7 +158,7 @@ async function quote() {
     $('sums').replaceChildren(...sums.filter(([, key]) => key === 'taxable' || result[key] !== '0.00')
       .map(([label, key]) => el('div', {}, el('dt', {textContent: label}), el('dd', {textContent: '₹' + result[key]}))));
     $('total').textContent = '₹' + result.total;
-    $('save').disabled = false;
+    allowSaving(true);
   } catch (error) {
     if (mine !== latestQuote) return;
     $('total').textContent = '–';
@@ -214,20 +216,28 @@ function showPayment() {
 document.querySelectorAll('[name=pay]').forEach(radio => radio.addEventListener('change', showPayment));
 $('place').addEventListener('change', requestQuote);
 
-$('save').onclick = async () => {
+function allowSaving(yes) {
+  $('save').disabled = !yes;
+  if ($('save-estimate')) $('save-estimate').disabled = !yes;
+}
+
+async function save(url) {
   if ($('customer').value.trim() && !customer) {
     showProblem('Pick the customer from the list, add them as new, or clear the box.');
     return;
   }
-  $('save').disabled = true;
+  allowSaving(false);
   showProblem('');
   try {
-    location.assign((await post('/bills/create/', payload())).url);
+    location.assign((await post(url, payload())).url);
   } catch (error) {
     showProblem(error.message);
-    $('save').disabled = false;
+    allowSaving(true);
   }
-};
+}
+
+$('save').onclick = () => save('/bills/create/');
+if ($('save-estimate')) $('save-estimate').onclick = () => save('/estimates/create/');
 
 // Coming back with the browser's Back button must not reuse the old bill's token.
 window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
@@ -238,7 +248,13 @@ $('place').value = setup.state;
 setup.customers.forEach(addCustomer);
 const preset = [...customers].find(([, c]) => String(c.id) === setup.customer);
 if (preset) $('customer').value = preset[0];
+if (setup.estimate) {
+  lines = setup.estimate.lines.map(line => ({
+    ...line, name: line.description, discount: line.discount === '0' ? '' : line.discount}));
+  $('notes').value = setup.estimate.notes;
+}
 showPayment();
 showItems();
 showLines();
 chooseCustomer();
+if (setup.estimate) $('place').value = setup.estimate.place;

@@ -5,11 +5,12 @@
 {% csrf_token %}
 {{ setup|json_script:"setup" }}
 <script src="{% static 'billing/bill.js' %}" defer></script>
-<h1>New {{ labels.bill|lower }}</h1>
+<h1>New {{ labels.bill|lower }}{% if estimate %} from {{ estimate.number }}{% endif %}</h1>
 {% if is_owner and not biz.gstin %}<p class="note">No GST is being charged because no GSTIN is saved. <a href="{% url 'billing:settings' %}">Add your GSTIN</a> if you are registered.</p>{% endif %}
 <div class="counter">
   <section class="pick" aria-label="{{ labels.item }}s">
     <input id="find" type="search" autocomplete="off" autofocus placeholder="Scan a barcode or type a name" aria-label="Find {{ labels.item|lower }}">
+    {% if categories %}<select id="category" aria-label="Category"><option value="">All categories</option>{% for c in categories %}<option value="{{ c.pk }}">{{ c }}</option>{% endfor %}</select>{% endif %}
     <div id="items" class="items"></div>
     <p id="no-items" class="empty" hidden></p>
     <button type="button" id="custom" hidden>Add a custom item</button>
@@ -48,6 +49,7 @@
     </details>
     <p id="problem" class="note error" role="alert" hidden></p>
     <button type="button" id="save" class="primary big" disabled>Save {{ labels.bill|lower }}</button>
+    {% if not estimate %}<button type="button" id="save-estimate" class="big" disabled>Save as estimate instead</button>{% endif %}
   </section>
 </div>
 <dialog id="customer-dialog"><form method="dialog">

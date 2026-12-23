@@ -3,4 +3,5 @@
 {% block content %}
 <h1>{{ title }}</h1>
 <form method="post" class="card fields">{% include 'billing/_form.html' %}<p><button class="primary">Save</button></p></form>
+{% if delete %}<form method="post" action="{{ delete }}" data-confirm="Delete this?">{% csrf_token %}<p><button class="danger">Delete</button></p></form>{% endif %}
 {% endblock %}

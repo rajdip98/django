@@ -2,7 +2,7 @@
 {% block title %}{{ customer }}{% endblock %}
 {% block content %}
 <h1>{{ customer }}</h1>
-<p class="row"><a class="button primary" href="{% url 'billing:bill_new' %}?customer={{ customer.pk }}">New {{ labels.bill|lower }}</a><a class="button" href="{% url 'billing:customer_edit' customer.pk %}">Edit</a></p>
+<p class="row"><a class="button primary" href="{% url 'billing:bill_new' %}?customer={{ customer.pk }}">New {{ labels.bill|lower }}</a><a class="button" href="{% url 'billing:customer_edit' customer.pk %}">Edit</a><a class="button" target="_blank" href="{% url 'billing:customer_statement' customer.pk %}">Print statement</a></p>
 <p>{% if customer.group %}{{ customer.group }}<br>{% endif %}{% if customer.phone %}{{ customer.phone }}<br>{% endif %}{% if customer.email %}{{ customer.email }}<br>{% endif %}{% if customer.address %}{{ customer.address|linebreaksbr }}<br>{% endif %}{% if customer.state %}{{ customer.get_state_display }}<br>{% endif %}{% if customer.gstin %}GSTIN {{ customer.gstin }}{% endif %}</p>
 <dl class="figures">
   <div><dt>Total billed</dt><dd>{{ billed|inr }}</dd></div>

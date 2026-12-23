@@ -15,7 +15,7 @@
   <a class="button" href="{% url 'billing:bill_new' %}">New {{ labels.bill|lower }}</a>
 </p>
 <p>{% if bill.customer_id %}<a href="{% url 'billing:customer_detail' bill.customer_id %}">{{ bill.customer_name }}</a>{% else %}{{ bill.customer_name }}{% endif %}{% if bill.customer_phone %}, {{ bill.customer_phone }}{% endif %}.
-Made on {{ bill.date|date:"j M Y" }} by {{ bill.created_by }}.</p>
+Made on {{ bill.date|date:"j M Y" }} by {{ bill.created_by }}{% if bill.source %} through {{ bill.source }}, their number {{ bill.external_id }}{% endif %}.{% if bill.estimate %} From <a href="{% url 'billing:estimate_detail' bill.estimate.pk %}">{{ bill.estimate.number }}</a>.{% endif %}</p>
 <div class="scroll"><table>
   <thead><tr><th>Item</th><th class="n">Qty</th><th class="n">Price</th><th class="n">Disc. %</th><th class="n">GST</th><th class="n">Amount</th></tr></thead>
   <tbody>{% for l in lines %}<tr><td>{{ l.description }}</td><td class="n">{{ l.qty|qty }} {{ l.unit }}</td><td class="n">{{ l.rate|inr }}</td><td class="n">{{ l.discount_percent|qty }}</td><td class="n">{{ l.gst_rate|qty }}%</td><td class="n">{{ l.total|inr }}</td></tr>{% endfor %}</tbody>

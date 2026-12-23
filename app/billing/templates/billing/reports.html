@@ -10,6 +10,15 @@
   <div><dt>Payments received</dt><dd>{{ received_total|inr }}</dd></div>
   <div><dt>GST charged</dt><dd>{{ tax|inr }}</dd></div>
 </dl>
+<section><h2>Profit estimate</h2>
+<dl class="sums narrow left">
+  <div><dt>Sales before GST</dt><dd>{{ sum.taxable|inr }}</dd></div>
+  <div><dt>Cost of what was sold</dt><dd>{{ sold_cost|inr }}</dd></div>
+  <div><dt>Expenses</dt><dd>{{ spent|inr }}</dd></div>
+  <div class="strong"><dt>Profit</dt><dd>{{ profit|inr }}</dd></div>
+</dl>
+{% if no_cost %}<p class="help">{{ no_cost }} sold item{{ no_cost|pluralize }} had no cost price, so the real profit may be lower. Add cost prices to your {{ labels.item|lower }}s.</p>{% endif %}
+<p>Bought from suppliers: {{ bought.total|inr }}, including {{ bought.tax|inr }} GST. Stock you hold now is worth {{ stock_value|inr }} at cost.</p></section>
 {% if sum.count %}
 <section><h2>GST by rate</h2><div class="scroll"><table><thead><tr><th>Rate</th><th class="n">Taxable value</th><th class="n">CGST</th><th class="n">SGST/UTGST</th><th class="n">IGST</th></tr></thead>
 <tbody>{% for r in rates %}<tr><td>{{ r.gst_rate|qty }}%</td><td class="n">{{ r.taxable|inr }}</td><td class="n">{{ r.cgst|inr }}</td><td class="n">{{ r.sgst|inr }}</td><td class="n">{{ r.igst|inr }}</td></tr>{% endfor %}

@@ -12,3 +12,5 @@ footer { margin-top: 10mm; align-items: end; } .sign { text-align: right; } .sig
 .thermal .mid { text-align: center; } .thermal dl { min-width: 0; } .thermal td { padding: .4mm 0; border: 0; } .thermal .calc td { border-bottom: 1px dotted #888; } .thermal table { border-top: 1px solid #000; }
 .cancelled { font-size: 1.6em; font-weight: 700; text-align: center; border: 2px solid; } .amount { font-size: 2em; font-weight: 700; margin-top: 5mm; }
 @media print { body { background: none; } .bar { display: none; } .a4 article, .thermal article { max-width: none; width: auto; padding: 0; margin: 0; } }
+.logo { max-height: 20mm; max-width: 50mm; } .qr { display: flex; gap: 5mm; align-items: center; break-inside: avoid; } .qr img { width: 30mm; }
+.sums { margin-left: auto; width: 70mm; } .strong { font-weight: 700; }

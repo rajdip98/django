@@ -17,13 +17,16 @@
   <a class="new" href="{% url 'billing:bill_new' %}" {% nav 'bill_new' %}>New {{ labels.bill|lower }}</a>
   {% if is_owner %}<a href="{% url 'billing:home' %}" {% nav 'home' %}>Today</a>{% endif %}
   <a href="{% url 'billing:bill_list' %}" {% nav 'bill_list' 'bill_detail' %}>{{ labels.bill }}s</a>
+  <a href="{% url 'billing:estimate_list' %}" {% nav 'estimate_list' 'estimate_detail' %}>Estimates</a>
+  <a href="{% url 'billing:payment_list' %}" {% nav 'payment_list' %}>Payments</a>
   <a href="{% url 'billing:dues' %}" {% nav 'dues' %}>Dues</a>
   <a href="{% url 'billing:customer_list' %}" {% nav 'customer_list' 'customer_detail' 'customer_new' 'customer_edit' %}>{{ labels.customer }}s</a>
   {% if is_owner %}
   <a href="{% url 'billing:product_list' %}" {% nav 'product_list' 'product_new' 'product_edit' %}>{{ labels.item }}s and stock</a>
+  <a href="{% url 'billing:purchase_list' %}" {% nav 'purchase_list' 'purchase_new' 'purchase_detail' %}>Purchases</a>
+  <a href="{% url 'billing:expense_list' %}" {% nav 'expense_list' 'expense_new' 'expense_edit' %}>Expenses</a>
   <a href="{% url 'billing:reports' %}" {% nav 'reports' %}>Reports</a>
-  <a href="{% url 'billing:staff' %}" {% nav 'staff' 'staff_password' %}>Staff</a>
-  <a href="{% url 'billing:settings' %}" {% nav 'settings' %}>Settings</a>
+  <a href="{% url 'billing:manage' %}" {% nav 'manage' 'category_list' 'category_new' 'category_edit' 'stock_history' 'supplier_list' 'supplier_new' 'supplier_edit' 'staff' 'staff_password' 'activity' 'data' 'integrations' 'guide' 'settings' 'key_new' 'hook_new' %}>Admin</a>
   {% endif %}
   <form method="post" action="{% url 'billing:logout' %}">{% csrf_token %}<button class="link">Sign out {{ user.username }}</button></form>
 </nav>

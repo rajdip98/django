@@ -1,0 +1,13 @@
+{% extends 'billing/base.html' %}
+{% block title %}Import, export and backup{% endblock %}
+{% block content %}
+<h1>Import, export and backup</h1>
+<section class="card"><h2>Export</h2><p>Open these in Excel, or load them into other software. For bills, use the download on <a href="{% url 'billing:reports' %}">Reports</a>.</p>
+<p class="row"><a class="button" href="{% url 'billing:export_items' %}">Download items</a><a class="button" href="{% url 'billing:export_customers' %}">Download customers</a></p></section>
+<section class="card"><h2>Import</h2>
+<p>Use a CSV file with headings in the first row. Only <code>name</code> is always needed, plus <code>price</code> for new items. An item with the same code, or a customer with the same name and phone, is updated. Stock is used only for new items.</p>
+<p class="help">Item headings: {{ item_fields|join:", " }}<br>Customer headings: {{ customer_fields|join:", " }}. State is the 2-digit GST code.</p>
+<form method="post" enctype="multipart/form-data" class="fields">{% include 'billing/_form.html' %}<p><button class="primary">Import</button></p></form></section>
+<section class="card"><h2>Full backup</h2><p>One file with everything, including staff accounts and webhook secrets. Keep it somewhere safe and private.</p>
+<form method="post" action="{% url 'billing:backup' %}">{% csrf_token %}<button class="primary">Download backup</button></form></section>
+{% endblock %}

@@ -160,7 +160,7 @@ class BillTests(BillingTestCase):
         payment = services.take_payment(bill.pk, '136', 'upi', 'x', self.cashier)
         bill.refresh_from_db()
         self.assertEqual(bill.status, 'Paid')
-        services.void_payment(payment.pk)
+        services.void_payment(payment.pk, self.owner)
         bill.refresh_from_db()
         self.assertEqual(bill.balance, D(136))
 
@@ -185,8 +185,11 @@ class BillTests(BillingTestCase):
 
 
 class PageTests(BillingTestCase):
-    owner_pages = ['home', 'product_list', 'product_new', 'reports', 'reports_export', 'settings', 'staff']
-    staff_pages = ['bill_new', 'bill_list', 'dues', 'customer_list', 'customer_new']
+    owner_pages = ['home', 'product_list', 'product_new', 'reports', 'reports_export', 'settings', 'staff', 'manage',
+                   'category_list', 'category_new', 'stock_history', 'supplier_list', 'supplier_new',
+                   'purchase_list', 'purchase_new', 'expense_list', 'expense_new', 'activity', 'data',
+                   'export_items', 'export_customers', 'integrations', 'guide']
+    staff_pages = ['bill_new', 'bill_list', 'dues', 'customer_list', 'customer_new', 'estimate_list', 'payment_list']
 
     def test_pages_and_permissions(self):
         paid = self.bill()
@@ -195,7 +198,7 @@ class PageTests(BillingTestCase):
         shared = [reverse(f'billing:{n}') for n in self.staff_pages] + [
             f'/bills/{owed.pk}/', f'/bills/{paid.pk}/print/a4/', f'/bills/{owed.pk}/print/a4/',
             f'/bills/{owed.pk}/print/thermal/', f'/payments/{payment.pk}/receipt/',
-            f'/customers/{self.asha.pk}/', f'/customers/{self.asha.pk}/edit/']
+            f'/customers/{self.asha.pk}/', f'/customers/{self.asha.pk}/edit/', f'/customers/{self.asha.pk}/statement/']
         private = [reverse(f'billing:{n}') for n in self.owner_pages] + [
             f'/items/{self.soap.pk}/', f'/staff/{self.owner.pk}/password/']
         for url in shared + private:
@@ -238,7 +241,7 @@ class PageTests(BillingTestCase):
 
     def test_settings_take_state_from_gstin(self):
         self.client.force_login(self.owner)
-        form = {'type': 'retail', 'name': 'A', 'state': '29', 'prefix': 'AB', 'gstin': GSTIN.lower()}
+        form = {'type': 'retail', 'name': 'A', 'state': '29', 'prefix': 'AB', 'estimate_days': 15, 'gstin': GSTIN.lower()}
         self.assertRedirects(self.client.post('/settings/', form), '/settings/')
         self.assertEqual((Business.load().state, Business.load().gstin), ('27', GSTIN))
         response = self.client.post('/settings/', {**form, 'gstin': '27AAPFU0939F1ZW'})
@@ -246,7 +249,7 @@ class PageTests(BillingTestCase):
 
     def test_product_and_stock(self):
         self.client.force_login(self.owner)
-        form = {'name': 'Rice', 'kind': 'goods', 'unit': 'kg', 'price': '60', 'gst_rate': '5',
+        form = {'name': 'Rice', 'kind': 'goods', 'unit': 'kg', 'price': '60', 'gst_rate': '5', 'cost': '0',
                 'track_stock': 'on', 'opening_stock': '12.5', 'low_stock': '5', 'active': 'on'}
         for _ in range(2):  # an empty code must not count as a duplicate
             self.assertRedirects(self.client.post('/items/new/', form), '/items/')

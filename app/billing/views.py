@@ -3,8 +3,9 @@ import json
 import uuid
 from datetime import timedelta
 from functools import wraps
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
+import segno
 from django.contrib import messages
 from django.contrib.auth import get_user_model, login, update_session_auth_hash
 from django.contrib.auth.decorators import login_required
@@ -13,7 +14,7 @@ from django.contrib.auth.views import LoginView
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Count, F, Q, Sum
+from django.db.models import Count, DecimalField, ExpressionWrapper, F, Q, Sum
 from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.templatetags.static import static
@@ -26,7 +27,9 @@ from .forms import (
     BusinessForm, CustomerForm, PeriodForm, ProductForm, SetupForm, StaffForm,
 )
 from .gst import GST_RATES, STATES, indian_number
-from .models import Business, Customer, Invoice, InvoiceLine, Payment, Product
+from .models import (
+    Business, Category, Customer, Estimate, Expense, Invoice, InvoiceLine, Payment, Product, Purchase,
+)
 from .services import BillingError
 
 User = get_user_model()
@@ -138,19 +141,26 @@ def bill_list(request):
 def bill_new(request):
     business = Business.load()
     profile = business.labels
+    estimate = None
+    if request.GET.get('estimate', '').isdigit():
+        estimate = Estimate.objects.filter(pk=request.GET['estimate'], invoice=None).first()
     customers = [
         {'id': c.pk, 'name': c.name, 'phone': c.phone, 'group': c.group, 'state': c.state,
          'gstin': c.gstin} for c in Customer.objects.all()]
     items = [
         {'id': p.pk, 'name': p.name, 'code': p.code or '', 'price': str(p.price), 'unit': p.unit,
-         'stock': f'{p.stock.normalize():f}' if p.track_stock else None}
+         'category': p.category_id, 'stock': f'{p.stock.normalize():f}' if p.track_stock else None}
         for p in Product.objects.filter(active=True)]
     return render(request, 'billing/bill_new.html', {
         'states': STATES,
+        'estimate': estimate,
+        'categories': Category.objects.filter(product__active=True).distinct(),
         'methods': Payment.Method.choices,
         'setup': {
             'token': str(uuid.uuid4()), 'items': items, 'customers': customers,
-            'customer': request.GET.get('customer', ''),
+            'customer': str(estimate.customer_id or '') if estimate else request.GET.get('customer', ''),
+            'estimate': estimate and {'id': estimate.pk, 'lines': estimate.lines,
+                                      'place': estimate.place_of_supply, 'notes': estimate.notes},
             'canEdit': services.can_edit_prices(request.user, business),
             'gst': bool(business.gstin), 'rates': [str(r) for r in GST_RATES],
             'state': business.state, 'pay': profile['pay'],
@@ -205,6 +215,15 @@ def bill_detail(request, pk):
     })
 
 
+def _upi_qr(bill, business):
+    if not business.upi_id or bill.balance <= 0:
+        return ''
+    link = 'upi://pay?' + urlencode({
+        'pa': business.upi_id, 'pn': business.name, 'am': f'{bill.balance:.2f}', 'cu': 'INR',
+        'tn': bill.number}, quote_via=quote)
+    return segno.make(link, error='m').svg_data_uri(scale=3)
+
+
 @login_required
 def bill_print(request, pk, paper):
     if paper not in ('a4', 'thermal'):
@@ -219,7 +238,7 @@ def bill_print(request, pk, paper):
         for name in ('taxable', 'cgst', 'sgst', 'igst'):
             row[name] += getattr(line, name)
     return render(request, f'billing/print_{paper}.html', {
-        'bill': bill, 'lines': lines, 'tax_rows': by_rate.values(),
+        'bill': bill, 'lines': lines, 'upi_qr': _upi_qr(bill, Business.load()), 'tax_rows': by_rate.values(),
         'schedule': bill.schedule(), 'has_discount': any(l.discount_percent for l in lines),
         'payments': bill.payments.filter(voided=False)})
 
@@ -260,7 +279,7 @@ def payment_receipt(request, pk):
 @require_POST
 def payment_void(request, pk):
     get_object_or_404(Payment, pk=pk)
-    payment = services.void_payment(pk)
+    payment = services.void_payment(pk, request.user)
     messages.success(request, 'Payment voided. The amount is owed again.')
     return redirect('billing:bill_detail', pk=payment.invoice_id)
 
@@ -359,6 +378,9 @@ def product_edit(request, pk=None):
     if form.is_valid():
         with transaction.atomic():
             saved = form.save()
+            if form.changed_data:
+                services.log(request.user, f'{"Changed" if product else "Added"} item {saved}: '
+                             f'₹{saved.price}, GST {saved.gst_rate.normalize():f}%')
             opening = form.cleaned_data.get('opening_stock')
             if opening and saved.track_stock:
                 services.adjust_stock(saved, opening, 'Opening stock', request.user)
@@ -401,10 +423,20 @@ def reports(request):
     methods = dict(Payment.Method.choices)
     received = (Payment.objects.filter(voided=False, date__range=(start, end))
                 .values('method').annotate(total=Sum('amount')).order_by('-total'))
+    sold_cost = lines.aggregate(s=Sum(ExpressionWrapper(
+        F('qty') * F('cost'), DecimalField(max_digits=20, decimal_places=2))))['s'] or 0
+    spent = Expense.objects.filter(date__range=(start, end)).aggregate(s=Sum('amount'))['s'] or 0
+    bought = Purchase.objects.filter(cancelled=False, date__range=(start, end)).aggregate(
+        total=Sum('total'), tax=Sum('tax'))
     total = bills.aggregate(**TOTALS, count=Count('pk'), paid=Sum('amount_paid'))
     return render(request, 'billing/reports.html', {
         'form': form, 'start': start, 'end': end, 'sum': total,
         'unpaid': (total['total'] or 0) - (total['paid'] or 0),
+        'sold_cost': sold_cost, 'spent': spent, 'bought': bought,
+        'profit': (total['taxable'] or 0) - sold_cost - spent,
+        'no_cost': lines.filter(cost=0).values('description').distinct().count(),
+        'stock_value': sum((p.stock * p.cost for p in Product.objects.filter(
+            track_stock=True, stock__gt=0)), 0),
         'tax': sum(total[name] or 0 for name in ('cgst', 'sgst', 'igst')),
         'days': bills.order_by().values('date').annotate(count=Count('pk'), **TOTALS).order_by('-date'),
         'months': bills.order_by().values('date__year', 'date__month')
@@ -449,12 +481,13 @@ def reports_export(request):
 
 @owner_required
 def business_settings(request):
-    form = BusinessForm(request.POST or None, instance=Business.load())
+    form = BusinessForm(request.POST or None, request.FILES or None, instance=Business.load())
     if form.is_valid():
         form.save()
+        services.log(request.user, 'Changed the settings')
         messages.success(request, 'Settings saved. They apply to new bills.')
         return redirect('billing:settings')
-    return render(request, 'billing/form.html', {'form': form, 'title': 'Settings'})
+    return render(request, 'billing/settings.html', {'form': form})
 
 
 @owner_required
@@ -462,6 +495,7 @@ def staff(request):
     form = StaffForm(request.POST or None)
     if form.is_valid():
         user = form.save()
+        services.log(request.user, f'Added {user.username} to staff')
         messages.success(request, f'{user.username} can now sign in.')
         return redirect('billing:staff')
     return render(request, 'billing/staff.html',
@@ -477,6 +511,7 @@ def staff_toggle(request, pk):
     else:
         person.is_active = not person.is_active
         person.save(update_fields=['is_active'])
+        services.log(request.user, f'Turned {"on" if person.is_active else "off"} the account {person}')
         messages.success(request, f'{person} can {"now" if person.is_active else "no longer"} sign in.')
     return redirect('billing:staff')
 
@@ -487,6 +522,7 @@ def staff_password(request, pk):
     form = SetPasswordForm(person, request.POST or None)
     if form.is_valid():
         form.save()
+        services.log(request.user, f'Changed the password of {person}')
         if person == request.user:
             update_session_auth_hash(request, person)
         messages.success(request, f'New password saved for {person}.')

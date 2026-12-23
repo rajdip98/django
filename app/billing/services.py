@@ -8,10 +8,11 @@ from django.db import transaction
 from django.db.models import F, Sum
 from django.utils import timezone
 
+from . import webhooks
 from .gst import GST_RATES, STATE_NAMES, financial_year, line_tax, money
 from .models import (
-    ZERO, BillCounter, Business, Customer, Instalment, Invoice, InvoiceLine, Payment,
-    Product, StockMovement,
+    ZERO, Activity, BillCounter, Business, Customer, Estimate, Instalment, Invoice, InvoiceLine,
+    Payment, Product, Purchase, PurchaseLine, StockMovement,
 )
 
 MAX_AMOUNT = Decimal('99999999')
@@ -33,11 +34,23 @@ def _number(value, label, places, minimum=ZERO, maximum=MAX_AMOUNT):
     return number
 
 
+def log(user, text):
+    Activity.objects.create(user=user, text=text[:250])
+
+
+def lock():
+    """Start a transaction with a write, so SQLite makes other writers wait their turn."""
+    return _lock(financial_year(timezone.localdate()))
+
+
 def _pk(value, label):
     try:
-        return int(value)
-    except (TypeError, ValueError):
+        number = int(value)
+    except (TypeError, ValueError, OverflowError):
+        number = 0
+    if not 0 < number < 2 ** 63:
         raise BillingError(f'{label} was not found.')
+    return number
 
 
 def _lock(year):
@@ -68,7 +81,7 @@ def price_bill(data, user):
         if customer is None:
             raise BillingError('That customer was not found.')
 
-    place = data.get('place_of_supply') or business.state
+    place = str(data.get('place_of_supply') or business.state)
     if place not in STATE_NAMES:
         raise BillingError('Choose a valid place of supply.')
     interstate = place != business.state
@@ -91,7 +104,7 @@ def price_bill(data, user):
             line = InvoiceLine(
                 product=product, description=product.name, hsn=product.hsn, unit=product.unit,
                 rate=product.price, gst_rate=product.gst_rate,
-                includes_tax=product.price_includes_tax)
+                includes_tax=product.price_includes_tax, cost=product.cost)
         else:
             if not may_edit:
                 raise BillingError('Only the owner can add custom items.')
@@ -99,10 +112,14 @@ def price_bill(data, user):
             if not description:
                 raise BillingError('Give each custom item a description.')
             line = InvoiceLine(
-                description=description, rate=ZERO,
+                description=description, rate=ZERO, hsn=str(raw.get('hsn') or ''),
+                unit=str(raw.get('unit') or '')[:10],
+                includes_tax=raw.get('price_includes_tax') is True,
                 gst_rate=_number(raw.get('gst_rate') or 0, 'GST rate', 2))
             if line.gst_rate not in GST_RATES:
                 raise BillingError('Choose a GST rate from the list.')
+            if line.hsn and not (line.hsn.isascii() and line.hsn.isdigit() and 4 <= len(line.hsn) <= 8):
+                raise BillingError('An HSN or SAC code has 4 to 8 digits.')
         line.qty = _number(raw.get('qty'), f'Quantity of {line.description}', 3,
                            Decimal('0.001'), Decimal('999999'))
         if may_edit:
@@ -179,7 +196,7 @@ def _schedule(data, total, paid, today):
 
 
 @transaction.atomic
-def create_bill(data, user):
+def create_bill(data, user, source='', external_id=''):
     try:
         token = uuid.UUID(str(data.get('token')))
     except ValueError:
@@ -191,6 +208,12 @@ def create_bill(data, user):
     existing = Invoice.objects.filter(token=token, created_by=user).first()
     if existing:
         return existing
+
+    estimate = None
+    if data.get('estimate'):
+        estimate = Estimate.objects.filter(pk=_pk(data['estimate'], 'Estimate')).first()
+        if estimate is None or estimate.invoice_id:
+            raise BillingError('That estimate was not found or is already billed.')
 
     invoice, lines = price_bill(data, user)
 
@@ -222,6 +245,7 @@ def create_bill(data, user):
     counter.save()
     invoice.number = f'{Business.load().prefix}/{year}/{counter.last:04d}'
     invoice.token = token
+    invoice.source, invoice.external_id = source, external_id
     invoice.date = today
     invoice.save()
     for row in [*lines, *schedule]:
@@ -232,28 +256,38 @@ def create_bill(data, user):
             _move_stock(line.product, -line.qty, f'Sold on {invoice.number}', user, invoice)
     if paid:
         _add_payment(invoice, paid, data.get('method'), data.get('reference'), user)
+    if estimate:
+        estimate.invoice = invoice
+        estimate.save(update_fields=['invoice'])
+    log(user, f'Made {invoice.number} for ₹{invoice.total}' + (f' from {source}' if source else ''))
+    webhooks.emit('bill.created', invoice)
     return invoice
 
 
-def _move_stock(product, change, note, user, invoice=None):
+def _move_stock(product, change, note, user, invoice=None, purchase=None):
     Product.objects.filter(pk=product.pk).update(stock=F('stock') + change)
     left = Product.objects.values_list('stock', flat=True).get(pk=product.pk)
-    if change < 0 and left < 0:
+    if change < 0 and left < 0 and not Business.load().allow_oversell:
         if left == change:
             raise BillingError(f'{product.name} is out of stock.')
         raise BillingError(f'Only {(left - change).normalize():f} {product.unit} of '
                            f'{product.name} in stock.')
     StockMovement.objects.create(
-        product=product, change=change, note=note, created_by=user, invoice=invoice)
+        product=product, change=change, note=note, created_by=user, invoice=invoice,
+        purchase=purchase)
+    product.stock = left
+    webhooks.emit('stock.changed', product)
 
 
 @transaction.atomic
 def adjust_stock(product, change, note, user):
-    _lock(financial_year(timezone.localdate()))
+    lock()
     change = _number(change, 'Quantity', 3, minimum=-MAX_AMOUNT)
     if not change:
         raise BillingError('Enter a quantity other than zero.')
-    _move_stock(product, change, (note or '').strip()[:120] or 'Stock updated', user)
+    note = (note or '').strip()[:120] or 'Stock updated'
+    _move_stock(product, change, note, user)
+    log(user, f'Stock of {product} changed by {change.normalize():f}: {note}')
 
 
 def _refresh_paid(invoice):
@@ -269,35 +303,42 @@ def _add_payment(invoice, amount, method, reference, user):
         invoice=invoice, amount=amount, method=method, received_by=user,
         reference=str(reference or '').strip()[:60])
     _refresh_paid(invoice)
+    webhooks.emit('payment.received', payment)
     return payment
 
 
 @transaction.atomic
 def take_payment(invoice_pk, amount, method, reference, user):
-    _lock(financial_year(timezone.localdate()))
+    lock()
     invoice = Invoice.objects.get(pk=invoice_pk)
     if invoice.cancelled:
         raise BillingError('This bill is cancelled.')
     amount = money(_number(amount, 'Amount', 2, Decimal('0.01')))
     if amount > invoice.balance:
         raise BillingError(f'Only ₹{invoice.balance} is left to pay on this bill.')
-    return _add_payment(invoice, amount, method, reference, user)
+    payment = _add_payment(invoice, amount, method, reference, user)
+    log(user, f'Received ₹{amount} on {invoice.number}')
+    return payment
 
 
 @transaction.atomic
-def void_payment(payment_pk):
-    _lock(financial_year(timezone.localdate()))
+def void_payment(payment_pk, user):
+    lock()
     payment = Payment.objects.select_related('invoice').get(pk=payment_pk)
+    if payment.voided:
+        return payment
     payment.voided = True
     payment.save(update_fields=['voided'])
     _refresh_paid(payment.invoice)
+    log(user, f'Voided a payment of ₹{payment.amount} on {payment.invoice.number}')
+    webhooks.emit('payment.voided', payment)
     return payment
 
 
 @transaction.atomic
 def cancel_bill(invoice_pk, reason, user):
     """Keep the bill and its number, return its stock and void its payments."""
-    _lock(financial_year(timezone.localdate()))
+    lock()
     invoice = Invoice.objects.get(pk=invoice_pk)
     if invoice.cancelled:
         raise BillingError('This bill is already cancelled.')
@@ -311,4 +352,79 @@ def cancel_bill(invoice_pk, reason, user):
     # Return only what this bill took, even if stock tracking was changed since.
     for move in list(invoice.stock_moves.select_related('product')):
         _move_stock(move.product, -move.change, f'Cancelled {invoice.number}', user, invoice)
+    log(user, f'Cancelled {invoice.number}: {reason}')
+    webhooks.emit('bill.cancelled', invoice)
     return invoice
+
+
+@transaction.atomic
+def create_estimate(data, user):
+    invoice, lines = price_bill(data, user)
+    today = timezone.localdate()
+    estimate = Estimate.objects.create(
+        date=today, valid_until=today + timedelta(days=Business.load().estimate_days),
+        customer=invoice.customer, customer_name=invoice.customer_name,
+        place_of_supply=invoice.place_of_supply, taxable=invoice.taxable, tax=invoice.tax,
+        round_off=invoice.round_off, total=invoice.total, notes=invoice.notes, created_by=user,
+        lines=[{
+            'product': line.product_id, 'description': line.description, 'hsn': line.hsn,
+            'unit': line.unit, 'qty': f'{line.qty.normalize():f}', 'rate': str(line.rate),
+            'discount': f'{line.discount_percent.normalize():f}',
+            'gst_rate': f'{line.gst_rate.normalize():f}', 'price_includes_tax': line.includes_tax,
+            'taxable': str(line.taxable), 'total': str(line.total)} for line in lines])
+    log(user, f'Made {estimate.number} for ₹{estimate.total}')
+    return estimate
+
+
+@transaction.atomic
+def create_purchase(purchase, rows, user):
+    """Save goods bought from a supplier: adds stock and updates cost prices."""
+    lock()
+    if not rows:
+        raise BillingError('Add at least one item.')
+    lines = []
+    for row in rows:
+        net = money(row['qty'] * row['cost'])
+        lines.append((net, money(net * row['gst_rate'] / 100), row))
+    purchase.taxable = sum(net for net, _, _ in lines)
+    purchase.tax = sum(tax for _, tax, _ in lines)
+    purchase.total = purchase.taxable + purchase.tax
+    if purchase.amount_paid > purchase.total:
+        raise BillingError(f'The purchase total is only ₹{purchase.total}.')
+    purchase.created_by = user
+    purchase.save()
+    for net, tax, row in lines:
+        product = row['product']
+        PurchaseLine.objects.create(
+            purchase=purchase, product=product, qty=row['qty'], cost=row['cost'],
+            gst_rate=row['gst_rate'], total=net + tax)
+        Product.objects.filter(pk=product.pk).update(cost=row['cost'])
+        if product.track_stock:
+            _move_stock(product, row['qty'], f'Bought, {purchase}', user, purchase=purchase)
+    log(user, f'Added {purchase} from {purchase.supplier} for ₹{purchase.total}')
+    return purchase
+
+
+@transaction.atomic
+def pay_supplier(purchase_pk, amount, user):
+    lock()
+    purchase = Purchase.objects.get(pk=purchase_pk)
+    amount = money(_number(amount, 'Amount', 2, Decimal('0.01')))
+    if amount > purchase.balance:
+        raise BillingError(f'Only ₹{purchase.balance} is left to pay.')
+    purchase.amount_paid += amount
+    purchase.save(update_fields=['amount_paid'])
+    log(user, f'Paid ₹{amount} to {purchase.supplier} on {purchase}')
+
+
+@transaction.atomic
+def cancel_purchase(purchase_pk, user):
+    lock()
+    purchase = Purchase.objects.get(pk=purchase_pk)
+    if purchase.cancelled:
+        raise BillingError('This purchase is already cancelled.')
+    purchase.cancelled = True
+    purchase.save(update_fields=['cancelled'])
+    for move in list(purchase.stock_moves.select_related('product')):
+        _move_stock(move.product, -move.change, f'Cancelled {purchase}', user, purchase=purchase)
+    log(user, f'Cancelled {purchase} from {purchase.supplier}')

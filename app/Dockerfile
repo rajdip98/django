@@ -24,4 +24,4 @@ COPY . /code/
 RUN DJANGO_SECRET_KEY=build-only python manage.py collectstatic --noinput
 
 # Start server
-CMD python manage.py migrate && gunicorn defang_sample.wsgi:application --bind 0.0.0.0:8000
+CMD python manage.py migrate && (python manage.py send_webhooks --loop &) && exec gunicorn defang_sample.wsgi:application --bind 0.0.0.0:8000
