@@ -20,10 +20,10 @@ URL = f'http://localhost:{PORT}'
 KEEP_BACKUPS = 30
 
 
-def already_running():
+def already_running(port=PORT):
     with closing(socket.socket()) as probe:
         probe.settimeout(1)
-        return probe.connect_ex(('127.0.0.1', PORT)) == 0
+        return probe.connect_ex(('127.0.0.1', port)) == 0
 
 
 def back_up(data_dir):
@@ -40,12 +40,8 @@ def back_up(data_dir):
     print(f'Backup saved: {target}')
 
 
-def main():
-    if already_running():
-        print(f'Port {PORT} is already in use, probably by the billing app. Opening {URL}')
-        webbrowser.open(URL)
-        return
-
+def prepare(collect_static=True):
+    """Back up and update the database, then return the app and its data folder."""
     data_dir = Path(os.environ.get('DATA_DIR') or Path.home() / 'BillingData')
     data_dir.mkdir(parents=True, exist_ok=True)
     os.environ['DATA_DIR'] = str(data_dir)
@@ -54,17 +50,29 @@ def main():
 
     import django
     from django.core.management import call_command
-    from waitress import serve
 
     django.setup()
     call_command('migrate', verbosity=0)
-    call_command('collectstatic', interactive=False, verbosity=0)
+    if collect_static:
+        call_command('collectstatic', interactive=False, verbosity=0)
 
     from defang_sample.wsgi import application
 
     from billing import webhooks
 
     threading.Thread(target=webhooks.send_forever, daemon=True).start()
+    return application, data_dir
+
+
+def main():
+    if already_running():
+        print(f'Port {PORT} is already in use, probably by the billing app. Opening {URL}')
+        webbrowser.open(URL)
+        return
+
+    application, data_dir = prepare()
+
+    from waitress import serve
 
     network = '--network' in sys.argv[1:]
     print(f'\nBilling is running at {URL}\nYour data is in {data_dir}')

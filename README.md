@@ -18,7 +18,13 @@ The business type in Settings changes the wording and defaults. Every feature wo
 
 ## Run it on your computer
 
-### Windows shop PC
+### Windows desktop app
+
+Run `Billing-Setup.exe`. It needs no administrator or other downloads, and puts a **Billing** icon on the desktop. The app opens in its own window using Edge or Chrome, and stops when you close it. To update, run a newer setup over it. Removing the program keeps your bills.
+
+To build the setup file on Linux (needs `nsis`), run `desktop/build.sh`. The **Windows app** workflow also builds it, and tests it on Windows, for every pull request that changes the app.
+
+### Windows without the installer
 
 1. Install [Python 3.13](https://www.python.org/downloads/).
 2. Download this repository as a ZIP and extract it.

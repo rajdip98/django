@@ -1,0 +1,37 @@
+name: Windows app
+
+on:
+  pull_request:
+    paths: ['app/**', 'desktop/**', '.github/workflows/windows-app.yaml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.13'
+    - run: sudo apt-get update -qq && sudo apt-get install -y -qq nsis
+    - run: desktop/build.sh dist
+    - uses: actions/upload-artifact@v4
+      with:
+        name: Billing-Setup
+        path: dist/Billing-Setup.exe
+
+  test:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/download-artifact@v4
+      with:
+        name: Billing-Setup
+    - run: desktop/test.ps1 -Setup (Resolve-Path Billing-Setup.exe)
+      shell: powershell
