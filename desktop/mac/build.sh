@@ -83,9 +83,16 @@ codesign --force --sign - "$app"
 codesign --verify --deep --strict "$app"
 
 ln -s /Applications "$work/disk/Applications"
-for try in 1 2 3; do  # sometimes fails with "Resource busy"
-  hdiutil create -quiet -ov -volname Billing -srcfolder "$work/disk" -fs HFS+ -format UDZO "$out/Billing-Setup.dmg" && break
-  [ $try -lt 3 ] && sleep 5
-done
-hdiutil verify -quiet "$out/Billing-Setup.dmg"
-ls -lh "$out/Billing-Setup.dmg"
+# hdiutil create mounts a disk and can hang, so it gets a time limit. The second
+# way mounts nothing.
+limit() { perl -e 'alarm shift; exec @ARGV' "$@"; }
+dmg="$out/Billing-Setup.dmg"
+rm -f "$dmg"
+if ! limit 90 hdiutil create -ov -volname Billing -srcfolder "$work/disk" -fs HFS+ -format UDZO "$dmg"; then
+  echo 'Packing without mounting instead'
+  rm -f "$dmg"
+  limit 120 hdiutil makehybrid -hfs -hfs-volume-name Billing -o "$work/plain.dmg" "$work/disk"
+  limit 120 hdiutil convert "$work/plain.dmg" -format UDZO -o "$dmg"
+fi
+hdiutil verify -quiet "$dmg"
+ls -lh "$dmg"
