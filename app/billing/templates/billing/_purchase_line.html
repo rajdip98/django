@@ -1,0 +1,1 @@
+<div class="grid line">{% for field in form %}<div><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% if field.errors %}<div class="wrong">{{ field.errors }}</div>{% endif %}</div>{% endfor %}</div>

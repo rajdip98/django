@@ -1,0 +1,12 @@
+{% extends 'billing/base.html' %}
+{% block title %}{{ labels.customer }}s{% endblock %}
+{% block content %}
+<h1>{{ labels.customer }}s</h1>
+<form class="filters"><input type="search" name="q" value="{{ q }}" placeholder="Name, phone or GSTIN" aria-label="Search"><button>Search</button>
+<a class="button primary" href="{% url 'billing:customer_new' %}">Add {{ labels.customer|lower }}</a></form>
+{% if page.object_list %}
+<div class="scroll"><table><thead><tr><th>Name</th>{% if biz.type == 'school' %}<th>Class or batch</th>{% endif %}<th>Phone</th><th>GSTIN</th></tr></thead>
+<tbody>{% for c in page %}<tr><td><a href="{% url 'billing:customer_detail' c.pk %}">{{ c.name }}</a></td>{% if biz.type == 'school' %}<td>{{ c.group }}</td>{% endif %}<td>{{ c.phone }}</td><td>{{ c.gstin }}</td></tr>{% endfor %}</tbody></table></div>
+{% include 'billing/_pages.html' %}
+{% else %}<p class="empty">{% if q %}Nobody matches this search.{% else %}No {{ labels.customer|lower }}s yet.{% endif %}</p>{% endif %}
+{% endblock %}

@@ -1,0 +1,55 @@
+{% extends 'billing/base.html' %}
+{% block title %}Connection guide{% endblock %}
+{% block content %}
+<div class="guide">
+<h1>Connection guide</h1>
+<p>For the developer of the other software. Send and receive JSON. Put the key in every request, from your server and never from a web page:</p>
+<pre>curl {{ api_url }} -H "Authorization: Bearer YOUR_KEY"</pre>
+<p class="note">If this address starts with <code>localhost</code> or <code>127.0.0.1</code>, only software on this same computer can reach it. Software on your network can use the computer's name when billing is started with <code>--network</code>. Online services need billing to be hosted at an HTTPS address. Webhooks go outward, so they work either way.</p>
+<h2>Make a bill</h2>
+<pre>curl -X POST {{ api_url }}bills/ \
+  -H "Authorization: Bearer YOUR_KEY" -H "Content-Type: application/json" \
+  -d '{
+    "external_id": "ORDER-1001",
+    "customer": {"name": "Asha Patil", "phone": "9876543210"},
+    "items": [
+      {"code": "8901", "qty": 2},
+      {"description": "Delivery", "price": "50", "gst_rate": "18", "hsn": "9965"}
+    ],
+    "payment": {"status": "full", "method": "upi", "reference": "UTR123"}
+  }'</pre>
+<ul>
+<li><code>external_id</code> is required. Sending the same one again returns the first bill, so it is safe to retry.</li>
+<li><code>customer</code> is an id or details. Someone with the same phone number is reused. Leave it out for a walk-in sale.</li>
+<li>Each item needs an <code>item_id</code>, a <code>code</code>, or a <code>description</code> with a <code>price</code>. You can also send <code>discount_percent</code> and <code>price_includes_tax</code> (for described items).</li>
+<li>Payment <code>status</code> is <code>full</code>, <code>part</code> with an <code>amount</code>, or <code>none</code>. Methods are cash, upi, card, bank and cheque. Unpaid bills need a customer, and can have <code>due_date</code> and <code>instalments</code>.</li>
+<li><code>place_of_supply</code> is a 2-digit GST state code. Without it, your own state is used.</li>
+</ul>
+<h2>Everything you can do</h2>
+<div class="scroll"><table><thead><tr><th>Request</th><th>What it does</th></tr></thead><tbody>
+<tr><td>GET items/</td><td>List items. Filter with <code>?code=</code></td></tr>
+<tr><td>POST items/, PATCH items/ID/</td><td>Add or change an item</td></tr>
+<tr><td>POST items/ID/stock/</td><td>Add or remove stock: <code>{"change": -2, "note": "Damaged"}</code></td></tr>
+<tr><td>GET customers/</td><td>List customers. Filter with <code>?phone=</code></td></tr>
+<tr><td>POST customers/, PATCH customers/ID/</td><td>Add or change a customer</td></tr>
+<tr><td>GET bills/, GET bills/ID/</td><td>Read bills. Filter with <code>?external_id=</code> or <code>?since=2026-04-01</code></td></tr>
+<tr><td>POST bills/ID/payments/</td><td>Record a payment: <code>{"amount": "500", "method": "cash"}</code></td></tr>
+<tr><td>POST bills/ID/cancel/</td><td>Cancel a bill: <code>{"reason": "Returned"}</code></td></tr>
+<tr><td>GET payments/</td><td>List payments. Filter with <code>?since=</code></td></tr>
+</tbody></table></div>
+<p>Lists hold 100 rows a page. Use <code>?page=2</code>. Amounts are text, such as <code>"118.00"</code>, so no paise are lost.</p>
+<p>Problems come back as <code>{"error": "…"}</code> with status 400 (something to fix), 401 (bad key), 403 (key can only read) or 404 (not found).</p>
+<h2>Webhooks</h2>
+<p>Each message is a POST with <code>event</code>, <code>created_at</code> and <code>data</code>. Events:</p>
+<ul>{% for name, label in events %}<li><code>{{ name }}</code> {{ label }}</li>{% endfor %}</ul>
+<p>Answer with a 2xx status within 10 seconds. The same message can arrive twice, so ignore an <code>X-Billing-Delivery</code> number you have already handled. Check that a message is genuine before you use it:</p>
+<pre>import hashlib, hmac, time
+
+def is_genuine(headers, raw_body, secret):
+    sent = headers["X-Billing-Timestamp"]
+    expected = hmac.new(secret.encode(), sent.encode() + b"." + raw_body,
+                        hashlib.sha256).hexdigest()
+    recent = abs(time.time() - int(sent)) &lt; 300
+    return recent and hmac.compare_digest(expected, headers["X-Billing-Signature"])</pre>
+</div>
+{% endblock %}

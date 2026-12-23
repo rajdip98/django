@@ -1,0 +1,27 @@
+{% extends 'billing/base.html' %}
+{% block title %}Admin{% endblock %}
+{% block content %}
+<h1>Admin</h1>
+{% if failed %}<p class="note error">{{ failed }} message{{ failed|pluralize }} to connected apps could not be delivered. <a href="{% url 'billing:integrations' %}">See integrations</a>.</p>{% endif %}
+<div class="hub">
+<section><h2>Business</h2><ul>
+  <li><a href="{% url 'billing:settings' %}">Settings</a> Name, logo, GST, bill numbers, UPI and rules</li>
+  <li><a href="{% url 'billing:staff' %}">Staff</a> Accounts, roles and passwords</li>
+  <li><a href="{% url 'billing:activity' %}">Activity</a> Who did what, and when</li></ul></section>
+<section><h2>Stock and buying</h2><ul>
+  <li><a href="{% url 'billing:product_list' %}">{{ labels.item }}s</a> Prices, GST rates, costs and stock</li>
+  <li><a href="{% url 'billing:category_list' %}">Categories</a> Groups on the billing screen</li>
+  <li><a href="{% url 'billing:stock_history' %}">Stock history</a> Every change to stock</li>
+  <li><a href="{% url 'billing:supplier_list' %}">Suppliers</a> Who you buy from and what you owe</li>
+  <li><a href="{% url 'billing:purchase_list' %}">Purchases</a> Goods bought, added to stock</li></ul></section>
+<section><h2>Money</h2><ul>
+  <li><a href="{% url 'billing:payment_list' %}">Payments</a> All money received</li>
+  <li><a href="{% url 'billing:expense_list' %}">Expenses</a> Rent, salaries and other costs</li>
+  <li><a href="{% url 'billing:dues' %}">Dues</a> What customers owe you</li>
+  <li><a href="{% url 'billing:reports' %}">Reports</a> Sales, GST and profit</li></ul></section>
+<section><h2>Data and other apps</h2><ul>
+  <li><a href="{% url 'billing:integrations' %}">Integrations</a> Connect other software to your billing</li>
+  <li><a href="{% url 'billing:data' %}">Import, export and backup</a> Move data in and out</li>
+  <li><a href="{% url 'admin:index' %}">All records</a> Look up any record in detail</li></ul></section>
+</div>
+{% endblock %}

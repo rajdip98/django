@@ -1,0 +1,20 @@
+{% extends 'billing/base.html' %}
+{% block title %}Integrations{% endblock %}
+{% block content %}
+<h1>Integrations</h1>
+<p>Other software can make bills, take payments and read your data through the billing API. Give its developer the <a href="{% url 'billing:guide' %}">connection guide</a>, this address and a key.</p>
+<p>Address: <code>{{ api_url }}</code></p>
+{% if new_key %}<div class="note success" role="status"><p><strong>Copy this key now. It is not shown again.</strong></p><p><code id="new-key">{{ new_key }}</code></p><p><button type="button" data-copy="new-key">Copy key</button></p></div>{% endif %}
+<section class="card"><h2>Connected apps</h2>
+{% if keys %}<div class="scroll"><table><thead><tr><th>App</th><th>Key</th><th>Can</th><th>Last used</th><th></th></tr></thead><tbody>
+{% for k in keys %}<tr{% if not k.active %} class="void"{% endif %}><td>{{ k.name }}</td><td class="key"><code>{{ k.prefix }}…</code></td><td>{% if k.can_write %}Read and make changes{% else %}Read only{% endif %}</td><td>{{ k.last_used|date:"j M Y, H:i"|default:"Never" }}</td><td><form method="post" action="{% url 'billing:key_toggle' k.pk %}">{% csrf_token %}<button class="link">{% if k.active %}Turn off{% else %}Turn on{% endif %}</button></form></td></tr>{% endfor %}</tbody></table></div>{% endif %}
+<h3>Connect an app</h3>
+<form method="post" action="{% url 'billing:key_new' %}" class="fields">{% include 'billing/_form.html' with form=key_form %}<p><button class="primary">Make a key</button></p></form></section>
+<section class="card"><h2>Tell other apps (webhooks)</h2><p>Your billing sends a message to these addresses when something happens. Failed messages are tried again for about 14 hours.</p>
+{% for h in hooks %}<div class="hook"><p><strong>{{ h.url }}</strong><br>{{ h.events|join:", " }}</p><details><summary>Signing secret</summary><code>{{ h.secret }}</code></details>
+<div class="row"><form method="post" action="{% url 'billing:hook_action' h.pk 'test' %}">{% csrf_token %}<button>Send a test</button></form><form method="post" action="{% url 'billing:hook_action' h.pk 'delete' %}" data-confirm="Delete this webhook?">{% csrf_token %}<button class="link">Delete</button></form></div></div>{% endfor %}
+<h3>Add an address</h3>
+<form method="post" action="{% url 'billing:hook_new' %}" class="fields">{% include 'billing/_form.html' with form=hook_form %}<p><button class="primary">Add webhook</button></p></form></section>
+{% if deliveries %}<section><h2>Latest messages</h2><div class="scroll"><table><thead><tr><th>When</th><th>Event</th><th>To</th><th>Result</th><th class="n">Tries</th><th></th></tr></thead><tbody>
+{% for d in deliveries %}<tr><td>{{ d.created_at|date:"j M, H:i" }}</td><td>{{ d.event }}</td><td>{{ d.webhook }}</td><td{% if d.attempts and not d.delivered %} class="bad"{% endif %}>{{ d.result|default:"Waiting" }}</td><td class="n">{{ d.attempts }}</td><td>{% if not d.delivered %}<form method="post" action="{% url 'billing:delivery_retry' d.pk %}">{% csrf_token %}<button class="link">Send again</button></form>{% endif %}</td></tr>{% endfor %}</tbody></table></div></section>{% endif %}
+{% endblock %}

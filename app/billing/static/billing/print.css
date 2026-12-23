@@ -1,0 +1,16 @@
+body { margin: 0; font: 13px/1.45 system-ui, "Segoe UI", Roboto, "Noto Sans", sans-serif; color: #000; background: #e6ebe9; }
+article { background: #fff; margin: 0 auto 2rem; }
+.a4 article { max-width: 186mm; padding: 12mm; } .thermal article { width: 74mm; padding: 3mm; font-size: 12px; }
+.bar { text-align: center; padding: 1rem 0 .5rem; } .bar button { font: 600 16px system-ui; padding: .6rem 1.1rem; background: #0b6b53; color: #fff; border: 0; border-radius: 6px; cursor: pointer; }
+h1 { font-size: 1.5em; margin: 0 0 .2em; } h2 { font-size: 1.4em; margin: 0 0 .2em; } h3 { font-size: 1em; margin: 1em 0 .2em; } p { margin: 0 0 .5em; }
+header, .foot, footer { display: flex; justify-content: space-between; gap: 10mm; } header { border-bottom: 2px solid #000; padding-bottom: 3mm; }
+.right, .n { text-align: right; } .n { white-space: nowrap; }
+table { width: 100%; border-collapse: collapse; margin: 3mm 0; font-variant-numeric: tabular-nums; } th, td { text-align: left; padding: 1.3mm 1.5mm; border-bottom: 1px solid #aaa; vertical-align: top; } th { border-bottom-color: #000; } .n { text-align: right !important; }
+tr, .foot, footer { break-inside: avoid; } .small { font-size: .85em; } .foot > div { flex: 1; }
+dl { margin: 3mm 0; min-width: 62mm; } dl div { display: flex; justify-content: space-between; padding: .4mm 0; } dd { margin: 0; font-variant-numeric: tabular-nums; } .grand { font-weight: 700; font-size: 1.25em; border-block: 1px solid #000; margin: 1mm 0; }
+footer { margin-top: 10mm; align-items: end; } .sign { text-align: right; } .sign span { display: block; margin-top: 14mm; }
+.thermal .mid { text-align: center; } .thermal dl { min-width: 0; } .thermal td { padding: .4mm 0; border: 0; } .thermal .calc td { border-bottom: 1px dotted #888; } .thermal table { border-top: 1px solid #000; }
+.cancelled { font-size: 1.6em; font-weight: 700; text-align: center; border: 2px solid; } .amount { font-size: 2em; font-weight: 700; margin-top: 5mm; }
+@media print { body { background: none; } .bar { display: none; } .a4 article, .thermal article { max-width: none; width: auto; padding: 0; margin: 0; } }
+.logo { max-height: 20mm; max-width: 50mm; } .qr { display: flex; gap: 5mm; align-items: center; break-inside: avoid; } .qr img { width: 30mm; }
+.sums { margin-left: auto; width: 70mm; } .strong { font-weight: 700; }

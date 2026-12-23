@@ -1,0 +1,16 @@
+{% extends 'billing/base.html' %}
+{% block title %}{{ labels.bill }}s{% endblock %}
+{% block content %}
+<h1>{{ labels.bill }}s</h1>
+<form class="filters">
+  <input type="search" name="q" value="{{ q }}" placeholder="Number, name or phone" aria-label="Search">
+  <select name="show" aria-label="Status">
+    <option value="">All</option>
+    <option value="open"{% if show == 'open' %} selected{% endif %}>Not fully paid</option>
+    <option value="paid"{% if show == 'paid' %} selected{% endif %}>Paid</option>
+    <option value="cancelled"{% if show == 'cancelled' %} selected{% endif %}>Cancelled</option>
+  </select><button>Search</button>
+</form>
+{% if page.object_list %}{% include 'billing/_bills.html' with bills=page %}{% include 'billing/_pages.html' %}
+{% else %}<p class="empty">{% if q or show %}Nothing matches this search.{% else %}No {{ labels.bill|lower }}s yet. <a href="{% url 'billing:bill_new' %}">Make the first one</a>.{% endif %}</p>{% endif %}
+{% endblock %}

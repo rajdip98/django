@@ -1,0 +1,4 @@
+{% load billing %}
+<div class="scroll"><table><thead><tr><th>Description</th><th>HSN/SAC</th><th class="n">Qty</th><th class="n">Price</th><th class="n">Disc.</th><th class="n">GST</th><th class="n">Amount</th></tr></thead>
+<tbody>{% for l in estimate.lines %}<tr><td>{{ l.description }}</td><td>{{ l.hsn }}</td><td class="n">{{ l.qty }} {{ l.unit }}</td><td class="n">{{ l.rate|inr }}</td><td class="n">{{ l.discount }}%</td><td class="n">{{ l.gst_rate }}%</td><td class="n">{{ l.total|inr }}</td></tr>{% endfor %}</tbody></table></div>
+<dl class="sums narrow"><div><dt>Taxable value</dt><dd>{{ estimate.taxable|inr }}</dd></div><div><dt>GST</dt><dd>{{ estimate.tax|inr }}</dd></div>{% if estimate.round_off %}<div><dt>Round off</dt><dd>{{ estimate.round_off|inr }}</dd></div>{% endif %}<div class="strong"><dt>Total</dt><dd>{{ estimate.total|inr }}</dd></div></dl>

@@ -1,0 +1,86 @@
+from django.contrib.auth.views import LogoutView
+from django.urls import include, path
+
+from . import api, manage_views as manage, views
+
+app_name = 'billing'
+
+urlpatterns = [
+    path('', views.home, name='home'),
+    path('setup/', views.setup, name='setup'),
+    path('login/', views.Login.as_view(), name='login'),
+    path('logout/', LogoutView.as_view(), name='logout'),
+    path('manifest.webmanifest', views.manifest, name='manifest'),
+    path('sw.js', views.service_worker, name='service_worker'),
+
+    path('bills/', views.bill_list, name='bill_list'),
+    path('bills/new/', views.bill_new, name='bill_new'),
+    path('bills/quote/', views.bill_quote, name='bill_quote'),
+    path('bills/create/', views.bill_create, name='bill_create'),
+    path('bills/<int:pk>/', views.bill_detail, name='bill_detail'),
+    path('bills/<int:pk>/print/<str:paper>/', views.bill_print, name='bill_print'),
+    path('bills/<int:pk>/pay/', views.bill_pay, name='bill_pay'),
+    path('bills/<int:pk>/cancel/', views.bill_cancel, name='bill_cancel'),
+    path('payments/<int:pk>/receipt/', views.payment_receipt, name='payment_receipt'),
+    path('payments/<int:pk>/void/', views.payment_void, name='payment_void'),
+    path('payments/', manage.payment_list, name='payment_list'),
+    path('estimates/', manage.estimate_list, name='estimate_list'),
+    path('estimates/create/', manage.estimate_create, name='estimate_create'),
+    path('estimates/<int:pk>/', manage.estimate_detail, name='estimate_detail'),
+    path('estimates/<int:pk>/print/', manage.estimate_print, name='estimate_print'),
+    path('dues/', views.dues, name='dues'),
+
+    path('customers/', views.customer_list, name='customer_list'),
+    path('customers/new/', views.customer_edit, name='customer_new'),
+    path('customers/quick/', views.customer_quick, name='customer_quick'),
+    path('customers/<int:pk>/', views.customer_detail, name='customer_detail'),
+    path('customers/<int:pk>/edit/', views.customer_edit, name='customer_edit'),
+
+    path('customers/<int:pk>/statement/', manage.customer_statement, name='customer_statement'),
+
+    path('items/', views.product_list, name='product_list'),
+    path('items/new/', views.product_edit, name='product_new'),
+    path('items/<int:pk>/', views.product_edit, name='product_edit'),
+    path('items/<int:pk>/stock/', views.product_stock, name='product_stock'),
+
+    path('reports/', views.reports, name='reports'),
+    path('reports/export/', views.reports_export, name='reports_export'),
+
+    path('manage/', manage.manage, name='manage'),
+    path('categories/', manage.category_list, name='category_list'),
+    path('categories/new/', manage.category_edit, name='category_new'),
+    path('categories/<int:pk>/', manage.category_edit, name='category_edit'),
+    path('categories/<int:pk>/delete/', manage.category_delete, name='category_delete'),
+    path('stock/', manage.stock_history, name='stock_history'),
+    path('suppliers/', manage.supplier_list, name='supplier_list'),
+    path('suppliers/new/', manage.supplier_edit, name='supplier_new'),
+    path('suppliers/<int:pk>/', manage.supplier_edit, name='supplier_edit'),
+    path('purchases/', manage.purchase_list, name='purchase_list'),
+    path('purchases/new/', manage.purchase_new, name='purchase_new'),
+    path('purchases/<int:pk>/', manage.purchase_detail, name='purchase_detail'),
+    path('purchases/<int:pk>/pay/', manage.purchase_pay, name='purchase_pay'),
+    path('purchases/<int:pk>/cancel/', manage.purchase_cancel, name='purchase_cancel'),
+    path('expenses/', manage.expense_list, name='expense_list'),
+    path('expenses/new/', manage.expense_edit, name='expense_new'),
+    path('expenses/<int:pk>/', manage.expense_edit, name='expense_edit'),
+    path('expenses/<int:pk>/delete/', manage.expense_delete, name='expense_delete'),
+    path('activity/', manage.activity, name='activity'),
+    path('data/', manage.data, name='data'),
+    path('data/items.csv', manage.export, {'kind': 'items'}, name='export_items'),
+    path('data/customers.csv', manage.export, {'kind': 'customers'}, name='export_customers'),
+    path('data/backup/', manage.backup, name='backup'),
+    path('integrations/', manage.integrations, name='integrations'),
+    path('integrations/guide/', manage.guide, name='guide'),
+    path('integrations/keys/', manage.key_new, name='key_new'),
+    path('integrations/keys/<int:pk>/toggle/', manage.key_toggle, name='key_toggle'),
+    path('integrations/webhooks/', manage.hook_new, name='hook_new'),
+    path('integrations/webhooks/<int:pk>/<str:action>/', manage.hook_action, name='hook_action'),
+    path('integrations/deliveries/<int:pk>/retry/', manage.delivery_retry, name='delivery_retry'),
+    path('api/v1/', include(api.urlpatterns)),
+    path('api/<path:rest>', manage.api_not_found),
+
+    path('settings/', views.business_settings, name='settings'),
+    path('staff/', views.staff, name='staff'),
+    path('staff/<int:pk>/toggle/', views.staff_toggle, name='staff_toggle'),
+    path('staff/<int:pk>/password/', views.staff_password, name='staff_password'),
+]

@@ -1,0 +1,5 @@
+{% csrf_token %}
+{% if form.non_field_errors %}<div class="note error">{{ form.non_field_errors }}</div>{% endif %}
+{% for field in form %}
+{% include 'billing/_field.html' %}
+{% endfor %}

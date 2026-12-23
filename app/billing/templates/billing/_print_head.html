@@ -1,0 +1,1 @@
+<div>{% if biz.logo %}<img class="logo" src="{{ biz.logo }}" alt="">{% endif %}<h1>{{ biz.name }}</h1><p>{{ biz.address|linebreaksbr }}{% if biz.phone %}<br>{{ biz.phone }}{% endif %}{% if biz.gstin %}<br>GSTIN {{ biz.gstin }}{% endif %}</p></div>

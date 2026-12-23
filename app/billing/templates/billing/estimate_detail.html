@@ -1,0 +1,13 @@
+{% extends 'billing/base.html' %}{% load billing %}
+{% block title %}{{ estimate.number }}{% endblock %}
+{% block content %}
+<h1>{{ estimate.number }} <span class="tag">{{ estimate.status }}</span></h1>
+<p class="row">
+  {% if estimate.invoice_id %}<a class="button primary" href="{% url 'billing:bill_detail' estimate.invoice_id %}">Open {{ estimate.invoice.number }}</a>
+  {% elif can_bill %}<a class="button primary" href="{% url 'billing:bill_new' %}?estimate={{ estimate.pk }}">Turn into a {{ labels.bill|lower }}</a>{% endif %}
+  <a class="button" target="_blank" href="{% url 'billing:estimate_print' estimate.pk %}">Print or save PDF</a></p>
+<p>For {{ estimate.customer_name }}. Made on {{ estimate.date|date:"j M Y" }} by {{ estimate.created_by }}, valid until {{ estimate.valid_until|date:"j M Y" }}.</p>
+{% if not estimate.invoice_id and not can_bill %}<p class="note">Ask the owner to turn this into a {{ labels.bill|lower }}, because it may have special prices.</p>{% endif %}
+{% include 'billing/_estimate_lines.html' %}
+{% if estimate.notes %}<p>{{ estimate.notes|linebreaksbr }}</p>{% endif %}
+{% endblock %}

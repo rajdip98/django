@@ -1,0 +1,18 @@
+{% extends 'billing/base.html' %}{% load billing %}
+{% block title %}Dues{% endblock %}
+{% block content %}
+<h1>Dues</h1>
+{% if rows %}
+<p>{{ owed|inr }} is owed to you{% if overdue %}, of which <strong class="bad">{{ overdue|inr }} is overdue</strong>{% endif %}.</p>
+<div class="scroll"><table>
+  <thead><tr><th>{{ labels.customer }}</th><th>{{ labels.bill }}</th><th>Next due</th><th class="n">Due then</th><th class="n">Overdue</th><th class="n">Total left</th><th></th></tr></thead>
+  <tbody>{% for r in rows %}<tr>
+    <td><a href="{% url 'billing:customer_detail' r.bill.customer_id %}">{{ r.bill.customer_name }}</a>{% if r.bill.customer_group %} ({{ r.bill.customer_group }}){% endif %}</td>
+    <td><a href="{% url 'billing:bill_detail' r.bill.pk %}">{{ r.bill.number }}</a></td>
+    <td>{{ r.due.due_date|date:"j M Y" }}</td><td class="n">{{ r.due.left|inr }}</td>
+    <td class="n{% if r.overdue %} bad{% endif %}">{{ r.overdue|inr }}</td><td class="n">{{ r.bill.balance|inr }}</td>
+    <td>{% if r.whatsapp %}<a href="{{ r.whatsapp }}" target="_blank" rel="noopener">Remind on WhatsApp</a>{% else %}No phone number{% endif %}</td>
+  </tr>{% endfor %}</tbody>
+</table></div>
+{% else %}<p class="empty">Nobody owes you anything.</p>{% endif %}
+{% endblock %}

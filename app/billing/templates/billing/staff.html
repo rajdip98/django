@@ -1,0 +1,9 @@
+{% extends 'billing/base.html' %}
+{% block title %}Staff{% endblock %}
+{% block content %}
+<h1>Staff</h1>
+<div class="scroll"><table><thead><tr><th>Username</th><th>Name</th><th>Role</th><th></th></tr></thead>
+<tbody>{% for p in people %}<tr{% if not p.is_active %} class="void"{% endif %}><td>{{ p.username }}</td><td>{{ p.first_name }}</td><td>{% if p.is_superuser %}Owner{% else %}Cashier{% endif %}{% if not p.is_active %}, turned off{% endif %}</td>
+<td><a href="{% url 'billing:staff_password' p.pk %}">Change password</a>{% if p != user %} <form method="post" class="inline" action="{% url 'billing:staff_toggle' p.pk %}">{% csrf_token %}<button class="link">{% if p.is_active %}Turn off{% else %}Turn on{% endif %}</button></form>{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+<section class="card"><h2>Add someone</h2><form method="post" class="fields">{% include 'billing/_form.html' %}<p><button class="primary">Add</button></p></form></section>
+{% endblock %}

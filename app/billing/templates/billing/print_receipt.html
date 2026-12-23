@@ -1,0 +1,12 @@
+{% extends 'billing/print_base.html' %}{% load billing %}
+{% block title %}Receipt {{ payment.pk }}{% endblock %}
+{% block content %}
+<header><div><h1>{{ bill.seller.name }}</h1><p>{{ bill.seller.address|linebreaksbr }}{% if bill.seller.phone %}<br>{{ bill.seller.phone }}{% endif %}</p></div>
+<div class="right"><h2>{% if labels.customer == 'Student' %}Fee receipt{% else %}Payment receipt{% endif %}</h2><p>Receipt <b>R{{ payment.pk }}</b><br>Date <b>{{ payment.date|date:"j M Y" }}</b></p></div></header>
+{% if payment.voided %}<p class="cancelled">VOID</p>{% endif %}
+<p>Received from <b>{{ bill.customer_name }}</b>{% if bill.customer_group %} ({{ bill.customer_group }}){% endif %}</p>
+<p class="amount">{{ payment.amount|inr }}</p><p>{{ payment.amount|in_words }}</p>
+<p>{{ payment.get_method_display }}{% if payment.reference %}, reference {{ payment.reference }}{% endif %}, against {{ bill.number }} of {{ bill.date|date:"j M Y" }}.</p>
+<p>Left to pay on this bill now: <b>{{ bill.balance|inr }}</b></p>
+<footer><p></p><p class="sign">For {{ bill.seller.name }}<span>Authorised signatory</span></p></footer>
+{% endblock %}

@@ -1,0 +1,41 @@
+name: Mac app
+
+on:
+  pull_request:
+    paths: ['app/**', 'desktop/**', '.github/workflows/mac-app.yaml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: build mac
+    runs-on: macos-15-intel  # builds for both kinds; Apple ones are often all in use
+    timeout-minutes: 15
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.13'
+    - run: desktop/mac/build.sh dist
+    - uses: actions/upload-artifact@v7
+      with:
+        path: dist/Billing-Setup.dmg
+        archive: false  # Macs could not open the ZIP made otherwise
+
+  test:
+    name: test ${{ matrix.mac }}
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        mac: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.mac }}
+    timeout-minutes: 15
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/download-artifact@v8
+      with:
+        name: Billing-Setup.dmg
+    - run: desktop/mac/test.sh "$PWD/Billing-Setup.dmg"

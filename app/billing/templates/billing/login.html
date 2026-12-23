@@ -1,0 +1,7 @@
+{% extends 'billing/base.html' %}
+{% block title %}Sign in{% endblock %}
+{% block body_class %}plain{% endblock %}
+{% block content %}
+<h1>{{ biz.name }}</h1>
+<form method="post" class="card fields">{% include 'billing/_form.html' %}<input type="hidden" name="next" value="{{ next }}"><p><button class="primary">Sign in</button></p></form>
+{% endblock %}

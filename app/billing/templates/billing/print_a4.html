@@ -1,0 +1,33 @@
+{% extends 'billing/print_base.html' %}{% load billing %}
+{% block content %}
+<header>
+  <div>{% if biz.logo %}<img class="logo" src="{{ biz.logo }}" alt="">{% endif %}<h1>{{ bill.seller.name }}</h1><p>{{ bill.seller.address|linebreaksbr }}</p>
+  <p>{{ bill.seller.state|state_name }} ({{ bill.seller.state }}){% if bill.seller.phone %}<br>{{ bill.seller.phone }}{% endif %}{% if bill.seller.email %}<br>{{ bill.seller.email }}{% endif %}{% if bill.seller.gstin %}<br>GSTIN <b>{{ bill.seller.gstin }}</b>{% endif %}</p></div>
+  <div class="right"><h2>{{ bill.title }}</h2><p>Number <b>{{ bill.number }}</b><br>Date <b>{{ bill.date|date:"j M Y" }}</b><br>Place of supply <b>{{ bill.get_place_of_supply_display }} ({{ bill.place_of_supply }})</b></p></div>
+</header>
+<section class="to"><h3>Bill to</h3><p><b>{{ bill.customer_name }}</b>{% if bill.customer_group %} ({{ bill.customer_group }}){% endif %}{% if bill.customer_address %}<br>{{ bill.customer_address|linebreaksbr }}{% endif %}{% if bill.customer_phone %}<br>{{ bill.customer_phone }}{% endif %}{% if bill.customer_gstin %}<br>GSTIN {{ bill.customer_gstin }}{% endif %}</p></section>
+<table>
+  <thead><tr><th>#</th><th>Description</th><th>HSN/SAC</th><th class="n">Qty</th><th class="n">Price</th>{% if has_discount %}<th class="n">Disc.</th>{% endif %}<th class="n">Taxable</th>{% if bill.tax %}<th class="n">GST</th>{% endif %}<th class="n">Amount</th></tr></thead>
+  <tbody>{% for l in lines %}<tr><td>{{ forloop.counter }}</td><td>{{ l.description }}</td><td>{{ l.hsn }}</td><td class="n">{{ l.qty|qty }} {{ l.unit }}</td><td class="n">{{ l.rate|num }}{% if l.includes_tax and l.gst_rate %}*{% endif %}</td>{% if has_discount %}<td class="n">{{ l.discount_percent|qty }}%</td>{% endif %}<td class="n">{{ l.taxable|num }}</td>{% if bill.tax %}<td class="n">{{ l.gst_rate|qty }}%</td>{% endif %}<td class="n">{{ l.total|num }}</td></tr>{% endfor %}</tbody>
+</table>
+<section class="foot">
+  <div>
+    <p><b>{{ bill.total|in_words }}</b></p>
+    {% if bill.tax %}<p class="small">* Price includes GST.</p>
+    <table class="small"><thead><tr><th>HSN/SAC</th><th class="n">Taxable</th>{% if bill.igst %}<th class="n">IGST</th>{% else %}<th class="n">CGST</th><th class="n">SGST/UTGST</th>{% endif %}</tr></thead>
+    <tbody>{% for r in tax_rows %}<tr><td>{{ r.hsn|default:"None" }}</td><td class="n">{{ r.taxable|num }}</td>{% if bill.igst %}<td class="n">{{ r.rate|qty }}% {{ r.igst|num }}</td>{% else %}<td class="n">{{ r.half|qty }}% {{ r.cgst|num }}</td><td class="n">{{ r.half|qty }}% {{ r.sgst|num }}</td>{% endif %}</tr>{% endfor %}</tbody></table>{% endif %}
+  </div>
+  <dl>
+    <div><dt>Taxable value</dt><dd>{{ bill.taxable|num }}</dd></div>
+    {% if bill.igst %}<div><dt>IGST</dt><dd>{{ bill.igst|num }}</dd></div>{% elif bill.cgst %}<div><dt>CGST</dt><dd>{{ bill.cgst|num }}</dd></div><div><dt>SGST/UTGST</dt><dd>{{ bill.sgst|num }}</dd></div>{% endif %}
+    {% if bill.round_off %}<div><dt>Round off</dt><dd>{{ bill.round_off|num }}</dd></div>{% endif %}
+    <div class="grand"><dt>Total</dt><dd>{{ bill.total|inr }}</dd></div>
+    {% if not bill.cancelled %}<div><dt>Paid</dt><dd>{{ bill.amount_paid|num }}</dd></div><div><dt>Left to pay</dt><dd>{{ bill.balance|num }}</dd></div>{% endif %}
+  </dl>
+</section>
+{% if bill.balance > 0 %}<section><h3>Payment due</h3><p>{% for r in schedule %}{% if r.left %}{{ r.left|inr }} by {{ r.due_date|date:"j M Y" }}<br>{% endif %}{% endfor %}</p></section>{% endif %}
+{% if upi_qr %}<section class="qr"><img src="{{ upi_qr }}" alt="UPI QR code"><p>Scan with any UPI app to pay {{ bill.balance|inr }}<br>{{ biz.upi_id }}</p></section>{% endif %}
+{% if bill.seller.payment_details and bill.balance > 0 %}<section><h3>How to pay</h3><p>{{ bill.seller.payment_details|linebreaksbr }}</p></section>{% endif %}
+{% if bill.notes %}<section><h3>Notes</h3><p>{{ bill.notes|linebreaksbr }}</p></section>{% endif %}
+<footer><p>{{ bill.seller.terms|linebreaksbr }}</p><p class="sign">For {{ bill.seller.name }}<span>Authorised signatory</span></p></footer>
+{% endblock %}

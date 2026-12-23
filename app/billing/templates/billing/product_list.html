@@ -1,0 +1,13 @@
+{% extends 'billing/base.html' %}{% load billing %}
+{% block title %}{{ labels.item }}s and stock{% endblock %}
+{% block content %}
+<h1>{{ labels.item }}s and stock</h1>
+<form class="filters"><input type="search" name="q" value="{{ q }}" placeholder="Name, code or HSN" aria-label="Search">
+<select name="show" aria-label="Show"><option value="">All</option><option value="low"{% if show == 'low' %} selected{% endif %}>Running low</option></select><button>Search</button>
+<a class="button primary" href="{% url 'billing:product_new' %}">Add {{ labels.item|lower }}</a></form>
+{% if page.object_list %}
+<div class="scroll"><table><thead><tr><th>Name</th><th>Code</th><th>HSN/SAC</th><th class="n">Price</th><th class="n">GST</th><th class="n">In stock</th></tr></thead>
+<tbody>{% for p in page %}<tr{% if not p.active %} class="void"{% endif %}><td><a href="{% url 'billing:product_edit' p.pk %}">{{ p.name }}</a></td><td>{{ p.code|default_if_none:"" }}</td><td>{{ p.hsn }}</td><td class="n">{{ p.price|inr }}</td><td class="n">{{ p.gst_rate|qty }}%</td><td class="n{% if p.is_low %} bad{% endif %}">{% if p.track_stock %}{{ p.stock|qty }} {{ p.unit }}{% else %}Not tracked{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+{% include 'billing/_pages.html' %}
+{% else %}<p class="empty">{% if q or show %}Nothing matches this search.{% else %}No {{ labels.item|lower }}s yet.{% endif %}</p>{% endif %}
+{% endblock %}

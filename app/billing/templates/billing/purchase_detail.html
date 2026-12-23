@@ -1,0 +1,12 @@
+{% extends 'billing/base.html' %}{% load billing %}
+{% block title %}{{ purchase }}{% endblock %}
+{% block content %}
+<h1>{{ purchase }}{% if purchase.cancelled %} <span class="tag cancelled">Cancelled</span>{% endif %}</h1>
+<p>From <a href="{% url 'billing:supplier_edit' purchase.supplier_id %}">{{ purchase.supplier }}</a> on {{ purchase.date|date:"j M Y" }}{% if purchase.supplier_bill %}, their bill {{ purchase.supplier_bill }}{% endif %}.</p>
+<div class="scroll"><table><thead><tr><th>Item</th><th class="n">Qty</th><th class="n">Cost each</th><th class="n">GST</th><th class="n">Amount</th></tr></thead>
+<tbody>{% for l in lines %}<tr><td>{{ l.product }}</td><td class="n">{{ l.qty|qty }} {{ l.product.unit }}</td><td class="n">{{ l.cost|inr }}</td><td class="n">{{ l.gst_rate|qty }}%</td><td class="n">{{ l.total|inr }}</td></tr>{% endfor %}</tbody></table></div>
+<dl class="sums narrow"><div><dt>Before GST</dt><dd>{{ purchase.taxable|inr }}</dd></div><div><dt>GST</dt><dd>{{ purchase.tax|inr }}</dd></div><div class="strong"><dt>Total</dt><dd>{{ purchase.total|inr }}</dd></div><div><dt>Paid</dt><dd>{{ purchase.amount_paid|inr }}</dd></div><div class="strong"><dt>You owe</dt><dd>{{ purchase.balance|inr }}</dd></div></dl>
+{% if purchase.notes %}<p>{{ purchase.notes|linebreaksbr }}</p>{% endif %}
+{% if purchase.balance > 0 %}<section class="card"><h2>Pay supplier</h2><form method="post" action="{% url 'billing:purchase_pay' purchase.pk %}" class="grid">{% csrf_token %}<div><label for="amount">Amount</label><input id="amount" name="amount" type="number" step="0.01" min="0.01" max="{{ purchase.balance|stringformat:'.2f' }}" value="{{ purchase.balance|stringformat:'.2f' }}" required></div><div class="end"><button class="primary">Save payment</button></div></form></section>{% endif %}
+{% if not purchase.cancelled %}<form method="post" action="{% url 'billing:purchase_cancel' purchase.pk %}" data-confirm="Cancel this purchase? Its goods are taken back out of stock.">{% csrf_token %}<p><button class="danger">Cancel purchase</button></p></form>{% endif %}
+{% endblock %}

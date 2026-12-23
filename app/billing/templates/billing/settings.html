@@ -1,0 +1,11 @@
+{% extends 'billing/base.html' %}
+{% block title %}Settings{% endblock %}
+{% block content %}
+<h1>Settings</h1>
+<form method="post" enctype="multipart/form-data" class="fields">{% csrf_token %}
+{% if form.errors %}<p class="note error">Some settings need fixing. Nothing was saved.</p>{% endif %}
+{% for title, fields in form.sections %}<section class="card"><h2>{{ title }}</h2>
+{% if title == 'Business' and biz.logo %}<p><img class="logo" src="{{ biz.logo }}" alt="Current logo"></p>{% endif %}
+{% for field in fields %}{% include 'billing/_field.html' %}{% endfor %}</section>{% endfor %}
+<p><button class="primary">Save settings</button></p></form>
+{% endblock %}
