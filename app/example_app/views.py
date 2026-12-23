@@ -9,7 +9,7 @@ from .forms import TodoForm
 class TodoFormView(FormView):
     template_name = 'todo_form.html'
     form_class = TodoForm
-    success_url = '/'
+    success_url = '/todos/'
 
     def form_valid(self, form):
         form.save()
@@ -22,7 +22,7 @@ class TodoFormView(FormView):
     
 # Toggle todo completed FormView
 class ToggleTodoView(View):
-    success_url = '/'
+    success_url = '/todos/'
     
     def post(self, request, *args, **kwargs):
         todo = get_object_or_404(Todo, pk=self.kwargs['pk'])
@@ -32,7 +32,7 @@ class ToggleTodoView(View):
     
 # Toggle todo completed FormView
 class DeleteTodoView(View):
-    success_url = '/'
+    success_url = '/todos/'
     
     def post(self, request, *args, **kwargs):
         todo = get_object_or_404(Todo, pk=self.kwargs['pk'])

@@ -1,0 +1,60 @@
+{% extends 'billing/base.html' %}{% load static billing %}
+{% block title %}New {{ labels.bill|lower }}{% endblock %}
+{% block body_class %}till{% endblock %}
+{% block content %}
+{% csrf_token %}
+{{ setup|json_script:"setup" }}
+<script src="{% static 'billing/bill.js' %}" defer></script>
+<h1>New {{ labels.bill|lower }}</h1>
+{% if is_owner and not biz.gstin %}<p class="note">No GST is being charged because no GSTIN is saved. <a href="{% url 'billing:settings' %}">Add your GSTIN</a> if you are registered.</p>{% endif %}
+<div class="counter">
+  <section class="pick" aria-label="{{ labels.item }}s">
+    <input id="find" type="search" autocomplete="off" autofocus placeholder="Scan a barcode or type a name" aria-label="Find {{ labels.item|lower }}">
+    <div id="items" class="items"></div>
+    <p id="no-items" class="empty" hidden></p>
+    <button type="button" id="custom" hidden>Add a custom item</button>
+  </section>
+  <section class="slip" aria-label="{{ labels.bill }}">
+    <div class="who">
+      <label for="customer">{{ labels.customer }}</label>
+      <div class="row"><input id="customer" list="customer-list" autocomplete="off" placeholder="Walk-in, or type a name or phone"><button type="button" id="add-customer">Add new</button></div>
+      <datalist id="customer-list"></datalist>
+      <p id="customer-info" class="help"></p>
+    </div>
+    <div class="scroll"><table id="lines">
+      <thead><tr><th>{{ labels.item }}</th><th>Qty</th><th>Price</th><th class="edit-only">Disc. %</th><th class="n">Amount</th><th><span class="hidden">Remove</span></th></tr></thead>
+      <tbody></tbody>
+    </table></div>
+    <p id="no-lines" class="empty">Pick an item to start.</p>
+    <dl id="sums" class="sums"></dl>
+    <div class="total"><span>Total</span><output id="total">₹0.00</output></div>
+    <fieldset class="pay"><legend>Payment</legend>
+      <label><input type="radio" name="pay" value="full"> Paid in full</label>
+      <label><input type="radio" name="pay" value="part"> Part paid</label>
+      <label><input type="radio" name="pay" value="none"> Pay later</label>
+    </fieldset>
+    <div class="grid">
+      <div class="for-paid"><label for="method">Paid by</label><select id="method">{% for v, t in methods %}<option value="{{ v }}">{{ t }}</option>{% endfor %}</select></div>
+      <div class="for-paid"><label for="reference">Reference</label><input id="reference" maxlength="60" placeholder="Optional"></div>
+      <div class="for-part"><label for="amount">Amount received</label><input id="amount" type="number" min="0.01" step="0.01"></div>
+      <div class="for-credit"><label for="due">First due date</label><input id="due" type="date" min="{{ today|date:'Y-m-d' }}" value="{{ due|date:'Y-m-d' }}"></div>
+      <div class="for-credit"><label for="instalments">Monthly instalments</label><input id="instalments" type="number" min="1" max="36" value="1"></div>
+    </div>
+    <details><summary>Place of supply and notes</summary>
+      <label for="place">Place of supply</label>
+      <select id="place">{% for v, t in states %}<option value="{{ v }}">{{ t }}</option>{% endfor %}</select>
+      <p class="help">A state other than {{ biz.get_state_display }} is charged IGST.</p>
+      <label for="notes">Notes on the {{ labels.bill|lower }}</label><textarea id="notes" rows="2" maxlength="1000"></textarea>
+    </details>
+    <p id="problem" class="note error" role="alert" hidden></p>
+    <button type="button" id="save" class="primary big" disabled>Save {{ labels.bill|lower }}</button>
+  </section>
+</div>
+<dialog id="customer-dialog"><form method="dialog">
+  <h2>Add {{ labels.customer|lower }}</h2>
+  <label for="new-name">Name</label><input id="new-name" maxlength="120" required>
+  <label for="new-phone">Phone</label><input id="new-phone" type="tel" maxlength="20">
+  <p id="new-problem" class="wrong" role="alert"></p>
+  <p class="row"><button type="submit" class="primary">Add</button><button type="button" id="new-close">Close</button></p>
+</form></dialog>
+{% endblock %}

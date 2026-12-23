@@ -1,0 +1,25 @@
+{% extends 'billing/base.html' %}{% load billing %}
+{% block title %}Reports{% endblock %}
+{% block content %}
+<h1>Reports</h1>
+<form class="filters">{% for f in form %}<span><label for="{{ f.id_for_label }}">{{ f.label }}</label> {{ f }}{{ f.errors }}</span>{% endfor %}<button>Show</button>
+<a class="button" href="{% url 'billing:reports_export' %}?start={{ start|date:'Y-m-d' }}&end={{ end|date:'Y-m-d' }}">Download CSV</a></form>
+<dl class="figures">
+  <div><dt>Billed ({{ sum.count }})</dt><dd>{{ sum.total|inr }}</dd></div>
+  <div><dt>Still unpaid on these</dt><dd>{{ unpaid|inr }}</dd></div>
+  <div><dt>Payments received</dt><dd>{{ received_total|inr }}</dd></div>
+  <div><dt>GST charged</dt><dd>{{ tax|inr }}</dd></div>
+</dl>
+{% if sum.count %}
+<section><h2>GST by rate</h2><div class="scroll"><table><thead><tr><th>Rate</th><th class="n">Taxable value</th><th class="n">CGST</th><th class="n">SGST/UTGST</th><th class="n">IGST</th></tr></thead>
+<tbody>{% for r in rates %}<tr><td>{{ r.gst_rate|qty }}%</td><td class="n">{{ r.taxable|inr }}</td><td class="n">{{ r.cgst|inr }}</td><td class="n">{{ r.sgst|inr }}</td><td class="n">{{ r.igst|inr }}</td></tr>{% endfor %}
+<tr class="strong"><td>Total</td><td class="n">{{ sum.taxable|inr }}</td><td class="n">{{ sum.cgst|inr }}</td><td class="n">{{ sum.sgst|inr }}</td><td class="n">{{ sum.igst|inr }}</td></tr></tbody></table></div></section>
+<div class="two">
+<section><h2>Payments received</h2><table><tbody>{% for r in received %}<tr><td>{{ r.method }}</td><td class="n">{{ r.total|inr }}</td></tr>{% empty %}<tr><td>None in this period</td></tr>{% endfor %}</tbody></table></section>
+<section><h2>Top sellers</h2><table><tbody>{% for r in items %}<tr><td>{{ r.description }}</td><td class="n">{{ r.qty|qty }}</td><td class="n">{{ r.total|inr }}</td></tr>{% endfor %}</tbody></table></section>
+</div>
+{% if months|length > 1 %}<section><h2>By month</h2><table><thead><tr><th>Month</th><th class="n">{{ labels.bill }}s</th><th class="n">Total</th></tr></thead><tbody>{% for m in months %}<tr><td>{{ m.date__month }}/{{ m.date__year }}</td><td class="n">{{ m.count }}</td><td class="n">{{ m.total|inr }}</td></tr>{% endfor %}</tbody></table></section>{% endif %}
+<section><h2>By day</h2><div class="scroll"><table><thead><tr><th>Date</th><th class="n">{{ labels.bill }}s</th><th class="n">Taxable value</th><th class="n">Total</th></tr></thead>
+<tbody>{% for d in days %}<tr><td>{{ d.date|date:"j M Y" }}</td><td class="n">{{ d.count }}</td><td class="n">{{ d.taxable|inr }}</td><td class="n">{{ d.total|inr }}</td></tr>{% endfor %}</tbody></table></div></section>
+{% else %}<p class="empty">Nothing was billed in this period.</p>{% endif %}
+{% endblock %}

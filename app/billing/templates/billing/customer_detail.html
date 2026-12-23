@@ -1,0 +1,13 @@
+{% extends 'billing/base.html' %}{% load billing %}
+{% block title %}{{ customer }}{% endblock %}
+{% block content %}
+<h1>{{ customer }}</h1>
+<p class="row"><a class="button primary" href="{% url 'billing:bill_new' %}?customer={{ customer.pk }}">New {{ labels.bill|lower }}</a><a class="button" href="{% url 'billing:customer_edit' customer.pk %}">Edit</a></p>
+<p>{% if customer.group %}{{ customer.group }}<br>{% endif %}{% if customer.phone %}{{ customer.phone }}<br>{% endif %}{% if customer.email %}{{ customer.email }}<br>{% endif %}{% if customer.address %}{{ customer.address|linebreaksbr }}<br>{% endif %}{% if customer.state %}{{ customer.get_state_display }}<br>{% endif %}{% if customer.gstin %}GSTIN {{ customer.gstin }}{% endif %}</p>
+<dl class="figures">
+  <div><dt>Total billed</dt><dd>{{ billed|inr }}</dd></div>
+  <div><dt>Left to pay</dt><dd>{{ customer.outstanding|inr }}</dd></div>
+  {% if customer.credit_limit is not None %}<div><dt>Credit limit</dt><dd>{{ customer.credit_limit|inr }}</dd></div>{% endif %}
+</dl>
+{% if page.object_list %}{% include 'billing/_bills.html' with bills=page %}{% include 'billing/_pages.html' %}{% else %}<p class="empty">No {{ labels.bill|lower }}s yet.</p>{% endif %}
+{% endblock %}

@@ -1,0 +1,14 @@
+{% load static %}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{{ bill.number }}{% endblock %}</title>
+  <link rel="stylesheet" href="{% static 'billing/print.css' %}">
+  <style>@page { {% block page %}size: A4; margin: 12mm;{% endblock %} }</style>
+  <script src="{% static 'billing/app.js' %}" defer></script>
+</head>
+<body class="{% block kind %}a4{% endblock %}">
+<p class="bar"><button data-print>Print or save as PDF</button></p>
+<article>{% if bill.cancelled %}<p class="cancelled">CANCELLED</p>{% endif %}{% block content %}{% endblock %}</article>
+</body>
+</html>

@@ -29,3 +29,8 @@ media/
 .DS_Store
 
 .venv/
+
+# Local data
+secret_key.txt
+db.sqlite3
+staticfiles/

@@ -1,0 +1,36 @@
+{% load static billing %}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#12372f">
+  <title>{% block title %}Billing{% endblock %} · {{ biz.name }}</title>
+  <link rel="manifest" href="{% url 'billing:manifest' %}">
+  <link rel="icon" href="{% static 'billing/icon-192.png' %}">
+  <link rel="stylesheet" href="{% static 'billing/app.css' %}">
+  <script src="{% static 'billing/app.js' %}" defer></script>
+</head>
+<body class="{% block body_class %}{% endblock %}">
+{% if user.is_authenticated %}
+<nav class="side" aria-label="Main">
+  <strong class="brand">{{ biz.name }}</strong>
+  <a class="new" href="{% url 'billing:bill_new' %}" {% nav 'bill_new' %}>New {{ labels.bill|lower }}</a>
+  {% if is_owner %}<a href="{% url 'billing:home' %}" {% nav 'home' %}>Today</a>{% endif %}
+  <a href="{% url 'billing:bill_list' %}" {% nav 'bill_list' 'bill_detail' %}>{{ labels.bill }}s</a>
+  <a href="{% url 'billing:dues' %}" {% nav 'dues' %}>Dues</a>
+  <a href="{% url 'billing:customer_list' %}" {% nav 'customer_list' 'customer_detail' 'customer_new' 'customer_edit' %}>{{ labels.customer }}s</a>
+  {% if is_owner %}
+  <a href="{% url 'billing:product_list' %}" {% nav 'product_list' 'product_new' 'product_edit' %}>{{ labels.item }}s and stock</a>
+  <a href="{% url 'billing:reports' %}" {% nav 'reports' %}>Reports</a>
+  <a href="{% url 'billing:staff' %}" {% nav 'staff' 'staff_password' %}>Staff</a>
+  <a href="{% url 'billing:settings' %}" {% nav 'settings' %}>Settings</a>
+  {% endif %}
+  <form method="post" action="{% url 'billing:logout' %}">{% csrf_token %}<button class="link">Sign out {{ user.username }}</button></form>
+</nav>
+{% endif %}
+<main>
+  {% for message in messages %}<p class="note {{ message.tags }}" role="status">{{ message }}</p>{% endfor %}
+  {% block content %}{% endblock %}
+</main>
+</body>
+</html>

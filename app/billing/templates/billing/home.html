@@ -1,0 +1,24 @@
+{% extends 'billing/base.html' %}{% load billing %}
+{% block title %}Today{% endblock %}
+{% block content %}
+<h1>Today, {% now "j F" %}</h1>
+<dl class="figures">
+  <div><dt>Billed today ({{ sales.count }})</dt><dd>{{ sales.total|inr }}</dd></div>
+  <div><dt>Received today</dt><dd>{{ received.total|inr }}</dd></div>
+  <div><dt>Billed this month</dt><dd>{{ month.total|inr }}</dd></div>
+  <div><dt><a href="{% url 'billing:dues' %}">Owed to you</a></dt><dd>{{ owed|inr }}</dd>{% if overdue %}<dd class="sub bad">{{ overdue|inr }} overdue</dd>{% endif %}</div>
+</dl>
+{% if not has_items %}
+<section class="card"><h2>Add what you sell</h2>
+<p>Add your {{ labels.item|lower }}s with prices and GST rates, then start billing.</p>
+<p><a class="button primary" href="{% url 'billing:product_new' %}">Add a {{ labels.item|lower }}</a></p></section>
+{% endif %}
+{% if low %}
+<section><h2>Running low</h2><div class="scroll"><table>
+  <thead><tr><th>{{ labels.item }}</th><th class="n">In stock</th></tr></thead><tbody>
+  {% for p in low|slice:":10" %}<tr><td><a href="{% url 'billing:product_edit' p.pk %}">{{ p }}</a></td><td class="n">{{ p.stock|qty }} {{ p.unit }}</td></tr>{% endfor %}
+</tbody></table></div>
+{% if low|length > 10 %}<p><a href="{% url 'billing:product_list' %}?show=low">See all {{ low|length }}</a></p>{% endif %}</section>
+{% endif %}
+{% if recent %}<section><h2>Latest {{ labels.bill|lower }}s</h2>{% include 'billing/_bills.html' with bills=recent %}</section>{% endif %}
+{% endblock %}

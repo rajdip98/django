@@ -1,0 +1,14 @@
+{% load billing %}
+<div class="scroll"><table>
+  <thead><tr><th>Number</th><th>Date</th><th>{{ labels.customer }}</th><th class="n">Total</th><th class="n">Left to pay</th><th>Status</th></tr></thead>
+  <tbody>
+  {% for bill in bills %}
+  <tr>
+    <td><a href="{% url 'billing:bill_detail' bill.pk %}">{{ bill.number }}</a></td>
+    <td>{{ bill.date|date:"j M Y" }}</td><td>{{ bill.customer_name }}</td>
+    <td class="n">{{ bill.total|inr }}</td><td class="n">{{ bill.balance|inr }}</td>
+    <td><span class="tag {{ bill.status|slug }}">{{ bill.status }}</span></td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table></div>

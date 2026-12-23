@@ -1,36 +1,63 @@
-# Django
+# Billing
 
-[![1-click-deploy](https://raw.githubusercontent.com/DefangLabs/defang-assets/main/Logos/Buttons/SVG/deploy-with-defang.svg)](https://portal.defang.dev/redirect?url=https%3A%2F%2Fgithub.com%2Fnew%3Ftemplate_name%3Dsample-django-template%26template_owner%3DDefangSamples)
+GST billing for Indian shops, freelancers, wholesalers and schools. It is a Django web app that you open in Chrome or Chromium and can install as an app.
 
-This sample is a simple Django to-do app that uses SQLite as the database, which will be reset every time you deploy. **It is not production-ready**. For production use cases, you should check out the Django + Postgres sample.
+- **Billing screen** with barcode or name search, custom items, discounts, part payment and monthly instalments
+- **GST**: CGST and SGST or IGST by place of supply, HSN/SAC codes, prices with or without tax, checked GSTINs
+- **Printing**: A4 bills, 80 mm receipts and payment receipts, printed or saved as PDF from the browser
+- **Stock** that falls as you bill, with low-stock warnings and a history
+- **Dues** with overdue amounts, credit limits and WhatsApp reminder links
+- **Reports** by day, month, GST rate and payment method, with a CSV download
+- **Owner and cashier logins**. Cashiers make bills and take payments. Only owners see reports, stock, staff and settings, or cancel bills.
 
-The app includes a management command which is run on startup to create a superuser with the username `admin` and password `admin`. This means you can login to the admin interface at `/admin/` and see the Django admin interface without any additional steps. The `example_app` is already registered and the `Todo` model is already set up to be managed in the admin interface.
+The business type in Settings changes the wording and defaults. Every feature works in every type.
 
-The Dockerfile and compose files are already set up for you and are ready to be deployed. Serving is done using [Gunicorn](https://gunicorn.org/) and uses [WhiteNoise](https://whitenoise.readthedocs.io/en/latest/) for static files. The `CSRF_TRUSTED_ORIGINS` setting is configured to allow the app to run on a `defang.dev` subdomain.
+## Run it on your computer
 
-## Prerequisites
-
-1. Download [Defang CLI](https://github.com/DefangLabs/defang)
-2. (Optional) If you are using [Defang BYOC](https://docs.defang.io/docs/concepts/defang-byoc) authenticate with your cloud provider account
-3. (Optional for local development) [Docker CLI](https://docs.docker.com/engine/install/)
-
-## Development
-
-To run the application locally, you can use the following command:
+With Docker, which keeps your data in a volume:
 
 ```bash
-docker compose up --build
+docker compose -f compose.local.yaml up --build
 ```
 
-## Configuration
-
-For this sample, you will not need to provide [configuration](https://docs.defang.io/docs/concepts/configuration). 
-
-If you wish to provide configuration, see below for an example of setting a configuration for a value named `API_KEY`.
+Or with Python 3.11 or newer, from the `app` folder:
 
 ```bash
-defang config set API_KEY
+pip install -r requirements.txt
 ```
+
+```bash
+DEBUG=True python manage.py migrate
+```
+
+```bash
+DEBUG=True python manage.py runserver
+```
+
+Open http://localhost:8000. The first visit asks you to create the owner account, so do this before you share the address. To install it, use the install button in Chrome's address bar.
+
+Run the tests from the `app` folder:
+
+```bash
+python manage.py test
+```
+
+## Settings for a server
+
+| Variable | Purpose |
+| --- | --- |
+| `DATA_DIR` | Folder for the database and secret key. Put it on persistent storage and back it up. |
+| `DJANGO_SECRET_KEY` | Optional. Without it, a private key is created in `DATA_DIR`. |
+| `CSRF_TRUSTED_ORIGINS` | Your HTTPS address, such as `https://billing.example.com`. Separate several with spaces. |
+
+> [!WARNING]
+> `compose.yaml` deploys to Defang **without persistent storage**, so every deployment erases all bills. Use it for demos only. The first person to open a fresh deployment can create the owner account.
+
+Browsers only allow installing from `localhost` or an HTTPS address. The app needs a connection to its server and does not make bills offline.
+
+## Not included
+
+E-invoicing (IRN), e-way bills, credit notes, GST return filing, composition scheme and cess. Check your bill format with your accountant before you rely on it.
 
 ## Deployment
 
@@ -57,9 +84,9 @@ If you want to deploy to your own cloud account, you can use Defang BYOC:
 
 ---
 
-Title: Django
+Title: Billing
 
-Short Description: A simple Django app that uses SQLite as the database.
+Short Description: GST billing built with Django and SQLite.
 
 Tags: Django, SQLite, Python
 

@@ -1,0 +1,15 @@
+# Run the billing app on your own computer, keeping its data between restarts:
+#   docker compose -f compose.local.yaml up --build
+services:
+  billing:
+    restart: unless-stopped
+    build: ./app
+    ports:
+      - "8000:8000"
+    environment:
+      - DATA_DIR=/data
+    volumes:
+      - billing-data:/data
+
+volumes:
+  billing-data:
