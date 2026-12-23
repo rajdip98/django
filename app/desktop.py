@@ -1,6 +1,9 @@
 """
 Run billing as a desktop program. It opens in its own window, using the Edge or
 Chrome already on the computer, and stops when that window is closed.
+
+The Mac app has a window of its own and only needs the server: it runs this with
+--serve, reads the port from the first line, and closes our input to stop it.
 """
 import os
 import shutil
@@ -120,16 +123,33 @@ def main():
     print(f'{datetime.now():%Y-%m-%d %H:%M:%S} Window closed')
 
 
+def serve_for_app(answer):
+    import select
+
+    port, running = choose_port()
+    if not running:
+        start_server(port)
+    print(port, file=answer, flush=True)
+    while not (select.select([sys.stdin], [], [], 1)[0] and not sys.stdin.buffer.read1()):
+        # The copy that was already running may stop first, so take over from it.
+        if running and not run_local.already_running(port):
+            start_server(port)
+            running = False
+    print(f'{datetime.now():%Y-%m-%d %H:%M:%S} Billing stopped')
+
+
 if __name__ == '__main__':
+    serving = '--serve' in sys.argv[1:]
     data_dir = Path(os.environ.get('DATA_DIR') or Path.home() / 'BillingData')
     log_path = data_dir / 'billing.log'
     try:
         data_dir.mkdir(parents=True, exist_ok=True)
-        if sys.stderr is None:  # started without a console
+        terminal = sys.stdout
+        if serving or sys.stderr is None:  # started without a console
             too_big = log_path.exists() and log_path.stat().st_size > 1_000_000
             sys.stdout = sys.stderr = open(
                 log_path, 'w' if too_big else 'a', encoding='utf-8', buffering=1)
-        main()
+        serve_for_app(terminal) if serving else main()
     except Exception as error:
         traceback.print_exc()
         show_message(f'Billing could not start.\n\n{error}\n\nDetails are in {log_path}')
