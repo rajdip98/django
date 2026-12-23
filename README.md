@@ -14,6 +14,20 @@ The business type in Settings changes the wording and defaults. Every feature wo
 
 ## Run it on your computer
 
+### Windows shop PC
+
+1. Install [Python 3.13](https://www.python.org/downloads/).
+2. Download this repository as a ZIP and extract it.
+3. Double-click **Start Billing**. The first start sets things up, then the app opens in your browser.
+
+Bills are kept in the `BillingData` folder in your user folder, so replacing the program does not touch them. Each start saves a backup in `BillingData\backups` and keeps the latest 30. Copy that folder to a USB drive or cloud storage regularly, because a backup on the same PC is lost if the PC is.
+
+To restore, close the app, then copy a backup over `BillingData\db.sqlite3`.
+
+To let phones or other PCs on your own network use it, run `"Start Billing.bat" --network` from a command prompt. This connection is not encrypted, so never use it on public Wi-Fi.
+
+### Other ways
+
 With Docker, which keeps your data in a volume:
 
 ```bash
