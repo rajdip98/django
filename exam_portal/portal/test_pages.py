@@ -292,7 +292,7 @@ class HtmlSiteTests(TestCase):
                      "phonepe-store.php", "refund-store.php", "phonepe-token.json", "paycheck-state.json", "paycheck.lock",
                      "security-store.php", "admin-security.php", "security.key", "security.lock", "security-limits.json",
                      "slides-store.php", "admin-slides.php", "admin-super.php", "chat-store.php", "admin-chat.php", "chat-day.json",
-                     "vault-store.php", "admin-vault.php",
+                     "vault-store.php", "admin-vault.php", "share-store.php", "admin-share.php", "earn-store.php", "admin-earn.php",
                      "student2_exam_portal-2026-12-05-101500.sql"):
             self.assertRegex(name, denied)
         for name in ("payment-webhook.php", "cron.php", "order.php", "student.php", "chat.php"):    # Razorpay, the hosting's cron and the chat call these
@@ -642,7 +642,7 @@ class HtmlSiteTests(TestCase):
                                           {"board": "TBSE", "class_level": "Nursery", "subject": "", "chapter": ""},   # an old class kept; no chapter without a subject
                                           ["TBSE", "Nursery", "", ""]])
         self.assertEqual(data["emails"], ["the exam", "the download"])
-        self.assertEqual(data["upgrade"], ["19", 0, 3])
+        self.assertEqual(data["upgrade"], ["20", 0, 3])
 
     def test_no_locked_aggregates(self):
         """PostgreSQL refuses SELECT MAX(…) … FOR UPDATE (making a group failed there): lock a row, not an aggregate."""
@@ -984,7 +984,7 @@ echo json_encode(['rows' => $rows, 'parts' => $parts, 'sql' => $out]);
         self.assertEqual(data["plain"], "For an outstanding performance in Light, Science, scoring 96%. Keep learning and keep shining!")
         self.assertEqual(data["noai"], "no AI key")
         self.assertEqual(data["render2"], [True, True, True, True, True, True, True])   # logo, class, details; the grade only on older ones
-        self.assertEqual(data["upgrade"], ["19", True, True, 1, ""])
+        self.assertEqual(data["upgrade"], ["20", True, True, 1, ""])
         self.assertTrue((HTML_SITE / "assets" / "cert-logo.webp").read_bytes()[8:12] == b"WEBP")
 
     @skipUnless(shutil.which("php"), "PHP is not installed")
@@ -1404,7 +1404,7 @@ echo json_encode(['rows' => $rows, 'parts' => $parts, 'sql' => $out]);
             ["The sun is a star.", ["True", "False"], 0, ""]])
         self.assertEqual(data["why"], ["Saved", "In the text."])
         self.assertEqual(data["shown"], ["Which is the capital of India?", "New Delhi", "✓"])
-        self.assertEqual(data["migrated"], ["19", [
+        self.assertEqual(data["migrated"], ["20", [
             ["Which is the capital of India?", ["Mumbai", "New Delhi", "Kolkata", "Chennai"], 1, ""],
             ["Which planet is the biggest?", ["Mars", "Jupiter", "Venus"], 1, "It is the largest planet."],
             ["Choose the correct answer: 2 + 2 = ?", ["3", "4", "5"], 1, ""]]])
@@ -2149,7 +2149,7 @@ echo json_encode($out);
         self.assertEqual(data["others"], [None, 1, 1])
         self.assertEqual(data["remove"], [True, False, 0])           # sold: hidden, not deleted
         self.assertEqual(data["remove2"], ["“Unsold” was removed.", None, "This item is not on sale.", 0])
-        self.assertEqual(data["upgrade"], ["19", 0, 0])
+        self.assertEqual(data["upgrade"], ["20", 0, 0])
 
     @skipUnless(shutil.which("php"), "PHP is not installed")
     def test_payments_approved_by_the_ai_only_when_every_check_passes(self):
@@ -2749,7 +2749,8 @@ class ProjectHtaccessTests(TestCase):
                                                     "phonepe-store.php", "refund-store.php",
                                                     "security-store.php", "admin-security.php",
                                                     "slides-store.php", "admin-slides.php", "admin-super.php",
-                                                    "chat-store.php", "admin-chat.php", "vault-store.php", "admin-vault.php"}]
+                                                    "chat-store.php", "admin-chat.php", "vault-store.php", "admin-vault.php",
+                                                    "share-store.php", "admin-share.php", "earn-store.php", "admin-earn.php"}]
         self.assertIn("index.html", public)
         for name in ("payment-webhook.php", "cron.php"):
             self.assertIn(name, public)
@@ -2758,7 +2759,7 @@ class ProjectHtaccessTests(TestCase):
                      "phonepe-store.php", "refund-store.php",
                      "security-store.php", "admin-security.php", "security.key", "security.lock",
                      "slides-store.php", "admin-slides.php", "admin-super.php", "chat-store.php", "admin-chat.php",
-                     "vault-store.php", "admin-vault.php"):
+                     "vault-store.php", "admin-vault.php", "share-store.php", "admin-share.php", "earn-store.php", "admin-earn.php"):
             self.assertRegex(name, denied)
         self.assertIn("chat.php", public)
         for path in public:
@@ -2980,7 +2981,7 @@ class ExamVaultTests(TestCase):
         unset($GLOBALS['exam_viewer']);
         echo json_encode($out);
         """)
-        self.assertEqual(data["schema"], "19")
+        self.assertEqual(data["schema"], "20")
         self.assertEqual(data["default"], "")
         self.assertEqual(data["columns"], [True, True])
         self.assertEqual(data["owners"], ["t2@example.test", "t1@example.test", ""])     # emails kept in small letters
@@ -2988,7 +2989,7 @@ class ExamVaultTests(TestCase):
         self.assertEqual([data["admin"]["results"], data["admin"]["certs"], data["admin"]["ids"]], [3, 4, None])
         self.assertTrue(data["admin"]["two"] and data["admin"]["get"] and data["admin"]["attempt"])
         self.assertEqual(data["t1"]["exams"], ["One"])
-        self.assertEqual([data["t1"]["results"], data["t1"]["certs"]], [1, 2])          # their own, and the certificate made by hand
+        self.assertEqual([data["t1"]["results"], data["t1"]["certs"]], [1, 1])          # their own (a certificate the admin made by hand is the admin's)
         self.assertFalse(data["t1"]["two"] or data["t1"]["get"] or data["t1"]["attempt"] or data["t1"]["bad"])
         self.assertEqual(data["t2"]["exams"], ["Two"])
         self.assertTrue(data["t2"]["two"] and data["t2"]["get"] and data["t2"]["attempt"])
@@ -3065,3 +3066,192 @@ class ExamVaultTests(TestCase):
         self.assertIn("const VAULT_MAX_WRONG = 5;", vault)
         self.assertIn("password_hash($password, PASSWORD_DEFAULT)", vault)
         self.assertIn("hash_equals((string) $c['hash'], sec_code_hash($code", vault)
+
+
+class TeacherShareEarnTests(TestCase):
+    """Exams shared between teachers (ask, share code, the admin's lock), teachers' earnings and payouts, and teachers' own data."""
+
+    def php(self, script):
+        check = subprocess.run(["php", "-r", "exit(class_exists('PDO') && in_array('sqlite', PDO::getAvailableDrivers()) ? 0 : 1);"])
+        if check.returncode:
+            self.skipTest("PHP has no pdo_sqlite")
+        result = subprocess.run(["php", "-d", "error_reporting=-1", "-d", "display_errors=stderr", "-d", "sendmail_path=/bin/true", "-r", script],
+                                capture_output=True, text=True, cwd=HTML_SITE)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr.strip(), "")
+        return json.loads(result.stdout)
+
+    SETUP = r"""
+        $_SERVER['HTTP_HOST'] = 'example.test';
+        require 'site-layout.php';
+        require_once 'share-store.php';
+        require_once 'earn-store.php';
+        db(new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]));
+        db_prepare(db(), false);
+        $limits = contact_storage_dir() . '/security-limits.json';     // this test's own hourly limits start again on every run
+        if (is_file($limits)) {
+            $kept = json_decode((string) file_get_contents($limits), true) ?: [];
+            foreach (['payout_ask|t1@example.test', 'share_ask|t2@example.test', 'share_code|t1@example.test', 'share_code|t2@example.test'] as $k) {
+                unset($kept[hash('sha256', $k)]);
+            }
+            file_put_contents($limits, json_encode($kept));
+        }
+        staff_save(['email' => 't1@example.test', 'name' => 'Tara', 'role' => 'teacher', 'permissions' => ['exams']], 'teacher-one-pass');
+        staff_save(['email' => 't2@example.test', 'name' => 'Toby', 'role' => 'teacher', 'permissions' => ['exams']], 'teacher-two-pass');
+        $ids = [];
+        foreach (['' => 'Admin exam', 't1@example.test' => 'One', 't2@example.test' => 'Two'] as $owner => $title) {
+            $e = exam_save(['title' => $title, 'class_level' => '10', 'board' => 'CBSE', 'published' => true, 'fee_paise' => 1000, 'owner' => $owner] + exam_defaults());
+            exam_add_items($e['id'], [['type' => 'fill_blank', 'question' => 'Q of ' . $title, 'answer' => '7']]);
+            $ids[$title] = (int) $e['id'];
+        }
+        $t2 = staff_get('t2@example.test');
+        $settings = ['to' => 'owner@example.test'];
+    """
+
+    def test_sharing_rules(self):
+        data = self.php(self.SETUP + r"""
+        $out = [];
+        $GLOBALS['exam_viewer'] = 't2@example.test';
+        $one = exam_get($ids['One']);
+        $out['before'] = [exam_can_read($one), (bool) exam_get_readable($ids['One']), exam_can_read(exam_get($ids['Two']))];
+        $out['catalog'] = array_column(share_catalog('t2@example.test'), 'title');
+        $out['ask'] = [share_ask($settings, $one, $t2, 'please'), share_ask($settings, $one, $t2, 'again')];
+        $out['pending'] = exam_can_read($one);
+        $out['decide_by_t2'] = share_decide($settings, $one, 't2@example.test', 'open');      // not their exam
+        $GLOBALS['exam_viewer'] = 't1@example.test';
+        $out['waiting_t1'] = count(share_waiting());
+        $out['decide'] = share_decide($settings, $one, 't2@example.test', 'open');
+        $GLOBALS['exam_viewer'] = 't2@example.test';
+        $out['after'] = [exam_can_read($one), exam_visible($one)];          // read, never own
+        share_set_locked($ids['One'], true);
+        $out['locked'] = [exam_can_read($one), in_array('One', array_column(share_catalog('t2@example.test'), 'title'), true),
+                          share_ask($settings, exam_get($ids['Admin exam']), $t2, '') === '' ];
+        share_set_locked($ids['One'], false);
+        $out['unlocked'] = exam_can_read($one);
+        $out['code'] = [share_set_code($ids['Two'], 'abc'), share_set_code($ids['Two'], 'blue-river-42'), share_settings($ids['Two'])['code'],
+                        strpos(share_settings($ids['Two'])['hash'], 'blue') === false];
+        $GLOBALS['exam_viewer'] = 't1@example.test';
+        $t1 = staff_get('t1@example.test');
+        $out['try'] = [share_try_code(exam_get($ids['Two']), $t1, 'wrong-one'), share_try_code(exam_get($ids['Two']), $t1, 'blue-river-42')];
+        $out['t1_reads_two'] = exam_can_read(exam_get($ids['Two']));
+        exam_delete($ids['Two']);
+        $out['deleted'] = (int) db_value('SELECT COUNT(*) FROM site_exam_access WHERE exam_id = ?', [$ids['Two']]) + (int) db_value('SELECT COUNT(*) FROM site_exam_share WHERE exam_id = ?', [$ids['Two']]);
+        unset($GLOBALS['exam_viewer']);
+        $out['admin_reads'] = exam_can_read($one);
+        echo json_encode($out);
+        """)
+        self.assertEqual(data["before"], [False, False, True])
+        self.assertEqual(data["catalog"], ["One", "Admin exam"])                 # titles of others' exams, never their own
+        self.assertEqual(data["ask"][0], "")
+        self.assertIn("asked already", data["ask"][1])
+        self.assertFalse(data["pending"])
+        self.assertIn("Only the owner", data["decide_by_t2"])
+        self.assertEqual([data["waiting_t1"], data["decide"]], [1, ""])
+        self.assertEqual(data["after"], [True, False])
+        self.assertEqual(data["locked"], [False, False, True])
+        self.assertTrue(data["unlocked"])
+        self.assertIn("at least", data["code"][0])
+        self.assertEqual(data["code"][1:], ["", True, True])
+        self.assertIn("not right", data["try"][0])
+        self.assertEqual(data["try"][1], "")
+        self.assertTrue(data["t1_reads_two"])
+        self.assertEqual(data["deleted"], 0)
+        self.assertTrue(data["admin_reads"])
+
+    def test_earnings_and_payouts(self):
+        data = self.php(self.SETUP + r"""
+        $order = function ($exam, $student, $status, $when) {
+            $id = store_id(12);
+            db_insert('site_orders', ['id' => $id, 'product_id' => 'exam:' . $exam, 'product_title' => 'Exam fee', 'email' => $student, 'name' => 'S',
+                'amount_paise' => 1000, 'status' => $status, 'utr' => '', 'screenshot' => '', 'ai_verdict' => '', 'ai_notes' => '', 'ai_name' => '',
+                'admin_note' => '', 'downloads' => 0, 'created_at' => $when, 'decided_at' => $when]);
+            return $id;
+        };
+        $out = ['since_set' => earn_sync($settings)];                       // the first sync starts the earnings
+        $order($ids['One'], 'a@example.test', 'approved', db_now(time() - 86400));   // before the start: not counted
+        $o1 = $order($ids['One'], 'b@example.test', 'approved', db_now());
+        $order($ids['One'], 'c@example.test', 'approved', db_now());
+        $order($ids['One'], 'd@example.test', 'submitted', db_now());
+        $order($ids['Admin exam'], 'e@example.test', 'approved', db_now());
+        $out['added'] = [earn_sync($settings), earn_sync($settings)];
+        $t = earn_totals('t1@example.test');
+        $out['t1'] = [$t['today'], $t['month'], $t['earned'], $t['balance'], $t['students_today']];
+        $out['admin_share'] = (int) db_value("SELECT SUM(share_paise) FROM site_earnings WHERE email = ''");
+        db_update('site_orders', ['status' => 'refunded'], ['id' => $o1]);
+        $out['back'] = [earn_sync($settings), earn_totals('t1@example.test')['balance'], earn_sync($settings)];
+        $t1 = staff_get('t1@example.test');
+        $out['details'] = [payout_details_save('t1@example.test', ['upi' => 'bad id']), payout_details_save('t1@example.test', ['upi' => 'tara@okaxis'])];
+        $settings['payout_min'] = '1';
+        $out['ask_too_much'] = payout_ask($settings, $t1, '5', 'upi', '')[1];
+        list($p, $problem) = payout_ask($settings, $t1, '2', 'upi', 'books');
+        $out['ask'] = [(bool) $p, $problem, earn_totals('t1@example.test')['balance'], payout_ask($settings, $t1, '1', 'upi', '')[1]];
+        $out['link'] = payout_upi_link(payout_get($p), 'Tara');
+        $out['paid_needs_ref'] = payout_decide($settings, $p, 'paid', '', '');
+        $out['approve'] = [payout_decide($settings, $p, 'approve', '', ''), payout_get($p)['status'], payout_cancel($t1, $p)];
+        $out['paid'] = [payout_decide($settings, $p, 'paid', 'UTR1', ''), payout_get($p)['status'], payout_decide($settings, $p, 'reject', '', '')];
+        $t = earn_totals('t1@example.test');
+        $out['after'] = [$t['balance'], $t['paid']];
+        list($p2) = payout_ask($settings, $t1, '1', 'upi', '');
+        payout_decide($settings, $p2, 'reject', '', 'no');
+        $out['rejected'] = earn_totals('t1@example.test')['balance'];
+        $settings['teacher_share'] = '50';
+        $order($ids['One'], 'f@example.test', 'approved', db_now());
+        earn_sync($settings);
+        $out['new_share'] = earn_totals('t1@example.test')['balance'];
+        echo json_encode($out);
+        """)
+        self.assertEqual(data["since_set"], 0)
+        self.assertEqual(data["added"], [3, 0])                                   # two of T1's fees and the admin's (no share)
+        self.assertEqual(data["t1"], [600, 600, 600, 600, 2])                     # 30% of ₹10, twice
+        self.assertEqual(data["admin_share"], 0)
+        self.assertEqual(data["back"], [1, 300, 0])                               # a refunded fee takes the share back, once
+        self.assertIn("does not look right", data["details"][0])
+        self.assertEqual(data["details"][1], "")
+        self.assertIn("cannot ask for more", data["ask_too_much"])
+        self.assertEqual(data["ask"][:3], [True, "", 100])                        # ₹2 held: ₹1 left
+        self.assertIn("waiting for the admin already", data["ask"][3])
+        self.assertEqual(data["link"][:40], "upi://pay?pa=tara%40okaxis&pn=Tara&am=2.")
+        self.assertIn("UTR", data["paid_needs_ref"])
+        self.assertEqual(data["approve"][:2], ["", "approved"])
+        self.assertIn("can no longer be cancelled", data["approve"][2])
+        self.assertEqual(data["paid"][:2], ["", "paid"])
+        self.assertIn("already", data["paid"][2])
+        self.assertEqual(data["after"], [100, 200])
+        self.assertEqual(data["rejected"], 100)                                   # a refused payout's money comes back
+        self.assertEqual(data["new_share"], 600)                                  # ₹1 + 50% of ₹10
+
+    def test_teachers_keep_their_own_data(self):
+        data = self.php(self.SETUP + r"""
+        $GLOBALS['exam_viewer'] = 't1@example.test';
+        list($n) = notice_save(['title' => 'T1 notice'], 'Tara');
+        list($lib) = library_save(['kind' => 'notes', 'title' => 'T1 notes', 'file_path' => 'x.pdf', 'file_size' => 1, 'file_name' => 'x.pdf'], 'Tara');
+        $cert = cert_create(['email' => 'mitu@example.test', 'name' => 'Mitu', 'title' => 'C', 'course' => 'By T1', 'owner' => 't1@example.test']);
+        $GLOBALS['exam_viewer'] = 't2@example.test';
+        $out = ['t2' => [notice_delete($n), notice_save(['id' => $n, 'title' => 'x'], 'Toby')[0], (bool) library_get_mine($lib), library_delete($lib),
+                         count(certs_visible([cert_get($cert)]))]];
+        $GLOBALS['exam_viewer'] = 't1@example.test';
+        $out['t1'] = [(bool) library_get_mine($lib), count(certs_visible([cert_get($cert)])), owner_visible('t1@example.test'), owner_visible('')];
+        unset($GLOBALS['exam_viewer']);
+        $out['admin'] = [(bool) library_get_mine($lib), owner_visible('t2@example.test'), notice_delete($n)];
+        echo json_encode($out);
+        """)
+        self.assertEqual(data["t2"], [False, None, False, False, 0])
+        self.assertEqual(data["t1"], [True, 1, True, False])
+        self.assertEqual(data["admin"], [True, True, True])
+
+    def test_wiring(self):
+        admin = (HTML_SITE / "admin.php").read_text(encoding="utf-8")
+        for name in ("admin-share.php", "admin-earn.php"):
+            self.assertIn(f"require_once __DIR__ . '/{name}';", admin)
+        school = (HTML_SITE / "admin-school.php").read_text(encoding="utf-8")
+        self.assertIn("'shared' => 'exams', 'earnings' => '', 'payouts' => 'owner'", school)
+        vault = (HTML_SITE / "vault-store.php").read_text(encoding="utf-8")
+        self.assertIn("strpos($action, 'share_') === 0 || strpos($action, 'earn_') === 0 || strpos($action, 'payout_') === 0", vault)
+        self.assertIn("in_array($view, ['reports', 'earnings', 'payouts'], true)", vault)
+        tools = (HTML_SITE / "admin-tools.php").read_text(encoding="utf-8")
+        for key in ("'addon_earnings'", "'teacher_share'", "'payout_min'", "'share-store.php'", "'earn-store.php'", "'admin-share.php'", "'admin-earn.php'"):
+            self.assertIn(key, tools)
+        store = (HTML_SITE / "contact-storage.php").read_text(encoding="utf-8")
+        self.assertIn("'earnings' => ['Teacher earnings'", store)
+        earn = (HTML_SITE / "earn-store.php").read_text(encoding="utf-8")
+        self.assertIn("const EARN_PERCENT_DEFAULT = 30;", earn)

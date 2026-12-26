@@ -27,7 +27,7 @@ if (basename($_SERVER['SCRIPT_FILENAME'] ?? '') === basename(__FILE__)) {
 require_once __DIR__ . '/contact-storage.php';
 
 const DB_NAME = 'student2_exam_portal';
-const DB_SCHEMA_VERSION = '19';   // 2: site_certificates and site_replies; 3: chapters, and certificate details from the AI; 4: the shop; 5: admin emails of orders; 6: payments approved by the AI; 7: full-screen exams; 8: classes, groups, teachers, notices, messages to students, question levels; 9: parent accounts, password links for teachers, the study library; 10: board, fee and one question at a time for exams, the subject and chapter a student studies, paid attempts and retests; 11: the wallet, online payment, the AI automation log and the AI's feedback on exams; 12: the admin's sign-in history and trusted browsers (two-step sign-in); 13: PhonePe beside Instamojo (which gateway an order was paid with), and refunds (site_refunds); 14: video courses (an item's cover photo and running time); 15: the home page's sliders (site_slides); 16: answer marks (a ✓ by an option, "Ans: (b)" after a question) taken out of the questions students see; 17: the website's chat (site_chats); 18: a student's ID number kept when they change their email (site_students.id_code); 19: the Exam Vault: who made each exam (site_exams.owner) and each teacher's vault password (site_staff.vault_hash)
+const DB_SCHEMA_VERSION = '20';   // 2: site_certificates and site_replies; 3: chapters, and certificate details from the AI; 4: the shop; 5: admin emails of orders; 6: payments approved by the AI; 7: full-screen exams; 8: classes, groups, teachers, notices, messages to students, question levels; 9: parent accounts, password links for teachers, the study library; 10: board, fee and one question at a time for exams, the subject and chapter a student studies, paid attempts and retests; 11: the wallet, online payment, the AI automation log and the AI's feedback on exams; 12: the admin's sign-in history and trusted browsers (two-step sign-in); 13: PhonePe beside Instamojo (which gateway an order was paid with), and refunds (site_refunds); 14: video courses (an item's cover photo and running time); 15: the home page's sliders (site_slides); 16: answer marks (a ✓ by an option, "Ans: (b)" after a question) taken out of the questions students see; 17: the website's chat (site_chats); 18: a student's ID number kept when they change their email (site_students.id_code); 19: the Exam Vault: who made each exam (site_exams.owner) and each teacher's vault password (site_staff.vault_hash); 20: exams shared between teachers (site_exam_share, site_exam_access), teachers' earnings and payouts (site_earnings, site_payouts, site_staff.payout_*), and who wrote each library PDF, notice, message and hand-made certificate (owner)
 const DB_DRIVERS = ['mysql' => 'MySQL / MariaDB', 'pgsql' => 'PostgreSQL', 'sqlite' => 'Database file (SQLite)'];
 
 /* Where the database cannot be used: the pages show a short "try again later" instead of an error. */
@@ -209,6 +209,7 @@ function db_tables() {
                 'percent' => "VARCHAR(12) NOT NULL DEFAULT ''",
                 'message' => "VARCHAR(600) NOT NULL DEFAULT ''",
                 'ai_name' => "VARCHAR(20) NOT NULL DEFAULT ''",
+                'owner' => "VARCHAR(191) NOT NULL DEFAULT ''",   // a hand-made one: the teacher's email who made it ('' = the main admin)
             ],
             'primary' => 'code',
             'keys' => ['site_certificates_email' => 'email', 'site_certificates_attempt' => 'attempt_id'],
@@ -485,6 +486,12 @@ function db_tables() {
                 'reset_hash' => 'CHAR(64) NULL',
                 'reset_until' => 'BIGINT NULL',
                 'vault_hash' => "VARCHAR(255) NOT NULL DEFAULT ''",   // Exam Vault: their own password for opening exams
+                // Teacher earnings: where their payouts go (a UPI ID, or a bank account)
+                'payout_upi' => "VARCHAR(100) NOT NULL DEFAULT ''",
+                'payout_name' => "VARCHAR(150) NOT NULL DEFAULT ''",
+                'payout_account' => "VARCHAR(40) NOT NULL DEFAULT ''",
+                'payout_ifsc' => "VARCHAR(20) NOT NULL DEFAULT ''",
+                'payout_bank' => "VARCHAR(100) NOT NULL DEFAULT ''",
             ],
             'primary' => 'email',
         ],
@@ -519,6 +526,7 @@ function db_tables() {
                 'downloads' => 'INTEGER NOT NULL',
                 'published' => 'SMALLINT NOT NULL',
                 'created_at' => '{DATETIME} NOT NULL',
+                'owner' => "VARCHAR(191) NOT NULL DEFAULT ''",   // the teacher's email who uploaded it ('' = the main admin)
             ],
             'primary' => 'id',
         ],
@@ -536,6 +544,7 @@ function db_tables() {
                 'pinned' => 'SMALLINT NOT NULL',
                 'author' => 'VARCHAR(150) NOT NULL',
                 'created_at' => '{DATETIME} NOT NULL',
+                'owner' => "VARCHAR(191) NOT NULL DEFAULT ''",   // the teacher's email who wrote it ('' = the main admin)
             ],
             'primary' => 'id',
         ],
@@ -550,6 +559,7 @@ function db_tables() {
                 'subject' => 'VARCHAR(200) NOT NULL',
                 'body' => 'TEXT NOT NULL',
                 'emailed' => 'INTEGER NOT NULL',
+                'owner' => "VARCHAR(191) NOT NULL DEFAULT ''",   // the teacher's email who sent it ('' = the main admin)
             ],
             'primary' => 'id',
         ],
@@ -561,6 +571,74 @@ function db_tables() {
             ],
             'primary' => 'message_id, email',
         ],
+        // Exam sharing (Exam Vault): an exam locked by the admin, and the share code its owner gives to other teachers.
+        'site_exam_share' => [
+            'columns' => [
+                'exam_id' => 'INTEGER NOT NULL',
+                'locked' => 'SMALLINT NOT NULL DEFAULT 0',
+                'code_hash' => "VARCHAR(255) NOT NULL DEFAULT ''",
+                'updated_at' => '{DATETIME} NOT NULL',
+                'updated_by' => "VARCHAR(191) NOT NULL DEFAULT ''",
+            ],
+            'primary' => 'exam_id',
+        ],
+        // Which teacher asked to open which exam of someone else, and whether the owner or the admin let them.
+        'site_exam_access' => [
+            'columns' => [
+                'exam_id' => 'INTEGER NOT NULL',
+                'email' => 'VARCHAR(191) NOT NULL',
+                'status' => 'VARCHAR(10) NOT NULL',
+                'how' => 'VARCHAR(10) NOT NULL',
+                'note' => "VARCHAR(300) NOT NULL DEFAULT ''",
+                'asked_at' => '{DATETIME} NOT NULL',
+                'decided_at' => '{DATETIME} NULL',
+                'decided_by' => "VARCHAR(191) NOT NULL DEFAULT ''",
+            ],
+            'primary' => 'exam_id, email',
+            'keys' => ['site_exam_access_email' => 'email'],
+        ],
+        // Teachers' earnings: their share of each exam fee paid for an exam they made ('earn'), taken back when it is refunded ('back').
+        'site_earnings' => [
+            'columns' => [
+                'order_id' => 'VARCHAR(24) NOT NULL',
+                'kind' => 'VARCHAR(6) NOT NULL',
+                'email' => 'VARCHAR(191) NOT NULL',
+                'exam_id' => 'INTEGER NOT NULL',
+                'student' => 'VARCHAR(191) NOT NULL',
+                'student_name' => "VARCHAR(200) NOT NULL DEFAULT ''",
+                'paid_paise' => 'INTEGER NOT NULL',
+                'percent' => 'INTEGER NOT NULL',
+                'share_paise' => 'INTEGER NOT NULL',
+                'earned_at' => '{DATETIME} NOT NULL',
+                'created_at' => '{DATETIME} NOT NULL',
+            ],
+            'primary' => 'order_id, kind',
+            'keys' => ['site_earnings_email' => 'email, earned_at'],
+        ],
+        // Teachers' payouts: asked for by the teacher, approved (or not) and paid by the admin by UPI or bank transfer.
+        'site_payouts' => [
+            'columns' => [
+                'id' => 'VARCHAR(24) NOT NULL',
+                'email' => 'VARCHAR(191) NOT NULL',
+                'amount_paise' => 'BIGINT NOT NULL',
+                'method' => 'VARCHAR(10) NOT NULL',
+                'upi' => "VARCHAR(100) NOT NULL DEFAULT ''",
+                'account_name' => "VARCHAR(150) NOT NULL DEFAULT ''",
+                'account_number' => "VARCHAR(40) NOT NULL DEFAULT ''",
+                'ifsc' => "VARCHAR(20) NOT NULL DEFAULT ''",
+                'bank' => "VARCHAR(100) NOT NULL DEFAULT ''",
+                'status' => 'VARCHAR(10) NOT NULL',
+                'note' => "VARCHAR(300) NOT NULL DEFAULT ''",
+                'admin_note' => "VARCHAR(300) NOT NULL DEFAULT ''",
+                'reference' => "VARCHAR(60) NOT NULL DEFAULT ''",
+                'requested_at' => '{DATETIME} NOT NULL',
+                'decided_at' => '{DATETIME} NULL',
+                'decided_by' => "VARCHAR(191) NOT NULL DEFAULT ''",
+                'paid_at' => '{DATETIME} NULL',
+            ],
+            'primary' => 'id',
+            'keys' => ['site_payouts_email' => 'email', 'site_payouts_status' => 'status'],
+        ],
     ];
 }
 
@@ -569,7 +647,8 @@ const DB_DATA_TABLES = ['site_students', 'site_exams', 'site_questions', 'site_a
                         'site_certificates', 'site_replies', 'site_products', 'site_orders', 'site_payment_claims',
                         'site_school_items', 'site_groups', 'site_group_members', 'site_staff', 'site_notices', 'site_inbox', 'site_inbox_read',
                         'site_parents', 'site_library', 'site_wallets', 'site_wallet_tx', 'site_auto_log', 'site_feedback',
-                        'site_signins', 'site_trusted', 'site_refunds', 'site_slides', 'site_chats'];
+                        'site_signins', 'site_trusted', 'site_refunds', 'site_slides', 'site_chats',
+                        'site_exam_share', 'site_exam_access', 'site_earnings', 'site_payouts'];
 
 /* The SQL that makes the tables, one statement per item. */
 function db_schema($driver) {

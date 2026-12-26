@@ -1,6 +1,6 @@
 -- =====================================================================================
 -- Student Cart Online (studentcartonline.in) – the website's database "student2_exam_portal"
--- MySQL / MariaDB, schema version 19, no data yet.
+-- MySQL / MariaDB, schema version 20, no data yet.
 -- =====================================================================================
 -- Made by html_site/db-export.php from html_site/site-db.php; write it again after changing the tables.
 --
@@ -47,6 +47,10 @@
 --   site_notices         The notice board (notices.php): notices, events, holidays and exam dates.
 --   site_inbox           Messages from the teachers to students (My account → Messages, and by email).
 --   site_inbox_read      Which student has opened which message.
+--   site_exam_share      Exam sharing (Exam Vault): each exam's share code and the admin's lock.
+--   site_exam_access     Which teacher asked for, or may read, another person's exam (Exam Vault → Shared exams).
+--   site_earnings        Teacher earnings: the teacher's share of each paid exam fee (and the share taken back when a fee is given back).
+--   site_payouts         Payouts the teachers ask for from their earnings (Admin → Teacher earnings).
 -- =====================================================================================
 
 SET NAMES utf8mb4;
@@ -64,7 +68,7 @@ CREATE TABLE IF NOT EXISTS `site_meta` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='The database''s own notes: its version (schema), when it was made, the next exam number.';
 
 INSERT IGNORE INTO `site_meta` (`name`, `value`) VALUES
-('schema', '19');
+('schema', '20');
 
 -- -------------------------------------------------------------------------------------
 -- site_students: Student accounts (register.php). Students log in with their email and password.
@@ -244,6 +248,7 @@ CREATE TABLE IF NOT EXISTS `site_certificates` (
   `percent` VARCHAR(12) NOT NULL DEFAULT '',
   `message` VARCHAR(600) NOT NULL DEFAULT '' COMMENT 'Short message for the student (written by the AI or the admin)',
   `ai_name` VARCHAR(20) NOT NULL DEFAULT '' COMMENT 'Gemini or Claude when the AI wrote the wording',
+  `owner` VARCHAR(191) NOT NULL DEFAULT '' COMMENT 'The teacher who made it by hand (empty: the main admin); other teachers do not see it',
   PRIMARY KEY (`code`),
   KEY `site_certificates_email` (`email`),
   KEY `site_certificates_attempt` (`attempt_id`)
@@ -546,6 +551,11 @@ CREATE TABLE IF NOT EXISTS `site_staff` (
   `reset_hash` CHAR(64) NULL COMMENT 'SHA-256 of the emailed link to choose a password',
   `reset_until` BIGINT NULL COMMENT 'When that link stops working (Unix time)',
   `vault_hash` VARCHAR(255) NOT NULL DEFAULT '' COMMENT 'Exam Vault: their own password for opening exams, hashed (empty: not chosen yet)',
+  `payout_upi` VARCHAR(100) NOT NULL DEFAULT '' COMMENT 'Teacher earnings: the UPI ID their payouts go to',
+  `payout_name` VARCHAR(150) NOT NULL DEFAULT '' COMMENT 'The name on their bank account',
+  `payout_account` VARCHAR(40) NOT NULL DEFAULT '' COMMENT 'Their bank account number',
+  `payout_ifsc` VARCHAR(20) NOT NULL DEFAULT '' COMMENT 'Its IFSC code',
+  `payout_bank` VARCHAR(100) NOT NULL DEFAULT '' COMMENT 'The bank and branch',
   PRIMARY KEY (`email`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='System admins, teachers and office staff who sign in to the admin with their email, and the parts each may use.';
 
@@ -582,6 +592,7 @@ CREATE TABLE IF NOT EXISTS `site_library` (
   `downloads` INTEGER NOT NULL COMMENT 'Times opened or downloaded',
   `published` SMALLINT NOT NULL COMMENT '1 = students see it',
   `created_at` DATETIME NOT NULL,
+  `owner` VARCHAR(191) NOT NULL DEFAULT '' COMMENT 'The email of the teacher who uploaded it (empty: the main admin); other teachers do not see it',
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='The study library (library.php): PDFs of books, notes and question banks the teachers upload.';
 
@@ -600,6 +611,7 @@ CREATE TABLE IF NOT EXISTS `site_notices` (
   `pinned` SMALLINT NOT NULL COMMENT '1 = shown first',
   `author` VARCHAR(150) NOT NULL,
   `created_at` DATETIME NOT NULL,
+  `owner` VARCHAR(191) NOT NULL DEFAULT '' COMMENT 'The email of the teacher who wrote it (empty: the main admin); only they and the admins change it',
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='The notice board (notices.php): notices, events, holidays and exam dates.';
 
@@ -615,6 +627,7 @@ CREATE TABLE IF NOT EXISTS `site_inbox` (
   `subject` VARCHAR(200) NOT NULL,
   `body` TEXT NOT NULL,
   `emailed` INTEGER NOT NULL COMMENT 'How many students it was emailed to',
+  `owner` VARCHAR(191) NOT NULL DEFAULT '' COMMENT 'The email of the teacher who sent it (empty: the main admin); other teachers do not see it',
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Messages from the teachers to students (My account → Messages, and by email).';
 
@@ -627,6 +640,79 @@ CREATE TABLE IF NOT EXISTS `site_inbox_read` (
   `read_at` DATETIME NOT NULL,
   PRIMARY KEY (`message_id`, `email`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Which student has opened which message.';
+
+-- -------------------------------------------------------------------------------------
+-- site_exam_share: Exam sharing (Exam Vault): each exam's share code and the admin's lock.
+-- -------------------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `site_exam_share` (
+  `exam_id` INTEGER NOT NULL COMMENT 'site_exams.id',
+  `locked` SMALLINT NOT NULL DEFAULT 0 COMMENT '1 = locked by the admin: nobody but its owner and the admins can open it',
+  `code_hash` VARCHAR(255) NOT NULL DEFAULT '' COMMENT 'The share code, hashed (empty: none); a teacher who types it may read the exam',
+  `updated_at` DATETIME NOT NULL,
+  `updated_by` VARCHAR(191) NOT NULL DEFAULT '' COMMENT 'Who changed it last',
+  PRIMARY KEY (`exam_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Exam sharing (Exam Vault): each exam''s share code and the admin''s lock.';
+
+-- -------------------------------------------------------------------------------------
+-- site_exam_access: Which teacher asked for, or may read, another person's exam (Exam Vault → Shared exams).
+-- -------------------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `site_exam_access` (
+  `exam_id` INTEGER NOT NULL COMMENT 'site_exams.id',
+  `email` VARCHAR(191) NOT NULL COMMENT 'site_staff.email of the teacher',
+  `status` VARCHAR(10) NOT NULL COMMENT 'pending (asked), open (may read it) or refused',
+  `how` VARCHAR(10) NOT NULL COMMENT 'asked, code (typed the share code) or given (opened by its owner or an admin)',
+  `note` VARCHAR(300) NOT NULL DEFAULT '' COMMENT 'Why they asked',
+  `asked_at` DATETIME NOT NULL,
+  `decided_at` DATETIME NULL,
+  `decided_by` VARCHAR(191) NOT NULL DEFAULT '' COMMENT 'Who said yes or no',
+  PRIMARY KEY (`exam_id`, `email`),
+  KEY `site_exam_access_email` (`email`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Which teacher asked for, or may read, another person''s exam (Exam Vault → Shared exams).';
+
+-- -------------------------------------------------------------------------------------
+-- site_earnings: Teacher earnings: the teacher's share of each paid exam fee (and the share taken back when a fee is given back).
+-- -------------------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `site_earnings` (
+  `order_id` VARCHAR(24) NOT NULL COMMENT 'site_orders.id of the exam fee',
+  `kind` VARCHAR(6) NOT NULL COMMENT 'earn (the share) or back (taken back: the fee was given back)',
+  `email` VARCHAR(191) NOT NULL COMMENT 'The teacher who made the exam (empty: the main admin''s exam, no share)',
+  `exam_id` INTEGER NOT NULL COMMENT 'site_exams.id',
+  `student` VARCHAR(191) NOT NULL COMMENT 'The student''s email',
+  `student_name` VARCHAR(200) NOT NULL DEFAULT '',
+  `paid_paise` INTEGER NOT NULL COMMENT 'The fee, in paise',
+  `percent` INTEGER NOT NULL COMMENT 'The teacher''s share then, in %',
+  `share_paise` INTEGER NOT NULL COMMENT 'The teacher''s share, in paise (negative: taken back)',
+  `earned_at` DATETIME NOT NULL COMMENT 'When the fee was approved',
+  `created_at` DATETIME NOT NULL,
+  PRIMARY KEY (`order_id`, `kind`),
+  KEY `site_earnings_email` (`email`, `earned_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Teacher earnings: the teacher''s share of each paid exam fee (and the share taken back when a fee is given back).';
+
+-- -------------------------------------------------------------------------------------
+-- site_payouts: Payouts the teachers ask for from their earnings (Admin → Teacher earnings).
+-- -------------------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `site_payouts` (
+  `id` VARCHAR(24) NOT NULL COMMENT 'Payout id',
+  `email` VARCHAR(191) NOT NULL COMMENT 'site_staff.email',
+  `amount_paise` BIGINT NOT NULL COMMENT 'Amount in paise',
+  `method` VARCHAR(10) NOT NULL COMMENT 'upi or bank',
+  `upi` VARCHAR(100) NOT NULL DEFAULT '',
+  `account_name` VARCHAR(150) NOT NULL DEFAULT '',
+  `account_number` VARCHAR(40) NOT NULL DEFAULT '',
+  `ifsc` VARCHAR(20) NOT NULL DEFAULT '',
+  `bank` VARCHAR(100) NOT NULL DEFAULT '',
+  `status` VARCHAR(10) NOT NULL COMMENT 'requested, approved (left the wallet), paid, rejected (back in the wallet) or cancelled',
+  `note` VARCHAR(300) NOT NULL DEFAULT '',
+  `admin_note` VARCHAR(300) NOT NULL DEFAULT '' COMMENT 'The admin''s note for the teacher',
+  `reference` VARCHAR(60) NOT NULL DEFAULT '' COMMENT 'The UTR or reference number of the money the admin sent',
+  `requested_at` DATETIME NOT NULL,
+  `decided_at` DATETIME NULL,
+  `decided_by` VARCHAR(191) NOT NULL DEFAULT '',
+  `paid_at` DATETIME NULL,
+  PRIMARY KEY (`id`),
+  KEY `site_payouts_email` (`email`),
+  KEY `site_payouts_status` (`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Payouts the teachers ask for from their earnings (Admin → Teacher earnings).';
 
 SET FOREIGN_KEY_CHECKS = 1;
 -- End of file (tables only).

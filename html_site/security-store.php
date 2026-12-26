@@ -473,6 +473,10 @@ const SEC_EVENTS = [
     'signed_out' => 'Signed out', 'password_changed' => 'Password changed', 'session_end' => 'Session ended',
     'vault_open' => 'Exam Vault opened', 'vault_wrong' => 'Wrong vault password', 'vault_set' => 'Vault password chosen',
     'vault_reset' => 'A vault password cleared', 'exam_denied' => 'Refused: another’s exam', 'exam_owner' => 'Exam given to a teacher',
+    'share_ask' => 'Asked to open an exam', 'share_open' => 'Exam opened to a teacher', 'share_refuse' => 'Exam sharing refused or taken away',
+    'share_code' => 'Share code typed', 'share_lock' => 'Exam locked or unlocked',
+    'payout_ask' => 'Payout asked for', 'payout_ok' => 'Payout approved', 'payout_paid' => 'Payout paid', 'payout_no' => 'Payout refused or cancelled',
+    'earn_settings' => 'Teacher share changed',
 ];
 
 /* Notes one event in the history (never stops the sign-in when the database cannot be used). */

@@ -715,7 +715,7 @@ function admin_questions_print($id, $settings) {
     </section>
   <?php endforeach; ?>
   </main>
-  <script src="assets/site.js?v=20271221"></script>
+  <script src="assets/site.js?v=20271222"></script>
 </body>
 </html>
 <?php
@@ -873,6 +873,7 @@ function admin_exams_render($view, $csrf, $settings, $q, $page) {
         if ($ownerFilter !== null) {
             $exams = array_filter($exams, function ($e) use ($ownerFilter) { return $e['owner'] === $ownerFilter; });
         }
+        $shareLocks = function_exists('share_settings_all') ? share_settings_all() : [];   // exams the admin locked
         $counts = [];
         foreach (results_visible(results_all()) as $r) {
             $counts[(int) $r['Exam ID']] = ($counts[(int) $r['Exam ID']] ?? 0) + 1;
@@ -881,7 +882,9 @@ function admin_exams_render($view, $csrf, $settings, $q, $page) {
         <div class="admin-quick admin-section-first" style="margin-top:0"><a class="btn btn-primary" href="admin.php?view=exam">+ New exam</a>
           <a class="btn btn-ghost" href="admin.php?view=results">See results</a>
           <a class="btn btn-ghost" href="exams.html" target="_blank" rel="noopener">The Exams page students see</a>
-          <a class="btn btn-ghost" href="admin.php?view=vault">🔐 Exam Vault</a></div>
+          <a class="btn btn-ghost" href="admin.php?view=vault">🔐 Exam Vault</a>
+          <?php $shareWaiting = function_exists('share_waiting_count') ? share_waiting_count() : 0; ?>
+          <a class="btn btn-ghost" href="admin.php?view=shared">🤝 Shared exams<?= $shareWaiting ? ' <span class="tag tag-orange">' . (int) $shareWaiting . ' waiting</span>' : '' ?></a></div>
         <p class="small muted vault-note">🔐 <?= $seesAll ? 'Exam Vault: you see every exam. Each teacher sees only the exams they made.' : 'Exam Vault: these are your exams. Only you and the admin can open them.' ?>
           <?php if ($ownerFilter !== null): ?> Showing the exams of <strong><?= h($owners[$ownerFilter] ?? $ownerFilter) ?></strong> · <a href="admin.php?view=exams">all exams</a><?php endif; ?></p>
         <?php if (!$exams): ?>
@@ -893,7 +896,8 @@ function admin_exams_render($view, $csrf, $settings, $q, $page) {
           <thead><tr><th>Exam</th><th>Questions</th><th>Time</th><th>Status</th><th>Results</th><th><span class="visually-hidden">Open</span></th></tr></thead>
           <tbody><?php foreach ($exams as $e): ?>
             <tr><td><strong><?= h($e['title']) ?></strong><br><span class="small muted"><?= h(exam_for_text($e)) ?> · <?= ($fee = exam_fee_paise($e, $settings)) > 0 ? h(shop_rupees($fee)) . ' each attempt' : 'free' ?></span>
-              <?php if ($seesAll): ?><br><span class="tag vault-tag">👤 <?= h($e['owner'] === '' ? 'Main admin' : (isset($owners[$e['owner']]) ? preg_replace('/ \(.*$/', '', $owners[$e['owner']]) : $e['owner'])) ?></span><?php endif; ?></td>
+              <?php if ($seesAll): ?><br><span class="tag vault-tag">👤 <?= h($e['owner'] === '' ? 'Main admin' : (isset($owners[$e['owner']]) ? preg_replace('/ \(.*$/', '', $owners[$e['owner']]) : $e['owner'])) ?></span><?php endif; ?>
+              <?php if (!empty($shareLocks[$e['id']]['locked'])): ?><span class="tag tag-red">🔒 Locked</span><?php endif; ?></td>
               <td><?= count($e['questions']) ?><?= $e['per_attempt'] > 0 ? ' <span class="small muted">(' . (int) $e['per_attempt'] . ' each)</span>' : '' ?></td>
               <td class="nowrap"><?= (int) $e['duration'] ?> min</td>
               <td><?= $e['published'] ? '<span class="tag tag-green">Open</span>' : '<span class="tag tag-orange">Draft</span>' ?></td>
@@ -937,6 +941,7 @@ function admin_exams_render($view, $csrf, $settings, $q, $page) {
         <p><a href="admin.php?view=exams">← All exams</a></p>
         <h2 style="font-size:1.6rem"><?= h($exam['title']) ?></h2>
         <?php admin_vault_owner_box($exam, $csrf); ?>
+        <?php if (function_exists('admin_share_box')) { admin_share_box($exam, $csrf); } ?>
         <div class="grid grid-2">
           <div class="card"><h2>Settings</h2><?php admin_exam_settings_form($csrf, $exam); ?></div>
           <div>

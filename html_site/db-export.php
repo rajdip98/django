@@ -61,7 +61,8 @@ function db_export_notes() {
             'title' => 'e.g. Certificate of Merit', 'line' => 'e.g. "for outstanding performance in"', 'course' => 'Exam, course or event',
             'score' => 'Grade or rank (older certificates)', 'issued_on' => 'Date (YYYY-MM-DD)', 'design' => 'classic, modern…',
             'attempt_id' => 'site_attempts.id when made from a result', 'exam_id' => 'site_exams.id', 'revoked_at' => 'When it was cancelled (empty: valid)',
-            'message' => 'Short message for the student (written by the AI or the admin)', 'ai_name' => 'Gemini or Claude when the AI wrote the wording']],
+            'message' => 'Short message for the student (written by the AI or the admin)', 'ai_name' => 'Gemini or Claude when the AI wrote the wording',
+            'owner' => 'The teacher who made it by hand (empty: the main admin); other teachers do not see it']],
         'site_replies' => ['Replies to contact messages: the AI\'s drafts and the emails sent.', [
             'message_id' => 'site_messages.id', 'status' => 'draft, sent or failed', 'source' => 'ai or admin',
             'category' => 'exam, account, payment, complaint…', 'need' => 'What the person needs, in one line (by the AI)',
@@ -97,19 +98,40 @@ function db_export_notes() {
             'role' => 'admin, teacher, class_teacher, office or manager', 'permissions' => 'The parts of the admin they may use, comma separated',
             'password_hash' => 'Their password, hashed (never stored as text)', 'active' => '1 = may sign in, 0 = turned off',
             'reset_hash' => 'SHA-256 of the emailed link to choose a password', 'reset_until' => 'When that link stops working (Unix time)',
-            'vault_hash' => 'Exam Vault: their own password for opening exams, hashed (empty: not chosen yet)']],
+            'vault_hash' => 'Exam Vault: their own password for opening exams, hashed (empty: not chosen yet)',
+            'payout_upi' => 'Teacher earnings: the UPI ID their payouts go to', 'payout_name' => 'The name on their bank account',
+            'payout_account' => 'Their bank account number', 'payout_ifsc' => 'Its IFSC code', 'payout_bank' => 'The bank and branch']],
         'site_parents' => ['Parents who sign in to the parent portal (parent.php); their children give this email as the parent\'s.', [
             'password_hash' => 'Their password, hashed (empty until they choose it with the emailed link)', 'active' => '1 = may sign in, 0 = turned off',
             'reset_hash' => 'SHA-256 of the emailed link to choose a password', 'reset_until' => 'When that link stops working (Unix time)']],
         'site_library' => ['The study library (library.php): PDFs of books, notes and question banks the teachers upload.', [
             'kind' => 'book, notes or qbank', 'file_path' => 'The PDF\'s name in the private shop folder', 'file_size' => 'Size in bytes',
-            'uploaded_by' => 'The teacher or admin who uploaded it', 'downloads' => 'Times opened or downloaded', 'published' => '1 = students see it']],
+            'uploaded_by' => 'The teacher or admin who uploaded it', 'downloads' => 'Times opened or downloaded', 'published' => '1 = students see it',
+            'owner' => 'The email of the teacher who uploaded it (empty: the main admin); other teachers do not see it']],
         'site_notices' => ['The notice board (notices.php): notices, events, holidays and exam dates.', [
             'kind' => 'notice, event, holiday or exam', 'event_date' => 'The day of the event (YYYY-MM-DD), or empty',
-            'audience' => 'all (everyone) or students (signed-in students only)', 'pinned' => '1 = shown first']],
+            'audience' => 'all (everyone) or students (signed-in students only)', 'pinned' => '1 = shown first',
+            'owner' => 'The email of the teacher who wrote it (empty: the main admin); only they and the admins change it']],
         'site_inbox' => ['Messages from the teachers to students (My account → Messages, and by email).', [
             'to_kind' => 'all, class, group or student', 'to_value' => 'The class ("9" or "9|A"), the group id or the student\'s email',
-            'emailed' => 'How many students it was emailed to']],
+            'emailed' => 'How many students it was emailed to',
+            'owner' => 'The email of the teacher who sent it (empty: the main admin); other teachers do not see it']],
+        'site_exam_share' => ['Exam sharing (Exam Vault): each exam\'s share code and the admin\'s lock.', [
+            'exam_id' => 'site_exams.id', 'locked' => '1 = locked by the admin: nobody but its owner and the admins can open it',
+            'code_hash' => 'The share code, hashed (empty: none); a teacher who types it may read the exam', 'updated_by' => 'Who changed it last']],
+        'site_exam_access' => ['Which teacher asked for, or may read, another person\'s exam (Exam Vault → Shared exams).', [
+            'exam_id' => 'site_exams.id', 'email' => 'site_staff.email of the teacher', 'status' => 'pending (asked), open (may read it) or refused',
+            'how' => 'asked, code (typed the share code) or given (opened by its owner or an admin)', 'note' => 'Why they asked',
+            'decided_by' => 'Who said yes or no']],
+        'site_earnings' => ['Teacher earnings: the teacher\'s share of each paid exam fee (and the share taken back when a fee is given back).', [
+            'order_id' => 'site_orders.id of the exam fee', 'kind' => 'earn (the share) or back (taken back: the fee was given back)',
+            'email' => 'The teacher who made the exam (empty: the main admin\'s exam, no share)', 'exam_id' => 'site_exams.id',
+            'student' => 'The student\'s email', 'paid_paise' => 'The fee, in paise', 'percent' => 'The teacher\'s share then, in %',
+            'share_paise' => 'The teacher\'s share, in paise (negative: taken back)', 'earned_at' => 'When the fee was approved']],
+        'site_payouts' => ['Payouts the teachers ask for from their earnings (Admin → Teacher earnings).', [
+            'id' => 'Payout id', 'email' => 'site_staff.email', 'amount_paise' => 'Amount in paise', 'method' => 'upi or bank',
+            'status' => 'requested, approved (left the wallet), paid, rejected (back in the wallet) or cancelled',
+            'reference' => 'The UTR or reference number of the money the admin sent', 'admin_note' => 'The admin\'s note for the teacher']],
         'site_inbox_read' => ['Which student has opened which message.', ['message_id' => 'site_inbox.id', 'email' => 'site_students.email']],
         'site_wallets' => ['The wallet (Admin → Wallet): what each student has in it.', [
             'email' => 'site_students.email', 'balance_paise' => 'Money in the wallet, in paise (10000 = ₹100)']],

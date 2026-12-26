@@ -172,6 +172,7 @@ CREATE TABLE IF NOT EXISTS site_certificates (
   percent VARCHAR(12) NOT NULL DEFAULT '',
   message VARCHAR(600) NOT NULL DEFAULT '',
   ai_name VARCHAR(20) NOT NULL DEFAULT '',
+  owner VARCHAR(191) NOT NULL DEFAULT '',
   PRIMARY KEY (code)
 );
 
@@ -439,6 +440,11 @@ CREATE TABLE IF NOT EXISTS site_staff (
   reset_hash CHAR(64) NULL,
   reset_until BIGINT NULL,
   vault_hash VARCHAR(255) NOT NULL DEFAULT '',
+  payout_upi VARCHAR(100) NOT NULL DEFAULT '',
+  payout_name VARCHAR(150) NOT NULL DEFAULT '',
+  payout_account VARCHAR(40) NOT NULL DEFAULT '',
+  payout_ifsc VARCHAR(20) NOT NULL DEFAULT '',
+  payout_bank VARCHAR(100) NOT NULL DEFAULT '',
   PRIMARY KEY (email)
 );
 
@@ -469,6 +475,7 @@ CREATE TABLE IF NOT EXISTS site_library (
   downloads INTEGER NOT NULL,
   published SMALLINT NOT NULL,
   created_at TIMESTAMP(0) NOT NULL,
+  owner VARCHAR(191) NOT NULL DEFAULT '',
   PRIMARY KEY (id)
 );
 
@@ -484,6 +491,7 @@ CREATE TABLE IF NOT EXISTS site_notices (
   pinned SMALLINT NOT NULL,
   author VARCHAR(150) NOT NULL,
   created_at TIMESTAMP(0) NOT NULL,
+  owner VARCHAR(191) NOT NULL DEFAULT '',
   PRIMARY KEY (id)
 );
 
@@ -496,6 +504,7 @@ CREATE TABLE IF NOT EXISTS site_inbox (
   subject VARCHAR(200) NOT NULL,
   body TEXT NOT NULL,
   emailed INTEGER NOT NULL,
+  owner VARCHAR(191) NOT NULL DEFAULT '',
   PRIMARY KEY (id)
 );
 
@@ -505,3 +514,68 @@ CREATE TABLE IF NOT EXISTS site_inbox_read (
   read_at TIMESTAMP(0) NOT NULL,
   PRIMARY KEY (message_id, email)
 );
+
+CREATE TABLE IF NOT EXISTS site_exam_share (
+  exam_id INTEGER NOT NULL,
+  locked SMALLINT NOT NULL DEFAULT 0,
+  code_hash VARCHAR(255) NOT NULL DEFAULT '',
+  updated_at TIMESTAMP(0) NOT NULL,
+  updated_by VARCHAR(191) NOT NULL DEFAULT '',
+  PRIMARY KEY (exam_id)
+);
+
+CREATE TABLE IF NOT EXISTS site_exam_access (
+  exam_id INTEGER NOT NULL,
+  email VARCHAR(191) NOT NULL,
+  status VARCHAR(10) NOT NULL,
+  how VARCHAR(10) NOT NULL,
+  note VARCHAR(300) NOT NULL DEFAULT '',
+  asked_at TIMESTAMP(0) NOT NULL,
+  decided_at TIMESTAMP(0) NULL,
+  decided_by VARCHAR(191) NOT NULL DEFAULT '',
+  PRIMARY KEY (exam_id, email)
+);
+
+CREATE INDEX IF NOT EXISTS site_exam_access_email ON site_exam_access (email);
+
+CREATE TABLE IF NOT EXISTS site_earnings (
+  order_id VARCHAR(24) NOT NULL,
+  kind VARCHAR(6) NOT NULL,
+  email VARCHAR(191) NOT NULL,
+  exam_id INTEGER NOT NULL,
+  student VARCHAR(191) NOT NULL,
+  student_name VARCHAR(200) NOT NULL DEFAULT '',
+  paid_paise INTEGER NOT NULL,
+  percent INTEGER NOT NULL,
+  share_paise INTEGER NOT NULL,
+  earned_at TIMESTAMP(0) NOT NULL,
+  created_at TIMESTAMP(0) NOT NULL,
+  PRIMARY KEY (order_id, kind)
+);
+
+CREATE INDEX IF NOT EXISTS site_earnings_email ON site_earnings (email, earned_at);
+
+CREATE TABLE IF NOT EXISTS site_payouts (
+  id VARCHAR(24) NOT NULL,
+  email VARCHAR(191) NOT NULL,
+  amount_paise BIGINT NOT NULL,
+  method VARCHAR(10) NOT NULL,
+  upi VARCHAR(100) NOT NULL DEFAULT '',
+  account_name VARCHAR(150) NOT NULL DEFAULT '',
+  account_number VARCHAR(40) NOT NULL DEFAULT '',
+  ifsc VARCHAR(20) NOT NULL DEFAULT '',
+  bank VARCHAR(100) NOT NULL DEFAULT '',
+  status VARCHAR(10) NOT NULL,
+  note VARCHAR(300) NOT NULL DEFAULT '',
+  admin_note VARCHAR(300) NOT NULL DEFAULT '',
+  reference VARCHAR(60) NOT NULL DEFAULT '',
+  requested_at TIMESTAMP(0) NOT NULL,
+  decided_at TIMESTAMP(0) NULL,
+  decided_by VARCHAR(191) NOT NULL DEFAULT '',
+  paid_at TIMESTAMP(0) NULL,
+  PRIMARY KEY (id)
+);
+
+CREATE INDEX IF NOT EXISTS site_payouts_email ON site_payouts (email);
+
+CREATE INDEX IF NOT EXISTS site_payouts_status ON site_payouts (status);

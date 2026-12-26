@@ -274,7 +274,7 @@ function notice_from_row($r) {
     return ['id' => $r['id'], 'kind' => isset(NOTICE_KINDS[$r['kind']]) ? $r['kind'] : 'notice', 'title' => $r['title'], 'body' => $r['body'],
             'date' => $r['event_date'], 'time' => $r['event_time'], 'place' => $r['place'],
             'audience' => $r['audience'] === 'students' ? 'students' : 'all', 'pinned' => (bool) $r['pinned'],
-            'author' => $r['author'], 'created' => (string) $r['created_at']];
+            'author' => $r['author'], 'created' => (string) $r['created_at'], 'owner' => strtolower((string) ($r['owner'] ?? ''))];
 }
 
 /* Pinned first, then the newest. $students: also the notices for students only. */
@@ -310,15 +310,23 @@ function notice_save($f, $author) {
             'pinned' => !empty($f['pinned']) ? 1 : 0];
     $id = (string) ($f['id'] ?? '');
     if ($id !== '' && preg_match('/^[a-f0-9]{20}$/', $id)) {
-        return [db_update('site_notices', $row, ['id' => $id]) || db_one('SELECT id FROM site_notices WHERE id = ?', [$id]) ? $id : null,
-                'That notice is no longer on the board.'];
+        $old = db_one('SELECT id, owner FROM site_notices WHERE id = ?', [$id]);
+        if (!$old || !owner_visible($old['owner'] ?? '')) {      // a teacher changes only the notices they wrote
+            return [null, 'That notice is no longer on the board.'];
+        }
+        db_update('site_notices', $row, ['id' => $id]);
+        return [$id, ''];
     }
     $id = store_id(10);
-    db_insert('site_notices', $row + ['id' => $id, 'author' => form_one_line($author, 150), 'created_at' => db_now()]);
+    db_insert('site_notices', $row + ['id' => $id, 'author' => form_one_line($author, 150), 'created_at' => db_now(), 'owner' => exam_viewer() ?? '']);
     return [$id, ''];
 }
 
 function notice_delete($id) {
+    $old = is_scalar($id) ? db_one('SELECT id, owner FROM site_notices WHERE id = ?', [(string) $id]) : null;
+    if (!$old || !owner_visible($old['owner'] ?? '')) {
+        return false;
+    }
     return db_run('DELETE FROM site_notices WHERE id = ?', [(string) $id])->rowCount() > 0;
 }
 
@@ -399,7 +407,7 @@ function inbox_send($settings, $sender, $kind, $value, $subject, $body, $email) 
     }
     $id = store_id(10);
     db_insert('site_inbox', ['id' => $id, 'created_at' => db_now(), 'sender' => form_one_line($sender, 150), 'to_kind' => $kind,
-                             'to_value' => $value, 'subject' => $subject, 'body' => $body, 'emailed' => 0]);
+                             'to_value' => $value, 'subject' => $subject, 'body' => $body, 'emailed' => 0, 'owner' => exam_viewer() ?? '']);
     if ($email) {
         $emails = array_column($to, 'email');
         site_after_response(function () use ($settings, $id, $emails, $subject, $body, $sender) {
@@ -482,10 +490,16 @@ function inbox_all() {
         $m['students'] = count(inbox_recipients($m['to_kind'], $m['to_value']));
         $m['reads'] = $reads[$m['id']] ?? 0;
         return $m;
-    }, db_all('SELECT * FROM site_inbox ORDER BY created_at DESC, id'));
+    }, array_values(array_filter(db_all('SELECT * FROM site_inbox ORDER BY created_at DESC, id'), function ($m) {
+        return owner_visible($m['owner'] ?? '');               // a teacher: only the messages they sent
+    })));
 }
 
 function inbox_delete($id) {
+    $old = is_scalar($id) ? db_one('SELECT id, owner FROM site_inbox WHERE id = ?', [(string) $id]) : null;
+    if (!$old || !owner_visible($old['owner'] ?? '')) {
+        return false;
+    }
     db_run('DELETE FROM site_inbox_read WHERE message_id = ?', [(string) $id]);
     return db_run('DELETE FROM site_inbox WHERE id = ?', [(string) $id])->rowCount() > 0;
 }

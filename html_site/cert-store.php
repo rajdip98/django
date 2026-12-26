@@ -143,7 +143,7 @@ function cert_from_row($r) {
         'class_level' => (string) ($r['class_level'] ?? ''), 'subject' => (string) ($r['subject'] ?? ''),
         'chapter' => (string) ($r['chapter'] ?? ''), 'marks' => (string) ($r['marks'] ?? ''),
         'percent' => (string) ($r['percent'] ?? ''), 'message' => (string) ($r['message'] ?? ''),
-        'ai_name' => (string) ($r['ai_name'] ?? ''),
+        'ai_name' => (string) ($r['ai_name'] ?? ''), 'owner' => strtolower((string) ($r['owner'] ?? '')),
     ] : null;
 }
 
@@ -228,7 +228,7 @@ function cert_create($f) {
                 'class_level' => (string) ($f['class_level'] ?? ''), 'subject' => (string) ($f['subject'] ?? ''),
                 'chapter' => (string) ($f['chapter'] ?? ''), 'marks' => (string) ($f['marks'] ?? ''),
                 'percent' => (string) ($f['percent'] ?? ''), 'message' => (string) ($f['message'] ?? ''),
-                'ai_name' => (string) ($f['ai_name'] ?? ''),
+                'ai_name' => (string) ($f['ai_name'] ?? ''), 'owner' => strtolower(substr((string) ($f['owner'] ?? ''), 0, 191)),
             ]);
             return $code;
         } catch (PDOException $e) {

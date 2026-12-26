@@ -13,6 +13,8 @@ require_once __DIR__ . '/portal-store.php';    // school-store.php and the porta
 require_once __DIR__ . '/admin-portal.php';    // the side menu and its pages
 require_once __DIR__ . '/admin-security.php';  // Security (two-step sign-in): the main admin only
 require_once __DIR__ . '/admin-vault.php';     // Exam Vault: its actions are for everyone signed in
+require_once __DIR__ . '/admin-share.php';     // shared exams: their actions belong to Exams
+require_once __DIR__ . '/admin-earn.php';      // teacher earnings: each teacher's own, and the admins' payouts
 
 const ADMIN_SCHOOL_VIEWS = ['school', 'teachers', 'notices', 'inbox', 'reports'];
 
@@ -25,6 +27,7 @@ function admin_view_section($view) {
         'reports' => 'reports', 'certificates' => 'certificates', 'shop' => 'shop', 'courses' => 'shop', 'messages' => 'messages',
         'registrations' => 'students', 'school' => 'students', 'notices' => 'notices', 'inbox' => 'inbox',
         'teachers' => 'directory', 'wallet' => 'shop', 'security' => 'main', 'vault' => '',
+        'shared' => 'exams', 'earnings' => '', 'payouts' => 'owner',
     ][$view] ?? admin_portal_view_section($view);
 }
 
@@ -68,6 +71,18 @@ function admin_action_section($action, $post) {
         }
         $map['vault_clear'] = 'owner';               // clearing a teacher's: the main admin and System admins
         $map['exam_owner'] = 'owner';                // handing an exam to a teacher: the same
+        foreach (ADMIN_SHARE_ACTIONS as $a) {
+            $map[$a] = 'exams';                      // sharing: teachers who make exams (each only with their own exams, share-store.php)
+        }
+        foreach (ADMIN_SHARE_ADMIN_ACTIONS as $a) {
+            $map[$a] = 'owner';                      // locking exams: the main admin and System admins
+        }
+        foreach (ADMIN_EARN_TEACHER_ACTIONS as $a) {
+            $map[$a] = '';                           // every teacher looks after their own earnings and payouts
+        }
+        foreach (ADMIN_EARN_ADMIN_ACTIONS as $a) {
+            $map[$a] = 'owner';                      // approving and paying payouts, the teacher's share: the admins
+        }
     }
     if ($action === 'delete') {
         return ($post['kind'] ?? '') === 'messages' ? 'messages' : 'students';
@@ -81,6 +96,9 @@ function admin_action_section($action, $post) {
 /* Whether the person signed in may use that part: the owner may use everything. */
 function admin_can($section) {
     $staff = $GLOBALS['admin_staff'] ?? null;
+    if ($section === 'earnmenu') {          // "My earnings" in the menu: every teacher (the main admin keeps the rest of the fees: no wallet)
+        return (bool) $staff && site_addon('earnings');
+    }
     if (!$staff) {
         return true;
     }
@@ -570,15 +588,17 @@ function admin_teachers_page($csrf, $form) {
           <div class="admin-head"><h2>Teachers and staff (<?= count($staff) ?>)</h2></div>
           <?php if (!$staff): ?><p class="muted">No teachers yet.</p><?php else: ?>
           <div class="admin-table" tabindex="0"><table>
-            <thead><tr><th>Name</th><th>Role</th><th>May use</th><th>Last sign-in</th><?php if ($owner): ?><th><span class="visually-hidden">Actions</span></th><?php endif; ?></tr></thead>
-            <tbody><?php foreach ($staff as $s): ?>
-              <tr><td><strong><?= h($s['name']) ?></strong> <?= $s['active'] ? '' : '<span class="tag tag-orange">Off</span>' ?><br>
-                  <span class="small"><a href="mailto:<?= h(rawurlencode($s['email'])) ?>"><?= h($s['email']) ?></a><?= $s['phone'] !== '' ? ' · ' . h($s['phone']) : '' ?></span>
+            <thead><tr><th>Name</th><th>Role</th><?php if ($owner): ?><th>May use</th><th>Last sign-in</th><th><span class="visually-hidden">Actions</span></th><?php endif; ?></tr></thead>
+            <tbody><?php foreach ($staff as $s): $mine = $owner || owner_visible($s['email']); // a teacher sees other teachers' names and subjects, not their email or phone ?>
+              <tr><td><strong><?= h($s['name']) ?></strong> <?= $s['active'] ? '' : '<span class="tag tag-orange">Off</span>' ?>
+                  <?php if ($mine): ?><br><span class="small"><a href="mailto:<?= h(rawurlencode($s['email'])) ?>"><?= h($s['email']) ?></a><?= $s['phone'] !== '' ? ' · ' . h($s['phone']) : '' ?></span><?php endif; ?>
                   <?= $s['subject'] !== '' ? '<br><span class="small muted">' . h($s['subject']) . '</span>' : '' ?></td>
                 <td><?= h(STAFF_ROLES[$s['role']][0]) ?></td>
+                <?php if ($owner): ?>
                 <td><?php foreach ($s['permissions'] as $p): ?><span class="tag"><?= h(STAFF_SECTIONS[$p]) ?></span><?php endforeach; ?>
                   <?php if (!$s['permissions']): ?><span class="muted small">Nothing yet</span><?php endif; ?></td>
                 <td class="small nowrap"><?= $s['last_login'] !== '' ? h($s['last_login']) : '<span class="muted">never</span>' ?></td>
+                <?php endif; ?>
                 <?php if ($owner): ?><td class="admin-actions">
                   <details><summary class="btn btn-ghost btn-sm">Edit</summary>
                     <form method="post" action="admin.php" data-staff-form style="margin-top:10px;min-width:280px">
@@ -656,8 +676,10 @@ function admin_notices_page($csrf, $form) {
               <span><span class="tag"><?= h(NOTICE_KINDS[$n['kind']]) ?></span><?= $n['audience'] === 'students' ? '<span class="tag tag-orange">Students only</span>' : '' ?></span></div>
             <p class="small muted" style="margin:4px 0 8px"><?= h(implode(' · ', array_filter([notice_when($n), $n['place'], 'by ' . $n['author'] . ', ' . substr($n['created'], 0, 10)]))) ?></p>
             <?php if ($n['body'] !== ''): ?><p style="margin:0 0 10px"><?= nl2br(h($n['body'])) ?></p><?php endif; ?>
+            <?php if (owner_visible($n['owner'])): // a teacher changes only the notices they wrote (everyone sees the board) ?>
             <details><summary class="small">Edit</summary><?php admin_notice_form($csrf, $n); ?></details>
             <?= $form('notice_delete', ['id' => $n['id']], 'Take it off the board', 'btn btn-ghost btn-sm admin-danger', 'Take “' . $n['title'] . '” off the board?') ?>
+            <?php endif; ?>
           </div>
           <?php endforeach; ?>
         </div>

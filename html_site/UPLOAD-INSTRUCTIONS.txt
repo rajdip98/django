@@ -727,3 +727,58 @@ Vault password: a second password for the exams, separate for every person.
     arrive: cPanel → File Manager → public_html/contact-settings.php, delete
     the line that starts with 'vault_hash' and save. The website then asks for
     a new vault password.
+
+Shared exams (teachers open other people's exams only with permission)
+-----------------------------------------------------------------------
+  * A teacher sees only the titles of other teachers' exams and the admin's
+    exams (Online Exam → Shared exams), never their questions or results.
+  * "Ask to read it": the exam's owner (or the admin, for the admin's exams)
+    gets an email and says Yes or No on Shared exams, or on the exam's page
+    under "🤝 Sharing". Yes lets the teacher READ the exam (questions, answers,
+    explanations). They cannot change it or see its results.
+  * Share code: on the exam's page, under Sharing, the owner can set a code
+    (at least 6 letters). A teacher who types it can read the exam at once.
+    5 wrong codes make them wait an hour.
+  * The owner and the admins see who may read each exam and can "Take it
+    away" at any time.
+  * Lock: the main admin and System admins can lock any exam (exam page →
+    Sharing → Lock), or all of the admin's exams at once (Shared exams →
+    "🔒 Lock all my exams"). A locked exam cannot be asked for or opened with
+    a code, and teachers who could read it before cannot while it is locked.
+  * The admins open every exam, and see "Latest exams from the teachers".
+
+Teacher earnings and payouts (teacher wallet)
+---------------------------------------------
+  * When a student pays the fee of an exam a teacher made, the teacher's share
+    (30% at first: a ₹10 fee gives ₹3) goes into the teacher's wallet by
+    itself as soon as the payment is approved. If the fee is given back to the
+    student, the share is taken back. The admin's own exams earn nothing for
+    anyone. Fees paid before this update do not count.
+  * Teachers: menu → 💰 My earnings shows today, this month, all time, the
+    wallet, the last 30 days day by day, exam by exam, and every fee.
+  * "Where to send your money": the teacher saves a UPI ID and/or a bank
+    account (name, account number, IFSC). Only they and the admins see it.
+  * "Ask for a payout": any amount up to the wallet (from ₹100 at first).
+    The amount is held at once; the admin gets an email. One request at a
+    time; the teacher can cancel it while it waits.
+  * Admin: menu → 💸 Teacher earnings. For each request: send the money
+    yourself by UPI or bank transfer ("📱 Pay by UPI" on a phone opens your
+    UPI app with the teacher's UPI ID and the amount filled in), then type the
+    UTR / reference number and press "✅ Mark paid". "Approve (I send it
+    later)" takes it out of the wallet first; "Refuse" puts the money back.
+    The teacher is emailed at every step.
+  * Same page: change the teacher's share (%) and the smallest payout, see
+    every teacher's wallet (click a name for their dashboard) and the history.
+    A new share counts for new fees only.
+  * Turn it off in Add-ons → "Teacher earnings". Wallets keep what they have.
+  * With the vault password on, My earnings, Teacher earnings and Shared exams
+    open only after the vault password, like the exams.
+
+Teachers' own data
+------------------
+  * Library PDFs, messages to students and certificates made by hand belong
+    to the teacher who made them: other teachers do not see them. Notices are
+    on the public board for everyone, but only the teacher who wrote one (and
+    the admins) can change or delete it.
+  * In Teacher, teachers see each other's name and subject only, not email,
+    phone or permissions. The admins see everything.

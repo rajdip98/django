@@ -20,6 +20,7 @@ if (basename($_SERVER['SCRIPT_FILENAME'] ?? '') === basename(__FILE__)) {
 }
 
 require_once __DIR__ . '/security-store.php';
+require_once __DIR__ . '/share-store.php';      // exam_can_read(): exams shared with a teacher
 
 const VAULT_IDLE_SECONDS = 1800;    // locks again after 30 minutes without opening an exam, result or report page
 const VAULT_MIN_LENGTH = 6;
@@ -245,11 +246,13 @@ function vault_code_reset(&$settings, $staff, $given, $new, $again) {
 
 /* The parts of the admin the vault keeps locked: exams, questions and their downloads, results, reports. */
 function vault_locks_view($view) {
-    return in_array(admin_view_section($view), ['exams', 'results'], true) || $view === 'reports';
+    return in_array(admin_view_section($view), ['exams', 'results'], true) || in_array($view, ['reports', 'earnings', 'payouts'], true);
 }
 
+/* Exams, results, sharing and money (earnings, payouts and where payouts go) open only with the vault password. */
 function vault_locks_action($action) {
-    return $action === 'exam_owner' || in_array(admin_action_section($action, $_POST), ['exams', 'results'], true);
+    return $action === 'exam_owner' || strpos($action, 'share_') === 0 || strpos($action, 'earn_') === 0 || strpos($action, 'payout_') === 0
+        || in_array(admin_action_section($action, $_POST), ['exams', 'results'], true);
 }
 
 function vault_locks_download() {
@@ -290,6 +293,9 @@ function vault_request_problem($view) {
         }
         if ($view === 'exam' && isset($_GET['id']) && (!is_scalar($_GET['id']) || ((int) $_GET['id'] > 0 && !exam_visible((int) $_GET['id'])))) {
             return $refuse;
+        }
+        if ($view === 'shared' && isset($_GET['id']) && (!is_scalar($_GET['id']) || ((int) $_GET['id'] > 0 && !exam_can_read((int) $_GET['id'])))) {
+            return 'That exam is not shared with you. Ask its owner (Shared exams), or type its share code.';
         }
         if ($view === 'result' && isset($_GET['id']) && (!is_scalar($_GET['id']) || !attempt_visible((string) $_GET['id']))) {
             return 'That result is of an exam that belongs to someone else.';

@@ -202,7 +202,13 @@ function library_from_row($r) {
             'subject' => $r['subject'], 'class_level' => $r['class_level'], 'description' => $r['description'],
             'file_name' => $r['file_name'], 'file_path' => $r['file_path'], 'file_size' => (int) $r['file_size'],
             'uploaded_by' => $r['uploaded_by'], 'downloads' => (int) $r['downloads'], 'published' => (bool) $r['published'],
-            'created' => (string) $r['created_at']];
+            'created' => (string) $r['created_at'], 'owner' => strtolower((string) ($r['owner'] ?? ''))];
+}
+
+/* A library PDF the signed-in person may change (their own; the admin: any), or null. */
+function library_get_mine($id) {
+    $item = is_scalar($id) ? library_get((string) $id) : null;
+    return $item && owner_visible($item['owner']) ? $item : null;
 }
 
 function library_all($publishedOnly = false) {
@@ -231,7 +237,7 @@ function library_save($f, $by) {
                  'file_size' => (int) ($f['file_size'] ?? 0)];
     }
     if ($id !== '') {
-        $old = library_get($id);
+        $old = library_get_mine($id);           // a teacher changes only the PDFs they uploaded
         if (!$old) {
             return [null, 'That PDF is no longer in the library.'];
         }
@@ -245,12 +251,13 @@ function library_save($f, $by) {
         return [null, 'Please choose the PDF.'];
     }
     $id = store_id(10);
-    db_insert('site_library', $row + ['id' => $id, 'uploaded_by' => form_one_line($by, 191), 'downloads' => 0, 'created_at' => db_now()]);
+    db_insert('site_library', $row + ['id' => $id, 'uploaded_by' => form_one_line($by, 191), 'downloads' => 0, 'created_at' => db_now(),
+                                      'owner' => exam_viewer() ?? '']);
     return [$id, ''];
 }
 
 function library_delete($id) {
-    $item = library_get($id);
+    $item = library_get_mine($id);
     if (!$item) {
         return false;
     }

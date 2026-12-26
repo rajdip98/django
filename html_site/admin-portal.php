@@ -84,11 +84,14 @@ function admin_menu() {
             $i('Import Question', ['view' => 'import_q'], 'owner'),
             $i('Instruction', ['view' => 'instructions'], 'exams'),
             $i('Online Exam', ['view' => 'exams', 'also' => 'exam'], 'exams'),
+            $i('Shared exams', ['view' => 'shared'], 'exams'),
             $i('Question Bank', ['view' => 'qbank'], 'exams'),
             $i('Question Group', ['view' => 'qgroups'], 'exams'),
             $i('Results', ['view' => 'results', 'also' => 'result'], 'results'),
         ], false],
         ['Exam Vault', '🔐', ['view' => 'vault'], 'vaultmenu', [], false],
+        ['My earnings', '💰', ['view' => 'earnings'], 'earnmenu', [], false],
+        ['Teacher earnings', '💸', ['view' => 'payouts'], site_addon('earnings') ? 'owner' : 'main', [], true],
         ['Student', '🎓', null, null, [
             $i('Student', ['view' => 'students'], 'directory'),
             $i('Registrations', ['view' => 'registrations'], 'students', true),
@@ -572,7 +575,7 @@ function admin_portal_post($action, $settings) {
                                : $problem);
             admin_redirect(['view' => 'library', '#' => $saved ? 'list' : 'pdf'] + ($saved ? [] : ['edit' => $id]));
         case 'library_publish':
-            $item = library_get((string) ($_POST['id'] ?? ''));
+            $item = library_get_mine($_POST['id'] ?? '');
             if ($item) {
                 db_update('site_library', ['published' => $item['published'] ? 0 : 1], ['id' => $item['id']]);
             }
@@ -1299,8 +1302,8 @@ function admin_portal_page_idcards($csrf, $settings, $form) {
 /* ---- the study library ---- */
 
 function admin_portal_page_library($csrf, $settings, $form) {
-    $items = library_all();
-    $edit = isset($_GET['edit']) ? library_get((string) $_GET['edit']) : null;
+    $items = array_values(array_filter(library_all(), function ($it) { return owner_visible($it['owner']); }));   // a teacher: only their own PDFs
+    $edit = isset($_GET['edit']) ? library_get_mine($_GET['edit']) : null;
     $lists = school_items();
     $staff = $GLOBALS['admin_staff'] ?? null;
     ?>

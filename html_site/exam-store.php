@@ -329,14 +329,23 @@ function results_visible($results) {
     return array_values(array_filter($results, function ($r) use ($ids) { return isset($ids[(int) ($r['Exam ID'] ?? $r['exam_id'] ?? 0)]); }));
 }
 
-/* Certificates (rows of certs_all()) the person signed in may see: made by hand (no exam), or of an exam they may open. */
+/* Certificates (rows of certs_all()) the person signed in may see: of an exam they may open, or made by hand by themselves. */
 function certs_visible($certs) {
     $ids = exam_visible_ids();
     if ($ids === null) {
         return $certs;
     }
     $ids = array_flip($ids);
-    return array_values(array_filter($certs, function ($c) use ($ids) { return empty($c['exam_id']) || isset($ids[(int) $c['exam_id']]); }));
+    $who = exam_viewer();
+    return array_values(array_filter($certs, function ($c) use ($ids, $who) {
+        return empty($c['exam_id']) ? strtolower((string) ($c['owner'] ?? '')) === $who : isset($ids[(int) $c['exam_id']]);
+    }));
+}
+
+/* Whether a teacher's own thing (a library PDF, a notice, a message, …) with this owner ('' = the main admin's) is the signed-in person's to see and change. */
+function owner_visible($owner) {
+    $who = exam_viewer();
+    return $who === null || strtolower((string) $owner) === $who;
 }
 
 /* Whether the person signed in may see this attempt (its exam is theirs). Unknown attempts: false for a teacher. */
@@ -398,6 +407,8 @@ function exam_change($id, $change) {
 function exam_delete($id) {
     return db_tx(function ($pdo) use ($id) {
         db_run('DELETE FROM site_questions WHERE exam_id = ?', [(int) $id], $pdo);
+        db_run('DELETE FROM site_exam_access WHERE exam_id = ?', [(int) $id], $pdo);   // its sharing goes with it (share-store.php)
+        db_run('DELETE FROM site_exam_share WHERE exam_id = ?', [(int) $id], $pdo);
         return db_run('DELETE FROM site_exams WHERE id = ?', [(int) $id], $pdo)->rowCount() > 0;
     });
 }

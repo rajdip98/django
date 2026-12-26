@@ -46,6 +46,7 @@ function admin_extras_post($action, $settings) {
             if ($f['message'] === '' && ($useAi || $f['percent'] !== '' || $f['subject'] !== '' || $f['chapter'] !== '')) {
                 $f['message'] = cert_plain_message($f);       // ready at once; the AI's wording replaces it in a few seconds
             }
+            $f['owner'] = exam_viewer() ?? '';                // a teacher's own certificate: other teachers do not see it
             $code = cert_create($f);
             if ($useAi) {
                 $aiNote = cert_word_later($settings, [$code => $f]) ? ' The AI is writing its wording now: it shows in a few seconds (open the certificate again).'
