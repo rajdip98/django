@@ -1,0 +1,11 @@
+# Teacher Enterprise Module (Apache). Nginx: see INSTALLATION.md.
+Options -Indexes
+DirectoryIndex index.php
+<FilesMatch "\.(sql|md|log|ini|sh|bak|dist|example\.php)$">
+  <IfModule mod_authz_core.c>
+    Require all denied
+  </IfModule>
+</FilesMatch>
+<IfModule mod_headers.c>
+  Header always set X-Content-Type-Options "nosniff"
+</IfModule>
