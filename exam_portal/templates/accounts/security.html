@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}Security{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-8">
+    <h1 class="h3 fw-bold mb-3"><i class="bi bi-shield-lock"></i> Security</h1>
+    <div class="row g-3 mb-4">
+      <div class="col-md-6">
+        <div class="card border-0 shadow-sm h-100"><div class="card-body">
+          <h2 class="h6 fw-bold"><i class="bi bi-key"></i> Password</h2>
+          {% if has_password %}
+            <p class="small text-muted">You can sign in with your email or username and password.</p>
+            <a class="btn btn-sm btn-outline-secondary" href="{% url 'password_change' %}">Change password</a>
+          {% else %}
+            <p class="small text-muted">Your account has no password yet: you sign in with Google only.</p>
+            <a class="btn btn-sm btn-brand" href="{% url 'account_set_password' %}">Set a password</a>
+          {% endif %}
+        </div></div>
+      </div>
+      <div class="col-md-6">
+        <div class="card border-0 shadow-sm h-100"><div class="card-body">
+          <h2 class="h6 fw-bold"><i class="bi bi-google"></i> Google account</h2>
+          {% if google_accounts %}
+            <p class="small text-muted mb-2">Linked: {% for acc in google_accounts %}{{ acc.extra_data.email|default:"Google account" }}{% if not forloop.last %}, {% endif %}{% endfor %}</p>
+          {% else %}
+            <p class="small text-muted mb-2">Not linked. Link it to sign in with one click.</p>
+          {% endif %}
+          <a class="btn btn-sm btn-outline-secondary" href="{% url 'socialaccount_connections' %}">Link or remove</a>
+        </div></div>
+      </div>
+      <div class="col-md-6">
+        <div class="card border-0 shadow-sm h-100"><div class="card-body">
+          <h2 class="h6 fw-bold"><i class="bi bi-phone"></i> Two-factor authentication</h2>
+          <p class="small text-muted">{% if mfa_enabled %}<span class="text-success fw-semibold">On.</span> Sign-ins also need a code from your authenticator app.{% else %}Off. Add a code from an authenticator app to every sign-in.{% endif %}</p>
+          <a class="btn btn-sm {% if mfa_enabled %}btn-outline-secondary{% else %}btn-brand{% endif %}" href="{% url 'mfa_index' %}">{% if mfa_enabled %}Manage{% else %}Turn on{% endif %}</a>
+        </div></div>
+      </div>
+      <div class="col-md-6">
+        <div class="card border-0 shadow-sm h-100"><div class="card-body">
+          <h2 class="h6 fw-bold"><i class="bi bi-laptop"></i> Signed-in devices</h2>
+          <p class="small text-muted">See where you are signed in and sign out other devices.</p>
+          <a class="btn btn-sm btn-outline-secondary" href="{% url 'usersessions_list' %}">Manage sessions</a>
+        </div></div>
+      </div>
+    </div>
+
+    <div class="card border-0 shadow-sm">
+      <div class="card-body">
+        <h2 class="h6 fw-bold mb-3"><i class="bi bi-clock-history"></i> Login history</h2>
+        {% if events %}
+        <div class="table-responsive">
+          <table class="table table-sm align-middle mb-0">
+            <thead><tr><th>When</th><th>Result</th><th>Method</th><th>IP address</th><th>Device</th></tr></thead>
+            <tbody>
+            {% for e in events %}
+              <tr>
+                <td class="text-nowrap">{{ e.created_at|date:"d M Y, H:i" }}</td>
+                <td>{% if e.success %}<span class="badge text-bg-success">Signed in</span>{% else %}<span class="badge text-bg-danger">Failed</span>{% endif %}</td>
+                <td>{{ e.get_method_display }}</td>
+                <td>{{ e.ip_address|default:"–" }}</td>
+                <td class="small text-muted text-truncate" style="max-width: 16rem" title="{{ e.user_agent }}">{{ e.user_agent|default:"–" }}</td>
+              </tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        <p class="small text-muted mt-2 mb-0">If you see a sign-in you do not recognise, change your password and sign out other sessions.</p>
+        {% else %}
+          <p class="text-muted mb-0">No sign-ins recorded yet.</p>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

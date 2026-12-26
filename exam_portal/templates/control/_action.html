@@ -1,0 +1,21 @@
+<div class="ai-action border rounded-3 p-2 mb-2 small {% if action.status == 'pending' %}border-warning bg-warning-subtle{% endif %}">
+  <div class="d-flex flex-wrap justify-content-between gap-2">
+    <div>
+      <span class="badge {% if action.risk == 'high' %}text-bg-danger{% elif action.risk == 'medium' %}text-bg-warning{% else %}text-bg-secondary{% endif %}">{{ action.get_risk_display }}</span>
+      <strong>#{{ action.pk }}</strong> {{ action.summary }}
+    </div>
+    <span class="badge {% if action.status == 'executed' %}text-bg-success{% elif action.status == 'pending' %}text-bg-warning{% elif action.status == 'failed' %}text-bg-danger{% else %}text-bg-light border{% endif %}">{{ action.get_status_display }}</span>
+  </div>
+  {% if action.result and action.status != 'pending' %}<div class="text-muted mt-1 text-break action-result">{{ action.result|truncatechars:400 }}</div>{% endif %}
+  {% if action.status == 'pending' %}
+    <div class="d-flex gap-2 mt-2">
+      <form method="post" action="{% url 'control:decide' action.pk 'approve' %}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+        <button class="btn btn-sm btn-success"><i class="bi bi-check-lg"></i> Approve</button></form>
+      <form method="post" action="{% url 'control:decide' action.pk 'reject' %}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+        <button class="btn btn-sm btn-outline-danger"><i class="bi bi-x-lg"></i> Reject</button></form>
+    </div>
+  {% elif action.can_undo %}
+    <form method="post" action="{% url 'control:decide' action.pk 'undo' %}" class="mt-1" onsubmit="return confirm('Undo this change?')">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+      <button class="btn btn-sm btn-link px-0"><i class="bi bi-arrow-counterclockwise"></i> Undo</button></form>
+  {% endif %}
+</div>

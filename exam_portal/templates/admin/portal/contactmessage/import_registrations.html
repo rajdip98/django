@@ -1,0 +1,28 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+{% block breadcrumbs %}
+<div class="breadcrumbs"><a href="{% url 'admin:index' %}">{% translate 'Home' %}</a> › <a href="{% url 'admin:auth_user_changelist' %}?is_staff__exact=0">Students</a> › Website registrations</div>
+{% endblock %}
+{% block content %}
+<p>Students who registered on the website (<code>register.html</code>) while the exam portal was not running.
+  Importing creates an account for each new email address and emails the student a link to set a password.
+  Addresses that already have an account are skipped, so importing twice is safe. The portal also does this by itself when it starts.</p>
+{% if not email_configured %}
+  <p class="errornote">Email is not set up, so the set-password emails will not arrive. Students can still use “Forgot password” on the log in page.
+    <a href="{% url 'admin:portal_sitesettings_test_email' %}">Check email</a>.</p>
+{% endif %}
+<h2>From the website</h2>
+<p><code>{{ path }}</code>:
+  {% if pending is None %}no file yet (nobody has registered on the website, or the file is elsewhere: set <code>WEBSITE_REGISTRATIONS_FILE</code>).
+  {% else %}<strong>{{ pending }}</strong> registration(s) without an account.{% endif %}</p>
+{% if pending %}
+  <form method="post">{% csrf_token %}<input type="hidden" name="source" value="file">
+    <input type="submit" class="default" value="Create {{ pending }} account(s) and email them"></form>
+{% endif %}
+<h2 style="margin-top:2em">Or upload the file</h2>
+<p class="help">Download <code>registrations.csv</code> from cPanel → File Manager → <code>contact-messages</code>, then upload it here.</p>
+<form method="post" enctype="multipart/form-data">{% csrf_token %}<input type="hidden" name="source" value="upload">
+  <input type="file" name="file" accept=".csv,text/csv" required>
+  <input type="submit" value="Import">
+</form>
+{% endblock %}

@@ -1,0 +1,32 @@
+{% extends "admin/change_form.html" %}
+{% block after_field_sets %}
+{{ block.super }}
+{% if can_review %}
+  <fieldset class="module aligned">
+    <h2>Check this payment</h2>
+    <div class="form-row"><p>Find the UPI transaction ID <strong>{{ original.reference }}</strong> and the amount
+      <strong>₹{{ original.amount }}</strong> in your bank or UPI app before approving. Approving adds the money to
+      the student's wallet at once.</p></div>
+  </fieldset>
+{% endif %}
+{% endblock %}
+{% block submit_buttons_bottom %}
+{% if can_review %}
+  </form>
+  <form method="post" action="{% url 'admin:payments_topuprequest_review' original.pk 'approve' %}">
+    {% csrf_token %}
+    <fieldset class="module aligned">
+      <div class="form-row"><div class="flex-container">{{ review_form.amount.label_tag }} {{ review_form.amount }}</div>
+        <div class="help">{{ review_form.amount.help_text }}</div></div>
+      <div class="form-row"><div class="flex-container">{{ review_form.note.label_tag }} {{ review_form.note }}</div></div>
+    </fieldset>
+    <div class="submit-row">
+      <input type="submit" class="default" value="Approve and add money">
+      <input type="submit" formaction="{% url 'admin:payments_topuprequest_review' original.pk 'reject' %}" value="Reject" style="background:#b91c1c;color:#fff">
+    </div>
+  </form>
+  <form>
+{% else %}
+  {{ block.super }}
+{% endif %}
+{% endblock %}

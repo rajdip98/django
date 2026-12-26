@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}Welcome{% endblock %}
+{% block main_class %}{% endblock %}
+{% block content %}
+<section class="hero text-white">
+  <div class="container py-5">
+    <div class="row align-items-center g-5">
+      <div class="col-lg-6">
+        <span class="badge text-bg-success mb-3">For learners of every age</span>
+        <h1 class="display-5 fw-bold">Online Examination Portal</h1>
+        <p class="lead opacity-75">Register once, take timed MCQ exams in any subject, and see your score, answer review and rank the moment you submit.</p>
+        <div class="d-flex gap-2 mt-4">
+          <a href="{% url 'register' %}" class="btn btn-light btn-lg">Create free account</a>
+          <a href="{% url 'login' %}" class="btn btn-outline-light btn-lg">Log in</a>
+        </div>
+        <p class="mt-4 small opacity-75">{{ stats.exams }} active exam{{ stats.exams|pluralize }} across {{ stats.subjects }} subject{{ stats.subjects|pluralize }}</p>
+      </div>
+      <div class="col-lg-6">
+        <div class="row g-3">
+          <div class="col-6"><div class="feature-card fc-blue"><i class="bi bi-person-plus"></i><h5>Student Registration</h5><p>Create your account in a minute</p></div></div>
+          <div class="col-6"><div class="feature-card fc-green"><i class="bi bi-box-arrow-in-right"></i><h5>Student Login</h5><p>Password or Google, with two-factor</p></div></div>
+          <div class="col-6"><div class="feature-card fc-purple"><i class="bi bi-patch-question"></i><h5>Online Exam</h5><p>Timed MCQ tests</p></div></div>
+          <div class="col-6"><div class="feature-card fc-orange"><i class="bi bi-bar-chart-line"></i><h5>Result Analysis</h5><p>Marks, review &amp; rank</p></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+{% if notices %}
+<section class="container pt-4">
+  {% for notice in notices %}
+    <div class="alert alert-primary notice mb-2"><div class="fw-bold"><i class="bi bi-megaphone"></i> {{ notice.title }}</div><div class="small">{{ notice.body|linebreaksbr }}</div></div>
+  {% endfor %}
+</section>
+{% endif %}
+
+<section class="container pt-5">
+  <h2 class="h4 fw-bold text-center mb-1">One platform for every kind of exam</h2>
+  <p class="text-muted text-center mb-4">School and college students, exam aspirants, professionals and lifelong learners{% if boards %}
+    · Board exams for {% for b in boards %}<strong>{{ b.name }}</strong>{% if not forloop.last %} and {% endif %}{% endfor %}{% endif %}
+    · Exams in English, বাংলা and more</p>
+  <div class="row g-3 justify-content-center">
+    {% for c in categories %}
+      <div class="col-6 col-md-4 col-lg">
+        <div class="category-card h-100">
+          <i class="bi {{ c.icon }}"></i>
+          <h3 class="h6 fw-bold mt-2 mb-1">{{ c.name }}</h3>
+          <p class="small text-muted mb-2">{{ c.description }}</p>
+          <span class="badge bg-brand-soft text-brand">{{ c.open_exams }} open exam{{ c.open_exams|pluralize }}</span>
+        </div>
+      </div>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="container py-5">
+  <h2 class="h4 fw-bold text-center mb-4">How it works</h2>
+  <div class="row g-4 text-center">
+    <div class="col-md-3"><div class="step-num">1</div><h6 class="mt-2">Register</h6><p class="text-muted small">Sign up with your name and email.</p></div>
+    <div class="col-md-3"><div class="step-num">2</div><h6 class="mt-2">Pick an exam</h6><p class="text-muted small">Filter by category or subject.</p></div>
+    <div class="col-md-3"><div class="step-num">3</div><h6 class="mt-2">Beat the timer</h6><p class="text-muted small">Answers auto-submit when time runs out.</p></div>
+    <div class="col-md-3"><div class="step-num">4</div><h6 class="mt-2">Get results</h6><p class="text-muted small">Score, review, leaderboard and certificate.</p></div>
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,7 @@
+# Safety net for Apache / LiteSpeed shared hosting (cPanel, Hostinger, etc.).
+# If this folder ends up inside public_html, the web server must never hand
+# out the settings file (.env), the database or the source code. Normal pages
+# still work: they are sent to the Django app, not served as files.
+<FilesMatch "(^\.env.*|\.sqlite3.*|\.py|\.pyc|\.sh|\.bat|\.log|\.md|\.txt|\.yml|\.yaml|\.toml|\.cfg|\.ini|\.example)$">
+  Require all denied
+</FilesMatch>

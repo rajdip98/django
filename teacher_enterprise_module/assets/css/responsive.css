@@ -1,0 +1,29 @@
+/* Phones and tablets. */
+@media (max-width: 1024px) {
+  .tm-grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 860px) {
+  .tm-sidebar { position: fixed; left: 0; top: 0; bottom: 0; transform: translateX(-100%); transition: transform .2s ease; z-index: 30; box-shadow: 0 0 40px rgba(0, 0, 0, .25); }
+  .tm-sidebar.is-open { transform: translateX(0); }
+  .tm-menu-btn { display: inline-block; }
+  .tm-topbar { padding: 12px 14px; }
+  .tm-topbar h1 { font-size: 1.05rem; }
+  .tm-main { padding: 16px 14px 32px; }
+  .tm-grid-2, .tm-grid-3 { grid-template-columns: 1fr; }
+  .tm-user { display: none; }
+  .tm-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tm-stat-value { font-size: 1.2rem; }
+  .tm-filters input[type=search] { max-width: none; flex: 1 1 100%; }
+}
+@media (max-width: 420px) {
+  .tm-stats { grid-template-columns: 1fr; }
+  .tm-login-card { padding: 20px; }
+  .tm-table th, .tm-table td { padding: 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tm-sidebar { transition: none; }
+}
+@media print {
+  .tm-sidebar, .tm-topbar, .tm-filters, .tm-pager, .tm-actions, .tm-footer { display: none !important; }
+  .tm-main { padding: 0; }
+}
