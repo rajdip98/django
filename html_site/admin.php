@@ -28,6 +28,7 @@ require __DIR__ . '/admin-super.php';
 require_once __DIR__ . '/admin-vault.php';   // Exam Vault: who may open which exam, and each person's vault password
 require_once __DIR__ . '/admin-share.php';   // sharing exams between teachers: ask, approve, share code, the admin's lock
 require_once __DIR__ . '/admin-earn.php';    // teachers' earnings from exam fees, their wallets and payouts
+require_once __DIR__ . '/admin-tm.php';      // Teacher Enterprise (teacher_enterprise_module/): menu, Set up page
 require __DIR__ . '/db-export.php';
 
 $GLOBALS['SITE_REV_WATCH'] = true;   // a change to exams, the shop, slides, notices… reaches open pages and the app (contact-storage.php)
@@ -168,7 +169,7 @@ function admin_staff_sign_in($email, $password) {
     }
 }
 
-$view = in_array($_REQUEST['view'] ?? '', array_merge(ADMIN_VIEWS, ADMIN_PORTAL_VIEWS, ADMIN_PAY_VIEWS, ADMIN_AUTO_VIEWS, ADMIN_SECURITY_VIEWS, ADMIN_SLIDES_VIEWS, ADMIN_CHAT_VIEWS, ADMIN_VAULT_VIEWS, ADMIN_SHARE_VIEWS, ADMIN_EARN_VIEWS), true) ? $_REQUEST['view'] : 'overview';
+$view = in_array($_REQUEST['view'] ?? '', array_merge(ADMIN_VIEWS, ADMIN_PORTAL_VIEWS, ADMIN_PAY_VIEWS, ADMIN_AUTO_VIEWS, ADMIN_SECURITY_VIEWS, ADMIN_SLIDES_VIEWS, ADMIN_CHAT_VIEWS, ADMIN_VAULT_VIEWS, ADMIN_SHARE_VIEWS, ADMIN_EARN_VIEWS, ADMIN_TM_VIEWS), true) ? $_REQUEST['view'] : 'overview';
 $resetError = '';
 $q = form_one_line($_REQUEST['q'] ?? '', 100);
 $status = in_array($_REQUEST['status'] ?? '', ['waiting', 'answered'], true) ? $_REQUEST['status'] : '';
@@ -386,6 +387,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         admin_vault_post($action, $settings);     // Exam Vault: the vault password, handing an exam to a teacher
         admin_share_post($action, $settings);     // sharing exams between teachers
         admin_earn_post($action, $settings);      // teachers' earnings and payouts
+        admin_tm_post($action, $settings);        // Teacher Enterprise: create its tables, its payment keys
         admin_super_post($action, $settings);     // the admin password: only the super admin changes it
         admin_security_post($action, $settings);  // Settings → Security (the main admin only)
         admin_pay_post($action, $settings);     // the wallet and online payment add-ons
@@ -555,7 +557,7 @@ function admin_registration_rows($rows, $csrf, $back, $actions = true) {
         echo '</tr>';
     }
 }
-$titles = admin_vault_titles() + admin_share_titles() + admin_earn_titles() + admin_exam_titles() + admin_extra_titles() + admin_shop_titles() + admin_school_titles() + admin_portal_titles() + admin_pay_titles() + admin_auto_titles() + admin_security_titles() + admin_slides_titles() + admin_chat_titles() + [
+$titles = admin_vault_titles() + admin_share_titles() + admin_earn_titles() + admin_tm_titles() + admin_exam_titles() + admin_extra_titles() + admin_shop_titles() + admin_school_titles() + admin_portal_titles() + admin_pay_titles() + admin_auto_titles() + admin_security_titles() + admin_slides_titles() + admin_chat_titles() + [
     'overview' => [$staff ? 'Teacher’s panel' : 'Dashboard', $staff ? 'Everything you may use, in the menu on the left.' : 'Exams, results, students and everything sent through the website’s forms.'],
     'messages' => ['Contact messages', 'Sent with the form on the contact page. The AI can tell you what each person needs and write the reply; you check it and send it.'],
     'registrations' => ['Registrations', 'Everyone who registered on the website. “Account: Yes” means they can log in and take exams.'],
@@ -780,6 +782,8 @@ $titles = admin_vault_titles() + admin_share_titles() + admin_earn_titles() + ad
 <?php admin_share_render($csrf, $settings); ?>
 <?php elseif (in_array($view, ADMIN_EARN_VIEWS, true)): ?>
 <?php admin_earn_render($view, $csrf, $settings); ?>
+<?php elseif (in_array($view, ADMIN_TM_VIEWS, true)): ?>
+<?php admin_tm_render($csrf, $settings); ?>
 <?php elseif (in_array($view, ADMIN_SLIDES_VIEWS, true)): ?>
 <?php admin_slides_render($view, $csrf, $settings); ?>
 

@@ -20,6 +20,11 @@ const TM_VERSION = '1.0.0';
 /* ----------------------------------------------------------------------
  * Errors. Handlers turn them into the right HTTP status.
  * -------------------------------------------------------------------- */
+/* The module cannot work yet: no database settings, or the tables are not made (not a user error). */
+class TmNotReady extends RuntimeException
+{
+}
+
 class TmError extends RuntimeException
 {
     public $status = 400;
@@ -110,13 +115,16 @@ function tm_db(?PDO $replace = null): PDO
     }
     if ($pdo === null) {
         $c = require tm_config_file('database');
+        if (is_array($c) && !empty($c['error'])) {
+            throw new TmNotReady((string) $c['error']);   // e.g. the website uses no MySQL database yet
+        }
         if (!is_array($c) || empty($c['name']) || empty($c['user'])) {
-            throw new RuntimeException('Database not configured: copy config/database.example.php to config/database.php or set TM_DB_* variables.');
+            throw new TmNotReady('Database not configured: copy config/database.example.php to config/database.php or set TM_DB_* variables.');
         }
         $charset = 'utf8mb4';
         $dsn = !empty($c['socket'])
             ? sprintf('mysql:unix_socket=%s;dbname=%s;charset=%s', $c['socket'], $c['name'], $charset)
-            : sprintf('mysql:host=%s;port=%d;dbname=%s;charset=%s', $c['host'] ?? '127.0.0.1', (int) ($c['port'] ?? 3306), $c['name'], $charset);
+            : sprintf('mysql:host=%s;port=%d;dbname=%s;charset=%s', $c['host'] ?? '127.0.0.1', (int) ($c['port'] ?? 0) ?: 3306, $c['name'], $charset);
         $pdo = new PDO($dsn, (string) $c['user'], (string) ($c['password'] ?? ''), [
             PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
@@ -622,8 +630,10 @@ function tm_page_guard(string $role): array
     tm_session_start();
     try {
         $user = tm_user();
-    } catch (Throwable $e) {
+    } catch (TmError $e) {
         $user = null;
+    } catch (Throwable $e) {
+        tm_setup_problem_page($e);   // no database, or its tables are not made yet
     }
     if (!$user) {
         tm_redirect(tm_url('index.php', ['next' => (string) ($_SERVER['REQUEST_URI'] ?? '')]));
@@ -642,6 +652,9 @@ function tm_page_guard(string $role): array
         exit;
     }
     set_exception_handler(function (Throwable $e) use ($user, $role) {
+        if (($e instanceof TmNotReady || ($e instanceof PDOException && (string) $e->getCode() === '42S02')) && !headers_sent()) {
+            tm_setup_problem_page($e);   // an admin signed in before the tables were made
+        }
         $status = $e instanceof TmError ? $e->status : 500;
         if (!($e instanceof TmError)) {
             error_log('[teacher_enterprise_module] ' . get_class($e) . ': ' . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine());
@@ -653,6 +666,29 @@ function tm_page_guard(string $role): array
         echo '<div class="tm-empty"><h2>' . ($status === 404 ? 'Not found' : 'Sorry') . '</h2><p>' . tm_h($msg) . '</p></div>';
     });
     return $user;
+}
+
+/* The database cannot be reached or the module's tables are missing: say so plainly (the
+ * details go to the error log only) and point to the set-up page when the portal has one. */
+function tm_setup_problem_page(Throwable $e): void
+{
+    error_log('[teacher_enterprise_module] not ready: ' . get_class($e) . ': ' . $e->getMessage());
+    if (!headers_sent()) {
+        http_response_code(503);
+        header('Content-Type: text/html; charset=utf-8');
+        header('Retry-After: 300');
+    }
+    $setup = tm_portal_url('setup');
+    $back = tm_portal_url('admin');
+    echo '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
+        . '<title>Not set up yet · Teacher Enterprise</title><link rel="stylesheet" href="' . tm_h(tm_url('assets/css/dashboard.css')) . '"></head>'
+        . '<body class="tm-login-page"><main class="tm-login"><div class="tm-login-card"><h1>Teacher Enterprise is not set up yet</h1>'
+        . '<p>Its database tables are missing or the database cannot be reached.</p>'
+        . ($setup !== '' ? '<p>The admin sets it up in the website admin: <strong>Teacher Enterprise → Set up &amp; payment keys → Create the tables</strong>.</p>'
+            . '<p><a class="tm-btn tm-btn-block" href="' . tm_h($setup) . '">Open the set-up page</a></p>' : '<p>Please tell the site\'s admin.</p>')
+        . ($back !== '' && $back !== $setup ? '<p><a href="' . tm_h($back) . '">← Back</a></p>' : '')
+        . '</div></main></body></html>';
+    exit;
 }
 
 function tm_nav(string $role): array
@@ -716,6 +752,11 @@ function tm_page_start(array $user, string $role, string $title, string $active)
     echo '<a class="tm-skip" href="#tm-main">Skip to content</a><div class="tm-shell">';
     echo '<aside class="tm-sidebar" id="tm-sidebar"><div class="tm-brand"><span class="tm-logo" aria-hidden="true">TE</span><span>'
         . ['admin' => 'Admin console', 'teacher' => 'Teacher space', 'student' => 'Exams'][$role] . '</span></div><nav aria-label="Main"><ul>';
+    // Inside a website: the way back to its own admin panel (admins, teachers) or its pages (students).
+    $portalBack = tm_portal_url($role === 'student' ? 'home' : 'admin');
+    if ($portalBack !== '') {
+        echo '<li><a class="tm-portal-back" href="' . tm_h($portalBack) . '">← ' . ($role === 'student' ? 'Back to the website' : 'Website admin panel') . '</a></li>';
+    }
     foreach (tm_nav($role) as $item) {
         list($label, $path, $key) = $item;
         $current = $key === $active ? ' aria-current="page" class="is-active"' : '';

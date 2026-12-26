@@ -85,6 +85,17 @@ return [
         // '/login.php' or an https:// address). Empty: no link.
         'portal_login_url' => $env('TM_PORTAL_LOGIN_URL'),
         'portal_logout_url' => $env('TM_PORTAL_LOGOUT_URL'),
+        // Optional links in the dashboards: back to the portal's admin panel
+        // (admins and teachers), back to the portal's home (students), and the
+        // page where the admin makes the module's tables (shown when they are missing).
+        'portal_admin_url' => $env('TM_PORTAL_ADMIN_URL'),
+        'portal_home_url' => $env('TM_PORTAL_HOME_URL'),
+        'portal_setup_url' => $env('TM_PORTAL_SETUP_URL'),
+        // 'callback': a function (in callback_file) that opens the portal's own
+        // session when the portal does not use one plain PHP session, e.g. one
+        // session for admins and another for students. Empty: the module starts
+        // the session named session.session_name itself.
+        'session_opener' => $env('TM_AUTH_SESSION_OPENER'),
 
         // New teachers seen through the session/callback adapter get a
         // profile automatically ('pending' until the admin approves).

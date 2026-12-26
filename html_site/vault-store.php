@@ -246,12 +246,13 @@ function vault_code_reset(&$settings, $staff, $given, $new, $again) {
 
 /* The parts of the admin the vault keeps locked: exams, questions and their downloads, results, reports. */
 function vault_locks_view($view) {
-    return in_array(admin_view_section($view), ['exams', 'results'], true) || in_array($view, ['reports', 'earnings', 'payouts'], true);
+    return in_array(admin_view_section($view), ['exams', 'results'], true) || in_array($view, ['reports', 'earnings', 'payouts'], true)
+        || $view === 'tmsetup';                    // Teacher Enterprise: its payment keys (its own pages: teacher-module-bridge.php)
 }
 
 /* Exams, results, sharing and money (earnings, payouts and where payouts go) open only with the vault password. */
 function vault_locks_action($action) {
-    return $action === 'exam_owner' || strpos($action, 'share_') === 0 || strpos($action, 'earn_') === 0 || strpos($action, 'payout_') === 0
+    return in_array($action, ['exam_owner', 'tm_settings', 'tm_install'], true) || strpos($action, 'share_') === 0 || strpos($action, 'earn_') === 0 || strpos($action, 'payout_') === 0
         || in_array(admin_action_section($action, $_POST), ['exams', 'results'], true);
 }
 

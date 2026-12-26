@@ -158,6 +158,8 @@ class CpanelPackageTests(TestCase):
         self.assertIn("exam_portal_app/passenger_wsgi.py", files)
         self.assertIn("exam_portal_app/manage.py", files)
         self.assertFalse([n for n in files if "__pycache__" in n or n.endswith(("db.sqlite3", "stderr.log"))])
+        self.check_teacher_module(files, "public_html/")
+        self.assertIn("TEACHER ENTERPRISE", files["CPANEL-SETUP.txt"])
         env = files["exam_portal_app/.env"]
         self.assertIn("ALLOWED_HOSTS=exam.studentcartonline.in,studentcartonline.in,www.studentcartonline.in", env)
         self.assertIn("SITE_URL=https://exam.studentcartonline.in", env)
@@ -183,13 +185,27 @@ class CpanelPackageTests(TestCase):
         self.assertNotIn(db_password, setup)
         self.assertNotIn("Adm'in-pw-1", setup)
 
+    def check_teacher_module(self, files, top):
+        """The Teacher Enterprise Module rides along inside the website, with its website settings and no keys."""
+        m = top + "teacher_enterprise_module/"
+        for name in ("index.php", "admin/index.php", "teacher/index.php", "student/index.php", "api/admin-api.php",
+                     "includes/installer.php", "database/teacher_module_schema.sql", "config/website-config.php", ".htaccess"):
+            self.assertIn(m + name, files)
+        self.assertIn(top + "teacher-module-bridge.php", files)
+        self.assertIn(top + "admin-tm.php", files)
+        self.assertIn("website-config.php", files[m + "config/config.php"])
+        self.assertIn("website-database.php", files[m + "config/database.php"])
+        self.assertFalse([n for n in files if n.startswith((m + "tests/", m + "database/demo_data.sql"))], "no tests or demo accounts")
+        self.assertNotRegex(files[m + "config/config.php"] + files[m + "config/database.php"], r"app_key'\s*=>\s*'[0-9a-f]{20}")
+
     def test_website_zip_for_public_html(self):
         files = self.build(website=True)
         for name in ("index.html", "contact.html", "admin.html", "admin.php", "admin-tools.php", "contact.php",
                      "register.php", ".htaccess", "assets/site.js", "assets/style.css", "contact-settings.php"):
             self.assertIn(name, files)
         self.assertFalse([n for n in files if n.startswith(("public_html/", "exam_portal")) or "/" in n.strip("/")
-                          and not n.startswith("assets/")], "everything at the top of the zip, website only")
+                          and not n.startswith(("assets/", "teacher_enterprise_module/"))], "everything at the top of the zip, website only")
+        self.check_teacher_module(files, "")
         self.assertNotIn("UPLOAD-INSTRUCTIONS.txt", files)
         self.assertNotIn("CPANEL-SETUP.txt", files)
         self.assertFalse([n for n, text in files.items() if n.endswith(".html") and "{%" in text])

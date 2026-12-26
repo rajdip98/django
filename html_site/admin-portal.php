@@ -16,6 +16,7 @@ if (basename($_SERVER['SCRIPT_FILENAME'] ?? '') === basename(__FILE__)) {
 }
 
 require_once __DIR__ . '/portal-store.php';
+require_once __DIR__ . '/admin-tm.php';        // Teacher Enterprise: its menu groups and Set up page
 
 const ADMIN_PORTAL_VIEWS = ['qbank', 'qlevels', 'qgroups', 'instructions', 'import_q', 'students', 'parents', 'academic', 'idcards',
                             'library', 'import', 'admins', 'passwords', 'permissions', 'addons', 'update', 'me'];
@@ -77,7 +78,7 @@ function admin_portal_titles() {
  */
 function admin_menu() {
     $i = function ($label, $params, $section, $adminOnly = false) { return [$label, '', $params, $section, [], $adminOnly]; };
-    return [
+    return admin_menu_insert([
         ['Dashboard', '🏠', ['view' => ''], '', [], false],
         ['Online Exam', '📝', null, null, [
             $i('Question Level', ['view' => 'qlevels'], 'exams'),
@@ -161,7 +162,18 @@ function admin_menu() {
             $i('Security (two-step sign-in)', ['view' => 'security'], 'main'),
         ], false],
         ['My Password', '🔑', ['view' => 'me'], '', [], false],
-    ];
+    ], 'Exam Vault', admin_tm_menu());   // Teacher Enterprise (admin-tm.php): its admin console, and teachers' own space, after Exam Vault
+}
+
+/* The menu with $more put in after the item labelled $after. */
+function admin_menu_insert($menu, $after, $more) {
+    foreach ($menu as $n => $item) {
+        if ($item[0] === $after) {
+            array_splice($menu, $n + 1, 0, $more);
+            return $menu;
+        }
+    }
+    return array_merge($menu, $more);
 }
 
 /* The menu this person sees: items they may use; a group with one item left shows as that item. */
@@ -186,6 +198,9 @@ function admin_menu_visible() {
 }
 
 function admin_menu_url($params) {
+    if (isset($params['href'])) {
+        return $params['href'];                  // a page outside admin.php (Teacher Enterprise)
+    }
     $anchor = $params['#'] ?? '';
     unset($params['#'], $params['also']);
     if (($params['view'] ?? null) === '') {
@@ -196,7 +211,7 @@ function admin_menu_url($params) {
 
 /* Whether a menu link is the page open now (links to a part of a page never are). */
 function admin_menu_current($params, $view) {
-    if ($params === null || isset($params['#']) || isset($params['download'])) {
+    if ($params === null || isset($params['#']) || isset($params['download']) || isset($params['href'])) {
         return false;
     }
     $v = $params['view'] === '' ? 'overview' : $params['view'];

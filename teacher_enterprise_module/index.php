@@ -60,7 +60,12 @@ if (tm_method() === 'POST') {
 
 try {
     $user = tm_user();
+} catch (TmError $e) {
+    $user = null;
 } catch (Throwable $e) {
+    if ($adapter !== 'standalone') {
+        tm_setup_problem_page($e);   // signed in on the portal, but the database or tables are not ready
+    }
     $user = null;
 }
 if ($user && tm_method() === 'GET') {

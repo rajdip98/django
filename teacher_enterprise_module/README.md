@@ -10,6 +10,10 @@ A separate, self-contained module for an AI examination portal that adds:
 
 Currency is INR, amounts are stored in paise (whole numbers), and the pages show Indian Standard Time.
 
+## In the Student Cart Online website
+
+The website's cPanel zip includes this module, already joined to the website: the same sign-in, the same MySQL database, and its pages in the website admin menu (*Teacher Enterprise*). See [docs/INTEGRATION.md](docs/INTEGRATION.md), section 8.
+
 ## Built as an add-on
 
 Everything lives in this one folder. It **does not change, rename or delete any file, table or setting of the existing website**. Its database tables all start with `tm_` and are new; it never writes to the portal's own tables. It can share the portal's database or use its own.

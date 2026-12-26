@@ -7,6 +7,10 @@ The zip is extracted in the cPanel home folder and holds these folders:
 
 * public_html/: the website (html_site) for the domain, with a working contact
   form (contact.php saves each message and emails it) and contact-settings.php.
+  public_html/teacher_enterprise_module/: the Teacher Enterprise Module (teachers'
+  question vaults, paid exams, wallets, withdrawals), signed in through the
+  website admin; its config/config.php and config/database.php only load the
+  website settings (config/website-*.php): no keys in the zip.
 * exam_portal_app/: the exam portal for cPanel "Setup Python App", served at
   the portal address (exam.DOMAIN unless --portal-domain says otherwise), with
   - .env: DEBUG off, a new random DJANGO_SECRET_KEY, ALLOWED_HOSTS and SITE_URL,
@@ -50,6 +54,21 @@ SKIP_NAMES = {"db.sqlite3", ".env", ".setup.lock", "stderr.log"}
 SKIP_REQUIREMENTS = ("gunicorn",)
 SITE = "public_html"
 SITE_SKIP = {"UPLOAD-INSTRUCTIONS.txt", "contact-settings.php"}
+MODULE = "teacher_enterprise_module"
+# Not on a live website: the module's tests (they need a test database), its demo accounts and any local settings.
+MODULE_SKIP_PREFIXES = (f"{MODULE}/tests/", f"{MODULE}/database/demo_data.sql", f"{MODULE}/config/config.php", f"{MODULE}/config/database.php")
+MODULE_STUBS = {
+    "config/config.php": "<?php\n// Teacher Enterprise Module inside the website: the settings are in website-config.php (no keys here).\n"
+                         "return require __DIR__ . '/website-config.php';\n",
+    "config/database.php": "<?php\n// Teacher Enterprise Module inside the website: the website's own MySQL database (website-database.php).\n"
+                           "return require __DIR__ . '/website-database.php';\n",
+}
+
+
+def _module_files():
+    """The module's files for the website (paths from the project root)."""
+    names = subprocess.run(["git", "ls-files", MODULE], cwd=ROOT, check=True, capture_output=True, text=True).stdout.split()
+    return [n for n in names if (ROOT / n).is_file() and not n.startswith(MODULE_SKIP_PREFIXES)]
 
 SETUP_TEXT = """\
 STUDENT CART ONLINE ON cPANEL – SETUP
@@ -124,6 +143,14 @@ A. WEBSITE AND CONTACT FORM (2 minutes)
       Optional: Payment → "Let the AI approve a payment by itself when every
       check passes" (two AI looks and many rules; a price limit; you can
       "Lock again"). Keep the limit low: a screenshot is not proof of payment.
+   7. TEACHER ENTERPRISE (teachers' private question vaults, exams students
+      pay for, each teacher's share in a wallet, withdrawals): it needs the
+      MySQL database of step 3. Website admin → menu "Teacher Enterprise" →
+      "Set up & payment keys" → "Create the tables". All its pages are in the
+      same menu; teachers find it in their own menu after you approve them
+      once (Teacher Enterprise → Teachers). Its secret key is made in the
+      private folder (contact-messages/teacher-module-key.php): keep it in
+      your backups.
 
 B. SEPARATE EXAM PORTAL – OPTIONAL (about 10 minutes)
    1. Create the address {portal}:
@@ -304,6 +331,10 @@ def build(domain, out, admin_user, admin_password, portal_domain=None, contact_e
                 continue
             add_file(name, f"{APP}/{rel.as_posix()}")
 
+        for name in _module_files():
+            add_file(name, f"{SITE}/{name}")
+        for rel, text in MODULE_STUBS.items():
+            add_text(f"{SITE}/{MODULE}/{rel}", text)
         add_text(f"{SITE}/contact-settings.php", contact_settings, 0o600)
         add_text(f"{APP}/requirements.txt", requirements)
         add_text(f"{APP}/.env", "\n".join(env_lines) + "\n", 0o600)
@@ -370,6 +401,15 @@ def build_website(domain, out, admin_password, contact_email="", site_db=None):
                 info = zipfile.ZipInfo.from_file(ROOT / name, rel.as_posix())
                 info.compress_type = zipfile.ZIP_DEFLATED
                 z.writestr(info, _site_file(name))
+        for name in _module_files():
+            info = zipfile.ZipInfo.from_file(ROOT / name, name)
+            info.compress_type = zipfile.ZIP_DEFLATED
+            z.writestr(info, (ROOT / name).read_bytes())
+        for rel, text in MODULE_STUBS.items():
+            info = zipfile.ZipInfo(f"{MODULE}/{rel}")
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.external_attr = (0o100000 | 0o644) << 16
+            z.writestr(info, text)
         info = zipfile.ZipInfo("contact-settings.php")
         info.compress_type = zipfile.ZIP_DEFLATED
         info.external_attr = (0o100000 | 0o600) << 16

@@ -292,7 +292,7 @@ class HtmlSiteTests(TestCase):
                      "phonepe-store.php", "refund-store.php", "phonepe-token.json", "paycheck-state.json", "paycheck.lock",
                      "security-store.php", "admin-security.php", "security.key", "security.lock", "security-limits.json",
                      "slides-store.php", "admin-slides.php", "admin-super.php", "chat-store.php", "admin-chat.php", "chat-day.json",
-                     "vault-store.php", "admin-vault.php", "share-store.php", "admin-share.php", "earn-store.php", "admin-earn.php",
+                     "vault-store.php", "admin-vault.php", "share-store.php", "admin-share.php", "earn-store.php", "admin-earn.php", "admin-tm.php", "teacher-module-bridge.php",
                      "student2_exam_portal-2026-12-05-101500.sql"):
             self.assertRegex(name, denied)
         for name in ("payment-webhook.php", "cron.php", "order.php", "student.php", "chat.php"):    # Razorpay, the hosting's cron and the chat call these
@@ -2750,7 +2750,7 @@ class ProjectHtaccessTests(TestCase):
                                                     "security-store.php", "admin-security.php",
                                                     "slides-store.php", "admin-slides.php", "admin-super.php",
                                                     "chat-store.php", "admin-chat.php", "vault-store.php", "admin-vault.php",
-                                                    "share-store.php", "admin-share.php", "earn-store.php", "admin-earn.php"}]
+                                                    "share-store.php", "admin-share.php", "earn-store.php", "admin-earn.php", "admin-tm.php", "teacher-module-bridge.php"}]
         self.assertIn("index.html", public)
         for name in ("payment-webhook.php", "cron.php"):
             self.assertIn(name, public)
@@ -2759,7 +2759,7 @@ class ProjectHtaccessTests(TestCase):
                      "phonepe-store.php", "refund-store.php",
                      "security-store.php", "admin-security.php", "security.key", "security.lock",
                      "slides-store.php", "admin-slides.php", "admin-super.php", "chat-store.php", "admin-chat.php",
-                     "vault-store.php", "admin-vault.php", "share-store.php", "admin-share.php", "earn-store.php", "admin-earn.php"):
+                     "vault-store.php", "admin-vault.php", "share-store.php", "admin-share.php", "earn-store.php", "admin-earn.php", "admin-tm.php", "teacher-module-bridge.php"):
             self.assertRegex(name, denied)
         self.assertIn("chat.php", public)
         for path in public:
@@ -2767,6 +2767,7 @@ class ProjectHtaccessTests(TestCase):
 
     def test_code_and_settings_stay_private(self):
         self.assertIn("RewriteRule ^(exam_portal|deploy|app|api)(/|$) - [F,L]", self.text)
+        self.assertIn("RewriteRule ^teacher_enterprise_module(/|$) - [F,L]", self.text)   # only from the cPanel zip
         for name in (".env", "db.sqlite3", "settings.py", "DEPLOY.md", "requirements.txt", "render.yaml"):
             self.assertRegex(name, re.search(r'<FilesMatch "(.+)">', self.text).group(1))
         self.assertNotRegex("robots.txt", re.search(r'<FilesMatch "(.+)">', self.text).group(1))
@@ -3241,7 +3242,7 @@ class TeacherShareEarnTests(TestCase):
 
     def test_wiring(self):
         admin = (HTML_SITE / "admin.php").read_text(encoding="utf-8")
-        for name in ("admin-share.php", "admin-earn.php"):
+        for name in ("admin-share.php", "admin-earn.php", "admin-tm.php"):
             self.assertIn(f"require_once __DIR__ . '/{name}';", admin)
         school = (HTML_SITE / "admin-school.php").read_text(encoding="utf-8")
         self.assertIn("'shared' => 'exams', 'earnings' => '', 'payouts' => 'owner'", school)
@@ -3255,3 +3256,81 @@ class TeacherShareEarnTests(TestCase):
         self.assertIn("'earnings' => ['Teacher earnings'", store)
         earn = (HTML_SITE / "earn-store.php").read_text(encoding="utf-8")
         self.assertIn("const EARN_PERCENT_DEFAULT = 30;", earn)
+
+
+class TeacherEnterpriseAdminTests(TestCase):
+    """One admin panel: the Teacher Enterprise Module's pages in the website admin menu, its Set up page, and who may use them."""
+
+    def php(self, script):
+        check = subprocess.run(["php", "-r", "exit(class_exists('PDO') && in_array('sqlite', PDO::getAvailableDrivers()) ? 0 : 1);"])
+        if check.returncode:
+            self.skipTest("PHP has no pdo_sqlite")
+        result = subprocess.run(["php", "-d", "error_reporting=-1", "-d", "display_errors=stderr", "-d", "sendmail_path=/bin/true", "-r", script],
+                                capture_output=True, text=True, cwd=HTML_SITE)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr.strip(), "")
+        return json.loads(result.stdout)
+
+    def test_menu_and_rights(self):
+        data = self.php(r"""
+        $_SERVER['HTTP_HOST'] = 'example.test';
+        require 'site-layout.php';
+        require_once 'admin-school.php';
+        require_once 'admin-portal.php';
+        require_once 'vault-store.php';
+        $groups = admin_tm_menu();
+        $links = [];
+        foreach ($groups as $g) {
+            foreach ($g[4] as $kid) {
+                $links[] = [$kid[3], admin_menu_url($kid[2]), admin_menu_current($kid[2], 'overview')];
+            }
+        }
+        $teacher = ['email' => 't1@example.test', 'role' => 'teacher', 'permissions' => ['exams'], 'active' => true];
+        $office = ['email' => 'o@example.test', 'role' => 'office', 'permissions' => ['messages'], 'active' => true];
+        $sysadmin = ['email' => 'sa@example.test', 'role' => 'admin', 'permissions' => [], 'active' => true];
+        $can = function ($staff) {   // as if the module's folder were in public_html (it is in the cPanel zip)
+            return [admin_tm_can('tmadmin', $staff, true), admin_tm_can('tmteacher', $staff, true)];
+        };
+        $menu = array_column(admin_menu_insert([['A'], ['Exam Vault'], ['B']], 'Exam Vault', [['TE1'], ['TE2']]), 0);
+        echo json_encode([
+            'labels' => array_map(function ($g) { return [$g[0], $g[4][0][3], count($g[4])]; }, $groups),
+            'links' => $links,
+            'menu' => $menu,
+            'owner' => $can(null), 'teacher' => $can($teacher), 'office' => $can($office), 'sysadmin' => $can($sysadmin),
+            'here' => admin_tm_present(),
+            'view' => admin_view_section('tmsetup'),
+            'actions' => [admin_action_section('tm_install', []), admin_action_section('tm_settings', [])],
+            'vault' => [vault_locks_view('tmsetup'), vault_locks_action('tm_settings'), vault_locks_action('tm_install')],
+        ]);
+        """)
+        self.assertEqual(data["labels"], [["Teacher Enterprise", "tmadmin", 14], ["Teacher Enterprise", "tmteacher", 9]])
+        self.assertEqual(data["links"][0][0], "tmadmin")
+        self.assertIn("view=tmsetup", data["links"][0][1])
+        self.assertIn(["tmadmin", "teacher_enterprise_module/admin/withdrawal-requests.php", False], data["links"])
+        self.assertIn(["tmteacher", "teacher_enterprise_module/teacher/my-wallet.php", False], data["links"])
+        self.assertEqual(data["menu"], ["A", "Exam Vault", "TE1", "TE2", "B"])
+        self.assertEqual(data["owner"], [True, False])          # the owner: the module's admin pages
+        self.assertEqual(data["sysadmin"], [True, False])       # System admins too
+        self.assertEqual(data["teacher"], [False, True])        # teachers: their own space only
+        self.assertEqual(data["office"], [False, False])        # office staff: nothing
+        self.assertFalse(data["here"])                          # no module folder inside html_site in the project: no menu
+        self.assertEqual(data["view"], "owner")
+        self.assertEqual(data["actions"], ["owner", "owner"])
+        self.assertEqual(data["vault"], [True, True, True])     # the vault password locks keys and set-up too
+
+    def test_bridge_and_files(self):
+        bridge = (HTML_SITE / "teacher-module-bridge.php").read_text(encoding="utf-8")
+        self.assertIn("http_response_code(404)", bridge)
+        self.assertIn("sco_tm_vault_gate", bridge)
+        self.assertIn("return null;                                 // office staff", bridge)
+        self.assertNotRegex(bridge, r"[0-9a-f]{64}")             # no key written in the code
+        config = (HTML_SITE.parent / "teacher_enterprise_module" / "config" / "website-config.php").read_text(encoding="utf-8")
+        for key in ("'adapter' => 'callback'", "'session_opener' => 'sco_tm_open_session'", "'portal_setup_url' => '/admin.php?view=tmsetup'",
+                    "'allow_teacher_signup' => false"):
+            self.assertIn(key, config)
+        portal = (HTML_SITE / "admin-portal.php").read_text(encoding="utf-8")
+        self.assertIn("'Exam Vault', admin_tm_menu()", portal)
+        tools = (HTML_SITE / "admin-tools.php").read_text(encoding="utf-8")
+        self.assertIn("'teacher_enterprise_module'];", tools)
+        for name in ("'admin-tm.php'", "'teacher-module-bridge.php'"):
+            self.assertIn(name, tools)

@@ -16,7 +16,7 @@ const WEBSITE_PAGES = [
 ];
 /* The other files the website needs. */
 const WEBSITE_FILES = ['contact.php', 'register.php', 'contact-storage.php', 'admin.php', 'admin-tools.php',
-                       'admin-exams.php', 'admin-extras.php', 'admin-shop.php', 'cert-store.php', 'reply-store.php', 'shop-store.php', 'school-store.php', 'admin-school.php', 'portal-store.php', 'admin-portal.php', 'pay-store.php', 'admin-pay.php', 'auto-store.php', 'admin-auto.php', 'security-store.php', 'admin-security.php', 'slides-store.php', 'admin-slides.php', 'slides.php', 'tick.php', 'admin-super.php', 'chat.php', 'chat-store.php', 'admin-chat.php', 'vault-store.php', 'admin-vault.php', 'share-store.php', 'admin-share.php', 'earn-store.php', 'admin-earn.php', 'version.php', 'payment-webhook.php', 'cron.php', 'db-export.php', 'certificate.php', 'shop.php', 'order.php', 'notices.php', 'parent.php', 'marksheet.php', 'library.php', 'exam.php', 'student.php', 'exam-store.php', 'site-layout.php', 'site-db.php',
+                       'admin-exams.php', 'admin-extras.php', 'admin-shop.php', 'cert-store.php', 'reply-store.php', 'shop-store.php', 'school-store.php', 'admin-school.php', 'portal-store.php', 'admin-portal.php', 'pay-store.php', 'admin-pay.php', 'auto-store.php', 'admin-auto.php', 'security-store.php', 'admin-security.php', 'slides-store.php', 'admin-slides.php', 'slides.php', 'tick.php', 'admin-super.php', 'chat.php', 'chat-store.php', 'admin-chat.php', 'vault-store.php', 'admin-vault.php', 'share-store.php', 'admin-share.php', 'earn-store.php', 'admin-earn.php', 'admin-tm.php', 'teacher-module-bridge.php', 'version.php', 'payment-webhook.php', 'cron.php', 'db-export.php', 'certificate.php', 'shop.php', 'order.php', 'notices.php', 'parent.php', 'marksheet.php', 'library.php', 'exam.php', 'student.php', 'exam-store.php', 'site-layout.php', 'site-db.php',
                        'contact-messages.php', 'assets/site.js', 'assets/style.css', 'assets/favicon.svg', 'assets/login-study.svg',
                        'assets/admin-exams.js', 'assets/admin-shop.js', 'assets/chat.js', 'assets/pdfjs/pdf.min.js', 'assets/pdfjs/pdf.worker.min.js',
                        '.htaccess', 'robots.txt', 'sitemap.xml'];
@@ -31,7 +31,7 @@ const PRIVATE_NAMES = '/^(CPANEL-SETUP\.txt|\.env.*|.+\.zip|.+\.py|.+\.pyc|.+\.s
                       'README\.md|Procfile|Dockerfile|compose\.yaml|render\.yaml|vercel\.json|stderr\.log)$/i';
 const PRIVATE_FOLDERS = ['exam_portal_app', 'exam_portal', 'deploy', 'templates', 'static', 'staticfiles',
                          'accounts', 'exams', 'portal', 'results', 'payments', 'ai_tools', 'venv', '.venv'];
-const SKIP_FOLDERS = ['assets', '.well-known', 'cgi-bin', 'contact-messages', '.git'];
+const SKIP_FOLDERS = ['assets', '.well-known', 'cgi-bin', 'contact-messages', '.git', 'teacher_enterprise_module'];   // the module guards its own folders (.htaccess)
 
 /* True when the file is a template of the exam portal (Django), which shows its code to visitors. */
 function tools_is_template($path) {

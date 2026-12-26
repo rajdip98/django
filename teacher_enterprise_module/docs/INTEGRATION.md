@@ -71,6 +71,8 @@ With this adapter too the module joins the portal's PHP session (cookie name `au
 
 Roles other than `admin`, `teacher` and `student`, or a teacher / student without `external_id`, count as "nobody signed in".
 
+If the portal keeps admins and students in two different sessions (two cookie names), add `'session_opener' => 'your_function'`: a function in the same file that picks the right session and calls `session_start()`. The module calls it before your user function and then uses that session.
+
 ### Sign-in and sign-out links
 
 With adapters b and c people sign in and out on the portal. Tell the module where:
@@ -80,7 +82,7 @@ With adapters b and c people sign in and out on the portal. Tell the module wher
 'portal_logout_url' => '/logout.php',   // the dashboards' "Sign out" link goes here
 ```
 
-(environment variables `TM_PORTAL_LOGIN_URL` and `TM_PORTAL_LOGOUT_URL`; a path on the site or an `https://` address). Signing out on the portal signs out of the module at the same moment, because they share the session.
+(environment variables `TM_PORTAL_LOGIN_URL` and `TM_PORTAL_LOGOUT_URL`; a path on the site or an `https://` address). Three more links are optional: `portal_admin_url` (a "← Website admin panel" link at the top of the admin and teacher menus), `portal_home_url` (a "← Back to the website" link for students) and `portal_setup_url` (shown when the database or the module's tables are not ready yet). Signing out on the portal signs out of the module at the same moment, because they share the session.
 
 ### Linking portal users to module profiles
 
@@ -132,3 +134,15 @@ For scripts of the portal (for example a nightly report), create a token, store 
 * It does not create, change or delete any table or file of the portal.
 * It does not send e-mails unless `mail.enabled` is on.
 * It does not move money by itself: every payout needs an admin's approval, and manual payouts need the admin to confirm the bank reference.
+
+## 8. Inside the Student Cart Online website (ready made)
+
+The website's cPanel zip already puts this module in `public_html/teacher_enterprise_module/`, set up for the website:
+
+* `config/config.php` and `config/database.php` only load `config/website-config.php` and `config/website-database.php`. There are no keys or passwords in the module's folder.
+* **Sign-in:** the website's own. `../teacher-module-bridge.php` is the callback: the website's owner and System admins are module **admins**; teachers (staff with the *Exams* permission) are module **teachers**; signed-in students are **students**. Office staff without the *Exams* permission get nothing. Signing out of the website signs out of the module.
+* **Database:** the website's MySQL database (website admin → Settings → Database). The module does not work on the website's database file (SQLite); it says so on its pages.
+* **Set up:** website admin → *Teacher Enterprise* → *Set up & payment keys* → **Create the tables** (`includes/installer.php`, safe to press again). The module's secret key is made at the same time in the website's private folder, `contact-messages/teacher-module-key.php`: keep it in backups, because the audit log and payment checks are signed with it.
+* **Payment keys:** typed on the same page and kept in `contact-messages/teacher-module-settings.php` (private). UPI uses the website's own UPI ID unless another is typed.
+* **Menu:** the module's 13 admin pages are in the website admin menu under *Teacher Enterprise*; a teacher's 9 pages are in the teacher's own menu. A new teacher's profile waits for the admin's approval once (*Teacher Enterprise → Teachers*).
+

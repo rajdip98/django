@@ -96,6 +96,9 @@ function admin_action_section($action, $post) {
 /* Whether the person signed in may use that part: the owner may use everything. */
 function admin_can($section) {
     $staff = $GLOBALS['admin_staff'] ?? null;
+    if ($section === 'tmadmin' || $section === 'tmteacher') {   // Teacher Enterprise's admin console / teacher space (admin-tm.php)
+        return admin_tm_can($section, $staff);
+    }
     if ($section === 'earnmenu') {          // "My earnings" in the menu: every teacher (the main admin keeps the rest of the fees: no wallet)
         return (bool) $staff && site_addon('earnings');
     }

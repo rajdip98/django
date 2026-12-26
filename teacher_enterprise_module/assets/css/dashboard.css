@@ -45,6 +45,7 @@ code { background: #eef2f8; padding: 1px 5px; border-radius: 4px; font-size: .9e
 .tm-sidebar { width: 248px; flex: 0 0 248px; display: flex; flex-direction: column; position: sticky; top: 0; height: 100vh; overflow-y: auto; }
 .tm-sidebar ul { list-style: none; margin: 0; padding: 8px 10px; }
 .tm-sidebar li a { display: block; padding: 9px 12px; border-radius: 8px; text-decoration: none; font-size: .93rem; }
+.tm-sidebar li a.tm-portal-back { font-weight: 600; border: 1px dashed currentColor; margin-bottom: 8px; }
 .tm-sidebar-foot { margin-top: auto; padding: 14px 20px; }
 .tm-brand { display: flex; align-items: center; gap: 10px; padding: 18px 20px; font-weight: 700; font-size: 1.02rem; }
 .tm-logo { display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 9px; background: var(--tm-accent); color: #fff; font-size: .8rem; letter-spacing: .5px; }

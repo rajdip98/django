@@ -782,3 +782,27 @@ Teachers' own data
     the admins) can change or delete it.
   * In Teacher, teachers see each other's name and subject only, not email,
     phone or permissions. The admins see everything.
+
+Teacher Enterprise (one admin panel for everything)
+---------------------------------------------------
+  * The cPanel zip puts the Teacher Enterprise Module in
+    public_html/teacher_enterprise_module. Its pages are in the same admin menu,
+    under 🏢 Teacher Enterprise: one sign-in (admin.html), nothing else to log
+    in to. All the old menu items stay as they were.
+  * It needs the MySQL database (Settings → Database). Then: Teacher
+    Enterprise → "Set up & payment keys" → "Create the tables" (only new
+    tables whose names start with tm_; safe to press again).
+  * Its secret key is made then in the private folder:
+    contact-messages/teacher-module-key.php. Keep it in your backups.
+  * The admin, System admins: the 13 Teacher Enterprise admin pages
+    (teachers, question vault and approval, locks, access, exams, revenue,
+    wallets, withdrawals, payments, commission, audit log).
+  * Teachers (staff with the Exams permission) find their own Teacher
+    Enterprise space in their menu. The first time, approve them once in
+    Teacher Enterprise → Teachers. Office staff do not see it.
+  * Students who are signed in open /teacher_enterprise_module/student/index.php
+    to pay for and take the teachers' exams (UPI, Razorpay or PhonePe, with
+    the keys typed on the Set up page; UPI uses the shop's UPI ID until
+    another is typed).
+  * With the vault password on, Teacher Enterprise opens only after the
+    vault password too, like the exams.

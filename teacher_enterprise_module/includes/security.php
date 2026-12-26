@@ -26,6 +26,12 @@ function tm_session_start(): void
     $adapter = (string) tm_config('auth.adapter', 'standalone');
     if ($adapter === 'callback') {
         tm_load_auth_callback_file();
+        // A portal with several sessions (say one for admins, one for students)
+        // names a function in its callback file that opens the right one.
+        $opener = (string) tm_config('auth.session_opener', '');
+        if ($opener !== '' && function_exists($opener) && session_status() !== PHP_SESSION_ACTIVE) {
+            $opener();
+        }
         if (session_status() === PHP_SESSION_ACTIVE) {
             tm_session_idle_check();
             return;
