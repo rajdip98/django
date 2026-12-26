@@ -22,7 +22,7 @@ const ADMIN_EARN_ADMIN_ACTIONS = ['payout_approve', 'payout_reject', 'payout_pai
 
 function admin_earn_titles() {
     return [
-        'earnings' => ['💰 My earnings', 'Your share of every exam fee students pay for your exams goes into your wallet by itself. Ask for a payout when you need it: the admin sends it to your UPI ID or bank account.'],
+        'earnings' => ['💰 My earnings', 'Your share of every exam fee students pay for your exams goes into your wallet by itself. Press “Ask for approval” when you want it: after the admin approves, the money comes to your UPI (PhonePe, Google Pay) or bank account.'],
         'payouts' => ['💸 Teacher earnings', 'Each teacher’s share of the exam fees, their wallets, and the payouts they ask for: approve them, send the money by UPI or bank transfer, and mark them paid.'],
     ];
 }
@@ -143,27 +143,20 @@ function admin_earn_dashboard($csrf, $settings, $email, $own) {
 
         <?php if ($own): ?>
         <div class="grid grid-2 admin-section">
-          <div class="card" id="ask">
-            <h2>Ask for a payout</h2>
+          <div class="card earn-ask" id="ask">
+            <h2>🙋 Ask for approval</h2>
+            <p class="small">Ask the admin to pay you. The admin approves it, sends the money to your UPI (PhonePe, Google Pay or any UPI app), your UPI QR code or your bank account, then marks it paid with the transaction number. You see every step.</p>
             <?php if ($open): ?>
-              <p>You asked for <strong><?= h(earn_money($open[0]['amount_paise'])) ?></strong> on <?= h(substr((string) $open[0]['requested_at'], 0, 16)) ?>. It waits for the admin.</p>
+              <p>You asked for <strong><?= h(earn_money($open[0]['amount_paise'])) ?></strong> on <?= h(substr((string) $open[0]['requested_at'], 0, 16)) ?>. It waits for the admin’s approval.</p>
               <form method="post" action="admin.php" data-confirm="Cancel this payout? The money goes back to your wallet."><?= $hidden ?><input type="hidden" name="payout" value="<?= h($open[0]['id']) ?>">
                 <button class="btn btn-ghost btn-sm" name="action" value="earn_cancel">Cancel it</button></form>
-            <?php elseif ($d['upi'] === '' && $d['account'] === ''): ?>
-              <p class="muted">First save where to send your money (below): a UPI ID or a bank account.</p>
             <?php elseif ($t['balance'] < $min): ?>
-              <p class="muted">Your wallet has <?= h(earn_money($t['balance'])) ?>. You can ask for a payout from <?= h(shop_rupees($min)) ?>.</p>
+              <p><span class="btn btn-primary btn-lg earn-ask-btn" aria-disabled="true" title="Not yet: see why below" style="opacity:.5;cursor:not-allowed">🙋 Ask for approval</span></p>
+              <p class="muted">Your wallet has <?= h(earn_money($t['balance'])) ?>. You can ask for approval from <?= h(shop_rupees($min)) ?> (the smallest amount the admin allows).</p>
+              <p class="small"><a href="teacher_withdrawal_system.php?mode=me">Your withdrawals and where to be paid →</a></p>
             <?php else: ?>
-              <form method="post" action="admin.php"><?= $hidden ?>
-                <div class="field"><label for="e-amount">Amount (₹) – up to <?= h(earn_money($t['balance'])) ?></label>
-                  <input type="text" id="e-amount" name="amount" inputmode="decimal" required value="<?= h(rtrim(rtrim(number_format($t['balance'] / 100, 2, '.', ''), '0'), '.')) ?>"></div>
-                <fieldset class="admin-fieldset"><legend>Send it by</legend>
-                  <?php if ($d['upi'] !== ''): ?><div class="field field-check"><label><input type="radio" name="method" value="upi" checked> UPI: <?= h($d['upi']) ?></label></div><?php endif; ?>
-                  <?php if ($d['account'] !== ''): ?><div class="field field-check"><label><input type="radio" name="method" value="bank"<?= $d['upi'] === '' ? ' checked' : '' ?>> Bank transfer: <?= h($d['name']) ?>, account <?= h(payout_mask_account($d['account'])) ?>, <?= h($d['ifsc']) ?></label></div><?php endif; ?>
-                </fieldset>
-                <div class="field"><label for="e-note">Note for the admin (optional)</label><input type="text" id="e-note" name="note" maxlength="300"></div>
-                <button class="btn btn-primary" name="action" value="earn_ask">Ask for the payout</button>
-              </form>
+              <p><a class="btn btn-primary btn-lg earn-ask-btn" href="teacher_withdrawal_system.php?mode=me#ask">🙋 Ask for approval</a></p>
+              <p class="small muted">Up to <?= h(earn_money($t['balance'])) ?>. You choose the amount and how to be paid (PhonePe, Google Pay, any UPI app, QR code or bank transfer). The amount is held in your wallet at once, so it cannot be asked for twice.</p>
             <?php endif; ?>
           </div>
           <div class="card" id="details">
@@ -213,6 +206,19 @@ function admin_earn_dashboard($csrf, $settings, $email, $own) {
 <?php
 }
 
+/* Requests waiting on the withdrawal approvals page (teacher_withdrawal_system.php), or 0 before its first visit. */
+function admin_earn_open_requests() {
+    static $n = null;
+    if ($n === null) {
+        try {
+            $n = (int) db()->query("SELECT COUNT(*) FROM teacher_withdrawal_requests WHERE status IN ('PENDING', 'UNDER_REVIEW', 'APPROVED', 'PAYMENT_PROCESSING')")->fetchColumn();
+        } catch (Throwable $e) {
+            $n = 0;                                  // its tables are made on its first visit
+        }
+    }
+    return $n;
+}
+
 /* The admins' page: the share, payout requests, every teacher's wallet and the history. */
 function admin_earn_payouts($csrf, $settings) {
     $teachers = earn_teachers();
@@ -234,6 +240,14 @@ function admin_earn_payouts($csrf, $settings) {
           <div class="card stat"><span class="admin-num"><?= h(earn_money($owed)) ?></span>In the teachers’ wallets</div>
           <div class="card stat"><span class="admin-num"><?= h(earn_money($sum['paid'])) ?></span>Teachers’ exam fees, last 30 days</div>
           <div class="card stat"><span class="admin-num"><?= h(earn_money($sum['share'])) ?></span>Their share, last 30 days</div>
+        </div>
+
+        <div class="card admin-section earn-approvals">
+          <h2>✅ Withdrawal approvals</h2>
+          <p>Teachers press <strong>🙋 Ask for approval</strong> on their My earnings page. Their requests wait for you on the approvals page: <strong>Accept</strong>, <strong>Hold</strong> or <strong>Reject</strong>.
+            After you accept, it shows the teacher’s UPI ID, UPI number, QR code and bank account, with buttons that open PhonePe, Google Pay or any UPI app with the amount filled in.
+            Send the money, then type the transaction number (UTR) and mark it <strong>Paid</strong>. The teacher sees each step.</p>
+          <p><a class="btn btn-primary" href="teacher_withdrawal_system.php">Open withdrawal approvals<?= admin_earn_open_requests() ? ' (' . admin_earn_open_requests() . ' waiting)' : '' ?></a></p>
         </div>
 
         <div class="admin-section" id="requests">

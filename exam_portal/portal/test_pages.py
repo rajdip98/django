@@ -3334,3 +3334,80 @@ class TeacherEnterpriseAdminTests(TestCase):
         self.assertIn("'teacher_enterprise_module'];", tools)
         for name in ("'admin-tm.php'", "'teacher-module-bridge.php'"):
             self.assertIn(name, tools)
+
+
+class TeacherApprovalAndDatabasesTests(TestCase):
+    """Round 50: the teacher's "Ask for approval" button, the admin's Withdrawal approvals, the Teacher Enterprise Module
+    on all three databases, and the complete MySQL and PostgreSQL database files."""
+
+    ROOT = HTML_SITE.parent
+
+    def run_php(self, args, cwd=None):
+        if not shutil.which("php"):
+            self.skipTest("PHP is not installed")
+        result = subprocess.run(["php", "-d", "error_reporting=-1", "-d", "display_errors=stderr"] + args,
+                                capture_output=True, text=True, cwd=cwd or self.ROOT)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr.strip(), "")
+        return result.stdout
+
+    def test_complete_database_files_are_up_to_date(self):
+        for dialect in ("mysql", "pgsql"):
+            committed = (self.ROOT / "database" / f"studentcartonline_complete.{dialect}.sql").read_text(encoding="utf-8")
+            self.assertEqual(self.run_php(["deploy/make_complete_sql.php", dialect]), committed,
+                             f"Run php deploy/make_complete_sql.php to update the {dialect} file")
+            # the website's tables, the Teacher Enterprise tables and the withdrawal tables are all there
+            for table in ("site_students", "site_payouts", "tm_teacher_profiles", "tm_wallet_ledger", "tm_withdrawal_requests",
+                          "teacher_payment_details", "teacher_withdrawal_requests"):
+                self.assertRegex(committed, rf"CREATE TABLE (IF NOT EXISTS )?[`\"]?{table}[`\"]? ")
+            self.assertEqual(len(re.findall(r"CREATE TABLE", committed)), 61)
+        mysql = (self.ROOT / "database" / "studentcartonline_complete.mysql.sql").read_text(encoding="utf-8")
+        self.assertLess(mysql.index("SET FOREIGN_KEY_CHECKS = 1;"), mysql.index("CREATE TRIGGER"))   # triggers last
+        pgsql = (self.ROOT / "database" / "studentcartonline_complete.pgsql.sql").read_text(encoding="utf-8")
+        self.assertIn("SET client_min_messages = warning;", pgsql)
+        for text in (mysql, pgsql):
+            self.assertNotRegex(text, r"(?i)password\s*=\s*'[^']+'")             # no password in the files
+
+    def test_module_schema_for_every_database(self):
+        out = self.run_php(["-r", r"""
+            define('TM_ROOT', getcwd() . '/teacher_enterprise_module');
+            require 'teacher_enterprise_module/includes/installer.php';
+            $n = [];
+            foreach (['mysql', 'pgsql', 'sqlite'] as $d) { $n[$d] = count(tm_schema_statements($d, TM_ROOT)); }
+            echo json_encode($n);
+        """])
+        counts = json.loads(out)
+        for driver in ("mysql", "pgsql", "sqlite"):
+            self.assertGreater(counts[driver], 40, driver)
+
+    def test_bridge_uses_the_website_database(self):
+        bridge = (HTML_SITE / "teacher-module-bridge.php").read_text(encoding="utf-8")
+        self.assertIn("'pdo' => function", bridge)                          # the database file: the website's own connection
+        self.assertIn("'driver' => 'pgsql'", bridge)
+        self.assertIn("function sco_tm_copy_tables(PDO $from, PDO $to)", bridge)
+        site_db = (HTML_SITE / "site-db.php").read_text(encoding="utf-8")
+        self.assertIn("db_copy_module($old, $new)", site_db)                # moving to MySQL/PostgreSQL copies the module too
+        self.assertIn("tws_copy_tables", site_db)
+        tm = (HTML_SITE / "admin-tm.php").read_text(encoding="utf-8")
+        self.assertIn("tm_install_schema", tm)                              # the tables are made by themselves
+        self.assertNotIn("needs MySQL", tm)
+
+    def test_ask_for_approval_button_and_menu(self):
+        earn = (HTML_SITE / "admin-earn.php").read_text(encoding="utf-8")
+        self.assertIn('href="teacher_withdrawal_system.php?mode=me#ask">🙋 Ask for approval</a>', earn)
+        self.assertIn('aria-disabled="true"', earn)                         # below the smallest amount: shown, greyed, with the reason
+        self.assertIn("the smallest amount the admin allows", earn)
+        self.assertIn("Open withdrawal approvals", earn)
+        portal = (HTML_SITE / "admin-portal.php").read_text(encoding="utf-8")
+        self.assertIn("['Ask for approval (withdraw)', '🙋', ['href' => 'teacher_withdrawal_system.php?mode=me']", portal)
+        self.assertIn("['Withdrawal approvals', '✅', ['href' => 'teacher_withdrawal_system.php']", portal)
+        page = (HTML_SITE / "teacher_withdrawal_system.php").read_text(encoding="utf-8")
+        self.assertIn("🙋 Ask for approval", page)
+        for app in ("phonepe://pay?", "tez://upi/pay?"):                    # the admin pays with PhonePe or Google Pay
+            self.assertIn(app, page)
+        self.assertIn("defined('TWS_LIBRARY')", page)
+        self.assertFalse((self.ROOT / "teacher_withdrawal_system.php").exists())
+        tools = (HTML_SITE / "admin-tools.php").read_text(encoding="utf-8")
+        self.assertIn("'teacher_withdrawal_system.php'", tools)
+        htaccess = (self.ROOT / ".htaccess").read_text(encoding="utf-8")
+        self.assertIn("teacher_withdrawal_system\\.php|", htaccess)

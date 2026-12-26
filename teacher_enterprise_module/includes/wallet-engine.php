@@ -53,7 +53,7 @@ function tm_wallet_available(array $wallet): int
 function tm_wallet_post(int $teacherId, string $type, int $balanceChange, int $reservedChange, array $lines,
                         string $refType, int $refId, string $idempotencyKey, string $description, string $createdBy): int
 {
-    if (!tm_db()->inTransaction()) {
+    if (!tm_in_transaction()) {
         throw new LogicException('tm_wallet_post must run inside a transaction.');
     }
     $existing = tm_val('SELECT id FROM tm_wallet_transactions WHERE idempotency_key = ?', [$idempotencyKey]);

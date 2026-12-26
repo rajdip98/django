@@ -10,8 +10,10 @@
  *  own sign-in, database, teacher wallet, email and private folder.
  *
  *  1. PUT IT IN PLACE
- *   - Upload this file into public_html, next to admin.php. It finds the website's files by itself (next to
- *     it, in html_site/ beside it, or one folder up). You can also name the folder in TWS_SITE_DIR below.
+ *   - It comes with the website (html_site/, which is public_html on the hosting), next to admin.php, and is
+ *     in the admin menu: "Ask for approval (withdraw)" for teachers, "Withdrawal approvals" for the admins.
+ *     It finds the website's files by itself (next to it, in html_site/ beside it, or one folder up). You can
+ *     also name the folder in TWS_SITE_DIR below.
  *   - Sign in to the admin panel as usual (your-domain/admin.html), then open
  *     your-domain/teacher_withdrawal_system.php. Teachers sign in the same way, with their teacher
  *     accounts, and open the same address. Each teacher sees only their own money.
@@ -634,6 +636,33 @@ function tws_tables(): array {
 }
 
 /* The SQL that makes the tables for 'mysql', 'pgsql' or 'sqlite'. */
+/* When the website moves to a new database (Settings → Database, site-db.php db_copy_module()): the four tables
+   are made there and their rows copied, ids kept. Nothing is copied when the old database has none of them, or
+   the new one already has withdrawal rows of its own. Returns the number of rows copied. */
+function tws_copy_tables(PDO $from, PDO $to): int {
+    $tables = array_keys(tws_tables());
+    $rows = 0;
+    foreach ($tables as $table) {
+        try {
+            $rows += (int) $from->query("SELECT COUNT(*) FROM $table")->fetchColumn();
+        } catch (PDOException $e) {
+            return 0;                                // the old database never had them
+        }
+    }
+    if ($rows === 0) {
+        return 0;
+    }
+    foreach (tws_schema_sql($to->getAttribute(PDO::ATTR_DRIVER_NAME)) as $sql) {
+        $to->exec($sql);
+    }
+    foreach ($tables as $table) {
+        if ((int) $to->query("SELECT COUNT(*) FROM $table")->fetchColumn() > 0) {
+            return 0;
+        }
+    }
+    return db_copy_rows($from, $to, $tables);
+}
+
 function tws_schema_sql(string $driver): array {
     $types = [
         'mysql' => ['{ID}' => 'BIGINT NOT NULL AUTO_INCREMENT', '{DATETIME}' => 'DATETIME', '{DATE}' => 'DATE', '{SMALL}' => 'TINYINT'],
@@ -1743,7 +1772,7 @@ function tws_page_teacher(array $u): void {
          tws_stat('Rejected requests', (string) $c['REJECTED']['n'], $c['REJECTED']['n'] ? 'See the reasons below' : 'None', 'red'),
          '</section>';
 
-    echo '<div class="grid2"><section class="card" id="ask"><h2>Ask for a withdrawal</h2>';
+    echo '<div class="grid2"><section class="card" id="ask"><h2>🙋 Ask for approval</h2>';
     if ($openReq) {
         echo '<div class="openreq"><p>', tws_badge($openReq['status'], $openReq['reserve_state']), ' <strong>', tws_h(tws_code($openReq['id'])), '</strong> · ',
              tws_h(tws_money($openReq['amount_paise'])), ' by ', tws_h(tws_method_label($openReq['method'])), '</p><p class="muted">',
@@ -1761,7 +1790,9 @@ function tws_page_teacher(array $u): void {
     } elseif (!$on) {
         echo '<p class="notice">Teacher earnings are turned off by the admin for now, so withdrawals are closed.</p>';
     } elseif ($t['balance'] < $min) {
-        echo '<p class="notice">The smallest withdrawal is ', tws_h(tws_money($min)), '. Your available balance is ', tws_h(tws_money(max(0, $t['balance']))), '.</p>';
+        echo '<p><button type="button" class="btn primary" disabled>🙋 Ask for approval</button></p>',
+             '<p class="notice">The smallest withdrawal is ', tws_h(tws_money($min)), '. Your available balance is ', tws_h(tws_money(max(0, $t['balance']))),
+             '. The button works once your balance reaches ', tws_h(tws_money($min)), '.</p>';
     } else {
         echo '<form method="post" class="form">', tws_csrf_field(), '<input type="hidden" name="action" value="request_create">',
              '<input type="hidden" name="mode" value="', $mode, '">',
@@ -1774,7 +1805,7 @@ function tws_page_teacher(array $u): void {
             echo '<option value="', $key, '"', $why !== '' ? ' disabled' : '', '>', tws_h($label), $why !== '' ? ' (save the details first)' : '', '</option>';
         }
         echo '</select></label><label>Note for the admin (optional)<input name="note" maxlength="300" autocomplete="off"></label>',
-             '<button class="btn primary">Send the request</button><p class="muted small">The amount is held in your wallet at once, so it cannot be asked for twice.</p></form>';
+             '<button class="btn primary">🙋 Ask for approval</button><p class="muted small">It goes to the admin for approval. The amount is held in your wallet at once, so it cannot be asked for twice.</p></form>';
     }
     echo '</section>';
 
@@ -2157,6 +2188,7 @@ fieldset{border:1px solid var(--line);border-radius:12px;padding:10px 12px}legen
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;font:inherit;font-weight:600;padding:9px 16px;border-radius:10px;border:1px solid transparent;cursor:pointer;text-decoration:none;background:#e2e8f0;color:var(--ink);white-space:nowrap}
 .btn:hover{filter:brightness(.96)}.btn.primary{background:var(--brand);color:#fff}.btn.success{background:#16a34a;color:#fff}.btn.danger{background:#dc2626;color:#fff}.btn.warn{background:#f59e0b;color:#1f1300}
 .btn.ghost{background:#fff;border-color:#cbd5e1;color:var(--ink)}.btn.danger.ghost{color:#b91c1c;border-color:#fca5a5}.btn.tiny{padding:4px 10px;font-size:13px;border-radius:8px}
+.btn:disabled{opacity:.5;cursor:not-allowed;filter:none}
 .row{display:flex;gap:8px;align-items:center}.row.wrap{flex-wrap:wrap}.inline{display:inline}
 .badge{display:inline-block;padding:3px 10px;border-radius:99px;font-size:12px;font-weight:700;vertical-align:middle;white-space:nowrap}
 .b-amber{background:#fef3c7;color:var(--amber)}.b-purple{background:#ede9fe;color:var(--purple)}.b-blue{background:#dbeafe;color:var(--blue)}.b-teal{background:#ccfbf1;color:var(--teal)}
@@ -2269,6 +2301,6 @@ JS;
 
 /* ===================================================================================== 9. RUN === */
 
-if (PHP_SAPI !== 'cli' || getenv('TWS_RUN') === '1') {
+if (!defined('TWS_LIBRARY') && (PHP_SAPI !== 'cli' || getenv('TWS_RUN') === '1')) {   // TWS_LIBRARY: only its functions (site-db.php)
     tws_main();
 }

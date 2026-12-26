@@ -78,13 +78,42 @@ function t_throws(callable $fn, string $class, string $name): bool
     return t_ok(false, $name, 'no exception');
 }
 
+/* The database the tests run on: TM_TEST_DB_DRIVER = mysql (default), pgsql or sqlite. */
+function t_driver(): string
+{
+    $d = getenv('TM_TEST_DB_DRIVER') ?: 'mysql';
+    return in_array($d, ['mysql', 'pgsql', 'sqlite'], true) ? $d : 'mysql';
+}
+
+function t_sqlite_file(string $dbName): string
+{
+    return TmTest::$tmp . '/' . $dbName . '.sqlite';
+}
+
 function t_pdo_admin(?string $dbName = null): PDO
 {
+    $opts = [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION];
+    if (t_driver() === 'sqlite') {
+        $pdo = new PDO('sqlite:' . t_sqlite_file($dbName ?? TmTest::$db), null, null, $opts + [PDO::ATTR_TIMEOUT => 10]);
+        $pdo->exec('PRAGMA foreign_keys = ON');
+        return $pdo;
+    }
+    if (t_driver() === 'pgsql') {
+        $dsn = 'pgsql:host=' . (getenv('TM_TEST_DB_HOST') ?: '127.0.0.1') . ';port=' . (getenv('TM_TEST_DB_PORT') ?: '5432') . ';dbname=' . ($dbName ?: 'postgres');
+        return new PDO($dsn, getenv('TM_TEST_DB_USER') ?: 'postgres', getenv('TM_TEST_DB_PASSWORD') ?: '', $opts);
+    }
     $socket = getenv('TM_TEST_DB_SOCKET') ?: '';
     $dsn = $socket !== ''
         ? 'mysql:unix_socket=' . $socket . ($dbName ? ';dbname=' . $dbName : '') . ';charset=utf8mb4'
         : 'mysql:host=' . (getenv('TM_TEST_DB_HOST') ?: '127.0.0.1') . ';port=' . (getenv('TM_TEST_DB_PORT') ?: '3306') . ($dbName ? ';dbname=' . $dbName : '') . ';charset=utf8mb4';
-    return new PDO($dsn, getenv('TM_TEST_DB_USER') ?: 'root', getenv('TM_TEST_DB_PASSWORD') ?: '', [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+    return new PDO($dsn, getenv('TM_TEST_DB_USER') ?: 'root', getenv('TM_TEST_DB_PASSWORD') ?: '', $opts);
+}
+
+/* Removes one of the safety triggers (only in a throwaway test database). */
+function t_drop_trigger(string $name, string $table): void
+{
+    $sql = t_driver() === 'pgsql' ? "DROP TRIGGER IF EXISTS $name ON $table" : "DROP TRIGGER IF EXISTS $name";
+    t_pdo_admin(TmTest::$db)->exec($sql);
 }
 
 /* Splits an SQL file into statements (quotes and comments respected). */
@@ -168,11 +197,20 @@ function t_setup(string $suite, array $configOverrides = []): void
     TmTest::$db = 'tm_test_' . bin2hex(random_bytes(5));
     TmTest::$tmp = rtrim(getenv('TM_TEST_TMP') ?: sys_get_temp_dir(), '/') . '/' . TmTest::$db;
     @mkdir(TmTest::$tmp, 0700, true);
-    $admin = t_pdo_admin();
-    $admin->exec('CREATE DATABASE `' . TmTest::$db . '` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
+    if (t_driver() === 'mysql') {
+        t_pdo_admin()->exec('CREATE DATABASE `' . TmTest::$db . '` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
+    } elseif (t_driver() === 'pgsql') {
+        t_pdo_admin()->exec('CREATE DATABASE "' . TmTest::$db . '"');
+    }
     register_shutdown_function('t_teardown');
     $pdo = t_pdo_admin(TmTest::$db);
-    $warnings = array_merge(t_import($pdo, $root . '/database/teacher_module_schema.sql'), t_import($pdo, $root . '/database/indexes.sql'));
+    if (t_driver() === 'mysql') {
+        $warnings = array_merge(t_import($pdo, $root . '/database/teacher_module_schema.sql'), t_import($pdo, $root . '/database/indexes.sql'));
+    } else {
+        require_once $root . '/includes/installer.php';   // the same translated tables the module makes by itself
+        $warnings = tm_install_schema($pdo)['warnings'];
+    }
+    $pdo = null;
     foreach ($warnings as $w) {
         echo "NOTE  $w\n";
     }
@@ -201,8 +239,15 @@ function t_setup(string $suite, array $configOverrides = []): void
         'mail' => ['enabled' => false, 'from' => '', 'admin_to' => ''],
     ], $configOverrides);
     $socket = getenv('TM_TEST_DB_SOCKET') ?: '';
-    $dbConfig = ['host' => getenv('TM_TEST_DB_HOST') ?: '127.0.0.1', 'port' => (int) (getenv('TM_TEST_DB_PORT') ?: 3306), 'socket' => $socket,
-                 'name' => TmTest::$db, 'user' => getenv('TM_TEST_DB_USER') ?: 'root', 'password' => getenv('TM_TEST_DB_PASSWORD') ?: '', 'charset' => 'utf8mb4'];
+    if (t_driver() === 'sqlite') {
+        $dbConfig = ['driver' => 'sqlite', 'path' => t_sqlite_file(TmTest::$db)];
+    } elseif (t_driver() === 'pgsql') {
+        $dbConfig = ['driver' => 'pgsql', 'host' => getenv('TM_TEST_DB_HOST') ?: '127.0.0.1', 'port' => (int) (getenv('TM_TEST_DB_PORT') ?: 5432),
+                     'name' => TmTest::$db, 'user' => getenv('TM_TEST_DB_USER') ?: 'postgres', 'password' => getenv('TM_TEST_DB_PASSWORD') ?: ''];
+    } else {
+        $dbConfig = ['host' => getenv('TM_TEST_DB_HOST') ?: '127.0.0.1', 'port' => (int) (getenv('TM_TEST_DB_PORT') ?: 3306), 'socket' => $socket,
+                     'name' => TmTest::$db, 'user' => getenv('TM_TEST_DB_USER') ?: 'root', 'password' => getenv('TM_TEST_DB_PASSWORD') ?: '', 'charset' => 'utf8mb4'];
+    }
     TmTest::$config = $config;
     file_put_contents(TmTest::$tmp . '/config.php', "<?php\nreturn " . var_export($config, true) . ";\n");
     file_put_contents(TmTest::$tmp . '/database.php', "<?php\nreturn " . var_export($dbConfig, true) . ";\n");
@@ -341,7 +386,16 @@ function t_teardown(): void
     }
     if (TmTest::$db !== '' && !getenv('TM_TEST_KEEP')) {
         try {
-            t_pdo_admin()->exec('DROP DATABASE IF EXISTS `' . TmTest::$db . '`');
+            if (function_exists('tm_db')) {
+                tm_db_close();
+            }
+            if (t_driver() === 'sqlite') {
+                @unlink(t_sqlite_file(TmTest::$db));
+            } elseif (t_driver() === 'pgsql') {
+                t_pdo_admin()->exec('DROP DATABASE IF EXISTS "' . TmTest::$db . '" WITH (FORCE)');
+            } else {
+                t_pdo_admin()->exec('DROP DATABASE IF EXISTS `' . TmTest::$db . '`');
+            }
         } catch (Throwable $e) {
             echo "NOTE  could not drop the test database: " . $e->getMessage() . "\n";
         }

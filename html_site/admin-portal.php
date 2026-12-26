@@ -92,7 +92,9 @@ function admin_menu() {
         ], false],
         ['Exam Vault', '🔐', ['view' => 'vault'], 'vaultmenu', [], false],
         ['My earnings', '💰', ['view' => 'earnings'], 'earnmenu', [], false],
+        ['Ask for approval (withdraw)', '🙋', ['href' => 'teacher_withdrawal_system.php?mode=me'], 'earnmenu', [], false],
         ['Teacher earnings', '💸', ['view' => 'payouts'], site_addon('earnings') ? 'owner' : 'main', [], true],
+        ['Withdrawal approvals', '✅', ['href' => 'teacher_withdrawal_system.php'], site_addon('earnings') ? 'owner' : 'main', [], true],
         ['Student', '🎓', null, null, [
             $i('Student', ['view' => 'students'], 'directory'),
             $i('Registrations', ['view' => 'registrations'], 'students', true),

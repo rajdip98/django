@@ -105,41 +105,218 @@ function tm_app_key(): string
 }
 
 /* ----------------------------------------------------------------------
- * Database (MySQL / MariaDB through PDO)
+ * Database: MySQL / MariaDB, PostgreSQL or SQLite (through PDO)
+ * The SQL is written for MySQL; tm_sql_dialect() changes the few parts that
+ * differ (INSERT IGNORE, FOR UPDATE, LIKE, CAST … AS SIGNED) for the others.
+ * config/database.php returns one of:
+ *   ['host' => …, 'port' => …, 'name' => …, 'user' => …, 'password' => …]      MySQL (the default)
+ *   ['driver' => 'pgsql', 'host' => …, 'port' => …, 'name' => …, 'user' => …, 'password' => …]
+ *   ['driver' => 'sqlite', 'path' => '/full/path/file.sqlite']
+ *   ['pdo' => callable]   a connection the portal already has open (its SQLite database file)
+ *   ['error' => '…']      the portal has no database the module can use yet
+ * The tables are made by themselves the first time they are missing
+ * (includes/installer.php), unless 'auto_install' => false.
  * -------------------------------------------------------------------- */
 function tm_db(?PDO $replace = null): PDO
 {
-    static $pdo = null;
+    $pdo = &tm_db_holder();
     if ($replace !== null) {
         $pdo = $replace;
+        tm_db_state('shared', false);
     }
     if ($pdo === null) {
         $c = require tm_config_file('database');
         if (is_array($c) && !empty($c['error'])) {
-            throw new TmNotReady((string) $c['error']);   // e.g. the website uses no MySQL database yet
+            throw new TmNotReady((string) $c['error']);   // e.g. the website's database cannot be reached
         }
-        if (!is_array($c) || empty($c['name']) || empty($c['user'])) {
-            throw new TmNotReady('Database not configured: copy config/database.example.php to config/database.php or set TM_DB_* variables.');
+        if (is_array($c) && isset($c['pdo']) && is_callable($c['pdo'])) {
+            $made = ($c['pdo'])();
+            if (!$made instanceof PDO) {
+                throw new TmNotReady('The portal\'s database connection is not available.');
+            }
+            tm_db_state('shared', true);
+        } else {
+            $made = tm_db_connect(is_array($c) ? $c : []);
+            tm_db_state('shared', false);
         }
-        $charset = 'utf8mb4';
-        $dsn = !empty($c['socket'])
-            ? sprintf('mysql:unix_socket=%s;dbname=%s;charset=%s', $c['socket'], $c['name'], $charset)
-            : sprintf('mysql:host=%s;port=%d;dbname=%s;charset=%s', $c['host'] ?? '127.0.0.1', (int) ($c['port'] ?? 0) ?: 3306, $c['name'], $charset);
-        $pdo = new PDO($dsn, (string) $c['user'], (string) ($c['password'] ?? ''), [
-            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-            PDO::ATTR_EMULATE_PREPARES => false,
-        ]);
-        $pdo->exec("SET time_zone = '+00:00'");
-        $pdo->exec("SET SESSION sql_mode = 'STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION'");
+        tm_db_prepare($made);
+        $pdo = $made;
+        if (!is_array($c) || ($c['auto_install'] ?? true) !== false) {
+            tm_db_ensure_tables($pdo);
+        }
     }
     return $pdo;
 }
 
+/* The open connection, kept in one place (tm_db and tm_db_close). */
+function &tm_db_holder(bool $forget = false)
+{
+    static $pdo = null;
+    if ($forget) {
+        $pdo = null;
+    }
+    return $pdo;
+}
+
+/* Forgets the connection (the tests close it before removing their database). */
+function tm_db_close(): void
+{
+    tm_db_holder(true);
+}
+
+/* Remembers facts about the open connection (shared with the portal or not). */
+function tm_db_state(string $key, $value = null)
+{
+    static $state = ['shared' => false, 'tx_depth' => 0];
+    if (func_num_args() > 1) {
+        $state[$key] = $value;
+    }
+    return $state[$key] ?? null;
+}
+
+function tm_db_connect(array $c): PDO
+{
+    $driver = (string) ($c['driver'] ?? 'mysql');
+    $options = [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC];
+    if ($driver === 'sqlite') {
+        $path = (string) ($c['path'] ?? '');
+        if ($path === '') {
+            throw new TmNotReady('Database not configured: the SQLite file (path) is missing.');
+        }
+        return new PDO('sqlite:' . $path, null, null, $options + [PDO::ATTR_TIMEOUT => 10]);
+    }
+    if (empty($c['name']) || empty($c['user'])) {
+        throw new TmNotReady('Database not configured: copy config/database.example.php to config/database.php or set TM_DB_* variables.');
+    }
+    if ($driver === 'pgsql') {
+        $dsn = sprintf('pgsql:host=%s;port=%d;dbname=%s', $c['host'] ?? '127.0.0.1', (int) ($c['port'] ?? 0) ?: 5432, $c['name']);
+        return new PDO($dsn, (string) $c['user'], (string) ($c['password'] ?? ''), $options);
+    }
+    $charset = 'utf8mb4';
+    $dsn = !empty($c['socket'])
+        ? sprintf('mysql:unix_socket=%s;dbname=%s;charset=%s', $c['socket'], $c['name'], $charset)
+        : sprintf('mysql:host=%s;port=%d;dbname=%s;charset=%s', $c['host'] ?? '127.0.0.1', (int) ($c['port'] ?? 0) ?: 3306, $c['name'], $charset);
+    return new PDO($dsn, (string) $c['user'], (string) ($c['password'] ?? ''), $options + [PDO::ATTR_EMULATE_PREPARES => false]);
+}
+
+/* Session settings every connection needs: UTC times, strict MySQL, SQLite's missing NOW(). */
+function tm_db_prepare(PDO $pdo): void
+{
+    $driver = tm_driver_of($pdo);
+    if ($driver === 'mysql') {
+        $pdo->exec("SET time_zone = '+00:00'");
+        $pdo->exec("SET SESSION sql_mode = 'STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION'");
+    } elseif ($driver === 'pgsql') {
+        $pdo->exec("SET TIME ZONE 'UTC'");
+    } elseif ($driver === 'sqlite') {
+        $pdo->exec('PRAGMA foreign_keys = ON');
+        $pdo->exec('PRAGMA busy_timeout = 10000');
+        $now = function () {
+            return gmdate('Y-m-d H:i:s');
+        };
+        if (method_exists($pdo, 'createFunction')) {
+            $pdo->createFunction('NOW', $now, 0);          // PHP 8.4+: Pdo\Sqlite
+        } else {
+            $pdo->sqliteCreateFunction('NOW', $now, 0);
+        }
+    }
+}
+
+/* The tables are made the first time they are missing (an empty database, a new install). */
+function tm_db_ensure_tables(PDO $pdo): void
+{
+    try {
+        $pdo->query('SELECT 1 FROM tm_rate_limits WHERE 1 = 0');
+        return;
+    } catch (PDOException $e) {
+        if (!tm_is_missing_table($e)) {
+            throw $e;
+        }
+    }
+    require_once __DIR__ . '/installer.php';
+    tm_install_schema($pdo);
+}
+
+function tm_driver_of(PDO $pdo): string
+{
+    return (string) $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
+}
+
+/* 'mysql', 'pgsql' or 'sqlite'. */
+function tm_driver(): string
+{
+    return tm_driver_of(tm_db());
+}
+
+/* The MySQL SQL of the module, changed for PostgreSQL or SQLite. */
+function tm_sql_dialect(string $sql, string $driver): string
+{
+    static $done = [];
+    if ($driver === 'mysql') {
+        return $sql;
+    }
+    $key = $driver . "\n" . $sql;
+    if (isset($done[$key])) {
+        return $done[$key];
+    }
+    $out = $sql;
+    if (stripos($out, 'INSERT IGNORE INTO') !== false) {
+        $out = $driver === 'sqlite'
+            ? str_ireplace('INSERT IGNORE INTO', 'INSERT OR IGNORE INTO', $out)
+            : str_ireplace('INSERT IGNORE INTO', 'INSERT INTO', rtrim($out, "; \n")) . ' ON CONFLICT DO NOTHING';
+    }
+    $out = preg_replace('/\bAS SIGNED\)/i', $driver === 'pgsql' ? 'AS BIGINT)' : 'AS INTEGER)', $out);
+    if ($driver === 'sqlite') {
+        $out = preg_replace('/\s+FOR UPDATE\b/i', '', $out);           // the whole file is locked by BEGIN IMMEDIATE instead
+        $out = preg_replace('/\bLIKE \?/', "LIKE ? ESCAPE '\\'", $out);   // tm_like() escapes with \
+    } else {
+        $out = preg_replace('/\bLIKE \?/', 'ILIKE ?', $out);            // searches ignore capitals, as in MySQL
+    }
+    if (count($done) > 500) {
+        $done = [];
+    }
+    return $done[$key] = $out;
+}
+
+/* Inserts a row, or adds one to a counter when the row is there already (the rate limits). */
+function tm_upsert_add(string $table, array $keyCols, string $counter, array $values): void
+{
+    $cols = array_merge($keyCols, [$counter]);
+    $names = implode(', ', array_map('tm_ident', $cols));
+    $marks = implode(', ', array_fill(0, count($cols), '?'));
+    $c = tm_ident($counter);
+    if (tm_driver() === 'mysql') {
+        $sql = 'INSERT INTO ' . tm_ident($table) . " ($names) VALUES ($marks) ON DUPLICATE KEY UPDATE $c = $c + 1";
+    } else {
+        $sql = 'INSERT INTO ' . tm_ident($table) . " ($names) VALUES ($marks) ON CONFLICT (" . implode(', ', array_map('tm_ident', $keyCols)) .
+               ") DO UPDATE SET $c = " . tm_ident($table) . ".$c + 1";
+    }
+    tm_q($sql, $values);
+}
+
 function tm_q(string $sql, array $params = []): PDOStatement
 {
-    $st = tm_db()->prepare($sql);
-    $st->execute(array_values($params));
+    $db = tm_db();
+    $driver = tm_driver_of($db);
+    $sql = tm_sql_dialect($sql, $driver);
+    $params = array_map(function ($v) {
+        return is_bool($v) ? (int) $v : $v;   // false would be sent as '', which a number column refuses
+    }, array_values($params));
+    if ($driver === 'pgsql' && $db->inTransaction()) {
+        // As in MySQL, one statement that fails (e.g. a duplicate) leaves the rest of the transaction usable.
+        $db->exec('SAVEPOINT tm_statement');
+        try {
+            $st = $db->prepare($sql);
+            $st->execute($params);
+        } catch (Throwable $e) {
+            $db->exec('ROLLBACK TO SAVEPOINT tm_statement');
+            throw $e;
+        }
+        $db->exec('RELEASE SAVEPOINT tm_statement');
+        return $st;
+    }
+    $st = $db->prepare($sql);
+    $st->execute($params);
     return $st;
 }
 
@@ -170,7 +347,7 @@ function tm_ident(string $name): string
     if (!preg_match('/^[a-z_][a-z0-9_]*$/', $name)) {
         throw new InvalidArgumentException('Bad identifier');
     }
-    return '`' . $name . '`';
+    return tm_driver() === 'mysql' ? '`' . $name . '`' : '"' . $name . '"';
 }
 
 function tm_insert(string $table, array $row): int
@@ -178,7 +355,11 @@ function tm_insert(string $table, array $row): int
     $cols = array_map('tm_ident', array_keys($row));
     $sql = 'INSERT INTO ' . tm_ident($table) . ' (' . implode(', ', $cols) . ') VALUES (' . implode(', ', array_fill(0, count($row), '?')) . ')';
     tm_q($sql, array_values($row));
-    return (int) tm_db()->lastInsertId();
+    try {
+        return (int) tm_db()->lastInsertId();
+    } catch (PDOException $e) {
+        return 0;   // PostgreSQL: a table without a numbered id (no sequence used yet)
+    }
 }
 
 function tm_update(string $table, array $row, array $where): int
@@ -196,10 +377,25 @@ function tm_update(string $table, array $row, array $where): int
 }
 
 /* Runs $fn inside one database transaction (joins an open one). Retries a
- * deadlock up to three times. */
+ * deadlock up to three times. SQLite locks the whole file (BEGIN IMMEDIATE),
+ * which keeps two requests from changing a wallet at once just as row locks do. */
 function tm_tx(callable $fn)
 {
     $db = tm_db();
+    if (tm_driver_of($db) === 'sqlite') {
+        $counted = function () use ($fn, $db) {
+            tm_db_state('tx_depth', (int) tm_db_state('tx_depth') + 1);
+            try {
+                return $fn($db);
+            } finally {
+                tm_db_state('tx_depth', (int) tm_db_state('tx_depth') - 1);
+            }
+        };
+        if (tm_db_state('shared') && function_exists('db_tx')) {
+            return db_tx($counted, $db);   // the website's own transactions on the same connection
+        }
+        return tm_tx_sqlite($db, $counted);
+    }
     if ($db->inTransaction()) {
         return $fn($db);
     }
@@ -213,8 +409,7 @@ function tm_tx(callable $fn)
             if ($db->inTransaction()) {
                 $db->rollBack();
             }
-            $deadlock = $e instanceof PDOException && in_array((string) ($e->errorInfo[1] ?? ''), ['1213', '1205'], true);
-            if (!$deadlock || $try >= 3) {
+            if (!tm_is_deadlock($e) || $try >= 3) {
                 throw $e;
             }
             usleep(50000 * $try);
@@ -222,9 +417,63 @@ function tm_tx(callable $fn)
     }
 }
 
+/* True inside tm_tx() (PDO does not see a transaction SQLite started with BEGIN IMMEDIATE). */
+function tm_in_transaction(): bool
+{
+    $db = tm_db();
+    return tm_driver_of($db) === 'sqlite' ? (int) tm_db_state('tx_depth') > 0 : $db->inTransaction();
+}
+
+function tm_tx_sqlite(PDO $db, callable $fn)
+{
+    static $depth = 0;
+    if ($depth > 0) {
+        return $fn($db);
+    }
+    $db->exec('BEGIN IMMEDIATE');
+    $depth++;
+    try {
+        $result = $fn($db);
+        $db->exec('COMMIT');
+        return $result;
+    } catch (Throwable $e) {
+        try {
+            $db->exec('ROLLBACK');
+        } catch (Throwable $ignored) {
+        }
+        throw $e;
+    } finally {
+        $depth--;
+    }
+}
+
+function tm_is_deadlock(Throwable $e): bool
+{
+    if (!$e instanceof PDOException) {
+        return false;
+    }
+    return in_array((string) ($e->errorInfo[1] ?? ''), ['1213', '1205'], true)          // MySQL
+        || in_array((string) ($e->errorInfo[0] ?? ''), ['40P01', '40001'], true);        // PostgreSQL
+}
+
+/* A table of the module is missing (MySQL 42S02, PostgreSQL 42P01, SQLite "no such table"). */
+function tm_is_missing_table(Throwable $e): bool
+{
+    if (!$e instanceof PDOException) {
+        return false;
+    }
+    $state = (string) ($e->errorInfo[0] ?? $e->getCode());
+    return in_array($state, ['42S02', '42P01'], true) || stripos($e->getMessage(), 'no such table') !== false;
+}
+
 function tm_is_duplicate(Throwable $e): bool
 {
-    return $e instanceof PDOException && (string) ($e->errorInfo[1] ?? '') === '1062';
+    if (!$e instanceof PDOException) {
+        return false;
+    }
+    return (string) ($e->errorInfo[1] ?? '') === '1062'                                    // MySQL
+        || (string) ($e->errorInfo[0] ?? '') === '23505'                                   // PostgreSQL
+        || stripos($e->getMessage(), 'UNIQUE constraint failed') !== false;                // SQLite
 }
 
 /* ----------------------------------------------------------------------
@@ -253,7 +502,15 @@ function tm_time(?string $utc, string $format = 'd M Y, h:i A'): string
 /* SQL for "the Indian calendar date of this UTC column". */
 function tm_local_date_sql(string $column): string
 {
-    return 'DATE(DATE_ADD(' . $column . ', INTERVAL ' . tm_offset_minutes() . ' MINUTE))';
+    $m = tm_offset_minutes();
+    $driver = tm_driver();
+    if ($driver === 'pgsql') {
+        return 'DATE(' . $column . " + INTERVAL '" . $m . " minutes')";
+    }
+    if ($driver === 'sqlite') {
+        return 'DATE(' . $column . ", '" . ($m >= 0 ? '+' : '') . $m . " minutes')";
+    }
+    return 'DATE(DATE_ADD(' . $column . ', INTERVAL ' . $m . ' MINUTE))';
 }
 
 /* Start of today / this week (Monday) / this month in Indian time, as UTC. */
@@ -652,7 +909,7 @@ function tm_page_guard(string $role): array
         exit;
     }
     set_exception_handler(function (Throwable $e) use ($user, $role) {
-        if (($e instanceof TmNotReady || ($e instanceof PDOException && (string) $e->getCode() === '42S02')) && !headers_sent()) {
+        if (($e instanceof TmNotReady || tm_is_missing_table($e)) && !headers_sent()) {
             tm_setup_problem_page($e);   // an admin signed in before the tables were made
         }
         $status = $e instanceof TmError ? $e->status : 500;

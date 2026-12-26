@@ -208,10 +208,9 @@ t_ok($r['status'] === 200 && stripos($r['headers'], 'text/csv') !== false && str
 $v = tm_audit_verify();
 t_ok($v['ok'] && $v['checked'] > 20, 'the hash chain checks out (' . $v['checked'] . ' entries)');
 // Tampering: remove the database guard in this throwaway database and change one entry.
-$pdo = t_pdo_admin(TmTest::$db);
-$pdo->exec('DROP TRIGGER IF EXISTS tm_audit_no_update');
+t_drop_trigger('tm_audit_no_update', 'tm_admin_audit_logs');
 $victim = (int) tm_val("SELECT id FROM tm_admin_audit_logs WHERE action = 'wallet_adjustment' ORDER BY id DESC LIMIT 1");
-$pdo->exec("UPDATE tm_admin_audit_logs SET details = '{\"amount\":1}' WHERE id = " . $victim);
+t_pdo_admin(TmTest::$db)->exec("UPDATE tm_admin_audit_logs SET details = '{\"amount\":1}' WHERE id = " . $victim);
 $v = tm_audit_verify();
 t_ok(!$v['ok'] && (int) $v['broken_at'] === $victim, 'a changed log entry is detected, at the right row (#' . $victim . ')');
 

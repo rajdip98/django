@@ -60,7 +60,7 @@ MODULE_SKIP_PREFIXES = (f"{MODULE}/tests/", f"{MODULE}/database/demo_data.sql", 
 MODULE_STUBS = {
     "config/config.php": "<?php\n// Teacher Enterprise Module inside the website: the settings are in website-config.php (no keys here).\n"
                          "return require __DIR__ . '/website-config.php';\n",
-    "config/database.php": "<?php\n// Teacher Enterprise Module inside the website: the website's own MySQL database (website-database.php).\n"
+    "config/database.php": "<?php\n// Teacher Enterprise Module inside the website: the website's own database (website-database.php).\n"
                            "return require __DIR__ . '/website-database.php';\n",
 }
 
@@ -144,9 +144,10 @@ A. WEBSITE AND CONTACT FORM (2 minutes)
       check passes" (two AI looks and many rules; a price limit; you can
       "Lock again"). Keep the limit low: a screenshot is not proof of payment.
    7. TEACHER ENTERPRISE (teachers' private question vaults, exams students
-      pay for, each teacher's share in a wallet, withdrawals): it needs the
-      MySQL database of step 3. Website admin → menu "Teacher Enterprise" →
-      "Set up & payment keys" → "Create the tables". All its pages are in the
+      pay for, each teacher's share in a wallet, withdrawals): it uses the
+      website's own database (MySQL, PostgreSQL or the database file) and
+      makes its tables by itself. Website admin → menu "Teacher Enterprise" →
+      "Set up & payment keys" shows it is ready. All its pages are in the
       same menu; teachers find it in their own menu after you approve them
       once (Teacher Enterprise → Teachers). Its secret key is made in the
       private folder (contact-messages/teacher-module-key.php): keep it in

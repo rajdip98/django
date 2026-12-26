@@ -5,7 +5,8 @@ This guide installs the Teacher Enterprise Module next to an existing website wi
 ## 1. What you need
 
 * PHP 7.4 or newer with the extensions **pdo_mysql, openssl, curl, mbstring, json** (all are standard on Indian shared hosting such as Hostinger, BigRock, GoDaddy).
-* MySQL 5.7+ / 8.0 or MariaDB 10.3+. The database user needs `CREATE`, `ALTER`, `INDEX`, `INSERT`, `SELECT`, `UPDATE`, `DELETE` and, for the protective triggers, `TRIGGER`.
+* One of: MySQL 5.7+ / 8.0 or MariaDB 10.3+ (extension `pdo_mysql`), PostgreSQL 12+ (`pdo_pgsql`), or a SQLite database file (`pdo_sqlite`). The database user needs `CREATE`, `ALTER`, `INDEX`, `INSERT`, `SELECT`, `UPDATE`, `DELETE` and, for the protective triggers, `TRIGGER`.
+* **The tables are made by themselves** on the first visit (`includes/installer.php`), in the right form for each of the three databases. Importing the SQL files below by hand is only needed when the database user may not create tables.
 * HTTPS on the live site (the session cookie is marked Secure automatically on HTTPS).
 
 ## 2. Upload the folder
@@ -52,7 +53,7 @@ Every setting can instead come from an environment variable (the example files r
 |---|---|---|
 | `env` | `TM_ENV` | `production` on the live site |
 | `app_key` | `TM_APP_KEY` | a long random secret: `php -r "echo bin2hex(random_bytes(32));"` — keep it safe; it encrypts teachers' bank account numbers and seals the audit log, so **never change it after going live** |
-| database | `TM_DB_HOST`, `TM_DB_PORT`, `TM_DB_NAME`, `TM_DB_USER`, `TM_DB_PASSWORD` (or `TM_DB_SOCKET`) | your MySQL details |
+| database | `TM_DB_DRIVER` (`mysql`, `pgsql` or `sqlite`), `TM_DB_HOST`, `TM_DB_PORT`, `TM_DB_NAME`, `TM_DB_USER`, `TM_DB_PASSWORD` (or `TM_DB_SOCKET`); for SQLite `TM_DB_PATH` | your database details |
 | `auth.adapter` | `TM_AUTH_ADAPTER` | `standalone` (own sign-in page), `session` or `callback` (use the portal's logins — see docs/INTEGRATION.md) |
 | admin (standalone) | `TM_ADMIN_EMAIL`, `TM_ADMIN_NAME`, `TM_ADMIN_PASSWORD_HASH` | the hash comes from `php -r "echo password_hash('your password', PASSWORD_DEFAULT);"` — the password itself is never stored |
 | portal pages | `TM_PORTAL_LOGIN_URL`, `TM_PORTAL_LOGOUT_URL` | with `session` / `callback`: the portal's sign-in and sign-out pages |

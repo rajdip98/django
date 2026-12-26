@@ -9,7 +9,9 @@
  *     teacher turned off by the owner. The website owner and System admins are the module's admins;
  *     teachers who may make exams are its teachers (each waits once for the admin's approval there);
  *     students are its students. Office staff get nothing there.
- *   - sco_tm_database_config(): the website's MySQL database (the module adds only tm_ tables);
+ *   - sco_tm_database_config(): the website's own database, MySQL, PostgreSQL or the database file
+ *     (the module adds only tm_ tables, made by themselves the first time);
+ *   - sco_tm_copy_tables(): moves those tables' rows along when the website moves to a new database;
  *   - sco_tm_app_key(): the module's secret key, made once and kept in the private folder
  *     (contact-messages/teacher-module-key.php): never in a zip, kept when a new zip is uploaded.
  * Not a page of its own.
@@ -189,15 +191,78 @@ function sco_tm_vault_gate($staff) {
     exit;
 }
 
-/* The website's database for the module: MySQL / MariaDB only. */
+/* The website's database for the module, whichever it is (the module adds only tm_ tables):
+   MySQL / MariaDB or PostgreSQL get a connection of the module's own (it sets UTC times on it);
+   the database file (SQLite) is shared: the module uses the website's own connection to it. */
 function sco_tm_database_config() {
     sco_tm_site_load();
     $cfg = db_config();
-    if ($cfg['driver'] !== 'mysql') {
-        return ['error' => 'The Teacher Enterprise Module needs a MySQL database. Connect one in the website admin → Settings → Database (cPanel → MySQL Databases), then open Teacher Enterprise → Set up.'];
+    if ($cfg['driver'] === 'sqlite') {
+        if (empty($cfg['file'])) {
+            return ['error' => 'The website has no private folder (contact-messages) for its database file yet.'];
+        }
+        return ['pdo' => function () { return db(); }];
+    }
+    if ($cfg['driver'] === 'pgsql') {
+        return ['driver' => 'pgsql', 'host' => $cfg['host'], 'port' => (int) ($cfg['port'] ?: 5432), 'name' => $cfg['name'],
+                'user' => $cfg['user'], 'password' => $cfg['password']];
     }
     return ['host' => $cfg['host'], 'port' => (int) ($cfg['port'] ?: 3306), 'socket' => '', 'name' => $cfg['name'],
             'user' => $cfg['user'], 'password' => $cfg['password'], 'charset' => 'utf8mb4'];
+}
+
+/* When the website moves to a new database (Settings → Database), Teacher Enterprise's rows move with it:
+   its tables are made in the new database and every row is copied, ids kept. Nothing happens when the
+   old database has no tm_ tables or the new one has rows in them already. Returns the rows copied. */
+function sco_tm_copy_tables(PDO $from, PDO $to) {
+    $installer = __DIR__ . '/teacher_enterprise_module/includes/installer.php';
+    if (!is_file($installer)) {
+        return 0;
+    }
+    require_once $installer;
+    try {
+        $tables = sco_tm_table_order($from);
+    } catch (Throwable $e) {
+        return 0;
+    }
+    if (!$tables) {
+        return 0;
+    }
+    $rows = 0;
+    foreach ($tables as $table) {
+        $rows += (int) $from->query("SELECT COUNT(*) FROM $table")->fetchColumn();
+    }
+    if ($rows === 0) {
+        return 0;
+    }
+    tm_install_schema($to, __DIR__ . '/teacher_enterprise_module');
+    $seed = " WHERE created_by <> 'system:install'";   // the default commission row the tables are made with
+    foreach ($tables as $table) {
+        if ((int) $to->query("SELECT COUNT(*) FROM $table" . ($table === 'tm_commission_settings' ? $seed : ''))->fetchColumn() > 0) {
+            return 0;                                // the new database has Teacher Enterprise data of its own
+        }
+    }
+    $to->exec("DELETE FROM tm_commission_settings WHERE created_by = 'system:install'");   // the old database's own comes instead
+    return db_copy_rows($from, $to, $tables);   // site-db.php
+}
+
+/* The module's tables in the order they were made (a table comes after the tables it points to). */
+function sco_tm_table_order(PDO $pdo) {
+    $driver = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
+    $order = [];
+    foreach (tm_schema_statements('mysql', __DIR__ . '/teacher_enterprise_module') as $stmt) {
+        if (preg_match('/^CREATE TABLE IF NOT EXISTS (tm_\w+)/', $stmt, $m)) {
+            $order[] = $m[1];
+        }
+    }
+    if ($driver === 'sqlite') {
+        $have = $pdo->query("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'tm\\_%' ESCAPE '\\'")->fetchAll(PDO::FETCH_COLUMN);
+    } elseif ($driver === 'pgsql') {
+        $have = $pdo->query("SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema() AND table_name LIKE 'tm\\_%'")->fetchAll(PDO::FETCH_COLUMN);
+    } else {
+        $have = $pdo->query("SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME LIKE 'tm\\_%'")->fetchAll(PDO::FETCH_COLUMN);
+    }
+    return array_values(array_intersect($order, $have));
 }
 
 /* The module's secret key: read from the private folder, or made there the first time. '' when there is no private folder. */

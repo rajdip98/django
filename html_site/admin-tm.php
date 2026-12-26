@@ -6,8 +6,9 @@
  *     withdrawals, payments, commission, audit log); for teachers who make exams their teacher space (question vault,
  *     uploads, exams, access requests, revenue, wallet, withdrawals, transactions). One sign-in for both:
  *     teacher-module-bridge.php.
- *   - admin.php?view=tmsetup (the main admin and System admins): whether it is ready (the folder, a MySQL database,
- *     its tables, its secret key), "Create the tables", and its payment and payout keys.
+ *   - admin.php?view=tmsetup (the main admin and System admins): whether it is ready (the folder, the database: the
+ *     website's own, MySQL, PostgreSQL or the database file; its tables, made by themselves the first time; its secret
+ *     key), "Check and repair the tables", and its payment and payout keys.
  * Not a page of its own.
  */
 
@@ -83,7 +84,7 @@ function admin_tm_titles() {
 
 /* Where things stand: the folder, the database, the tables, the secret key, and a few numbers. */
 function admin_tm_state() {
-    $s = ['folder' => admin_tm_present(), 'mysql' => false, 'db' => '', 'error' => '', 'tables' => 0, 'triggers' => 0,
+    $s = ['folder' => admin_tm_present(), 'db' => '', 'error' => '', 'tables' => 0, 'triggers' => 0,
           'installed' => false, 'protected' => false, 'key' => false, 'counts' => []];
     if (!$s['folder']) {
         return $s;
@@ -91,12 +92,22 @@ function admin_tm_state() {
     admin_tm_load();
     $cfg = db_config();
     $s['db'] = db_describe($cfg);
-    $s['mysql'] = $cfg['driver'] === 'mysql';
     $dir = contact_storage_dir();
+    try {
+        $status = tm_install_status(db());
+        if (!$status['installed']) {
+            tm_install_schema(db(), __DIR__ . '/' . ADMIN_TM_FOLDER);   // made by themselves: no button to press first
+            $status = tm_install_status(db());
+        }
+        sco_tm_app_key();
+    } catch (Throwable $e) {
+        $s['error'] = 'The tables could not be made: ' . form_one_line($e->getMessage(), 300);
+        $status = [];
+    }
     $s['key'] = $dir && is_file($dir . '/' . SCO_TM_KEY_FILE);
-    if ($s['mysql']) {
+    if ($s['error'] === '') {
         try {
-            $s = array_merge($s, tm_install_status(db()));
+            $s = array_merge($s, $status);
             if ($s['installed']) {
                 $count = function ($sql) { return (int) db()->query($sql)->fetchColumn(); };
                 $s['counts'] = [
@@ -124,10 +135,6 @@ function admin_tm_post($action, &$settings) {
     }
     admin_tm_load();
     if ($action === 'tm_install') {
-        if (db_config()['driver'] !== 'mysql') {
-            admin_flash('Teacher Enterprise needs a MySQL database: connect one in Settings → Database first.');
-            admin_redirect(['view' => 'tmsetup']);
-        }
         try {
             $result = tm_install_schema(db(), __DIR__ . '/' . ADMIN_TM_FOLDER);
             $key = sco_tm_app_key();
@@ -201,27 +208,22 @@ function admin_tm_render($csrf, $settings) {
     $host = 'https://' . form_site_host()[0];
     $base = $host . '/' . ADMIN_TM_FOLDER;
     $have = function ($key) use ($saved) { return ($saved[$key] ?? '') !== ''; };
-    $ready = $s['mysql'] && $s['installed'] && $s['key'];
+    $ready = $s['installed'] && $s['key'];
     ?>
         <div class="card admin-section-first">
           <h2>Is it ready?</h2>
           <ul class="tm-checks">
             <li><?= $mark(true, 'The module is on the website (teacher_enterprise_module).', '') ?></li>
-            <li><?= $mark($s['mysql'], 'Database: ' . $s['db'] . '.', 'It needs a MySQL database; the website now uses ' . $s['db'] . '.') ?>
-              <?php if (!$s['mysql']): ?> <a href="admin.php?view=settings#database">Connect MySQL in Settings → Database</a><?php endif; ?></li>
-            <?php if ($s['mysql']): ?>
+            <li><?= $mark(true, 'Database: the website’s own, ' . $s['db'] . ' (MySQL, PostgreSQL and the database file all work).', '') ?></li>
             <li><?= $mark($s['installed'], 'Its tables are made (' . $s['tables'] . ').', 'Its tables are not made yet (' . $s['tables'] . ' of ' . TM_INSTALL_TABLES . '): press “Create the tables”.') ?></li>
             <li><?= $s['protected'] ? '<span class="admin-ok">✅ Wallet and audit rows are locked against direct changes (database triggers).</span>' : '<span class="muted">ℹ️ Database triggers: ' . (int) $s['triggers'] . ' of ' . TM_INSTALL_TRIGGERS . ' (optional extra lock; some hosts do not allow them).</span>' ?></li>
-            <?php endif; ?>
             <li><?= $mark($s['key'], 'Its secret key is in the private folder (contact-messages/teacher-module-key.php). Keep that file in your backups.', 'Its secret key is made when you press “Create the tables”.') ?></li>
           </ul>
           <?php if ($s['error'] !== ''): ?><p class="notice admin-error"><?= h($s['error']) ?></p><?php endif; ?>
-          <?php if ($s['mysql']): ?>
           <form method="post" action="admin.php"><?= $hidden ?>
             <button class="btn btn-primary" name="action" value="tm_install"><?= $s['installed'] ? 'Check and repair the tables' : 'Create the tables' ?></button>
             <span class="muted small">Only tables whose names start with tm_ are made. The website’s own tables are not touched. Safe to press again.</span>
           </form>
-          <?php endif; ?>
         </div>
 
         <?php if ($ready): ?>

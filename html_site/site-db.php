@@ -1428,7 +1428,7 @@ function db_move_to($settings) {
         }
         if ($old && array_sum(db_counts($old)) > 0) {
             db_copy($old, $new);
-            return [true, 'The data was copied into the new database (' . db_count_text(db_counts($new)) . ').'];
+            return [true, 'The data was copied into the new database (' . db_count_text(db_counts($new)) . ').' . db_copy_module($old, $new)];
         }
         db_tx(function ($pdo) { db_import_files($pdo); }, $new);
         return [true, 'The database is ready (' . db_count_text(db_counts($new)) . ').'];
@@ -1437,6 +1437,72 @@ function db_move_to($settings) {
     } catch (PDOException $e) {
         return [false, 'The data could not be copied: ' . $e->getMessage()];
     }
+}
+
+/* The rows of Teacher Enterprise (tm_ tables, teacher-module-bridge.php) and of the withdrawal approvals
+   (teacher_withdrawal_system.php) move to the new database too. */
+function db_copy_module($old, $new) {
+    $text = '';
+    $bridge = __DIR__ . '/teacher-module-bridge.php';
+    if (is_file($bridge)) {
+        try {
+            require_once $bridge;
+            $rows = sco_tm_copy_tables($old, $new);
+            $text .= $rows > 0 ? ' Teacher Enterprise: ' . $rows . ' rows copied.' : '';
+        } catch (Throwable $e) {
+            $text .= ' Teacher Enterprise’s rows could not be copied (' . $e->getMessage() . '): they are still in the old database.';
+        }
+    }
+    $tws = __DIR__ . '/teacher_withdrawal_system.php';
+    if (is_file($tws)) {
+        try {
+            if (!defined('TWS_LIBRARY')) {
+                define('TWS_LIBRARY', true);     // its functions only: the page itself does not run
+            }
+            require_once $tws;
+            $rows = tws_copy_tables($old, $new);
+            $text .= $rows > 0 ? ' Withdrawal approvals: ' . $rows . ' rows copied.' : '';
+        } catch (Throwable $e) {
+            $text .= ' The withdrawal requests could not be copied (' . $e->getMessage() . '): they are still in the old database.';
+        }
+    }
+    return $text;
+}
+
+/*
+ * Copies every row of $tables (in that order: a table after the tables it points to) from $from into the same,
+ * empty tables of $to, ids kept, in one transaction. On PostgreSQL the id counters then start after the copied ids.
+ * Returns the number of rows copied.
+ */
+function db_copy_rows($from, $to, $tables) {
+    $driver = $to->getAttribute(PDO::ATTR_DRIVER_NAME);
+    $quote = function ($c) use ($driver) { return $driver === 'mysql' ? '`' . $c . '`' : '"' . $c . '"'; };
+    $copied = 0;
+    $to->beginTransaction();
+    try {
+        foreach ($tables as $table) {
+            $st = $from->query("SELECT * FROM $table");
+            $ins = null;
+            $hasId = false;
+            while ($row = $st->fetch(PDO::FETCH_ASSOC)) {
+                if ($ins === null) {
+                    $cols = array_keys($row);
+                    $hasId = in_array('id', $cols, true);
+                    $ins = $to->prepare("INSERT INTO $table (" . implode(', ', array_map($quote, $cols)) . ') VALUES (' . implode(', ', array_fill(0, count($cols), '?')) . ')');
+                }
+                $ins->execute(array_values($row));
+                $copied++;
+            }
+            if ($driver === 'pgsql' && $hasId) {
+                $to->exec("SELECT setval(pg_get_serial_sequence('$table', 'id'), (SELECT MAX(id) FROM $table) + 1, false)");
+            }
+        }
+        $to->commit();
+    } catch (Throwable $e) {
+        $to->rollBack();
+        throw $e;
+    }
+    return $copied;
 }
 
 function db_count_text($counts) {

@@ -16,9 +16,17 @@ $env = function (string $name, $default = '') {
     return ($value === false || $value === '') ? $default : $value;
 };
 
+/* TM_DB_DRIVER: mysql (MySQL / MariaDB, the default), pgsql (PostgreSQL) or sqlite (a database file,
+   named in TM_DB_PATH, outside the public folder). The module makes its tables by itself on the first visit. */
+$driver = $env('TM_DB_DRIVER', 'mysql');
+if ($driver === 'sqlite') {
+    return ['driver' => 'sqlite', 'path' => $env('TM_DB_PATH')];
+}
+
 return [
+    'driver' => $driver === 'pgsql' ? 'pgsql' : 'mysql',
     'host' => $env('TM_DB_HOST', '127.0.0.1'),
-    'port' => (int) $env('TM_DB_PORT', '3306'),
+    'port' => (int) $env('TM_DB_PORT', $driver === 'pgsql' ? '5432' : '3306'),
     'socket' => $env('TM_DB_SOCKET'),          // e.g. /var/run/mysqld/mysqld.sock (optional)
     'name' => $env('TM_DB_NAME'),
     'user' => $env('TM_DB_USER'),

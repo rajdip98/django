@@ -12,7 +12,7 @@ Currency is INR, amounts are stored in paise (whole numbers), and the pages show
 
 ## In the Student Cart Online website
 
-The website's cPanel zip includes this module, already joined to the website: the same sign-in, the same MySQL database, and its pages in the website admin menu (*Teacher Enterprise*). See [docs/INTEGRATION.md](docs/INTEGRATION.md), section 8.
+The website's cPanel zip includes this module, already joined to the website: the same sign-in, the same database (MySQL, PostgreSQL or the website's database file), and its pages in the website admin menu (*Teacher Enterprise*). See [docs/INTEGRATION.md](docs/INTEGRATION.md), section 8.
 
 ## Built as an add-on
 
@@ -40,7 +40,7 @@ teacher_enterprise_module/
 ## Quick start (about 10 minutes)
 
 1. Copy the folder into the website (for example `public_html/teacher_enterprise_module/`).
-2. Create the tables: import `database/teacher_module_schema.sql`, then `database/indexes.sql` (phpMyAdmin → Import, or the `mysql` command).
+2. The tables are made by themselves on the first visit (MySQL / MariaDB, PostgreSQL or SQLite). By hand, if the database user may not create tables: import `database/teacher_module_schema.sql`, then `database/indexes.sql` (phpMyAdmin → Import, or the `mysql` command).
 3. Copy `config/config.example.php` to `config/config.php` and `config/database.example.php` to `config/database.php`, then fill them in (or set the environment variables they read).
 4. Open `https://your-site/teacher_enterprise_module/` and sign in as the admin you configured.
 
@@ -67,8 +67,8 @@ Nothing is faked on the live site: the test payment method ("mock") only works w
 TM_TEST_DB_USER=... TM_TEST_DB_PASSWORD=... php tests/run-all.php
 ```
 
-The four suites (permission, payment, wallet, security) cover the 14 required checks and more — 378 checks in all, run against a real MySQL/MariaDB database and the module's own web pages and APIs. See **[docs/TEST-REPORT.md](docs/TEST-REPORT.md)**.
+The four suites (permission, payment, wallet, security) cover the 14 required checks and more — 378 checks in all, run against a real database and the module's own web pages and APIs: all pass on MySQL/MariaDB, PostgreSQL and SQLite (`TM_TEST_DB_DRIVER=mysql|pgsql|sqlite`). See **[docs/TEST-REPORT.md](docs/TEST-REPORT.md)**.
 
 ## Requirements
 
-PHP 7.4 or newer (written for 7.4, tested on 8.3) with PDO MySQL, OpenSSL, cURL, mbstring and JSON; MySQL 5.7+/8.0 or MariaDB 10.3+; Apache (the `.htaccess` files are included) or Nginx (rules in INSTALLATION.md); HTTPS on the live site.
+PHP 7.4 or newer (written for 7.4, tested on 8.3) with PDO (MySQL, PostgreSQL or SQLite), OpenSSL, cURL, mbstring and JSON; MySQL 5.7+/8.0, MariaDB 10.3+, PostgreSQL 12+ or SQLite 3.24+; Apache (the `.htaccess` files are included) or Nginx (rules in INSTALLATION.md); HTTPS on the live site.

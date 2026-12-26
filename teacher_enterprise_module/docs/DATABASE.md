@@ -1,6 +1,8 @@
 # Database guide
 
-All tables are **new** and start with `tm_`. The module never reads from or writes to the portal's own tables. Engine InnoDB, character set utf8mb4, times in UTC (pages convert to IST). Money is stored as whole **paise** (`BIGINT`, ₹10 = 1000) and percentages as **basis points** (30 % = 3000), so there is never a rounding error from decimals.
+All tables are **new** and start with `tm_`. The module never reads from or writes to the portal's own tables. It runs on **MySQL / MariaDB** (engine InnoDB, utf8mb4), **PostgreSQL** and **SQLite**; times are in UTC (pages convert to IST).
+
+The tables are made by themselves on the first visit: `includes/installer.php` turns the MySQL files below into the same tables for PostgreSQL and SQLite (ENUMs become CHECK rules, `ON UPDATE CURRENT_TIMESTAMP` becomes a trigger, and the 6 append-only triggers are written in each database's own language). The website's `database/studentcartonline_complete.*.sql` files hold all of it, ready to import. Money is stored as whole **paise** (`BIGINT`, ₹10 = 1000) and percentages as **basis points** (30 % = 3000), so there is never a rounding error from decimals.
 
 Files, imported in this order:
 

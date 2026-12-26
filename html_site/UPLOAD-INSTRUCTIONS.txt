@@ -758,10 +758,21 @@ Teacher earnings and payouts (teacher wallet)
     wallet, the last 30 days day by day, exam by exam, and every fee.
   * "Where to send your money": the teacher saves a UPI ID and/or a bank
     account (name, account number, IFSC). Only they and the admins see it.
-  * "Ask for a payout": any amount up to the wallet (from ₹100 at first).
-    The amount is held at once; the admin gets an email. One request at a
-    time; the teacher can cancel it while it waits.
-  * Admin: menu → 💸 Teacher earnings. For each request: send the money
+  * "🙋 Ask for approval" (on My earnings, and in the menu): opens the
+    withdrawal page (teacher_withdrawal_system.php). The teacher saves where
+    to be paid (UPI ID, UPI mobile number, UPI QR code, bank account), then
+    asks for any amount up to the wallet (from ₹100 at first: the admin can
+    change this smallest amount) and chooses PhonePe, Google Pay, any UPI
+    app, the QR code or bank transfer. The amount is held at once; the admin
+    gets an email. One request at a time; the teacher can cancel it while it
+    waits. Below the smallest amount the button shows greyed, with the reason.
+  * Admin: menu → ✅ Withdrawal approvals: Accept, Hold or Reject each
+    request. After Accept it shows the teacher's UPI ID, number, QR code and
+    bank account, with buttons that open PhonePe, Google Pay or any UPI app
+    with the amount filled in. Send the money, then type the transaction
+    number (UTR), the date and the amount, add the receipt, and mark it Paid.
+    The teacher sees each step.
+  * Admin: menu → 💸 Teacher earnings also lists them. For each request: send the money
     yourself by UPI or bank transfer ("📱 Pay by UPI" on a phone opens your
     UPI app with the teacher's UPI ID and the amount filled in), then type the
     UTR / reference number and press "✅ Mark paid". "Approve (I send it
@@ -789,9 +800,11 @@ Teacher Enterprise (one admin panel for everything)
     public_html/teacher_enterprise_module. Its pages are in the same admin menu,
     under 🏢 Teacher Enterprise: one sign-in (admin.html), nothing else to log
     in to. All the old menu items stay as they were.
-  * It needs the MySQL database (Settings → Database). Then: Teacher
-    Enterprise → "Set up & payment keys" → "Create the tables" (only new
-    tables whose names start with tm_; safe to press again).
+  * It uses the website's own database, whichever it is (MySQL, PostgreSQL
+    or the database file), and makes its tables by itself the first time
+    (only new tables whose names start with tm_). Teacher Enterprise →
+    "Set up & payment keys" shows them, with "Check and repair the tables".
+    Moving the website to a new database (Settings → Database) copies them.
   * Its secret key is made then in the private folder:
     contact-messages/teacher-module-key.php. Keep it in your backups.
   * The admin, System admins: the 13 Teacher Enterprise admin pages

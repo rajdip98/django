@@ -178,7 +178,7 @@ function tm_rate_hit(string $key, int $windowSeconds, bool $record = true): int
     $bucket = hash('sha256', $key);
     $window = intdiv(time(), $windowSeconds) * $windowSeconds;
     if ($record) {
-        tm_exec('INSERT INTO tm_rate_limits (bucket, window_start, hits) VALUES (?, ?, 1) ON DUPLICATE KEY UPDATE hits = hits + 1', [$bucket, $window]);
+        tm_upsert_add('tm_rate_limits', ['bucket', 'window_start'], 'hits', [$bucket, $window, 1]);
         if (random_int(1, 200) === 1) {
             tm_exec('DELETE FROM tm_rate_limits WHERE window_start < ?', [time() - 2 * 86400]);
         }
