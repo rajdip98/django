@@ -107,6 +107,7 @@ CREATE TABLE IF NOT EXISTS site_attempts (
   position INTEGER NOT NULL DEFAULT 0,
   try_number INTEGER NOT NULL DEFAULT 1,
   order_id VARCHAR(24) NOT NULL DEFAULT '',
+  q_times TEXT NULL,
   PRIMARY KEY (id)
 );
 

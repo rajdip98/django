@@ -819,3 +819,41 @@ Teacher Enterprise (one admin panel for everything)
     another is typed).
   * With the vault password on, Teacher Enterprise opens only after the
     vault password too, like the exams.
+
+Exam timing (when each student finished, and the time on each question)
+-----------------------------------------------------------------------
+  * Admin: menu → Online Exam → ⏱️ Exam timing. Only students' exams.
+  * Every finished exam: the student, the exam, when they started and when
+    they finished (date and time to the second), how long it took them
+    against the exam's time limit, the time on an average question, the
+    question they spent longest on, and the score. Order: newest, fastest or
+    slowest first. Filters: one exam, a student's name or email, dates.
+  * At the top, the totals: finished exams, students, the average, fastest
+    and slowest time. Below: "Taking an exam now" lists the students who are
+    in an exam right now, with the time so far, the time left, how many
+    questions they answered, and what they are doing (reading the rules, on
+    question 3 of 10, out of the exam). "Look again" brings it up to date.
+  * "Each exam": how many finished each exam, its average, fastest and slowest
+    time, and the time on an average question. "Each question" (or choosing
+    an exam) shows, question by question, the average, fastest and slowest
+    time students spend on it and how many got it right: a question that
+    takes much longer than the others may be hard or unclear.
+  * "Time per question" (also on each result in Results): one student's exam,
+    question by question: the time spent on it, when it was answered (the
+    clock time and how far into the exam), how often the answer was changed
+    or cleared, how often it was shown, and right or wrong.
+  * "Download (CSV)" and "Download each question (CSV)": the same as a
+    spreadsheet for Excel, with the filters you chose.
+  * How it is counted. One question at a time: the server notes when each
+    question is shown and when the student moves on (Save & next, Skip,
+    Previous, Submit, the time running out), so a student cannot change it.
+    All questions on one page: the exam page counts the seconds on the
+    question being answered (or else the one in view), and the server never
+    takes more seconds than have passed. Time out of full screen is not
+    counted for any question.
+  * Exams taken before this update show the time of the whole exam only
+    ("not recorded" per question). The database gets one new column by
+    itself (site_attempts.q_times) the first time a page opens: nothing to
+    do in phpMyAdmin.
+  * Teachers see only their own exams' students; the page needs the Results
+    permission, and opens only after the vault password when it is on.

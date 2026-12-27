@@ -43,7 +43,7 @@ function exam_owned_attempt($student, $id) {
 /* One question of the exam page. */
 function exam_question_html($q, $n, $count, $given) {
     ob_start(); ?>
-        <fieldset class="card q-card" id="q<?= $n + 1 ?>">
+        <fieldset class="card q-card" id="q<?= $n + 1 ?>" data-qid="<?= h($q['id']) ?>">
           <legend class="q-head"><span class="q-num">Question <?= $n + 1 ?> of <?= $count ?></span>
             <span class="tag"><?= (int) $q['marks'] ?> mark<?= $q['marks'] > 1 ? 's' : '' ?></span></legend>
           <p class="q-text"><?= nl2br(h(exam_shown_text($q['text']))) ?></p>
@@ -142,7 +142,7 @@ if ($method === 'POST') {
         header('Content-Type: application/json; charset=utf-8');
         header('Cache-Control: no-store');
         $attempt = $student && student_csrf_ok() ? exam_owned_attempt($student, $_POST['attempt'] ?? '') : null;
-        $ok = $attempt && attempt_save_answers($attempt, (array) ($_POST['q'] ?? []));
+        $ok = $attempt && attempt_save_answers($attempt, (array) ($_POST['q'] ?? []), is_string($_POST['qt'] ?? null) ? $_POST['qt'] : null);
         http_response_code($ok ? 200 : 409);
         echo json_encode(['ok' => (bool) $ok]);
         exit;
@@ -159,7 +159,7 @@ if ($method === 'POST') {
         }
         $attempt = attempt_finish_if_expired($attempt);
         list($attempt, $finished) = attempt_lock_event($attempt, (string) ($_POST['event'] ?? ''), (string) ($_POST['why'] ?? ''),
-                                                       (array) ($_POST['q'] ?? []));
+                                                       (array) ($_POST['q'] ?? []), is_string($_POST['qt'] ?? null) ? $_POST['qt'] : null);
         echo json_encode(['ok' => true, 'leaves' => (int) ($attempt['leaves'] ?? 0), 'limit' => (int) ($attempt['lock_limit'] ?? 0),
                           'finished' => $finished, 'result' => 'exam.php?result=' . $attempt['id']]);
         exit;
@@ -197,7 +197,7 @@ if ($method === 'POST') {
         if (!$attempt) {
             site_redirect('student.php');
         }
-        $attempt = attempt_finish($attempt, (array) ($_POST['q'] ?? []));
+        $attempt = attempt_finish($attempt, (array) ($_POST['q'] ?? []), '', is_string($_POST['qt'] ?? null) ? $_POST['qt'] : null);
         site_redirect('exam.php?result=' . $attempt['id']);
     }
     site_redirect('exams.html');
@@ -274,6 +274,7 @@ if (isset($_GET['attempt'])) {
         <?= site_csrf_field() ?>
         <input type="hidden" name="attempt" value="<?= h($attempt['id']) ?>">
         <input type="hidden" name="action" value="submit">
+        <?php if (!$one): ?><input type="hidden" name="qt" value="" data-qt><?php endif; ?>
         <?php if ($one): ?>
         <div data-step-box><?= exam_step_html($attempt) ?></div>
         <?php else: ?>

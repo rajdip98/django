@@ -1030,6 +1030,12 @@ p.vault-owner { font-weight: 600; color: var(--brand-dark); }
 .share-ans { margin: 4px 0 0; color: #0b6b43; font-weight: 700; }
 /* Teacher earnings and payouts (admin-earn.php) */
 .earn-stats .admin-num { white-space: nowrap; }
+
+/* Exam timing (admin): a thin bar for a time against the time limit, or against the longest question. */
+.timing-bar { display: block; width: 100%; min-width: 80px; max-width: 180px; height: 6px; margin: 5px 0 3px; border-radius: 3px; background: #e6e8f5; overflow: hidden; }
+.timing-bar > span { display: block; height: 100%; border-radius: 3px; background: var(--brand); }
+.timing-stats .admin-num { white-space: nowrap; font-size: 1.8rem; }
+.timing-stats .admin-num.timing-when { font-size: 1.5rem; }
 .earn-wallet { border-color: var(--brand); }
 .payout-card { margin: 0 0 12px; }
 .payout-to { margin: 6px 0; word-break: break-word; }

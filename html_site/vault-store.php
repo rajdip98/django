@@ -257,7 +257,7 @@ function vault_locks_action($action) {
 }
 
 function vault_locks_download() {
-    return in_array((string) ($_GET['download'] ?? ''), ['results', 'questions', 'report'], true) || ($_GET['print'] ?? '') === 'questions';
+    return in_array((string) ($_GET['download'] ?? ''), ['results', 'questions', 'report', 'timing'], true) || ($_GET['print'] ?? '') === 'questions';
 }
 
 /* The page asked for, to go back to once the vault is open (only plain words and numbers: it is a link in the admin). */
@@ -298,7 +298,10 @@ function vault_request_problem($view) {
         if ($view === 'shared' && isset($_GET['id']) && (!is_scalar($_GET['id']) || ((int) $_GET['id'] > 0 && !exam_can_read((int) $_GET['id'])))) {
             return 'That exam is not shared with you. Ask its owner (Shared exams), or type its share code.';
         }
-        if ($view === 'result' && isset($_GET['id']) && (!is_scalar($_GET['id']) || !attempt_visible((string) $_GET['id']))) {
+        if (in_array($view, ['result', 'timing_one'], true) && isset($_GET['id']) && (!is_scalar($_GET['id']) || !attempt_visible((string) $_GET['id']))) {
+            return 'That result is of an exam that belongs to someone else.';
+        }
+        if (($_GET['download'] ?? '') === 'timing' && isset($_GET['attempt']) && (!is_scalar($_GET['attempt']) || !attempt_visible((string) $_GET['attempt']))) {
             return 'That result is of an exam that belongs to someone else.';
         }
         if (isset($_POST['attempt']) && (!is_scalar($_POST['attempt']) || !attempt_visible((string) $_POST['attempt']))) {

@@ -51,7 +51,8 @@ function db_export_notes() {
             'lock_screen' => '1 = taken in full screen', 'lock_limit' => 'Leaves allowed before it is sent by itself (0 = no limit)',
             'leaves' => 'Times the student left full screen, the tab or the window', 'lock_state' => 'When they left and came back (JSON)',
             'one_by_one' => '1 = one question at a time', 'position' => 'The question the student is on (0 = the first)',
-            'try_number' => '1 = first attempt, 2 = first retest…', 'order_id' => 'The paid exam fee (site_orders.id) this attempt used']],
+            'try_number' => '1 = first attempt, 2 = first retest…', 'order_id' => 'The paid exam fee (site_orders.id) this attempt used',
+            'q_times' => 'Seconds on each question, and when each was answered (JSON; Admin → Online Exam → Exam timing)']],
         'site_messages' => ['Messages sent with the contact page form.', [
             'seq' => 'Running number', 'answered_at' => 'When the admin marked it answered (empty: waiting)']],
         'site_registrations' => ['Every registration form sent (a copy, kept even if the account is removed).', [

@@ -131,6 +131,7 @@ CREATE TABLE IF NOT EXISTS site_attempts (
   position INTEGER NOT NULL DEFAULT 0,
   try_number INTEGER NOT NULL DEFAULT 1,
   order_id VARCHAR(24) NOT NULL DEFAULT '',
+  q_times TEXT NULL,
   PRIMARY KEY (id)
 );
 
@@ -604,7 +605,7 @@ CREATE INDEX IF NOT EXISTS site_payouts_email ON site_payouts (email);
 
 CREATE INDEX IF NOT EXISTS site_payouts_status ON site_payouts (status);
 
-INSERT INTO site_meta (name, value) VALUES ('schema', '20') ON CONFLICT DO NOTHING;
+INSERT INTO site_meta (name, value) VALUES ('schema', '21') ON CONFLICT DO NOTHING;
 
 -- -------------------------------------------------------------------------------------
 -- 2. Teacher Enterprise (teacher_enterprise_module/includes/installer.php): tables starting with tm_

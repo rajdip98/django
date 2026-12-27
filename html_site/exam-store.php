@@ -18,6 +18,7 @@ if (basename($_SERVER['SCRIPT_FILENAME'] ?? '') === basename(__FILE__)) {
 }
 
 require_once __DIR__ . '/contact-storage.php';
+require_once __DIR__ . '/timing-store.php';     // how long each exam and each question took
 
 const EXAM_GRACE_SECONDS = 120;      // answers sent up to 2 minutes after the time limit still count
 const EXAM_MAX_QUESTIONS = 500;
@@ -1189,6 +1190,11 @@ function attempt_start($exam, $student) {
         'lock' => true, 'lock_limit' => max(0, (int) ($exam['lock_limit'] ?? EXAM_LOCK_LIMIT)), 'leaves' => 0, 'lock_state' => [],
         'one_by_one' => !empty($exam['one_by_one']), 'position' => 0, 'try_number' => $done + 1, 'order_id' => '',
     ];
+    $times = timing_blank($attempt['one_by_one'], $now);   // how long each question takes (timing-store.php)
+    if ($attempt['one_by_one']) {
+        timing_follow($times, $attempt, $now);              // the first question: its seconds start in full screen
+    }
+    $attempt['q_times'] = timing_pack($times);
     $fee = exam_fee_paise($exam, contact_settings());
     $why = db_tx(function ($pdo) use (&$attempt, $exam, $student, $fee) {
         if ($fee > 0) {
@@ -1234,17 +1240,35 @@ function attempt_clean_answers($attempt, $posted) {
     return $clean;
 }
 
-/* Saves answers while the exam runs (the page sends them as the student answers). */
-function attempt_save_answers($attempt, $posted) {
+/*
+ * Saves answers while the exam runs (the page sends them as the student answers), with the seconds the page
+ * counted on each question since it last sent them ($times: JSON, all questions on one page; timing-store.php).
+ */
+function attempt_save_answers($attempt, $posted, $times = null) {
     if ($attempt['status'] !== 'open' || time() > $attempt['deadline'] + EXAM_GRACE_SECONDS) {
         return false;
     }
     if (!empty($attempt['one_by_one'])) {
         return attempt_step($attempt, $posted, false)[0];
     }
-    $answers = attempt_clean_answers($attempt, $posted);
-    return db_run("UPDATE site_attempts SET answers = ? WHERE id = ? AND status = 'open'",
-                  [json_encode((object) $answers, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), $attempt['id']])->rowCount() > 0;
+    return db_tx(function ($pdo) use ($attempt, $posted, $times) {
+        $a = attempt_get($attempt['id'], $pdo, true);
+        if (!$a || $a['status'] !== 'open') {
+            return false;
+        }
+        $now = time();
+        $answers = attempt_clean_answers($a, $posted);
+        $row = ['answers' => json_encode((object) $answers, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)];
+        $t = timing_of($a);
+        if ($t['m'] !== '') {
+            timing_note_answers($t, $a, $a['answers'], $answers, $now);
+            timing_add_browser($t, $a, $times, $now);
+            $a['q_times'] = timing_pack($t);
+            $row['q_times'] = db_attempt_row($a)['q_times'];
+        }
+        db_update('site_attempts', $row, ['id' => $a['id']], $pdo);
+        return true;
+    });
 }
 
 /*
@@ -1276,14 +1300,23 @@ function attempt_step($attempt, $posted, $next, $skip = false, $back = false) {
                 unset($answers[$q['id']]);                 // "Clear answer"
             }
         }
+        $before = (array) $a['answers'];
         $a['answers'] = $answers;
         if ($back && $pos > 0) {
             $a['position'] = min($pos, count($a['questions'])) - 1;
         } elseif ($next && $q) {
             $a['position'] = $pos + 1;
         }
-        db_update('site_attempts', ['answers' => json_encode((object) $answers, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
-                                    'position' => (int) $a['position']], ['id' => $a['id']], $pdo);
+        $row = ['answers' => json_encode((object) $answers, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 'position' => (int) $a['position']];
+        $t = timing_of($a);
+        if ($t['m'] !== '') {
+            $now = time();
+            timing_note_answers($t, $a, $before, $answers, $now);
+            timing_follow($t, $a, $now);               // the seconds of the question left behind, and of the new one
+            $a['q_times'] = timing_pack($t);
+            $row['q_times'] = db_attempt_row($a)['q_times'];
+        }
+        db_update('site_attempts', $row, ['id' => $a['id']], $pdo);
         return [true, $a];
     });
     return $result;
@@ -1302,10 +1335,13 @@ function exam_text_answer_ok($given, $accepted) {
     return false;
 }
 
-/* Marks the attempt and records the result. $posted: answers sent with the last click (or null). */
-function attempt_finish($attempt, $posted = null, $note = '') {
+/*
+ * Marks the attempt and records the result. $posted: answers sent with the last click (or null);
+ * $times: the seconds the exam page counted on each question since it last sent them (JSON, or null).
+ */
+function attempt_finish($attempt, $posted = null, $note = '', $times = null) {
     $justDone = false;
-    $finished = db_tx(function ($pdo) use ($attempt, $posted, $note, &$justDone) {
+    $finished = db_tx(function ($pdo) use ($attempt, $posted, $note, $times, &$justDone) {
         $a = attempt_get($attempt['id'], $pdo, true);
         if (!$a || $a['status'] !== 'open') {
             return $a;
@@ -1313,6 +1349,7 @@ function attempt_finish($attempt, $posted = null, $note = '') {
         $justDone = true;
         $now = time();
         $answers = (array) $a['answers'];
+        $before = $answers;
         if ($posted !== null && !empty($a['one_by_one'])) {
             $current = $a['questions'][(int) $a['position']] ?? null;   // only the question the student is on can still be answered
             $posted = $current && isset($posted[$current['id']]) ? [$current['id'] => $posted[$current['id']]] : [];
@@ -1340,6 +1377,17 @@ function attempt_finish($attempt, $posted = null, $note = '') {
                 $wrong++;
                 $score -= (float) $a['negative'];
             }
+        }
+        $t = timing_of($a);
+        if ($t['m'] !== '') {                              // how long each question took (timing-store.php)
+            timing_note_answers($t, $a, $before, $answers, $now);
+            if (!empty($a['one_by_one'])) {
+                timing_leave($t, $a, $now);
+            } else {
+                timing_add_browser($t, $a, $times, $now);
+            }
+            unset($t['on'], $t['p']);
+            $a['q_times'] = timing_pack($t);
         }
         $a['answers'] = $answers;
         $a['status'] = 'done';
@@ -1407,17 +1455,29 @@ function attempt_finish_if_expired($attempt) {
  * A web page cannot stop a student from using another device; this keeps the exam on one
  * screen and records every time out, for the admin to see.
  */
-function attempt_lock_event($attempt, $event, $why = '', $posted = null) {
+function attempt_lock_event($attempt, $event, $why = '', $posted = null, $times = null) {
     if (empty($attempt['lock']) || $attempt['status'] !== 'open') {
         return [$attempt, $attempt['status'] !== 'open'];
     }
     $limitHit = false;
-    $changed = db_tx(function ($pdo) use ($attempt, $event, $why, &$limitHit) {
+    $changed = db_tx(function ($pdo) use ($attempt, $event, $why, $times, &$limitHit) {
         $a = attempt_get($attempt['id'], $pdo, true);
         if (!$a || $a['status'] !== 'open') {
             return $a;
         }
         $state = (array) $a['lock_state'] + ['in' => false, 'away' => false, 'log' => []];
+        $now = time();
+        $t = timing_of($a);
+        $timed = $t['m'] !== '';
+        if ($timed && empty($a['one_by_one'])) {
+            timing_add_browser($t, $a, $times, $now);     // all questions on one page: the seconds counted until now
+        }
+        $saveTimes = function () use (&$a, &$t, $timed, $pdo) {
+            if ($timed) {
+                $a['q_times'] = timing_pack($t);
+                db_update('site_attempts', ['q_times' => db_attempt_row($a)['q_times']], ['id' => $a['id']], $pdo);
+            }
+        };
         $log = function ($code) use (&$state) {
             $state['log'][] = [time(), $code];
             $state['log'] = array_slice($state['log'], -EXAM_LOCK_LOG);
@@ -1432,6 +1492,7 @@ function attempt_lock_event($attempt, $event, $why = '', $posted = null) {
             $state['away'] = false;
         } elseif (($event === 'left' && isset(EXAM_LOCK_WHY[$why]) && in_array($why, ['fs', 'tab', 'win'], true)) || $event === 'reopen') {
             if (!$state['in'] || $state['away']) {
+                $saveTimes();
                 return $a;   // not started yet, or already out: the same time out
             }
             $state['away'] = true;
@@ -1439,10 +1500,19 @@ function attempt_lock_event($attempt, $event, $why = '', $posted = null) {
             $log($event === 'reopen' ? 'reopen' : $why);
             $limitHit = $a['lock_limit'] > 0 && $a['leaves'] >= $a['lock_limit'];
         } else {
+            $saveTimes();
             return $a;
         }
         $a['lock_state'] = $state;
-        db_update('site_attempts', ['leaves' => $a['leaves'], 'lock_state' => db_attempt_row($a)['lock_state']], ['id' => $a['id']], $pdo);
+        if ($timed && !empty($a['one_by_one'])) {          // one question at a time: no seconds count out of full screen
+            $state['away'] ? timing_pause($t, $a, $now) : timing_resume($t, $a, $now);
+        }
+        if ($timed) {
+            $a['q_times'] = timing_pack($t);
+        }
+        $row = db_attempt_row($a);
+        db_update('site_attempts', ['leaves' => $a['leaves'], 'lock_state' => $row['lock_state']] + ($timed ? ['q_times' => $row['q_times']] : []),
+                  ['id' => $a['id']], $pdo);
         return $a;
     });
     $attempt = $changed ?: $attempt;

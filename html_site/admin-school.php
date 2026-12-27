@@ -27,7 +27,7 @@ function admin_view_section($view) {
         'reports' => 'reports', 'certificates' => 'certificates', 'shop' => 'shop', 'courses' => 'shop', 'messages' => 'messages',
         'registrations' => 'students', 'school' => 'students', 'notices' => 'notices', 'inbox' => 'inbox',
         'teachers' => 'directory', 'wallet' => 'shop', 'security' => 'main', 'vault' => '',
-        'shared' => 'exams', 'earnings' => '', 'payouts' => 'owner',
+        'shared' => 'exams', 'earnings' => '', 'payouts' => 'owner', 'timing' => 'results', 'timing_one' => 'results',
     ][$view] ?? admin_portal_view_section($view);
 }
 

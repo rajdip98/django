@@ -1,6 +1,6 @@
 -- =====================================================================================
 -- Student Cart Online (studentcartonline.in) – the website's database "student2_exam_portal"
--- MySQL / MariaDB, schema version 20, no data yet.
+-- MySQL / MariaDB, schema version 21, no data yet.
 -- =====================================================================================
 -- Made by html_site/db-export.php from html_site/site-db.php; write it again after changing the tables.
 --
@@ -68,7 +68,7 @@ CREATE TABLE IF NOT EXISTS `site_meta` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='The database''s own notes: its version (schema), when it was made, the next exam number.';
 
 INSERT IGNORE INTO `site_meta` (`name`, `value`) VALUES
-('schema', '20');
+('schema', '21');
 
 -- -------------------------------------------------------------------------------------
 -- site_students: Student accounts (register.php). Students log in with their email and password.
@@ -179,6 +179,7 @@ CREATE TABLE IF NOT EXISTS `site_attempts` (
   `position` INTEGER NOT NULL DEFAULT 0 COMMENT 'The question the student is on (0 = the first)',
   `try_number` INTEGER NOT NULL DEFAULT 1 COMMENT '1 = first attempt, 2 = first retest…',
   `order_id` VARCHAR(24) NOT NULL DEFAULT '' COMMENT 'The paid exam fee (site_orders.id) this attempt used',
+  `q_times` TEXT NULL COMMENT 'Seconds on each question, and when each was answered (JSON; Admin → Online Exam → Exam timing)',
   PRIMARY KEY (`id`),
   KEY `site_attempts_student` (`email`, `exam_id`),
   KEY `site_attempts_done` (`status`, `submitted`)

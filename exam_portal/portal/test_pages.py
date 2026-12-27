@@ -292,7 +292,7 @@ class HtmlSiteTests(TestCase):
                      "phonepe-store.php", "refund-store.php", "phonepe-token.json", "paycheck-state.json", "paycheck.lock",
                      "security-store.php", "admin-security.php", "security.key", "security.lock", "security-limits.json",
                      "slides-store.php", "admin-slides.php", "admin-super.php", "chat-store.php", "admin-chat.php", "chat-day.json",
-                     "vault-store.php", "admin-vault.php", "share-store.php", "admin-share.php", "earn-store.php", "admin-earn.php", "admin-tm.php", "teacher-module-bridge.php",
+                     "vault-store.php", "admin-vault.php", "share-store.php", "admin-share.php", "earn-store.php", "admin-earn.php", "timing-store.php", "admin-timing.php", "admin-tm.php", "teacher-module-bridge.php",
                      "student2_exam_portal-2026-12-05-101500.sql"):
             self.assertRegex(name, denied)
         for name in ("payment-webhook.php", "cron.php", "order.php", "student.php", "chat.php"):    # Razorpay, the hosting's cron and the chat call these
@@ -642,7 +642,7 @@ class HtmlSiteTests(TestCase):
                                           {"board": "TBSE", "class_level": "Nursery", "subject": "", "chapter": ""},   # an old class kept; no chapter without a subject
                                           ["TBSE", "Nursery", "", ""]])
         self.assertEqual(data["emails"], ["the exam", "the download"])
-        self.assertEqual(data["upgrade"], ["20", 0, 3])
+        self.assertEqual(data["upgrade"], ["21", 0, 3])
 
     def test_no_locked_aggregates(self):
         """PostgreSQL refuses SELECT MAX(…) … FOR UPDATE (making a group failed there): lock a row, not an aggregate."""
@@ -984,7 +984,7 @@ echo json_encode(['rows' => $rows, 'parts' => $parts, 'sql' => $out]);
         self.assertEqual(data["plain"], "For an outstanding performance in Light, Science, scoring 96%. Keep learning and keep shining!")
         self.assertEqual(data["noai"], "no AI key")
         self.assertEqual(data["render2"], [True, True, True, True, True, True, True])   # logo, class, details; the grade only on older ones
-        self.assertEqual(data["upgrade"], ["20", True, True, 1, ""])
+        self.assertEqual(data["upgrade"], ["21", True, True, 1, ""])
         self.assertTrue((HTML_SITE / "assets" / "cert-logo.webp").read_bytes()[8:12] == b"WEBP")
 
     @skipUnless(shutil.which("php"), "PHP is not installed")
@@ -1404,7 +1404,7 @@ echo json_encode(['rows' => $rows, 'parts' => $parts, 'sql' => $out]);
             ["The sun is a star.", ["True", "False"], 0, ""]])
         self.assertEqual(data["why"], ["Saved", "In the text."])
         self.assertEqual(data["shown"], ["Which is the capital of India?", "New Delhi", "✓"])
-        self.assertEqual(data["migrated"], ["20", [
+        self.assertEqual(data["migrated"], ["21", [
             ["Which is the capital of India?", ["Mumbai", "New Delhi", "Kolkata", "Chennai"], 1, ""],
             ["Which planet is the biggest?", ["Mars", "Jupiter", "Venus"], 1, "It is the largest planet."],
             ["Choose the correct answer: 2 + 2 = ?", ["3", "4", "5"], 1, ""]]])
@@ -2149,7 +2149,7 @@ echo json_encode($out);
         self.assertEqual(data["others"], [None, 1, 1])
         self.assertEqual(data["remove"], [True, False, 0])           # sold: hidden, not deleted
         self.assertEqual(data["remove2"], ["“Unsold” was removed.", None, "This item is not on sale.", 0])
-        self.assertEqual(data["upgrade"], ["20", 0, 0])
+        self.assertEqual(data["upgrade"], ["21", 0, 0])
 
     @skipUnless(shutil.which("php"), "PHP is not installed")
     def test_payments_approved_by_the_ai_only_when_every_check_passes(self):
@@ -2750,7 +2750,7 @@ class ProjectHtaccessTests(TestCase):
                                                     "security-store.php", "admin-security.php",
                                                     "slides-store.php", "admin-slides.php", "admin-super.php",
                                                     "chat-store.php", "admin-chat.php", "vault-store.php", "admin-vault.php",
-                                                    "share-store.php", "admin-share.php", "earn-store.php", "admin-earn.php", "admin-tm.php", "teacher-module-bridge.php"}]
+                                                    "share-store.php", "admin-share.php", "earn-store.php", "admin-earn.php", "timing-store.php", "admin-timing.php", "admin-tm.php", "teacher-module-bridge.php"}]
         self.assertIn("index.html", public)
         for name in ("payment-webhook.php", "cron.php"):
             self.assertIn(name, public)
@@ -2759,7 +2759,7 @@ class ProjectHtaccessTests(TestCase):
                      "phonepe-store.php", "refund-store.php",
                      "security-store.php", "admin-security.php", "security.key", "security.lock",
                      "slides-store.php", "admin-slides.php", "admin-super.php", "chat-store.php", "admin-chat.php",
-                     "vault-store.php", "admin-vault.php", "share-store.php", "admin-share.php", "earn-store.php", "admin-earn.php", "admin-tm.php", "teacher-module-bridge.php"):
+                     "vault-store.php", "admin-vault.php", "share-store.php", "admin-share.php", "earn-store.php", "admin-earn.php", "timing-store.php", "admin-timing.php", "admin-tm.php", "teacher-module-bridge.php"):
             self.assertRegex(name, denied)
         self.assertIn("chat.php", public)
         for path in public:
@@ -2982,7 +2982,7 @@ class ExamVaultTests(TestCase):
         unset($GLOBALS['exam_viewer']);
         echo json_encode($out);
         """)
-        self.assertEqual(data["schema"], "20")
+        self.assertEqual(data["schema"], "21")
         self.assertEqual(data["default"], "")
         self.assertEqual(data["columns"], [True, True])
         self.assertEqual(data["owners"], ["t2@example.test", "t1@example.test", ""])     # emails kept in small letters
@@ -3411,3 +3411,145 @@ class TeacherApprovalAndDatabasesTests(TestCase):
         self.assertIn("'teacher_withdrawal_system.php'", tools)
         htaccess = (self.ROOT / ".htaccess").read_text(encoding="utf-8")
         self.assertIn("teacher_withdrawal_system\\.php|", htaccess)
+
+
+class ExamTimingTests(TestCase):
+    """Round 51: how long students take. The time of each question is recorded while the exam runs (one question
+    at a time: by the server; all on one page: by the page, never more than the time that passed), and the admin's
+    Exam timing page (admin-timing.php) shows when each student finished each exam and the time on each question."""
+
+    def run_php(self, code):
+        if not shutil.which("php"):
+            self.skipTest("PHP is not installed")
+        check = subprocess.run(["php", "-r", "exit(class_exists('PDO') && in_array('sqlite', PDO::getAvailableDrivers()) ? 0 : 1);"])
+        if check.returncode:
+            self.skipTest("PHP has no pdo_sqlite")
+        result = subprocess.run(["php", "-d", "error_reporting=-1", "-d", "display_errors=stderr", "-d", "sendmail_path=/bin/true", "-r", code],
+                                capture_output=True, text=True, cwd=HTML_SITE)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr.strip(), "")
+        return json.loads(result.stdout)
+
+    SETUP = r"""
+        require 'site-layout.php';
+        db(new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]));
+        db_prepare(db(), false);
+        student_create(['email' => 'mitu@example.test', 'first_name' => 'Mitu', 'last_name' => 'Roy', 'learner_type' => 'school',
+                        'board' => 'CBSE', 'class_level' => '10'], 'secret-pass-1');
+        $me = student_get('mitu@example.test');
+        $mk = function ($one) {
+            $e = exam_save(['title' => 'T', 'board' => '', 'class_level' => '10', 'shuffle' => false, 'shuffle_options' => false,
+                            'published' => true, 'fee_paise' => 0, 'one_by_one' => $one, 'duration' => 30] + exam_defaults());
+            exam_add_items($e['id'], [['type' => 'mcq', 'question' => 'Q1', 'options' => ['a', 'b'], 'answer' => 'a'],
+                                      ['type' => 'mcq', 'question' => 'Q2', 'options' => ['a', 'b'], 'answer' => 'b'],
+                                      ['type' => 'fill_blank', 'question' => 'Q3', 'answer' => '7']]);
+            return exam_get($e['id']);
+        };
+        // Moves the clock: as if everything so far happened $sec seconds earlier.
+        $back = function ($id, $sec) {
+            db_run('UPDATE site_attempts SET started = started - ?, deadline = deadline - ? WHERE id = ?', [$sec, $sec, $id]);
+            $a = attempt_get($id);
+            $t = timing_of($a);
+            if (!empty($t['on'])) { $t['on'][1] -= $sec; }
+            if (isset($t['bt'])) { $t['bt'] -= $sec; }
+            $a['q_times'] = timing_pack($t);
+            db_update('site_attempts', ['q_times' => db_attempt_row($a)['q_times']], ['id' => $id]);
+        };
+    """
+
+    def test_one_question_at_a_time_is_timed_by_the_server(self):
+        out = self.run_php(self.SETUP + r"""
+            list($a) = attempt_start($mk(true), $me);
+            $id = $a['id']; $q = array_column($a['questions'], 'id');
+            $back($id, 20);                                                   // the rules screen: not counted
+            attempt_lock_event(attempt_get($id), 'in');
+            $back($id, 30);                                                   // 30 s on Q1
+            attempt_step(attempt_get($id), [$q[0] => '0'], true);
+            $back($id, 10);                                                   // 10 s on Q2, then out of full screen
+            attempt_lock_event(attempt_get($id), 'left', 'tab');
+            attempt_save_answers(attempt_get($id), [$q[1] => '1']);         // an autosave while out does not start the clock
+            $back($id, 100);                                                  // 100 s out: not counted
+            attempt_lock_event(attempt_get($id), 'in');
+            $back($id, 5);
+            attempt_step(attempt_get($id), [$q[1] => '1'], true);
+            $back($id, 7);                                                    // 7 s on Q3, then Previous from the end page
+            attempt_step(attempt_get($id), [$q[2] => '8'], true);
+            attempt_step(attempt_get($id), [], false, false, true);
+            $back($id, 4);
+            $a = attempt_finish(attempt_get($id), [$q[2] => '7']);
+            $t = timing_of($a);
+            echo json_encode(['m' => $t['m'], 'taken' => $a['submitted'] - $a['started'],
+                'rows' => array_map(function ($r) { return [$r['seconds'], $r['visits'], $r['answers'], $r['result']]; }, timing_questions($a)),
+                'left' => [isset($t['on']), isset($t['p'])]]);
+        """)
+        self.assertEqual(out["m"], "server")
+        self.assertEqual(out["taken"], 176)
+        self.assertEqual(out["rows"], [[30, 1, 1, "right"], [15, 1, 1, "right"], [11, 2, 2, "right"]])
+        self.assertEqual(out["left"], [False, False])
+
+    def test_all_on_one_page_is_timed_by_the_page_within_the_time_passed(self):
+        out = self.run_php(self.SETUP + r"""
+            list($a) = attempt_start($mk(false), $me);
+            $id = $a['id']; $q = array_column($a['questions'], 'id');
+            $out = ['start' => $a['q_times']['m']];
+            $back($id, 60);
+            attempt_save_answers(attempt_get($id), [$q[0] => '0'], json_encode([$q[0] => 25, $q[1] => 5, 'not-a-question' => 999, $q[2] => -3]));
+            $t = timing_of(attempt_get($id));
+            $out['first'] = [$t['q'][$q[0]]['s'], $t['q'][$q[1]]['s'], isset($t['q']['not-a-question'])];
+            attempt_save_answers(attempt_get($id), [$q[0] => '0'], json_encode([$q[1] => 5000, $q[2] => 5000]));   // only 30 s are left
+            $t = timing_of(attempt_get($id));
+            $out['capped'] = [$t['q'][$q[1]]['s'], $t['q'][$q[2]]['s']];
+            foreach (['not json', '[1,2]', '{"' . $q[0] . '":"5"}', str_repeat('x', 30000), '{"' . $q[0] . '":1e999}'] as $bad) {
+                attempt_save_answers(attempt_get($id), [$q[0] => '0'], $bad);
+            }
+            $out['nonsense'] = timing_of(attempt_get($id))['q'][$q[0]]['s'];
+            $a = attempt_finish(attempt_get($id), [$q[0] => '0', $q[2] => '7'], '', json_encode([$q[2] => 3]));
+            $out['rows'] = array_map(function ($r) { return [$r['seconds'], $r['result'], $r['answered_at'] !== null]; }, timing_questions($a));
+            db_run('UPDATE site_attempts SET q_times = NULL WHERE id = ?', [$id]);
+            $out['old'] = [timing_questions(attempt_get($id))[0]['seconds'], timing_method_words(attempt_get($id))];
+            $out['words'] = [timing_words(45), timing_words(245), timing_words(600), timing_words(3725), timing_clock(65), timing_clock(3725)];
+            echo json_encode($out);
+        """)
+        self.assertEqual(out["start"], "browser")
+        self.assertEqual(out["first"], [25, 5, False])
+        self.assertEqual(out["capped"], [20, 15])
+        self.assertEqual(out["nonsense"], 25)
+        self.assertEqual(out["rows"], [[25, "right", True], [20, "none", False], [15, "right", True]])
+        self.assertIsNone(out["old"][0])
+        self.assertIn("before times per question were recorded", out["old"][1])
+        self.assertEqual(out["words"], ["45 s", "4 min 05 s", "10 min", "1 h 02 min", "1:05", "1:02:05"])
+
+    def test_the_exam_page_sends_the_seconds(self):
+        js = (HTML_SITE / "assets" / "site.js").read_text(encoding="utf-8")
+        for needle in ('examForm.querySelector("[data-qt]")', 'closest("[data-qid]")', 'document.body.classList.contains("exam-away")',
+                       'data.set("qt", JSON.stringify(sent))', "qtGiveBack(sent)", "qtFinal();", "save(30)"):
+            self.assertIn(needle, js)
+        exam = (HTML_SITE / "exam.php").read_text(encoding="utf-8")
+        self.assertIn('data-qid="<?= h($q[\'id\']) ?>"', exam)
+        self.assertIn('<input type="hidden" name="qt" value="" data-qt>', exam)
+        self.assertEqual(exam.count("is_string($_POST['qt'] ?? null) ? $_POST['qt'] : null"), 3)   # save, lock, submit
+
+    def test_admin_timing_page_wiring(self):
+        admin = (HTML_SITE / "admin.php").read_text(encoding="utf-8")
+        self.assertIn("require_once __DIR__ . '/admin-timing.php';", admin)
+        self.assertIn("ADMIN_TIMING_VIEWS), true) ? $_REQUEST['view']", admin)
+        self.assertIn("($_GET['download'] ?? '') === 'timing' && admin_can('results')", admin)
+        self.assertIn("admin_timing_render($view, $csrf, $settings)", admin)
+        school = (HTML_SITE / "admin-school.php").read_text(encoding="utf-8")
+        self.assertIn("'timing' => 'results', 'timing_one' => 'results'", school)          # needs the Results permission
+        vault = (HTML_SITE / "vault-store.php").read_text(encoding="utf-8")
+        self.assertIn("['results', 'questions', 'report', 'timing']", vault)                 # locked with the Exam Vault
+        self.assertIn("in_array($view, ['result', 'timing_one'], true)", vault)              # another teacher's student: refused
+        portal = (HTML_SITE / "admin-portal.php").read_text(encoding="utf-8")
+        self.assertIn("$i('Exam timing ⏱️', ['view' => 'timing', 'also' => 'timing_one'], 'results')", portal)
+        page = (HTML_SITE / "admin-timing.php").read_text(encoding="utf-8")
+        self.assertEqual(page.count("exam_visible_ids()"), 2)                                 # finished and running exams: only the teacher's own
+        self.assertIn("!exam_visible((int) $attempt['exam_id'])", page)
+        self.assertIn("ESCAPE '!'", page)                                                    # the search works the same on every database
+        self.assertIn("form_csv_safe", page)
+        site_db = (HTML_SITE / "site-db.php").read_text(encoding="utf-8")
+        self.assertIn("const DB_SCHEMA_VERSION = '21';", site_db)
+        self.assertIn("'q_times' => 'TEXT NULL',", site_db)
+        for name in ("student2_exam_portal.mysql.sql", "student2_exam_portal.pgsql.sql", "studentcartonline_complete.mysql.sql",
+                     "studentcartonline_complete.pgsql.sql", "student2_exam_portal_full.mysql.sql"):
+            self.assertRegex((HTML_SITE.parent / "database" / name).read_text(encoding="utf-8"), r"[`\"]?q_times[`\"]? TEXT NULL", name)

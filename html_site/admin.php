@@ -29,6 +29,7 @@ require_once __DIR__ . '/admin-vault.php';   // Exam Vault: who may open which e
 require_once __DIR__ . '/admin-share.php';   // sharing exams between teachers: ask, approve, share code, the admin's lock
 require_once __DIR__ . '/admin-earn.php';    // teachers' earnings from exam fees, their wallets and payouts
 require_once __DIR__ . '/admin-tm.php';      // Teacher Enterprise (teacher_enterprise_module/): menu, Set up page
+require_once __DIR__ . '/admin-timing.php';  // Exam timing: when each student finished each exam, and the time on each question
 require __DIR__ . '/db-export.php';
 
 $GLOBALS['SITE_REV_WATCH'] = true;   // a change to exams, the shop, slides, notices… reaches open pages and the app (contact-storage.php)
@@ -169,7 +170,7 @@ function admin_staff_sign_in($email, $password) {
     }
 }
 
-$view = in_array($_REQUEST['view'] ?? '', array_merge(ADMIN_VIEWS, ADMIN_PORTAL_VIEWS, ADMIN_PAY_VIEWS, ADMIN_AUTO_VIEWS, ADMIN_SECURITY_VIEWS, ADMIN_SLIDES_VIEWS, ADMIN_CHAT_VIEWS, ADMIN_VAULT_VIEWS, ADMIN_SHARE_VIEWS, ADMIN_EARN_VIEWS, ADMIN_TM_VIEWS), true) ? $_REQUEST['view'] : 'overview';
+$view = in_array($_REQUEST['view'] ?? '', array_merge(ADMIN_VIEWS, ADMIN_PORTAL_VIEWS, ADMIN_PAY_VIEWS, ADMIN_AUTO_VIEWS, ADMIN_SECURITY_VIEWS, ADMIN_SLIDES_VIEWS, ADMIN_CHAT_VIEWS, ADMIN_VAULT_VIEWS, ADMIN_SHARE_VIEWS, ADMIN_EARN_VIEWS, ADMIN_TM_VIEWS, ADMIN_TIMING_VIEWS), true) ? $_REQUEST['view'] : 'overview';
 $resetError = '';
 $q = form_one_line($_REQUEST['q'] ?? '', 100);
 $status = in_array($_REQUEST['status'] ?? '', ['waiting', 'answered'], true) ? $_REQUEST['status'] : '';
@@ -185,7 +186,7 @@ if ($signedIn && !admin_can(admin_view_section($view))) {
 if ($signedIn && ($why = vault_request_problem($view)) !== '') {
     sec_log(sec_who($staff), 'exam_denied', false, form_one_line(($_POST['action'] ?? '') !== '' ? 'action ' . $_POST['action'] : 'page ' . $view, 100));
     admin_flash($why);
-    admin_redirect(['view' => in_array($view, ['result', 'results'], true) ? 'results' : 'exams']);
+    admin_redirect(['view' => in_array($view, ['result', 'results'], true) ? 'results' : (in_array($view, ADMIN_TIMING_VIEWS, true) ? 'timing' : 'exams')]);
 }
 
 // Exam Vault, part 2: exams, results and reports open only after the person's own vault password (30 minutes at a time).
@@ -414,6 +415,9 @@ if ($signedIn) {
 if ($signedIn && ($_GET['download'] ?? '') === 'results' && admin_can('results')) {
     admin_results_download();
 }
+if ($signedIn && ($_GET['download'] ?? '') === 'timing' && admin_can('results')) {
+    admin_timing_download();                  // Exam timing as a spreadsheet (admin-timing.php)
+}
 
 // The questions and answers of an exam (or of all exams: exam=0): a spreadsheet, or a page to save as a PDF.
 if ($signedIn && ($_GET['download'] ?? '') === 'questions' && admin_can('exams')) {
@@ -557,7 +561,7 @@ function admin_registration_rows($rows, $csrf, $back, $actions = true) {
         echo '</tr>';
     }
 }
-$titles = admin_vault_titles() + admin_share_titles() + admin_earn_titles() + admin_tm_titles() + admin_exam_titles() + admin_extra_titles() + admin_shop_titles() + admin_school_titles() + admin_portal_titles() + admin_pay_titles() + admin_auto_titles() + admin_security_titles() + admin_slides_titles() + admin_chat_titles() + [
+$titles = admin_timing_titles() + admin_vault_titles() + admin_share_titles() + admin_earn_titles() + admin_tm_titles() + admin_exam_titles() + admin_extra_titles() + admin_shop_titles() + admin_school_titles() + admin_portal_titles() + admin_pay_titles() + admin_auto_titles() + admin_security_titles() + admin_slides_titles() + admin_chat_titles() + [
     'overview' => [$staff ? 'Teacher’s panel' : 'Dashboard', $staff ? 'Everything you may use, in the menu on the left.' : 'Exams, results, students and everything sent through the website’s forms.'],
     'messages' => ['Contact messages', 'Sent with the form on the contact page. The AI can tell you what each person needs and write the reply; you check it and send it.'],
     'registrations' => ['Registrations', 'Everyone who registered on the website. “Account: Yes” means they can log in and take exams.'],
@@ -576,7 +580,7 @@ $titles = admin_vault_titles() + admin_share_titles() + admin_earn_titles() + ad
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-title" content="Student Cart">
-  <link rel="stylesheet" href="assets/style.css?v=20271222">
+  <link rel="stylesheet" href="assets/style.css?v=20271227">
 </head>
 <body class="admin<?= $signedIn ? ' admin-signed-in' : '' ?>">
   <a class="skip-link" href="#main">Skip to content</a>
@@ -784,6 +788,8 @@ $titles = admin_vault_titles() + admin_share_titles() + admin_earn_titles() + ad
 <?php admin_earn_render($view, $csrf, $settings); ?>
 <?php elseif (in_array($view, ADMIN_TM_VIEWS, true)): ?>
 <?php admin_tm_render($csrf, $settings); ?>
+<?php elseif (in_array($view, ADMIN_TIMING_VIEWS, true)): ?>
+<?php admin_timing_render($view, $csrf, $settings); ?>
 <?php elseif (in_array($view, ADMIN_SLIDES_VIEWS, true)): ?>
 <?php admin_slides_render($view, $csrf, $settings); ?>
 
@@ -1104,12 +1110,12 @@ $titles = admin_vault_titles() + admin_share_titles() + admin_earn_titles() + ad
       </div>
     </div>
   </footer>
-  <script src="assets/site.js?v=20271222"></script>
+  <script src="assets/site.js?v=20271227"></script>
 <?php if ($signedIn && $view === 'exam'): ?>
-  <script src="assets/admin-exams.js?v=20271222"></script>
+  <script src="assets/admin-exams.js?v=20271227"></script>
 <?php endif; ?>
 <?php if ($signedIn && in_array($view, ['shop', 'courses', 'library'], true)): ?>
-  <script src="assets/admin-shop.js?v=20271222"></script>
+  <script src="assets/admin-shop.js?v=20271227"></script>
 <?php endif; ?>
 </body>
 </html>

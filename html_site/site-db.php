@@ -27,7 +27,7 @@ if (basename($_SERVER['SCRIPT_FILENAME'] ?? '') === basename(__FILE__)) {
 require_once __DIR__ . '/contact-storage.php';
 
 const DB_NAME = 'student2_exam_portal';
-const DB_SCHEMA_VERSION = '20';   // 2: site_certificates and site_replies; 3: chapters, and certificate details from the AI; 4: the shop; 5: admin emails of orders; 6: payments approved by the AI; 7: full-screen exams; 8: classes, groups, teachers, notices, messages to students, question levels; 9: parent accounts, password links for teachers, the study library; 10: board, fee and one question at a time for exams, the subject and chapter a student studies, paid attempts and retests; 11: the wallet, online payment, the AI automation log and the AI's feedback on exams; 12: the admin's sign-in history and trusted browsers (two-step sign-in); 13: PhonePe beside Instamojo (which gateway an order was paid with), and refunds (site_refunds); 14: video courses (an item's cover photo and running time); 15: the home page's sliders (site_slides); 16: answer marks (a ✓ by an option, "Ans: (b)" after a question) taken out of the questions students see; 17: the website's chat (site_chats); 18: a student's ID number kept when they change their email (site_students.id_code); 19: the Exam Vault: who made each exam (site_exams.owner) and each teacher's vault password (site_staff.vault_hash); 20: exams shared between teachers (site_exam_share, site_exam_access), teachers' earnings and payouts (site_earnings, site_payouts, site_staff.payout_*), and who wrote each library PDF, notice, message and hand-made certificate (owner)
+const DB_SCHEMA_VERSION = '21';   // 2: site_certificates and site_replies; 3: chapters, and certificate details from the AI; 4: the shop; 5: admin emails of orders; 6: payments approved by the AI; 7: full-screen exams; 8: classes, groups, teachers, notices, messages to students, question levels; 9: parent accounts, password links for teachers, the study library; 10: board, fee and one question at a time for exams, the subject and chapter a student studies, paid attempts and retests; 11: the wallet, online payment, the AI automation log and the AI's feedback on exams; 12: the admin's sign-in history and trusted browsers (two-step sign-in); 13: PhonePe beside Instamojo (which gateway an order was paid with), and refunds (site_refunds); 14: video courses (an item's cover photo and running time); 15: the home page's sliders (site_slides); 16: answer marks (a ✓ by an option, "Ans: (b)" after a question) taken out of the questions students see; 17: the website's chat (site_chats); 18: a student's ID number kept when they change their email (site_students.id_code); 19: the Exam Vault: who made each exam (site_exams.owner) and each teacher's vault password (site_staff.vault_hash); 20: exams shared between teachers (site_exam_share, site_exam_access), teachers' earnings and payouts (site_earnings, site_payouts, site_staff.payout_*), and who wrote each library PDF, notice, message and hand-made certificate (owner); 21: how long each question of an exam took (site_attempts.q_times, timing-store.php)
 const DB_DRIVERS = ['mysql' => 'MySQL / MariaDB', 'pgsql' => 'PostgreSQL', 'sqlite' => 'Database file (SQLite)'];
 
 /* Where the database cannot be used: the pages show a short "try again later" instead of an error. */
@@ -148,6 +148,7 @@ function db_tables() {
                 'position' => 'INTEGER NOT NULL DEFAULT 0',
                 'try_number' => 'INTEGER NOT NULL DEFAULT 1',
                 'order_id' => "VARCHAR(24) NOT NULL DEFAULT ''",
+                'q_times' => 'TEXT NULL',                 // 21: the time of each question (JSON, timing-store.php)
             ],
             'primary' => 'id',
             'keys' => ['site_attempts_student' => 'email, exam_id', 'site_attempts_done' => 'status, submitted'],
@@ -1200,6 +1201,7 @@ function db_attempt_row($a) {
         'lock_state' => empty($a['lock_state']) ? '' : json_encode($a['lock_state'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
         'one_by_one' => !empty($a['one_by_one']) ? 1 : 0, 'position' => max(0, (int) ($a['position'] ?? 0)),
         'try_number' => max(1, (int) ($a['try_number'] ?? 1)), 'order_id' => (string) ($a['order_id'] ?? ''),
+        'q_times' => empty($a['q_times']) ? null : json_encode($a['q_times'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
     ];
 }
 
@@ -1214,6 +1216,7 @@ function db_attempt_from_row($r) {
         'lock_state' => json_decode((string) ($r['lock_state'] ?? ''), true) ?: [],
         'one_by_one' => !empty($r['one_by_one']), 'position' => (int) ($r['position'] ?? 0),
         'try_number' => (int) ($r['try_number'] ?? 1), 'order_id' => (string) ($r['order_id'] ?? ''),
+        'q_times' => json_decode((string) ($r['q_times'] ?? ''), true) ?: [],
     ];
     if ($r['status'] === 'done') {
         $a += [

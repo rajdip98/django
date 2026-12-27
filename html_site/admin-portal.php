@@ -89,6 +89,7 @@ function admin_menu() {
             $i('Question Bank', ['view' => 'qbank'], 'exams'),
             $i('Question Group', ['view' => 'qgroups'], 'exams'),
             $i('Results', ['view' => 'results', 'also' => 'result'], 'results'),
+            $i('Exam timing ⏱️', ['view' => 'timing', 'also' => 'timing_one'], 'results'),
         ], false],
         ['Exam Vault', '🔐', ['view' => 'vault'], 'vaultmenu', [], false],
         ['My earnings', '💰', ['view' => 'earnings'], 'earnmenu', [], false],

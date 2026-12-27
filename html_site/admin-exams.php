@@ -715,7 +715,7 @@ function admin_questions_print($id, $settings) {
     </section>
   <?php endforeach; ?>
   </main>
-  <script src="assets/site.js?v=20271222"></script>
+  <script src="assets/site.js?v=20271227"></script>
 </body>
 </html>
 <?php
@@ -1125,7 +1125,8 @@ Answer: 100"></textarea></div>
         <div class="card">
           <h2><?= h($attempt['name']) ?> – <?= h($attempt['exam_title']) ?></h2>
           <p><a href="mailto:<?= h($attempt['email']) ?>"><?= h($attempt['email']) ?></a> · submitted <?= h(date('d M Y, H:i', $attempt['submitted'])) ?>
-            · time taken <?= intdiv($taken, 60) ?> min <?= $taken % 60 ?> s<?= $attempt['note'] !== '' ? ' · ' . h($attempt['note']) : '' ?></p>
+            · time taken <?= intdiv($taken, 60) ?> min <?= $taken % 60 ?> s<?= $attempt['note'] !== '' ? ' · ' . h($attempt['note']) : '' ?>
+            · <a href="admin.php?view=timing_one&amp;id=<?= h($attempt['id']) ?>">⏱️ Time per question</a></p>
           <p><strong><?= fmt_num($attempt['score']) ?> / <?= (int) $attempt['total'] ?></strong> (<?= fmt_num($attempt['percent']) ?>%)
             <span class="tag <?= $attempt['passed'] ? 'tag-green' : 'tag-red' ?>"><?= $attempt['passed'] ? 'Passed' : 'Not passed' ?></span>
             · <?= (int) $attempt['correct'] ?> correct, <?= (int) $attempt['wrong'] ?> wrong, <?= (int) $attempt['unanswered'] ?> not answered</p>
@@ -1167,6 +1168,7 @@ Answer: 100"></textarea></div>
           <input type="search" id="q" name="q" value="<?= h($q) ?>" placeholder="Search student name or email…">
           <button class="btn btn-primary btn-sm" type="submit">Show</button>
           <a class="btn btn-ghost btn-sm admin-download" href="admin.php?download=results<?= $examId ? '&amp;exam=' . $examId : '' ?>">Download (CSV)</a>
+          <a class="btn btn-ghost btn-sm" href="admin.php?view=timing<?= $examId ? '&amp;exam=' . $examId : '' ?>">⏱️ Exam timing</a>
         </form>
         <div class="grid grid-3 admin-stats" style="margin-bottom:20px">
           <div class="card stat"><span class="admin-num"><?= count($rows) ?></span>Results</div>

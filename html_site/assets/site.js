@@ -340,6 +340,65 @@ var SITE = {
       findNames();
       total = one ? parseInt(examForm.getAttribute("data-count"), 10) || 0 : Object.keys(names).length;
       var submitting = false, dirty = false, saveTimer = null, stepping = false;
+
+      // How long each question takes (all questions on one page; one at a time is timed by the server):
+      // the seconds on the question being answered, or else the one in view, only while the exam is on the
+      // screen. They go to the server with the answers (it never takes more seconds than have passed).
+      var qtInput = one ? null : examForm.querySelector("[data-qt]");
+      var qtPending = {}, qtLast = null, qtTouched = null;
+      var qtTake = function (keep) {                 // the whole seconds not sent yet ({question id: seconds}, or null)
+        var out = null;
+        Object.keys(qtPending).forEach(function (id) {
+          var s = Math.floor(qtPending[id]);
+          if (s >= 1) {
+            out = out || {};
+            out[id] = s;
+            if (!keep) qtPending[id] -= s;
+          }
+        });
+        return out;
+      };
+      var qtGiveBack = function (sent) {             // not saved: sent again next time
+        if (sent) Object.keys(sent).forEach(function (id) { qtPending[id] = (qtPending[id] || 0) + sent[id]; });
+      };
+      var qtWaiting = function () {
+        var n = 0;
+        Object.keys(qtPending).forEach(function (id) { n += qtPending[id]; });
+        return n;
+      };
+      if (qtInput) {
+        ["focusin", "click", "input", "change"].forEach(function (type) {
+          examForm.addEventListener(type, function (e) {
+            var card = e.target && e.target.closest ? e.target.closest("[data-qid]") : null;
+            if (card) qtTouched = card;
+          });
+        });
+        var qtCards = examForm.querySelectorAll("[data-qid]");
+        var qtOnScreen = function () {
+          var bar = document.querySelector(".exam-bar");
+          var top = bar ? Math.max(0, bar.getBoundingClientRect().bottom) : 0, bottom = window.innerHeight;
+          if (qtTouched) {
+            var t = qtTouched.getBoundingClientRect();
+            if (t.bottom > top + 40 && t.top < bottom - 40) return qtTouched;   // the question being answered, while in view
+          }
+          var line = top + (bottom - top) * 0.35, best = null, far = Infinity;
+          for (var i = 0; i < qtCards.length; i++) {
+            var r = qtCards[i].getBoundingClientRect();
+            var d = r.top <= line && r.bottom >= line ? 0 : Math.min(Math.abs(r.top - line), Math.abs(r.bottom - line));
+            if (d < far) { far = d; best = qtCards[i]; }
+          }
+          return best;
+        };
+        setInterval(function () {
+          var now = Date.now(), gap = qtLast === null ? 0 : now - qtLast;
+          qtLast = now;
+          if (gap <= 0 || gap > 5000 || submitting || document.hidden || document.body.classList.contains("exam-away")) return;
+          var card = qtOnScreen();
+          if (!card) return;
+          var id = card.getAttribute("data-qid");
+          qtPending[id] = (qtPending[id] || 0) + gap / 1000;
+        }, 1000);
+      }
       var countAnswered = function () {
         var n = 0;
         Object.keys(names).forEach(function (name) {
@@ -366,15 +425,18 @@ var SITE = {
         Object.keys(names).forEach(function (name) { if (!data.has(name)) data.set(name, ""); });
         return data;
       };
-      var save = function () {
+      // minSeconds: also sent with no new answer once the page has counted this many seconds on the questions.
+      var save = function (minSeconds) {
         clearTimeout(saveTimer);
-        if (!dirty || submitting || stepping || !window.fetch) return;
+        if ((!dirty && !(qtInput && minSeconds && qtWaiting() >= minSeconds)) || submitting || stepping || !window.fetch) return;
         dirty = false;
         var data = formData();
         data.set("action", "save");
+        var sent = qtInput ? qtTake() : null;
+        if (sent) data.set("qt", JSON.stringify(sent));
         fetch("exam.php", { method: "POST", body: data, credentials: "same-origin" })
-          .then(function (r) { if (!r.ok && r.status !== 409) dirty = true; })
-          .catch(function () { dirty = true; });
+          .then(function (r) { if (!r.ok && r.status !== 409) { dirty = true; qtGiveBack(sent); } })
+          .catch(function () { dirty = true; qtGiveBack(sent); });
       };
       var changed = function () {
         countAnswered();
@@ -439,13 +501,19 @@ var SITE = {
           if (b && !b.disabled) step("save");
         });
       }
-      setInterval(save, 20000);
-      document.addEventListener("visibilitychange", function () { if (document.hidden) save(); });
+      setInterval(function () { save(30); }, 20000);
+      document.addEventListener("visibilitychange", function () { if (document.hidden) save(1); });
       countAnswered();
 
       // "Submit exam" / "Finish exam": asked on the page itself (a browser dialog would leave full screen).
       var ask = document.querySelector("[data-exam-ask]");
+      var qtFinal = function () {                     // the seconds not sent yet go with the finished exam
+        if (!qtInput) return;
+        var all = qtTake(true);
+        qtInput.value = all ? JSON.stringify(all) : "";
+      };
       var sendNow = function () {
+        qtFinal();
         submitting = true;
         if (ask) ask.hidden = true;
         examForm.submit();
@@ -465,7 +533,7 @@ var SITE = {
         ask.querySelector("[data-ask-yes]").addEventListener("click", sendNow);
         ask.querySelector("[data-ask-no]").addEventListener("click", function () { ask.hidden = true; });
       }
-      window.addEventListener("beforeunload", function () { save(); });
+      window.addEventListener("beforeunload", function () { save(1); });
 
       // No going back until the exam is sent ("Finish exam", or the time is up): the Back button,
       // the back gesture, Alt+Left, Backspace and the mouse's back button keep the student on the exam,
@@ -552,10 +620,13 @@ var SITE = {
           data.set("action", "lock");
           data.set("event", event);
           if (why) data.set("why", why);
+          var sent = qtInput ? qtTake() : null;
+          data.delete("qt");
+          if (sent) data.set("qt", JSON.stringify(sent));
           fetch("exam.php", { method: "POST", body: data, credentials: "same-origin", keepalive: true })
-            .then(function (r) { return r.json(); })
+            .then(function (r) { if (!r.ok) throw new Error("not saved"); return r.json(); })
             .then(function (d) {
-              if (!d || !d.ok) return;
+              if (!d || !d.ok) { qtGiveBack(sent); return; }
               leaves = d.leaves;
               if (d.finished) {
                 submitting = true;
@@ -564,7 +635,7 @@ var SITE = {
                 showWarning();
               }
             })
-            .catch(function () {});
+            .catch(function () { qtGiveBack(sent); });
         };
         var showWarning = function () {
           if (!leaves) { warnEl.hidden = true; return; }
@@ -639,6 +710,7 @@ var SITE = {
           timer.classList.toggle("is-low", s <= 60);
           if (s === 60) timer.setAttribute("aria-live", "polite");
           if (s <= 0 && !submitting) {
+            qtFinal();
             submitting = true;
             timer.textContent = "Time is up";
             examForm.submit();
