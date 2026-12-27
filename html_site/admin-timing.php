@@ -228,7 +228,7 @@ function admin_timing_render_list() {
       <?php else: $now = time(); ?>
       <p class="small muted">The time so far, at <?= h(date('H:i:s', $now)) ?>. <a href="<?= h(admin_url(['view' => 'timing'] + $link + ['#' => 'now'])) ?>">Look again</a></p>
       <div class="admin-table" tabindex="0"><table>
-        <thead><tr><th>Student</th><th>Exam</th><th>Started</th><th>Time so far</th><th>Time left</th><th>Answered</th><th>Now</th></tr></thead>
+        <thead><tr><th>Student and exam</th><th>Time so far</th><th>Time left</th><th>Now</th><th>Answered</th><th>Started</th></tr></thead>
         <tbody><?php foreach ($live as $a):
           $count = count($a['questions']);
           $used = max(0, min($now, $a['deadline']) - $a['started']);
@@ -237,13 +237,12 @@ function admin_timing_render_list() {
           $doing = !empty($a['lock']) && empty($state['in']) ? 'Reading the rules' : (!empty($state['away']) ? '⚠️ Out of the exam' :
                    (!empty($a['one_by_one']) ? ((int) $a['position'] < $count ? 'On question ' . ((int) $a['position'] + 1) . ' of ' . $count : 'At the end, not sent yet') : 'Answering'));
           ?>
-          <tr><td><strong><?= h($a['name']) ?></strong><br><span class="small muted"><?= h($a['email']) ?></span></td>
-            <td><?= h($a['exam_title']) ?></td>
-            <td class="nowrap"><?= h(date('d M Y', $a['started'])) ?><br><span class="small"><?= h(date('H:i:s', $a['started'])) ?></span></td>
+          <tr><td><strong><?= h($a['name']) ?></strong><br><span class="small muted"><?= h($a['email']) ?></span><br><span class="small"><?= h($a['exam_title']) ?></span></td>
             <td class="nowrap"><strong><?= h(timing_clock($used)) ?></strong><?= admin_timing_bar($used, $limit, timing_words($used) . ' of ' . timing_words($limit)) ?></td>
             <td class="nowrap"><?= $now > $a['deadline'] ? 'Time is up' : h(timing_clock($a['deadline'] - $now)) ?></td>
+            <td class="small"><?= h($doing) ?><?= !empty($a['lock']) && $a['leaves'] ? '<br><span class="muted">left ' . (int) $a['leaves'] . '×</span>' : '' ?></td>
             <td class="nowrap"><?= count((array) $a['answers']) ?> / <?= $count ?></td>
-            <td class="small"><?= h($doing) ?><?= !empty($a['lock']) && $a['leaves'] ? '<br><span class="muted">left ' . (int) $a['leaves'] . '×</span>' : '' ?></td></tr>
+            <td class="nowrap"><?= h(date('d M Y', $a['started'])) ?><br><span class="small"><?= h(date('H:i:s', $a['started'])) ?></span></td></tr>
         <?php endforeach; ?></tbody>
       </table></div>
       <?php endif; ?>
@@ -259,7 +258,7 @@ function admin_timing_render_list() {
             ? 'No exam has been finished yet. Each one appears here the moment a student finishes it.' : 'Nothing matches.' ?></p></div>
       <?php else: ?>
       <div class="admin-table" tabindex="0"><table>
-        <thead><tr><th>Student</th><th>Exam</th><th>Started</th><th>Finished</th><th>Time taken</th><th>Longest question</th><th>Score</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
+        <thead><tr><th>Student and exam</th><th>Time taken</th><th>Finished</th><th>Started</th><th>Longest question</th><th>Score</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
         <tbody><?php foreach ($rows as $r):
           $taken = max(0, (int) $r['submitted'] - (int) $r['started']);
           $limit = max(0, (int) $r['deadline'] - (int) $r['started']);
@@ -274,14 +273,14 @@ function admin_timing_render_list() {
               }
           }
           ?>
-          <tr><td><strong><?= h($r['name']) ?></strong><br><a class="small" href="mailto:<?= h($r['email']) ?>"><?= h($r['email']) ?></a></td>
-            <td><?= h($r['exam_title']) ?><br><span class="small muted"><?= $count ?> question<?= $count === 1 ? '' : 's' ?><?= $r['one_by_one'] ? ' · one at a time' : '' ?></span></td>
-            <td class="nowrap"><?= h(date('d M Y', (int) $r['started'])) ?><br><span class="small"><?= h(date('H:i:s', (int) $r['started'])) ?></span></td>
-            <td class="nowrap"><?= h(date('d M Y', (int) $r['submitted'])) ?><br><span class="small"><strong><?= h(date('H:i:s', (int) $r['submitted'])) ?></strong></span></td>
+          <tr><td><strong><?= h($r['name']) ?></strong><br><a class="small" href="mailto:<?= h($r['email']) ?>"><?= h($r['email']) ?></a>
+              <br><span class="small"><?= h($r['exam_title']) ?></span><br><span class="small muted"><?= $count ?> question<?= $count === 1 ? '' : 's' ?><?= $r['one_by_one'] ? ' · one at a time' : '' ?></span></td>
             <td class="nowrap"><strong><?= h(timing_clock($taken)) ?></strong> <span class="small muted">of <?= h(timing_words($limit)) ?></span>
               <?= admin_timing_bar($taken, $limit, admin_timing_limit_words($taken, $limit)) ?>
               <span class="small muted"><?= $count ? h(timing_words($taken / $count)) . ' a question' : '' ?></span>
               <?php if ((string) $r['note'] !== ''): ?><br><span class="small muted"><?= h($r['note']) ?></span><?php endif; ?></td>
+            <td class="nowrap"><?= h(date('d M Y', (int) $r['submitted'])) ?><br><span class="small"><strong><?= h(date('H:i:s', (int) $r['submitted'])) ?></strong></span></td>
+            <td class="nowrap"><?= h(date('d M Y', (int) $r['started'])) ?><br><span class="small"><?= h(date('H:i:s', (int) $r['started'])) ?></span></td>
             <td class="small"><?= $longest && $longest['seconds'] ? 'Q' . (int) $longest['n'] . ' · ' . h(timing_words($longest['seconds'])) : '<span class="muted">not recorded</span>' ?></td>
             <td class="nowrap"><?= h((string) (0 + (float) $r['score'])) ?> / <?= (int) $r['total_marks'] ?><br>
               <span class="tag <?= $r['passed'] ? 'tag-green' : 'tag-red' ?>"><?= h((string) (0 + (float) $r['percentage'])) ?>%</span></td>

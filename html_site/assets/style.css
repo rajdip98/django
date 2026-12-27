@@ -1036,6 +1036,12 @@ p.vault-owner { font-weight: 600; color: var(--brand-dark); }
 .timing-bar > span { display: block; height: 100%; border-radius: 3px; background: var(--brand); }
 .timing-stats .admin-num { white-space: nowrap; font-size: 1.8rem; }
 .timing-stats .admin-num.timing-when { font-size: 1.5rem; }
+@media (max-width: 640px) {
+  .grid.timing-stats { grid-template-columns: repeat(2, 1fr); gap: 12px; }
+  .timing-stats .stat { padding: 16px; }
+  .timing-stats .admin-num { font-size: 1.5rem; }
+  .timing-stats .admin-num.timing-when { font-size: 1.25rem; }
+}
 .earn-wallet { border-color: var(--brand); }
 .payout-card { margin: 0 0 12px; }
 .payout-to { margin: 6px 0; word-break: break-word; }
