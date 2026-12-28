@@ -1,0 +1,267 @@
+ECHO ==============================================================================================================
+ECHO "Student Cart Online (studentcartonline.in): the database for Redis, schema version 21, tables only (no data)."
+ECHO "Made by html_site/db-copies.php (php deploy/make_all_databases.php writes it again after a change of the tables)."
+ECHO ==============================================================================================================
+ECHO "HOW TO USE IT"
+ECHO " 1. Redis 6 or newer (Redis Cloud, or your own server), and redis-cli."
+ECHO " 2. redis-cli -h HOST -p PORT -a PASSWORD < this file   (own computer: redis-cli < this file)."
+ECHO "    Keys (sco = Student Cart Online):"
+ECHO "      sco:meta                      the copy: database, schema version, when it was made"
+ECHO "      sco:tables                    the set of table names"
+ECHO "      sco:schema:<table>            each column and its type (_primary: the key columns, _note: what the table holds)"
+ECHO "      sco:<table>:row:<key>         one row as a hash (empty columns are left out; a key of several columns: a|b)"
+ECHO "      sco:<table>:rows              all keys of the table, in order (a sorted set)"
+ECHO "      sco:<table>:by:<col>:<value>  the keys of the rows with that value (for the columns the website searches by)"
+ECHO "    Run it again at any time. To start again from nothing: redis-cli --scan --pattern \"sco:*\" | xargs redis-cli del"
+ECHO -
+ECHO TABLES
+ECHO " The website (html_site/site-db.php):"
+ECHO "   site_meta                    The database's own notes: its version (schema), when it was made, the next ex…"
+ECHO "   site_students                Student accounts (register.php). Students log in with their email and passwor…"
+ECHO "   site_exams                   Exams written in Admin → Exams."
+ECHO "   site_questions               The questions of each exam."
+ECHO "   site_attempts                Every exam a student started or finished, with the questions they got and the…"
+ECHO "   site_messages                Messages sent with the contact page form."
+ECHO "   site_registrations           Every registration form sent (a copy, kept even if the account is removed)."
+ECHO "   site_certificates            Certificates (Admin → Certificates). Anyone can check one at certificate.php …"
+ECHO "   site_replies                 Replies to contact messages: the AI's drafts and the emails sent."
+ECHO "   site_products                Shop items: e-books, notes, question banks and video courses (Admin → Shop, A…"
+ECHO "   site_orders                  Shop orders and exam fees. The download or exam opens only when the payment i…"
+ECHO "   site_wallets                 The wallet (Admin → Wallet): what each student has in it."
+ECHO "   site_wallet_tx               Every change to a wallet: money added, spent, given back or changed by the ad…"
+ECHO "   site_refunds                 Money given back for an order (Shop → Refunds & returns), asked for by the st…"
+ECHO "   site_slides                  The home page's sliders (Admin → Settings → Home page sliders)."
+ECHO "   site_chats                   The \"Ask us\" chat on the website (chat.php; Admin → AI Assistant → Website ch…"
+ECHO "   site_auto_log                What the AI automation did by itself (Admin → AI Automation → Activity)."
+ECHO "   site_feedback                The AI's feedback for a student on a finished exam (shown with the result)."
+ECHO "   site_signins                 The admin's sign-in history: passwords, emailed codes, trusted browsers and s…"
+ECHO "   site_trusted                 Browsers an admin trusted for 30 days after typing the emailed code."
+ECHO "   site_payment_claims          UTRs and screenshots that paid for an order: each can pay for one order only."
+ECHO "   site_school_items            The lists in Admin → School: classes, sections and subjects."
+ECHO "   site_groups                  Student groups (Admin → School → Groups); an exam can be given to some groups…"
+ECHO "   site_group_members           Who is in each group."
+ECHO "   site_staff                   System admins, teachers and office staff who sign in to the admin with their …"
+ECHO "   site_parents                 Parents who sign in to the parent portal (parent.php); their children give th…"
+ECHO "   site_library                 The study library (library.php): PDFs of books, notes and question banks the …"
+ECHO "   site_notices                 The notice board (notices.php): notices, events, holidays and exam dates."
+ECHO "   site_inbox                   Messages from the teachers to students (My account → Messages, and by email)."
+ECHO "   site_inbox_read              Which student has opened which message."
+ECHO "   site_exam_share              Exam sharing (Exam Vault): each exam's share code and the admin's lock."
+ECHO "   site_exam_access             Which teacher asked for, or may read, another person's exam (Exam Vault → Sha…"
+ECHO "   site_earnings                Teacher earnings: the teacher's share of each paid exam fee (and the share ta…"
+ECHO "   site_payouts                 Payouts the teachers ask for from their earnings (Admin → Teacher earnings)."
+ECHO " Teacher Enterprise (teacher_enterprise_module): tables starting with tm_:"
+ECHO "   tm_teacher_profiles"
+ECHO "   tm_students"
+ECHO "   tm_question_banks"
+ECHO "   tm_questions"
+ECHO "   tm_access_requests"
+ECHO "   tm_question_permissions"
+ECHO "   tm_question_locks"
+ECHO "   tm_teacher_exams"
+ECHO "   tm_exam_questions"
+ECHO "   tm_exam_payments"
+ECHO "   tm_exam_attempts"
+ECHO "   tm_commission_settings"
+ECHO "   tm_teacher_commissions"
+ECHO "   tm_wallets"
+ECHO "   tm_wallet_transactions"
+ECHO "   tm_wallet_ledger"
+ECHO "   tm_payout_accounts"
+ECHO "   tm_withdrawal_requests"
+ECHO "   tm_payout_transactions"
+ECHO "   tm_admin_audit_logs"
+ECHO "   tm_notifications"
+ECHO "   tm_webhook_events"
+ECHO "   tm_rate_limits"
+ECHO " Withdrawal approvals (html_site/teacher_withdrawal_system.php):"
+ECHO "   teacher_payment_details"
+ECHO "   teacher_withdrawal_requests"
+ECHO "   teacher_withdrawal_history"
+ECHO "   teacher_payment_receipts"
+ECHO ==============================================================================================================
+HSET sco:meta database studentcartonline schema 21 tables 61 made "tables only" data no
+SADD sco:tables site_meta
+DEL sco:schema:site_meta
+HSET sco:schema:site_meta _part site _primary name _note "The database's own notes: its version (schema), when it was made, the next exam number." name "VARCHAR(50) NOT NULL" value "VARCHAR(255) NOT NULL"
+SADD sco:tables site_students
+DEL sco:schema:site_students
+HSET sco:schema:site_students _part site _primary email _note "Student accounts (register.php). Students log in with their email and password." email "VARCHAR(191) NOT NULL" first_name "VARCHAR(150) NOT NULL" last_name "VARCHAR(150) NOT NULL" phone "VARCHAR(40) NOT NULL" learner_type "VARCHAR(20) NOT NULL" board "VARCHAR(60) NOT NULL" class_level "VARCHAR(20) NOT NULL" institution "VARCHAR(200) NOT NULL" guardian_email "VARCHAR(254) NOT NULL" password_hash "VARCHAR(255) NOT NULL" reset_hash "CHAR(64) NULL" reset_until "BIGINT NULL" created_at "DATETIME NOT NULL" section "VARCHAR(40) NOT NULL DEFAULT ''" subject "VARCHAR(100) NOT NULL DEFAULT ''" chapter "VARCHAR(150) NOT NULL DEFAULT ''" id_code "VARCHAR(20) NOT NULL DEFAULT ''"
+SADD sco:tables site_exams
+DEL sco:schema:site_exams
+HSET sco:schema:site_exams _part site _primary id _note "Exams written in Admin → Exams." id "INTEGER NOT NULL" title "VARCHAR(200) NOT NULL" subject "VARCHAR(100) NOT NULL" class_level "VARCHAR(40) NOT NULL" chapter "VARCHAR(150) NOT NULL DEFAULT ''" description "TEXT NOT NULL" duration_minutes "INTEGER NOT NULL" pass_percent "INTEGER NOT NULL" attempts_allowed "INTEGER NOT NULL" questions_per_attempt "INTEGER NOT NULL" shuffle_questions "SMALLINT NOT NULL" shuffle_options "SMALLINT NOT NULL" negative_marks "DECIMAL(6,2) NOT NULL" show_answers "SMALLINT NOT NULL" published "SMALLINT NOT NULL" created_at "DATETIME NOT NULL" lock_screen "SMALLINT NOT NULL DEFAULT 1" lock_limit "INTEGER NOT NULL DEFAULT 3" group_ids "VARCHAR(500) NOT NULL DEFAULT ''" board "VARCHAR(60) NOT NULL DEFAULT ''" fee_paise "INTEGER NOT NULL DEFAULT -1" one_by_one "SMALLINT NOT NULL DEFAULT 1" owner "VARCHAR(191) NOT NULL DEFAULT ''"
+SADD sco:tables site_questions
+DEL sco:schema:site_questions
+HSET sco:schema:site_questions _part site _primary "exam_id,id" _note "The questions of each exam." exam_id "INTEGER NOT NULL" id "VARCHAR(20) NOT NULL" sort_order "INTEGER NOT NULL" question_type "VARCHAR(20) NOT NULL" question "TEXT NOT NULL" options "TEXT NOT NULL" answer "VARCHAR(300) NOT NULL" explanation "TEXT NOT NULL" marks "INTEGER NOT NULL" page "VARCHAR(40) NOT NULL" level "VARCHAR(10) NOT NULL DEFAULT ''" topic "VARCHAR(100) NOT NULL DEFAULT ''"
+SADD sco:tables site_attempts
+DEL sco:schema:site_attempts
+HSET sco:schema:site_attempts _part site _primary id _note "Every exam a student started or finished, with the questions they got and their answers." id "CHAR(20) NOT NULL" exam_id "INTEGER NOT NULL" exam_title "VARCHAR(200) NOT NULL" email "VARCHAR(191) NOT NULL" name "VARCHAR(301) NOT NULL" status "VARCHAR(10) NOT NULL" started "BIGINT NOT NULL" deadline "BIGINT NOT NULL" submitted "BIGINT NULL" negative_marks "DECIMAL(6,2) NOT NULL" pass_percent "INTEGER NOT NULL" show_answers "SMALLINT NOT NULL" questions "MEDIUMTEXT NOT NULL" answers "MEDIUMTEXT NOT NULL" score "DECIMAL(10,2) NULL" total_marks "INTEGER NULL" correct "INTEGER NULL" wrong "INTEGER NULL" unanswered "INTEGER NULL" percentage "DECIMAL(5,1) NULL" passed "SMALLINT NULL" note "VARCHAR(255) NULL" lock_screen "SMALLINT NOT NULL DEFAULT 0" lock_limit "INTEGER NOT NULL DEFAULT 0" leaves "INTEGER NOT NULL DEFAULT 0" lock_state "VARCHAR(2000) NOT NULL DEFAULT ''" one_by_one "SMALLINT NOT NULL DEFAULT 0" position "INTEGER NOT NULL DEFAULT 0" try_number "INTEGER NOT NULL DEFAULT 1" order_id "VARCHAR(24) NOT NULL DEFAULT ''" q_times "TEXT NULL"
+SADD sco:tables site_messages
+DEL sco:schema:site_messages
+HSET sco:schema:site_messages _part site _primary id _note "Messages sent with the contact page form." id "VARCHAR(24) NOT NULL" seq "BIGINT NOT NULL" created_at "DATETIME NOT NULL" name "VARCHAR(100) NOT NULL" email "VARCHAR(254) NOT NULL" phone "VARCHAR(40) NOT NULL" topic "VARCHAR(100) NOT NULL" message "TEXT NOT NULL" answered_at "DATETIME NULL"
+SADD sco:tables site_registrations
+DEL sco:schema:site_registrations
+HSET sco:schema:site_registrations _part site _primary id _note "Every registration form sent (a copy, kept even if the account is removed)." id "VARCHAR(24) NOT NULL" seq "BIGINT NOT NULL" created_at "DATETIME NOT NULL" first_name "VARCHAR(150) NOT NULL" last_name "VARCHAR(150) NOT NULL" email "VARCHAR(191) NOT NULL" phone "VARCHAR(40) NOT NULL" learner_type "VARCHAR(20) NOT NULL" board "VARCHAR(60) NOT NULL" class_level "VARCHAR(20) NOT NULL" institution "VARCHAR(200) NOT NULL" guardian_email "VARCHAR(254) NOT NULL"
+SADD sco:tables site_certificates
+DEL sco:schema:site_certificates
+HSET sco:schema:site_certificates _part site _primary code _note "Certificates (Admin → Certificates). Anyone can check one at certificate.php with its code." code "VARCHAR(20) NOT NULL" email "VARCHAR(191) NOT NULL" name "VARCHAR(200) NOT NULL" title "VARCHAR(120) NOT NULL" line "VARCHAR(400) NOT NULL" course "VARCHAR(200) NOT NULL" score "VARCHAR(80) NOT NULL" issued_on "VARCHAR(10) NOT NULL" design "VARCHAR(20) NOT NULL" signer "VARCHAR(100) NOT NULL" signer_role "VARCHAR(100) NOT NULL" attempt_id "VARCHAR(20) NULL" exam_id "INTEGER NULL" revoked_at "DATETIME NULL" created_at "DATETIME NOT NULL" class_level "VARCHAR(40) NOT NULL DEFAULT ''" subject "VARCHAR(100) NOT NULL DEFAULT ''" chapter "VARCHAR(150) NOT NULL DEFAULT ''" marks "VARCHAR(40) NOT NULL DEFAULT ''" percent "VARCHAR(12) NOT NULL DEFAULT ''" message "VARCHAR(600) NOT NULL DEFAULT ''" ai_name "VARCHAR(20) NOT NULL DEFAULT ''" owner "VARCHAR(191) NOT NULL DEFAULT ''"
+SADD sco:tables site_replies
+DEL sco:schema:site_replies
+HSET sco:schema:site_replies _part site _primary id _note "Replies to contact messages: the AI's drafts and the emails sent." id "VARCHAR(24) NOT NULL" message_id "VARCHAR(24) NOT NULL" created_at "DATETIME NOT NULL" status "VARCHAR(10) NOT NULL" source "VARCHAR(10) NOT NULL" ai_name "VARCHAR(20) NOT NULL" category "VARCHAR(30) NOT NULL" need "VARCHAR(300) NOT NULL" needs_human "SMALLINT NOT NULL" subject "VARCHAR(200) NOT NULL" body "TEXT NOT NULL" error "VARCHAR(300) NOT NULL" sent_at "DATETIME NULL"
+SADD sco:tables site_products
+DEL sco:schema:site_products
+HSET sco:schema:site_products _part site _primary id _note "Shop items: e-books, notes, question banks and video courses (Admin → Shop, Admin → Video courses)." id "VARCHAR(20) NOT NULL" kind "VARCHAR(20) NOT NULL" title "VARCHAR(200) NOT NULL" description "TEXT NOT NULL" class_level "VARCHAR(40) NOT NULL DEFAULT ''" subject "VARCHAR(100) NOT NULL DEFAULT ''" price_paise "INTEGER NOT NULL" file_name "VARCHAR(200) NOT NULL" file_path "VARCHAR(255) NOT NULL" file_size "BIGINT NOT NULL" pages "VARCHAR(20) NOT NULL DEFAULT ''" published "SMALLINT NOT NULL" cover "VARCHAR(64) NOT NULL DEFAULT ''" duration_minutes "INTEGER NOT NULL DEFAULT 0" sort_order "INTEGER NOT NULL" created_at "DATETIME NOT NULL" updated_at "DATETIME NOT NULL"
+SADD sco:tables site_orders
+DEL sco:schema:site_orders
+HSET sco:schema:site_orders _part site _primary id _note "Shop orders and exam fees. The download or exam opens only when the payment is approved (by the admin, by the AI when every check passed, from the wallet, or online when Razorpay or PhonePe confirms it)." id "VARCHAR(24) NOT NULL" product_id "VARCHAR(20) NOT NULL" product_title "VARCHAR(200) NOT NULL" email "VARCHAR(191) NOT NULL" name "VARCHAR(200) NOT NULL" amount_paise "INTEGER NOT NULL" status "VARCHAR(20) NOT NULL" utr "VARCHAR(40) NOT NULL" paid_from "VARCHAR(100) NOT NULL DEFAULT ''" screenshot "VARCHAR(80) NOT NULL" submitted_at "DATETIME NULL" ai_verdict "VARCHAR(20) NOT NULL" ai_notes "VARCHAR(1000) NOT NULL" ai_name "VARCHAR(20) NOT NULL" admin_note "VARCHAR(500) NOT NULL" decided_at "DATETIME NULL" downloads "INTEGER NOT NULL" created_at "DATETIME NOT NULL" admin_mail "VARCHAR(10) NOT NULL DEFAULT ''" shot_hash "VARCHAR(64) NOT NULL DEFAULT ''" decided_by "VARCHAR(10) NOT NULL DEFAULT ''" ai_checks "VARCHAR(2000) NOT NULL DEFAULT ''" pay_method "VARCHAR(10) NOT NULL DEFAULT ''" gw_link "VARCHAR(40) NOT NULL DEFAULT ''" gw_url "VARCHAR(255) NOT NULL DEFAULT ''" gw_until "BIGINT NOT NULL DEFAULT 0" gw_payment "VARCHAR(40) NOT NULL DEFAULT ''" refunded_paise "INTEGER NOT NULL DEFAULT 0" reminded "SMALLINT NOT NULL DEFAULT 0" gw_via "VARCHAR(12) NOT NULL DEFAULT ''"
+SADD sco:tables site_wallets
+DEL sco:schema:site_wallets
+HSET sco:schema:site_wallets _part site _primary email _note "The wallet (Admin → Wallet): what each student has in it." email "VARCHAR(191) NOT NULL" balance_paise "BIGINT NOT NULL" updated_at "DATETIME NOT NULL"
+SADD sco:tables site_wallet_tx
+DEL sco:schema:site_wallet_tx
+HSET sco:schema:site_wallet_tx _part site _primary id _note "Every change to a wallet: money added, spent, given back or changed by the admin." id "VARCHAR(40) NOT NULL" email "VARCHAR(191) NOT NULL" amount_paise "BIGINT NOT NULL" balance_paise "BIGINT NOT NULL" kind "VARCHAR(12) NOT NULL" ref "VARCHAR(40) NOT NULL" note "VARCHAR(300) NOT NULL" created_by "VARCHAR(191) NOT NULL" created_at "DATETIME NOT NULL"
+SADD sco:tables site_refunds
+DEL sco:schema:site_refunds
+HSET sco:schema:site_refunds _part site _primary id _note "Money given back for an order (Shop → Refunds & returns), asked for by the student or done by the admin or by itself." id "CHAR(20) NOT NULL" order_id "VARCHAR(24) NOT NULL" email "VARCHAR(191) NOT NULL" amount_paise "INTEGER NOT NULL" reason "VARCHAR(20) NOT NULL" message "VARCHAR(1000) NOT NULL" status "VARCHAR(12) NOT NULL" refund_to "VARCHAR(10) NOT NULL DEFAULT ''" gw_via "VARCHAR(12) NOT NULL DEFAULT ''" gw_refund "VARCHAR(64) NOT NULL DEFAULT ''" gw_state "VARCHAR(12) NOT NULL DEFAULT ''" note "VARCHAR(500) NOT NULL DEFAULT ''" auto "SMALLINT NOT NULL DEFAULT 0" created_at "DATETIME NOT NULL" decided_at "DATETIME NULL" decided_by "VARCHAR(191) NOT NULL DEFAULT ''" checked_at "DATETIME NULL"
+SADD sco:tables site_slides
+DEL sco:schema:site_slides
+HSET sco:schema:site_slides _part site _primary id _note "The home page's sliders (Admin → Settings → Home page sliders)." id "CHAR(20) NOT NULL" kind "VARCHAR(10) NOT NULL" category "VARCHAR(12) NOT NULL" title "VARCHAR(200) NOT NULL" body "VARCHAR(1000) NOT NULL" link "VARCHAR(300) NOT NULL" button "VARCHAR(60) NOT NULL" icon "VARCHAR(16) NOT NULL" image "VARCHAR(64) NOT NULL" sort_order "INTEGER NOT NULL" published "SMALLINT NOT NULL" created_at "DATETIME NOT NULL"
+SADD sco:tables site_chats
+DEL sco:schema:site_chats
+HSET sco:schema:site_chats _part site _primary id _note "The \"Ask us\" chat on the website (chat.php; Admin → AI Assistant → Website chat)." id "CHAR(24) NOT NULL" created_at "DATETIME NOT NULL" updated_at "DATETIME NOT NULL" page "VARCHAR(200) NOT NULL" turns "MEDIUMTEXT NOT NULL" asked "INTEGER NOT NULL" name "VARCHAR(100) NOT NULL" email "VARCHAR(254) NOT NULL" phone "VARCHAR(40) NOT NULL" message_id "VARCHAR(24) NOT NULL DEFAULT ''" ai_name "VARCHAR(20) NOT NULL DEFAULT ''"
+SADD sco:tables site_auto_log
+DEL sco:schema:site_auto_log
+HSET sco:schema:site_auto_log _part site _primary id _note "What the AI automation did by itself (Admin → AI Automation → Activity)." id "CHAR(20) NOT NULL" created_at "DATETIME NOT NULL" job "VARCHAR(20) NOT NULL" status "VARCHAR(10) NOT NULL" title "VARCHAR(255) NOT NULL" detail "TEXT NOT NULL" ai_name "VARCHAR(20) NOT NULL DEFAULT ''"
+SADD sco:tables site_feedback
+DEL sco:schema:site_feedback
+HSET sco:schema:site_feedback _part site _primary attempt_id _note "The AI's feedback for a student on a finished exam (shown with the result)." attempt_id "CHAR(20) NOT NULL" email "VARCHAR(191) NOT NULL" body "TEXT NOT NULL" ai_name "VARCHAR(20) NOT NULL" emailed "SMALLINT NOT NULL" created_at "DATETIME NOT NULL"
+SADD sco:tables site_signins
+DEL sco:schema:site_signins
+HSET sco:schema:site_signins _part site _primary id _note "The admin's sign-in history: passwords, emailed codes, trusted browsers and security changes (Settings → Security)." id "CHAR(20) NOT NULL" created_at "DATETIME NOT NULL" who "VARCHAR(191) NOT NULL" event "VARCHAR(20) NOT NULL" ok "SMALLINT NOT NULL" ip "VARCHAR(45) NOT NULL DEFAULT ''" agent "VARCHAR(255) NOT NULL DEFAULT ''" detail "VARCHAR(255) NOT NULL DEFAULT ''"
+SADD sco:tables site_trusted
+DEL sco:schema:site_trusted
+HSET sco:schema:site_trusted _part site _primary id _note "Browsers an admin trusted for 30 days after typing the emailed code." id "CHAR(20) NOT NULL" token_hash "CHAR(64) NOT NULL" who "VARCHAR(191) NOT NULL" pw_tag "VARCHAR(64) NOT NULL" created_at "DATETIME NOT NULL" expires_at "DATETIME NOT NULL" last_used "DATETIME NOT NULL" ip "VARCHAR(45) NOT NULL DEFAULT ''" agent "VARCHAR(255) NOT NULL DEFAULT ''"
+SADD sco:tables site_payment_claims
+DEL sco:schema:site_payment_claims
+HSET sco:schema:site_payment_claims _part site _primary claim _note "UTRs and screenshots that paid for an order: each can pay for one order only." claim "VARCHAR(100) NOT NULL" order_id "VARCHAR(24) NOT NULL" created_at "DATETIME NOT NULL"
+SADD sco:tables site_school_items
+DEL sco:schema:site_school_items
+HSET sco:schema:site_school_items _part site _primary "kind,name" _note "The lists in Admin → School: classes, sections and subjects." kind "VARCHAR(10) NOT NULL" name "VARCHAR(100) NOT NULL" sort_order "INTEGER NOT NULL"
+SADD sco:tables site_groups
+DEL sco:schema:site_groups
+HSET sco:schema:site_groups _part site _primary id _note "Student groups (Admin → School → Groups); an exam can be given to some groups only." id "INTEGER NOT NULL" name "VARCHAR(100) NOT NULL" note "VARCHAR(255) NOT NULL" created_at "DATETIME NOT NULL"
+SADD sco:tables site_group_members
+DEL sco:schema:site_group_members
+HSET sco:schema:site_group_members _part site _primary "group_id,email" _note "Who is in each group." group_id "INTEGER NOT NULL" email "VARCHAR(191) NOT NULL"
+SADD sco:tables site_staff
+DEL sco:schema:site_staff
+HSET sco:schema:site_staff _part site _primary email _note "System admins, teachers and office staff who sign in to the admin with their email, and the parts each may use." email "VARCHAR(191) NOT NULL" name "VARCHAR(150) NOT NULL" phone "VARCHAR(40) NOT NULL" subject "VARCHAR(100) NOT NULL" role "VARCHAR(20) NOT NULL" permissions "VARCHAR(500) NOT NULL" password_hash "VARCHAR(255) NOT NULL" active "SMALLINT NOT NULL" created_at "DATETIME NOT NULL" last_login "DATETIME NULL" reset_hash "CHAR(64) NULL" reset_until "BIGINT NULL" vault_hash "VARCHAR(255) NOT NULL DEFAULT ''" payout_upi "VARCHAR(100) NOT NULL DEFAULT ''" payout_name "VARCHAR(150) NOT NULL DEFAULT ''" payout_account "VARCHAR(40) NOT NULL DEFAULT ''" payout_ifsc "VARCHAR(20) NOT NULL DEFAULT ''" payout_bank "VARCHAR(100) NOT NULL DEFAULT ''"
+SADD sco:tables site_parents
+DEL sco:schema:site_parents
+HSET sco:schema:site_parents _part site _primary email _note "Parents who sign in to the parent portal (parent.php); their children give this email as the parent's." email "VARCHAR(191) NOT NULL" name "VARCHAR(150) NOT NULL" phone "VARCHAR(40) NOT NULL" password_hash "VARCHAR(255) NOT NULL" active "SMALLINT NOT NULL" created_at "DATETIME NOT NULL" last_login "DATETIME NULL" reset_hash "CHAR(64) NULL" reset_until "BIGINT NULL"
+SADD sco:tables site_library
+DEL sco:schema:site_library
+HSET sco:schema:site_library _part site _primary id _note "The study library (library.php): PDFs of books, notes and question banks the teachers upload." id "CHAR(20) NOT NULL" kind "VARCHAR(10) NOT NULL" title "VARCHAR(200) NOT NULL" subject "VARCHAR(100) NOT NULL" class_level "VARCHAR(20) NOT NULL" description "TEXT NOT NULL" file_name "VARCHAR(200) NOT NULL" file_path "VARCHAR(100) NOT NULL" file_size "BIGINT NOT NULL" uploaded_by "VARCHAR(191) NOT NULL" downloads "INTEGER NOT NULL" published "SMALLINT NOT NULL" created_at "DATETIME NOT NULL" owner "VARCHAR(191) NOT NULL DEFAULT ''"
+SADD sco:tables site_notices
+DEL sco:schema:site_notices
+HSET sco:schema:site_notices _part site _primary id _note "The notice board (notices.php): notices, events, holidays and exam dates." id "CHAR(20) NOT NULL" kind "VARCHAR(10) NOT NULL" title "VARCHAR(200) NOT NULL" body "TEXT NOT NULL" event_date "VARCHAR(10) NOT NULL" event_time "VARCHAR(10) NOT NULL" place "VARCHAR(200) NOT NULL" audience "VARCHAR(10) NOT NULL" pinned "SMALLINT NOT NULL" author "VARCHAR(150) NOT NULL" created_at "DATETIME NOT NULL" owner "VARCHAR(191) NOT NULL DEFAULT ''"
+SADD sco:tables site_inbox
+DEL sco:schema:site_inbox
+HSET sco:schema:site_inbox _part site _primary id _note "Messages from the teachers to students (My account → Messages, and by email)." id "CHAR(20) NOT NULL" created_at "DATETIME NOT NULL" sender "VARCHAR(150) NOT NULL" to_kind "VARCHAR(10) NOT NULL" to_value "VARCHAR(191) NOT NULL" subject "VARCHAR(200) NOT NULL" body "TEXT NOT NULL" emailed "INTEGER NOT NULL" owner "VARCHAR(191) NOT NULL DEFAULT ''"
+SADD sco:tables site_inbox_read
+DEL sco:schema:site_inbox_read
+HSET sco:schema:site_inbox_read _part site _primary "message_id,email" _note "Which student has opened which message." message_id "CHAR(20) NOT NULL" email "VARCHAR(191) NOT NULL" read_at "DATETIME NOT NULL"
+SADD sco:tables site_exam_share
+DEL sco:schema:site_exam_share
+HSET sco:schema:site_exam_share _part site _primary exam_id _note "Exam sharing (Exam Vault): each exam's share code and the admin's lock." exam_id "INTEGER NOT NULL" locked "SMALLINT NOT NULL DEFAULT 0" code_hash "VARCHAR(255) NOT NULL DEFAULT ''" updated_at "DATETIME NOT NULL" updated_by "VARCHAR(191) NOT NULL DEFAULT ''"
+SADD sco:tables site_exam_access
+DEL sco:schema:site_exam_access
+HSET sco:schema:site_exam_access _part site _primary "exam_id,email" _note "Which teacher asked for, or may read, another person's exam (Exam Vault → Shared exams)." exam_id "INTEGER NOT NULL" email "VARCHAR(191) NOT NULL" status "VARCHAR(10) NOT NULL" how "VARCHAR(10) NOT NULL" note "VARCHAR(300) NOT NULL DEFAULT ''" asked_at "DATETIME NOT NULL" decided_at "DATETIME NULL" decided_by "VARCHAR(191) NOT NULL DEFAULT ''"
+SADD sco:tables site_earnings
+DEL sco:schema:site_earnings
+HSET sco:schema:site_earnings _part site _primary "order_id,kind" _note "Teacher earnings: the teacher's share of each paid exam fee (and the share taken back when a fee is given back)." order_id "VARCHAR(24) NOT NULL" kind "VARCHAR(6) NOT NULL" email "VARCHAR(191) NOT NULL" exam_id "INTEGER NOT NULL" student "VARCHAR(191) NOT NULL" student_name "VARCHAR(200) NOT NULL DEFAULT ''" paid_paise "INTEGER NOT NULL" percent "INTEGER NOT NULL" share_paise "INTEGER NOT NULL" earned_at "DATETIME NOT NULL" created_at "DATETIME NOT NULL"
+SADD sco:tables site_payouts
+DEL sco:schema:site_payouts
+HSET sco:schema:site_payouts _part site _primary id _note "Payouts the teachers ask for from their earnings (Admin → Teacher earnings)." id "VARCHAR(24) NOT NULL" email "VARCHAR(191) NOT NULL" amount_paise "BIGINT NOT NULL" method "VARCHAR(10) NOT NULL" upi "VARCHAR(100) NOT NULL DEFAULT ''" account_name "VARCHAR(150) NOT NULL DEFAULT ''" account_number "VARCHAR(40) NOT NULL DEFAULT ''" ifsc "VARCHAR(20) NOT NULL DEFAULT ''" bank "VARCHAR(100) NOT NULL DEFAULT ''" status "VARCHAR(10) NOT NULL" note "VARCHAR(300) NOT NULL DEFAULT ''" admin_note "VARCHAR(300) NOT NULL DEFAULT ''" reference "VARCHAR(60) NOT NULL DEFAULT ''" requested_at "DATETIME NOT NULL" decided_at "DATETIME NULL" decided_by "VARCHAR(191) NOT NULL DEFAULT ''" paid_at "DATETIME NULL"
+SADD sco:tables tm_teacher_profiles
+DEL sco:schema:tm_teacher_profiles
+HSET sco:schema:tm_teacher_profiles _part tm _primary id id "BIGINT UNSIGNED NOT NULL AUTO_INCREMENT" external_user_id "VARCHAR(191) NULL" name "VARCHAR(120) NOT NULL" email "VARCHAR(191) NOT NULL" phone "VARCHAR(20) NULL" subject "VARCHAR(120) NULL" password_hash "VARCHAR(255) NULL" status "ENUM('pending','active','suspended') NOT NULL DEFAULT 'pending'" approved_by "VARCHAR(191) NULL" approved_at "DATETIME NULL" last_login_at "DATETIME NULL" created_at "DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP" updated_at "DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP"
+SADD sco:tables tm_students
+DEL sco:schema:tm_students
+HSET sco:schema:tm_students _part tm _primary id id "BIGINT UNSIGNED NOT NULL AUTO_INCREMENT" external_user_id "VARCHAR(191) NULL" name "VARCHAR(120) NOT NULL" email "VARCHAR(191) NOT NULL" password_hash "VARCHAR(255) NULL" status "ENUM('active','blocked') NOT NULL DEFAULT 'active'" registered_at "DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP" updated_at "DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP"
+SADD sco:tables tm_question_banks
+DEL sco:schema:tm_question_banks
+HSET sco:schema:tm_question_banks _part tm _primary id id "BIGINT UNSIGNED NOT NULL AUTO_INCREMENT" teacher_id "BIGINT UNSIGNED NOT NULL" title "VARCHAR(160) NOT NULL" subject "VARCHAR(120) NULL" class_level "VARCHAR(40) NULL" description "TEXT NULL" status "ENUM('active','archived') NOT NULL DEFAULT 'active'" created_at "DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP" updated_at "DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP"
+SADD sco:tables tm_questions
+DEL sco:schema:tm_questions
+HSET sco:schema:tm_questions _part tm _primary id id "BIGINT UNSIGNED NOT NULL AUTO_INCREMENT" bank_id "BIGINT UNSIGNED NOT NULL" teacher_id "BIGINT UNSIGNED NOT NULL" qtype "ENUM('mcq','true_false','short_answer') NOT NULL DEFAULT 'mcq'" question_text "TEXT NOT NULL" options_json "TEXT NULL" correct_answer "VARCHAR(500) NOT NULL" explanation "TEXT NULL" marks "DECIMAL(6,2) NOT NULL DEFAULT 1.00" difficulty "ENUM('easy','medium','hard') NOT NULL DEFAULT 'medium'" status "ENUM('pending','approved','rejected') NOT NULL DEFAULT 'pending'" review_note "VARCHAR(500) NULL" reviewed_by "VARCHAR(191) NULL" reviewed_at "DATETIME NULL" content_hash "CHAR(64) NOT NULL" deleted_at "DATETIME NULL" created_at "DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP" updated_at "DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP"
+SADD sco:tables tm_access_requests
+DEL sco:schema:tm_access_requests
+HSET sco:schema:tm_access_requests _part tm _primary id id "BIGINT UNSIGNED NOT NULL AUTO_INCREMENT" bank_id "BIGINT UNSIGNED NOT NULL" requester_teacher_id "BIGINT UNSIGNED NOT NULL" owner_teacher_id "BIGINT UNSIGNED NOT NULL" want_view "TINYINT(1) NOT NULL DEFAULT 1" want_use "TINYINT(1) NOT NULL DEFAULT 0" want_edit "TINYINT(1) NOT NULL DEFAULT 0" want_download "TINYINT(1) NOT NULL DEFAULT 0" duration_days "INT UNSIGNED NULL" message "VARCHAR(500) NULL" status "ENUM('pending','approved','rejected','cancelled') NOT NULL DEFAULT 'pending'" pending_guard "TINYINT(1) NULL DEFAULT 1" decided_by_type "ENUM('owner','admin') NULL" decided_by "VARCHAR(191) NULL" decided_at "DATETIME NULL" decision_note "VARCHAR(500) NULL" created_at "DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP" updated_at "DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP"
+SADD sco:tables tm_question_permissions
+DEL sco:schema:tm_question_permissions
+HSET sco:schema:tm_question_permissions _part tm _primary id id "BIGINT UNSIGNED NOT NULL AUTO_INCREMENT" bank_id "BIGINT UNSIGNED NOT NULL" grantee_teacher_id "BIGINT UNSIGNED NOT NULL" can_view "TINYINT(1) NOT NULL DEFAULT 1" can_use_in_exam "TINYINT(1) NOT NULL DEFAULT 0" can_edit "TINYINT(1) NOT NULL DEFAULT 0" can_download "TINYINT(1) NOT NULL DEFAULT 0" granted_by_type "ENUM('owner','admin') NOT NULL" granted_by "VARCHAR(191) NOT NULL" request_id "BIGINT UNSIGNED NULL" starts_at "DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP" expires_at "DATETIME NULL" revoked_at "DATETIME NULL" revoked_by "VARCHAR(191) NULL" revoke_reason "VARCHAR(500) NULL" created_at "DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP" updated_at "DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP"
+SADD sco:tables tm_question_locks
+DEL sco:schema:tm_question_locks
+HSET sco:schema:tm_question_locks _part tm _primary id id "BIGINT UNSIGNED NOT NULL AUTO_INCREMENT" target_type "ENUM('bank','exam','teacher') NOT NULL" target_id "BIGINT UNSIGNED NOT NULL" reason "VARCHAR(500) NULL" locked_by "VARCHAR(191) NOT NULL" locked_at "DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP" unlocked_by "VARCHAR(191) NULL" unlocked_at "DATETIME NULL" active_guard "TINYINT(1) NULL DEFAULT 1"
+SADD sco:tables tm_teacher_exams
+DEL sco:schema:tm_teacher_exams
+HSET sco:schema:tm_teacher_exams _part tm _primary id id "BIGINT UNSIGNED NOT NULL AUTO_INCREMENT" teacher_id "BIGINT UNSIGNED NOT NULL" title "VARCHAR(160) NOT NULL" description "TEXT NULL" subject "VARCHAR(120) NULL" class_level "VARCHAR(40) NULL" price_paise "INT UNSIGNED NOT NULL DEFAULT 1000" duration_minutes "INT UNSIGNED NOT NULL DEFAULT 30" visibility "ENUM('private','published') NOT NULL DEFAULT 'private'" status "ENUM('draft','pending','approved','rejected') NOT NULL DEFAULT 'draft'" review_note "VARCHAR(500) NULL" reviewed_by "VARCHAR(191) NULL" reviewed_at "DATETIME NULL" deleted_at "DATETIME NULL" created_at "DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP" updated_at "DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP"
+SADD sco:tables tm_exam_questions
+DEL sco:schema:tm_exam_questions
+HSET sco:schema:tm_exam_questions _part tm _primary "exam_id,question_id" exam_id "BIGINT UNSIGNED NOT NULL" question_id "BIGINT UNSIGNED NOT NULL" position "INT UNSIGNED NOT NULL DEFAULT 0" added_at "DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP"
+SADD sco:tables tm_exam_payments
+DEL sco:schema:tm_exam_payments
+HSET sco:schema:tm_exam_payments _part tm _primary id id "BIGINT UNSIGNED NOT NULL AUTO_INCREMENT" exam_id "BIGINT UNSIGNED NOT NULL" student_id "BIGINT UNSIGNED NOT NULL" teacher_id "BIGINT UNSIGNED NOT NULL" amount_paise "INT UNSIGNED NOT NULL" currency "CHAR(3) NOT NULL DEFAULT 'INR'" provider "ENUM('upi','razorpay','phonepe','mock') NOT NULL" provider_order_id "VARCHAR(191) NOT NULL" provider_payment_id "VARCHAR(191) NULL" utr "VARCHAR(40) NULL" status "ENUM('created','pending_verification','success','failed','refunded') NOT NULL DEFAULT 'created'" failure_reason "VARCHAR(255) NULL" verified_by "VARCHAR(191) NULL" verified_at "DATETIME NULL" refunded_paise "INT UNSIGNED NOT NULL DEFAULT 0" refunded_at "DATETIME NULL" created_at "DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP" updated_at "DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP"
+SADD sco:tables tm_exam_attempts
+DEL sco:schema:tm_exam_attempts
+HSET sco:schema:tm_exam_attempts _part tm _primary id id "BIGINT UNSIGNED NOT NULL AUTO_INCREMENT" exam_id "BIGINT UNSIGNED NOT NULL" student_id "BIGINT UNSIGNED NOT NULL" payment_id "BIGINT UNSIGNED NULL" question_ids_json "TEXT NOT NULL" answers_json "TEXT NULL" score "DECIMAL(8,2) NULL" total "DECIMAL(8,2) NULL" started_at "DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP" submitted_at "DATETIME NULL"
+SADD sco:tables tm_commission_settings
+DEL sco:schema:tm_commission_settings
+HSET sco:schema:tm_commission_settings _part tm _primary id id "BIGINT UNSIGNED NOT NULL AUTO_INCREMENT" scope "ENUM('global','teacher','exam') NOT NULL DEFAULT 'global'" scope_id "BIGINT UNSIGNED NOT NULL DEFAULT 0" teacher_bp "INT UNSIGNED NULL" default_price_paise "INT UNSIGNED NULL" min_withdrawal_paise "INT UNSIGNED NULL" is_current "TINYINT(1) NULL DEFAULT 1" note "VARCHAR(255) NULL" created_by "VARCHAR(191) NOT NULL" created_at "DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP"
+SADD sco:tables tm_teacher_commissions
+DEL sco:schema:tm_teacher_commissions
+HSET sco:schema:tm_teacher_commissions _part tm _primary id id "BIGINT UNSIGNED NOT NULL AUTO_INCREMENT" payment_id "BIGINT UNSIGNED NOT NULL" teacher_id "BIGINT UNSIGNED NOT NULL" exam_id "BIGINT UNSIGNED NOT NULL" kind "ENUM('credit','reversal') NOT NULL DEFAULT 'credit'" gross_paise "INT NOT NULL" teacher_bp "INT UNSIGNED NOT NULL" teacher_paise "INT NOT NULL" platform_paise "INT NOT NULL" wallet_txn_id "BIGINT UNSIGNED NULL" created_at "DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP"
+SADD sco:tables tm_wallets
+DEL sco:schema:tm_wallets
+HSET sco:schema:tm_wallets _part tm _primary id id "BIGINT UNSIGNED NOT NULL AUTO_INCREMENT" teacher_id "BIGINT UNSIGNED NOT NULL" balance_paise "BIGINT NOT NULL DEFAULT 0" reserved_paise "BIGINT NOT NULL DEFAULT 0" total_earned_paise "BIGINT NOT NULL DEFAULT 0" total_withdrawn_paise "BIGINT NOT NULL DEFAULT 0" total_adjusted_paise "BIGINT NOT NULL DEFAULT 0" version "INT UNSIGNED NOT NULL DEFAULT 0" created_at "DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP" updated_at "DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP"
+SADD sco:tables tm_wallet_transactions
+DEL sco:schema:tm_wallet_transactions
+HSET sco:schema:tm_wallet_transactions _part tm _primary id id "BIGINT UNSIGNED NOT NULL AUTO_INCREMENT" wallet_id "BIGINT UNSIGNED NOT NULL" teacher_id "BIGINT UNSIGNED NOT NULL" txn_type "ENUM('commission','commission_reversal','withdrawal_hold','withdrawal_release','withdrawal_payout','adjustment') NOT NULL" balance_change "BIGINT NOT NULL" reserved_change "BIGINT NOT NULL DEFAULT 0" balance_after "BIGINT NOT NULL" reserved_after "BIGINT NOT NULL" reference_type "VARCHAR(40) NOT NULL" reference_id "BIGINT UNSIGNED NOT NULL" idempotency_key "VARCHAR(191) NOT NULL" description "VARCHAR(255) NOT NULL" created_by "VARCHAR(191) NOT NULL" created_at "DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP"
+SADD sco:tables tm_wallet_ledger
+DEL sco:schema:tm_wallet_ledger
+HSET sco:schema:tm_wallet_ledger _part tm _primary id id "BIGINT UNSIGNED NOT NULL AUTO_INCREMENT" txn_id "BIGINT UNSIGNED NOT NULL" account "VARCHAR(100) NOT NULL" teacher_id "BIGINT UNSIGNED NULL" direction "ENUM('debit','credit') NOT NULL" amount_paise "BIGINT UNSIGNED NOT NULL" created_at "DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP"
+SADD sco:tables tm_payout_accounts
+DEL sco:schema:tm_payout_accounts
+HSET sco:schema:tm_payout_accounts _part tm _primary id id "BIGINT UNSIGNED NOT NULL AUTO_INCREMENT" teacher_id "BIGINT UNSIGNED NOT NULL" method "ENUM('upi','bank') NOT NULL" label "VARCHAR(60) NULL" upi_id "VARCHAR(100) NULL" account_holder "VARCHAR(120) NULL" account_number_enc "TEXT NULL" account_last4 "CHAR(4) NULL" ifsc "CHAR(11) NULL" bank_name "VARCHAR(120) NULL" is_default "TINYINT(1) NOT NULL DEFAULT 0" status "ENUM('active','removed') NOT NULL DEFAULT 'active'" provider_fund_account_id "VARCHAR(100) NULL" created_at "DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP" updated_at "DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP"
+SADD sco:tables tm_withdrawal_requests
+DEL sco:schema:tm_withdrawal_requests
+HSET sco:schema:tm_withdrawal_requests _part tm _primary id id "BIGINT UNSIGNED NOT NULL AUTO_INCREMENT" teacher_id "BIGINT UNSIGNED NOT NULL" wallet_id "BIGINT UNSIGNED NOT NULL" payout_account_id "BIGINT UNSIGNED NOT NULL" amount_paise "BIGINT UNSIGNED NOT NULL" method "ENUM('upi','bank') NOT NULL" account_snapshot "VARCHAR(255) NOT NULL" status "ENUM('pending','approved','processing','paid','rejected','cancelled','failed') NOT NULL DEFAULT 'pending'" teacher_note "VARCHAR(255) NULL" admin_note "VARCHAR(500) NULL" decided_by "VARCHAR(191) NULL" decided_at "DATETIME NULL" reference_id "VARCHAR(100) NULL" paid_at "DATETIME NULL" idempotency_key "VARCHAR(191) NOT NULL" created_at "DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP" updated_at "DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP"
+SADD sco:tables tm_payout_transactions
+DEL sco:schema:tm_payout_transactions
+HSET sco:schema:tm_payout_transactions _part tm _primary id id "BIGINT UNSIGNED NOT NULL AUTO_INCREMENT" withdrawal_id "BIGINT UNSIGNED NOT NULL" provider "ENUM('manual','mock','razorpayx') NOT NULL" provider_payout_id "VARCHAR(191) NULL" amount_paise "BIGINT UNSIGNED NOT NULL" status "ENUM('initiated','processing','success','failed') NOT NULL DEFAULT 'initiated'" reference_id "VARCHAR(100) NULL" operator "VARCHAR(191) NOT NULL" confirmed_by "VARCHAR(191) NULL" failure_reason "VARCHAR(255) NULL" response_excerpt "VARCHAR(1000) NULL" created_at "DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP" updated_at "DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP"
+SADD sco:tables tm_admin_audit_logs
+DEL sco:schema:tm_admin_audit_logs
+HSET sco:schema:tm_admin_audit_logs _part tm _primary id id "BIGINT UNSIGNED NOT NULL AUTO_INCREMENT" actor_type "ENUM('admin','teacher','student','system','service') NOT NULL" actor_id "VARCHAR(191) NOT NULL" action "VARCHAR(60) NOT NULL" target_type "VARCHAR(40) NOT NULL" target_id "VARCHAR(64) NOT NULL" details "TEXT NULL" ip "VARCHAR(45) NULL" user_agent "VARCHAR(255) NULL" prev_hash "CHAR(64) NOT NULL" entry_hash "CHAR(64) NOT NULL" created_at "DATETIME NOT NULL"
+SADD sco:tables tm_notifications
+DEL sco:schema:tm_notifications
+HSET sco:schema:tm_notifications _part tm _primary id id "BIGINT UNSIGNED NOT NULL AUTO_INCREMENT" recipient_type "ENUM('admin','teacher') NOT NULL" recipient_id "BIGINT UNSIGNED NOT NULL DEFAULT 0" title "VARCHAR(160) NOT NULL" body "VARCHAR(500) NULL" link "VARCHAR(255) NULL" read_at "DATETIME NULL" created_at "DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP"
+SADD sco:tables tm_webhook_events
+DEL sco:schema:tm_webhook_events
+HSET sco:schema:tm_webhook_events _part tm _primary id id "BIGINT UNSIGNED NOT NULL AUTO_INCREMENT" provider "VARCHAR(20) NOT NULL" event_id "VARCHAR(191) NOT NULL" event_type "VARCHAR(60) NOT NULL" payload_sha256 "CHAR(64) NOT NULL" status "ENUM('processed','ignored','error') NOT NULL DEFAULT 'processed'" error "VARCHAR(255) NULL" received_at "DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP"
+SADD sco:tables tm_rate_limits
+DEL sco:schema:tm_rate_limits
+HSET sco:schema:tm_rate_limits _part tm _primary "bucket,window_start" bucket "CHAR(64) NOT NULL" window_start "INT UNSIGNED NOT NULL" hits "INT UNSIGNED NOT NULL DEFAULT 0"
+SADD sco:tables teacher_payment_details
+DEL sco:schema:teacher_payment_details
+HSET sco:schema:teacher_payment_details _part tws _primary id id "BIGINT NOT NULL AUTO_INCREMENT" teacher_id "VARCHAR(191) NOT NULL" upi_id "VARCHAR(100) NOT NULL DEFAULT ''" upi_mobile "VARCHAR(15) NOT NULL DEFAULT ''" qr_file "VARCHAR(64) NOT NULL DEFAULT ''" qr_mime "VARCHAR(20) NOT NULL DEFAULT ''" account_holder "VARCHAR(150) NOT NULL DEFAULT ''" account_number "VARCHAR(40) NOT NULL DEFAULT ''" ifsc "VARCHAR(20) NOT NULL DEFAULT ''" bank_name "VARCHAR(100) NOT NULL DEFAULT ''" is_current "TINYINT NOT NULL DEFAULT 1" created_by "VARCHAR(191) NOT NULL DEFAULT ''" created_at "DATETIME NOT NULL"
+SADD sco:tables teacher_withdrawal_requests
+DEL sco:schema:teacher_withdrawal_requests
+HSET sco:schema:teacher_withdrawal_requests _part tws _primary id id "BIGINT NOT NULL AUTO_INCREMENT" teacher_id "VARCHAR(191) NOT NULL" teacher_name "VARCHAR(150) NOT NULL DEFAULT ''" amount_paise "BIGINT NOT NULL" method "VARCHAR(20) NOT NULL" details_id "BIGINT NOT NULL" teacher_note "VARCHAR(300) NOT NULL DEFAULT ''" status "VARCHAR(20) NOT NULL" reserve_state "VARCHAR(10) NOT NULL" wallet_ref "VARCHAR(24) NOT NULL" active_key "VARCHAR(191) NULL" admin_remark "VARCHAR(500) NOT NULL DEFAULT ''" decided_by "VARCHAR(191) NOT NULL DEFAULT ''" decided_at "DATETIME NULL" paid_at "DATETIME NULL" created_at "DATETIME NOT NULL" updated_at "DATETIME NOT NULL"
+SADD sco:tables teacher_withdrawal_history
+DEL sco:schema:teacher_withdrawal_history
+HSET sco:schema:teacher_withdrawal_history _part tws _primary id id "BIGINT NOT NULL AUTO_INCREMENT" request_id "BIGINT NULL" teacher_id "VARCHAR(191) NOT NULL" actor "VARCHAR(191) NOT NULL" actor_role "VARCHAR(10) NOT NULL" action "VARCHAR(30) NOT NULL" from_status "VARCHAR(20) NOT NULL DEFAULT ''" to_status "VARCHAR(20) NOT NULL DEFAULT ''" note "VARCHAR(500) NOT NULL DEFAULT ''" notified "TINYINT NOT NULL DEFAULT 0" ip "VARCHAR(45) NOT NULL DEFAULT ''" created_at "DATETIME NOT NULL"
+SADD sco:tables teacher_payment_receipts
+DEL sco:schema:teacher_payment_receipts
+HSET sco:schema:teacher_payment_receipts _part tws _primary id id "BIGINT NOT NULL AUTO_INCREMENT" request_id "BIGINT NOT NULL" teacher_id "VARCHAR(191) NOT NULL" reference "VARCHAR(60) NOT NULL" reference_key "VARCHAR(80) NOT NULL" amount_paise "BIGINT NOT NULL" method "VARCHAR(20) NOT NULL" paid_on "DATE NOT NULL" receipt_file "VARCHAR(64) NOT NULL DEFAULT ''" receipt_mime "VARCHAR(20) NOT NULL DEFAULT ''" admin_id "VARCHAR(191) NOT NULL" created_at "DATETIME NOT NULL"
+ECHO "Done: tables only (End of file)."

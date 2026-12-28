@@ -292,7 +292,7 @@ class HtmlSiteTests(TestCase):
                      "phonepe-store.php", "refund-store.php", "phonepe-token.json", "paycheck-state.json", "paycheck.lock",
                      "security-store.php", "admin-security.php", "security.key", "security.lock", "security-limits.json",
                      "slides-store.php", "admin-slides.php", "admin-super.php", "chat-store.php", "admin-chat.php", "chat-day.json",
-                     "vault-store.php", "admin-vault.php", "share-store.php", "admin-share.php", "earn-store.php", "admin-earn.php", "timing-store.php", "admin-timing.php", "admin-tm.php", "teacher-module-bridge.php",
+                     "vault-store.php", "admin-vault.php", "share-store.php", "admin-share.php", "earn-store.php", "admin-earn.php", "timing-store.php", "admin-timing.php", "admin-tm.php", "teacher-module-bridge.php", "db-copies.php",
                      "student2_exam_portal-2026-12-05-101500.sql"):
             self.assertRegex(name, denied)
         for name in ("payment-webhook.php", "cron.php", "order.php", "student.php", "chat.php"):    # Razorpay, the hosting's cron and the chat call these
@@ -2750,7 +2750,7 @@ class ProjectHtaccessTests(TestCase):
                                                     "security-store.php", "admin-security.php",
                                                     "slides-store.php", "admin-slides.php", "admin-super.php",
                                                     "chat-store.php", "admin-chat.php", "vault-store.php", "admin-vault.php",
-                                                    "share-store.php", "admin-share.php", "earn-store.php", "admin-earn.php", "timing-store.php", "admin-timing.php", "admin-tm.php", "teacher-module-bridge.php"}]
+                                                    "share-store.php", "admin-share.php", "earn-store.php", "admin-earn.php", "timing-store.php", "admin-timing.php", "admin-tm.php", "teacher-module-bridge.php", "db-copies.php"}]
         self.assertIn("index.html", public)
         for name in ("payment-webhook.php", "cron.php"):
             self.assertIn(name, public)
@@ -3553,3 +3553,220 @@ class ExamTimingTests(TestCase):
         for name in ("student2_exam_portal.mysql.sql", "student2_exam_portal.pgsql.sql", "studentcartonline_complete.mysql.sql",
                      "studentcartonline_complete.pgsql.sql", "student2_exam_portal_full.mysql.sql"):
             self.assertRegex((HTML_SITE.parent / "database" / name).read_text(encoding="utf-8"), r"[`\"]?q_times[`\"]? TEXT NULL", name)
+
+
+class DatabaseCopiesTests(TestCase):
+    """Round 52: the database for eight database programs (html_site/db-copies.php). database/ has the empty tables
+    for SQLite, MySQL, PostgreSQL, MongoDB, Cassandra, Elasticsearch, Redis and the vector databases (pgvector, Qdrant);
+    the owner's Settings → Database → Copies for other databases gives the same with all the data."""
+
+    ROOT = HTML_SITE.parent
+    KINDS = ["sqlite", "mysql", "pgsql", "mongodb", "cassandra", "elasticsearch", "redis", "pgvector", "qdrant"]
+
+    def run_php(self, code, *args):
+        if not shutil.which("php"):
+            self.skipTest("PHP is not installed")
+        check = subprocess.run(["php", "-r", "exit(class_exists('PDO') && in_array('sqlite', PDO::getAvailableDrivers()) ? 0 : 1);"])
+        if check.returncode:
+            self.skipTest("PHP has no pdo_sqlite")
+        result = subprocess.run(["php", "-d", "error_reporting=-1", "-d", "display_errors=stderr", "-r", code, "--", *args],
+                                capture_output=True, text=True, cwd=HTML_SITE)
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout[-2000:])
+        self.assertEqual(result.stderr.strip(), "")
+        return result.stdout
+
+    def test_database_folder_is_up_to_date(self):
+        if not shutil.which("php"):
+            self.skipTest("PHP is not installed")
+        result = subprocess.run(["php", "deploy/make_all_databases.php", "--check"], capture_output=True, text=True, cwd=self.ROOT)
+        self.assertEqual(result.returncode, 0, "Run php deploy/make_all_databases.php: " + result.stdout + result.stderr)
+        db = self.ROOT / "database"
+        for name in ("README.md", "sqlite/studentcartonline.sqlite.sql", "mysql/README.md", "postgresql/README.md",
+                     "mongodb/studentcartonline.mongodb.js", "cassandra/studentcartonline.cql",
+                     "elasticsearch/studentcartonline.elasticsearch.sh", "elasticsearch/studentcartonline.elasticsearch.console.txt",
+                     "redis/studentcartonline.redis.txt", "vector/studentcartonline.pgvector.sql", "vector/studentcartonline.qdrant.sh"):
+            self.assertTrue((db / name).is_file(), name)
+        readme = (db / "README.md").read_text(encoding="utf-8")
+        self.assertIn("61 tables (the website 34, Teacher Enterprise 23, withdrawal approvals 4)", readme)
+        self.assertIn("need servers of their own", readme)
+        self.assertEqual(len(re.findall(r"CREATE TABLE IF NOT EXISTS", (db / "sqlite/studentcartonline.sqlite.sql").read_text(encoding="utf-8"))), 61)
+        self.assertEqual(len(re.findall(r'^CREATE TABLE IF NOT EXISTS "', (db / "cassandra/studentcartonline.cql").read_text(encoding="utf-8"), re.M)), 61)
+        self.assertEqual((db / "mongodb/studentcartonline.mongodb.js").read_text(encoding="utf-8").count("\ntable('"), 61)
+        redis = (db / "redis/studentcartonline.redis.txt").read_text(encoding="utf-8")
+        for line in redis.splitlines():                  # redis-cli has no comments: every line is a command
+            self.assertRegex(line, r"^(ECHO|HSET|DEL|SADD|ZADD) ", line)
+        self.assertEqual(redis.count("DEL sco:schema:"), 61)
+        # Tables only: no data, no passwords; the same every time it is written
+        for path in db.rglob("*"):
+            if path.is_file() and path.parent != db:
+                text = path.read_text(encoding="utf-8")
+                self.assertNotIn("with the data of", text, path)
+                self.assertNotRegex(text, r"\b20\d\d-\d\d-\d\d \d\d:\d\d(:\d\d)?\b(?! *')", path)
+
+    def test_one_table_list(self):
+        data = json.loads(self.run_php(r"""
+            require 'db-copies.php';
+            $c = dbc_catalog(); $parts = []; $bad = [];
+            foreach ($c as $t => $info) {
+                $parts[$info['part']] = ($parts[$info['part']] ?? 0) + 1;
+                if (!$info['primary']) $bad[] = "$t: no primary key";
+                foreach (array_merge($info['primary'], ...array_values($info['keys']), ...array_values($info['unique'])) as $col)
+                    if (!isset($info['cols'][$col])) $bad[] = "$t: $col";
+            }
+            echo json_encode(['n' => count($c), 'parts' => $parts, 'bad' => $bad, 'kinds' => array_keys(dbc_kinds()),
+                              'secret' => array_values(array_filter(['password_hash', 'reset_hash', 'otp_code', 'api_key', 'account_number', 'email', 'title'], 'dbc_secret'))]);
+        """))
+        self.assertEqual(data["n"], 61)
+        self.assertEqual(data["parts"], {"site": 34, "tm": 23, "tws": 4})
+        self.assertEqual(data["bad"], [])
+        self.assertEqual(data["kinds"], self.KINDS)
+        self.assertEqual(data["secret"], ["password_hash", "reset_hash", "otp_code", "api_key", "account_number"])
+
+    def test_copies_with_the_data(self):
+        """A database with every table filled with odd text: each copy has every row, written so its database reads it back
+        unchanged; the SQLite copies give back exactly the same rows."""
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        out = json.loads(self.run_php(r"""
+            require 'db-copies.php';
+            $dir = $argv[1];
+            $pdo = new PDO('sqlite:' . $dir . '/src.sqlite', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
+            db($pdo); db_prepare($pdo, false);
+            dbc_catalog();                       // loads Teacher Enterprise and the withdrawal page's code
+            tm_install_schema($pdo, dbc_module_dir());
+            foreach (tws_schema_sql('sqlite') as $sql) $pdo->exec($sql);
+            $texts = ["O'Neil \\ \"x\" সালোকসংশ্লেষণ 🎓 \$\$", "Line one\nLine two\r\nTab\there\x01end", "-- not a comment; ₹49"];
+            $added = 0;
+            foreach (dbc_catalog() as $table => $t) {
+                for ($i = 0; $i < 3; $i++) {
+                    $row = [];
+                    foreach ($t['cols'] as $name => $col) {
+                        if ($col['null'] && $i === 2 && !in_array($name, $t['primary'], true)) { $row[$name] = null; continue; }
+                        switch ($col['kind']) {
+                            case 'string':
+                                if ($col['values']) { $row[$name] = $col['values'][$i % count($col['values'])]; break; }
+                                $v = preg_match('/email$|_id$/', $name) ? "u$i@example.test" : $texts[$i] . " #$i";
+                                $v = mb_substr($v, 0, max(1, min($col['len'], 300)));
+                                $row[$name] = $name === 'password_hash' ? 'pw-hash-SECRET' : ($col['char'] ? rtrim($v, ' ') : $v);  // CHAR: end spaces are no part of it
+                                break;
+                            case 'text': $row[$name] = $texts[$i]; break;
+                            case 'small': $row[$name] = $i % 2; break;
+                            case 'int': case 'bigint': $row[$name] = $i + 1; break;
+                            case 'decimal': $row[$name] = ['12.50', '0.25', '-3.00'][$i]; break;
+                            case 'double': $row[$name] = 1.5 * $i; break;
+                            case 'datetime': $row[$name] = '2026-12-2' . (5 + $i) . ' 10:20:3' . $i; break;
+                            case 'date': $row[$name] = '2026-12-2' . (5 + $i); break;
+                        }
+                    }
+                    $cols = array_keys($row);
+                    $st = $pdo->prepare("INSERT OR IGNORE INTO $table (" . implode(', ', array_map(function ($c) { return '"' . $c . '"'; }, $cols)) .
+                                        ') VALUES (' . implode(',', array_fill(0, count($cols), '?')) . ')');
+                    try { $st->execute(array_values($row)); $added += $st->rowCount(); } catch (PDOException $e) { }  // a CHECK rule
+                }
+            }
+            foreach (dbc_kinds() as $kind => $k) {
+                if ($kind !== 'sqlite') file_put_contents("$dir/copy.$kind", dbc_export_text($kind, $pdo));
+            }
+            file_put_contents("$dir/copy.sqlite.sql", dbc_export_text('sqlite', $pdo));
+            dbc_sqlite_file($pdo, "$dir/copy.sqlite");
+            echo json_encode(['added' => $added, 'have' => dbc_live_tables($pdo), 'vectors' => iterator_count(dbc_vector_items($pdo, dbc_live_tables($pdo)))]);
+        """, str(tmp)))
+        self.assertGreater(out["added"], 150)
+        self.assertEqual(len(out["have"]), 61)
+        self.assertGreater(out["vectors"], 10)
+        import sqlite3
+        src = sqlite3.connect(tmp / "src.sqlite")
+        loaded = sqlite3.connect(":memory:")
+        loaded.executescript((tmp / "copy.sqlite.sql").read_text(encoding="utf-8"))
+        for name, copy in (("the .sqlite file", sqlite3.connect(tmp / "copy.sqlite")), ("the SQLite .sql file", loaded)):
+            for table in out["have"]:
+                self.assertEqual(sorted(map(repr, copy.execute(f"SELECT * FROM {table}"))), sorted(map(repr, src.execute(f"SELECT * FROM {table}"))),
+                                 f"{name}: {table}")
+        text = {k: (tmp / f"copy.{k}").read_text(encoding="utf-8") for k in self.KINDS if k != "sqlite"}
+        rows = sum(out["have"].values())
+        for kind in ("mysql", "pgsql"):
+            self.assertIn("with the data of", text[kind])
+            self.assertTrue(text[kind].rstrip().endswith(f"-- End of file ({rows} rows)."), kind)
+        self.assertNotIn("CREATE INDEX", text["mysql"])                            # inside CREATE TABLE: importing twice works
+        self.assertIn(r"'Line one\nLine two\r\nTab	here", text["mysql"])
+        self.assertIn(r"E'Line one\nLine two\r\nTab\there\x01end", text["pgsql"])    # line breaks can never be changed by an editor
+        self.assertIn("NOT VALID; EXCEPTION WHEN duplicate_object THEN NULL; END $$", text["pgsql"])
+        self.assertIn("ON CONFLICT DO NOTHING", text["pgsql"])
+        self.assertIn("SELECT setval(", text["pgsql"])
+        self.assertIn("blobAsText(0x4c696e65206f6e650a", text["cassandra"])
+        self.assertRegex(text["mongodb"], r'NumberDecimal\("12\.50?"\)')
+        self.assertIn("ISODate(\"2026-12-25T10:20:30Z\")", text["mongodb"])
+        self.assertIn("<<'SCO_ROWS'", text["elasticsearch"])
+        for line in text["redis"].splitlines():
+            self.assertRegex(line, r"^(ECHO|HSET|DEL|SADD|ZADD) ", line[:80])
+        self.assertIn(r'"Line one\nLine two\r\nTab\there\x01end', text["redis"])
+        self.assertIn("pw-hash-SECRET", text["mysql"])                             # a full copy (keep it private) …
+        for kind in ("elasticsearch", "pgvector", "qdrant"):                        # … but never in search or vectors
+            self.assertNotIn("pw-hash-SECRET", text[kind], kind)
+        self.assertEqual(text["pgvector"].count("INSERT INTO sco_vectors"), 1)
+        self.assertGreaterEqual(text["qdrant"].count("/points?wait=true"), 1)
+
+    def test_vectors(self):
+        data = json.loads(self.run_php(r"""
+            require 'db-copies.php';
+            $a = dbc_embed('Photosynthesis in plants'); $b = dbc_embed('PHOTOSYNTHESIS, in plants!');
+            $bn = dbc_embed('সালোকসংশ্লেষণ কী? উদ্ভিদের খাদ্য তৈরি।');
+            $dot = 0; foreach ($a as $i => $x) $dot += $x * $b[$i];
+            echo json_encode(['n' => count($a), 'norm' => round(sqrt(array_sum(array_map(function ($x) { return $x * $x; }, $a))), 3),
+                              'same' => round($dot, 3), 'bn' => count(array_filter($bn)), 'none' => dbc_embed('the of and'),
+                              'split' => preg_split('/[' . DBC_SPLIT . ']+/u', 'উদ্ভিদের। Straße—x', -1, PREG_SPLIT_NO_EMPTY),
+                              'pg' => strpos(dbc_export_text('pgvector'), DBC_SPLIT_PG) !== false]);
+        """))
+        self.assertEqual(data["n"], 384)
+        self.assertEqual(data["norm"], 1.0)
+        self.assertEqual(data["same"], 1.0)                 # capitals and punctuation do not change it
+        self.assertGreaterEqual(data["bn"], 4)              # Bengali words count
+        self.assertEqual(data["none"], [])
+        self.assertEqual(data["split"], ["উদ্ভিদের", "Straße", "x"])
+        self.assertTrue(data["pg"])                         # sco_embed() in PostgreSQL splits words the same way
+
+    def test_admin_download(self):
+        admin = (HTML_SITE / "admin.php").read_text(encoding="utf-8")
+        self.assertIn("if ($signedIn && ($_GET['download'] ?? '') === 'dbcopy' && admin_can('owner'))", admin)
+        self.assertLess(admin.index("=== 'dbcopy' && admin_can('owner')"), admin.index("dbc_download((string) ($_GET['kind'] ?? ''));"))
+        self.assertIn('<h3 id="database-copies"', admin)
+        self.assertIn('href="admin.php?download=dbcopy&amp;kind=<?= h($k2) ?>"', admin)
+        self.assertIn("need a server of their own", admin)
+        page = (HTML_SITE / "db-copies.php").read_text(encoding="utf-8")
+        self.assertIn("http_response_code(404)", page.split("require_once", 1)[0])  # not a page of its own
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        self.run_php("echo 1;")                             # skips the test without PHP or pdo_sqlite
+        setup = r"""
+            require 'site-layout.php';
+            require 'db-copies.php';
+            db(new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]));
+            db_prepare(db(), false);
+            student_create(['email' => 'mitu@example.test', 'first_name' => 'Mitu', 'last_name' => 'Roy', 'learner_type' => 'school',
+                            'board' => 'CBSE', 'class_level' => '10'], 'secret-pass-1');
+            $before = count(glob(contact_storage_dir() . '/copy-*.sqlite'));
+            register_shutdown_function(function () use ($before) {
+                file_put_contents($GLOBALS['argv'][2] . '/left.txt', count(glob(contact_storage_dir() . '/copy-*.sqlite')) - $before);
+            });
+        """
+
+        def download(kind):                                 # what the browser gets: the output goes straight out
+            result = subprocess.run(["php", "-d", "error_reporting=-1", "-d", "display_errors=stderr", "-r",
+                                     setup + "dbc_download($argv[1]);", "--", kind, str(tmp)], capture_output=True, cwd=HTML_SITE)
+            return result
+
+        got = download("sqlite")
+        self.assertEqual(got.returncode, 0, got.stderr)
+        self.assertEqual(got.stderr, b"")
+        self.assertTrue(got.stdout.startswith(b"SQLite format 3\x00"))
+        (tmp / "dl.sqlite").write_bytes(got.stdout)
+        self.assertEqual((tmp / "left.txt").read_text(), "0")                # the temporary .sqlite file is removed
+        import sqlite3
+        self.assertEqual(sqlite3.connect(tmp / "dl.sqlite").execute("SELECT email FROM site_students").fetchall(), [("mitu@example.test",)])
+        got = download("mongodb")
+        self.assertEqual(got.returncode, 0, got.stderr)
+        self.assertIn(b'"mitu@example.test"', got.stdout)
+        self.assertIn(b"// End of file (", got.stdout)
+        got = download("nothing")
+        self.assertNotEqual(got.returncode, 0)
+        self.assertIn(b"There is no such copy.", got.stderr)

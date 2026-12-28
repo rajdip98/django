@@ -441,6 +441,22 @@ if ($signedIn && ($_GET['download'] ?? '') === 'database' && admin_can('owner'))
     }
 }
 
+// A copy of all the data for another database program (db-copies.php): SQLite, MySQL, PostgreSQL, MongoDB, Cassandra,
+// Elasticsearch, Redis or a vector database. Owner only, like the download above.
+if ($signedIn && ($_GET['download'] ?? '') === 'dbcopy' && admin_can('owner')) {
+    require_once __DIR__ . '/db-copies.php';
+    try {
+        dbc_download((string) ($_GET['kind'] ?? ''));
+    } catch (Throwable $e) {
+        if (headers_sent()) {
+            error_log('Database copy stopped: ' . $e->getMessage());
+            exit;
+        }
+        admin_flash('The copy could not be made: ' . $e->getMessage());
+        admin_redirect(['view' => 'settings']);
+    }
+}
+
 // Download a spreadsheet of all messages or registrations.
 if ($signedIn && isset(FORM_COLUMNS[$_GET['download'] ?? '']) && admin_can($_GET['download'] === 'messages' ? 'messages' : 'students')) {
     $kind = $_GET['download'];
@@ -907,6 +923,29 @@ $titles = admin_timing_titles() + admin_vault_titles() + admin_share_titles() + 
             It holds students' emails, phone numbers and scrambled passwords: keep it private. (Uploaded files such as shop
             items and payment screenshots are not in it: they stay in the private folder.)</p>
           <p><a class="btn btn-ghost" href="admin.php?download=database" download>⬇ Download the database (.sql)</a></p>
+          <h3 id="database-copies" style="margin-top:24px">Copies for other databases</h3>
+          <p class="muted small">All the data of this moment (the website, Teacher Enterprise and the withdrawal approvals) for eight
+            database programs. Each file starts with the steps to load it. The website itself always runs on the one database above;
+            MongoDB, Cassandra, Elasticsearch, Redis and the vector databases need a server of their own (cPanel hosting does not
+            have them: most have a free plan online). These copies hold students' emails, phone numbers and scrambled passwords
+            (the Elasticsearch and vector copies leave out passwords, codes and bank account numbers): keep them private.
+            The empty tables for each database, with the steps, are in the <code>database</code> folder of the full cPanel zip.</p>
+          <?php require_once __DIR__ . '/db-copies.php'; $dbcKinds = dbc_kinds(); $dbcShown = []; ?>
+          <div class="admin-table admin-table-flat" tabindex="0"><table>
+            <thead><tr><th>Database</th><th>What you get</th><th>Download</th></tr></thead>
+            <tbody>
+            <?php foreach ($dbcKinds as $dbcKind => $dbc): if (isset($dbcShown[$dbc['db']])) continue; $dbcShown[$dbc['db']] = true; ?>
+              <tr>
+                <td><strong><?= h($dbc['db']) ?></strong></td>
+                <td class="small"><?php foreach ($dbcKinds as $k2 => $d2): if ($d2['db'] !== $dbc['db']) continue; ?>
+                  <?= h($d2['about']) ?> <?php endforeach; ?></td>
+                <td><?php foreach ($dbcKinds as $k2 => $d2): if ($d2['db'] !== $dbc['db']) continue; ?>
+                  <a class="btn btn-ghost btn-sm" style="margin:0 6px 6px 0" href="admin.php?download=dbcopy&amp;kind=<?= h($k2) ?>" download>⬇ <?= h($d2['name']) ?> (.<?= h($d2['ext']) ?>)</a>
+                <?php endforeach; ?></td>
+              </tr>
+            <?php endforeach; ?>
+            </tbody>
+          </table></div>
         </div>
         <div class="card" id="logo" style="margin-top:24px">
           <h2>Logo</h2>

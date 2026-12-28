@@ -114,6 +114,12 @@ A. WEBSITE AND CONTACT FORM (2 minutes)
         database/student2_exam_portal_full.mysql.sql has a note on every
         table and column.) Backup: Settings → Database → "Download the
         database (.sql)": all the data as one MySQL file. Keep it private.
+        Other database programs (SQLite, PostgreSQL, MongoDB, Cassandra,
+        Elasticsearch, Redis, vector databases): database/README.md in this
+        zip has the tables for each and the steps; Settings → Database →
+        "Copies for other databases" gives each one with all the data. The
+        website itself runs on one database (above); the others need servers
+        of their own, which cPanel hosting does not have.
    4. EXAMS: website admin → Exams → "+ New exam". Give it a title and a time,
       then add its questions: type them, paste a question paper, or upload
       PDFs: box 1 is the question paper, box 2 its answer key when the answers
