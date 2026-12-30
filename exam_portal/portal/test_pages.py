@@ -3770,3 +3770,111 @@ class DatabaseCopiesTests(TestCase):
         got = download("nothing")
         self.assertNotEqual(got.returncode, 0)
         self.assertIn(b"There is no such copy.", got.stderr)
+
+
+class ChooseExamTests(TestCase):
+    """Round 53: html_site/choose-exam.php. The student chooses the class first, then the subject, then gets the
+    exams sorted by class, section, subject and topic, shown section by section. One file: page, JSON and script."""
+
+    PAGE = HTML_SITE / "choose-exam.php"
+
+    SETUP = r"""
+        require 'site-layout.php';
+        db(new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]));
+        db_prepare(db(), false);
+        function mk($f, $topics) {
+            $e = exam_save($f + ['published' => true, 'fee_paise' => 0, 'duration' => 10, 'board' => '', 'chapter' => ''] + exam_defaults());
+            $items = [];
+            foreach ($topics as $i => $t) {
+                $items[] = ['type' => 'mcq', 'question' => "Q$i on $t?", 'options' => ['One', 'Two'], 'answer' => 'a', 'topic' => $t];
+            }
+            exam_add_items($e['id'], $items);
+        }
+        $g = group_save(0, 'Toppers', '');
+        mk(['title' => 'Light test', 'class_level' => '10', 'subject' => 'Science', 'chapter' => 'Light'], ['Reflection', 'Refraction']);
+        mk(['title' => 'Full test', 'class_level' => 'Class 10', 'subject' => 'Science'], ['Electricity']);
+        mk(['title' => 'Section A test', 'class_level' => '10 – A', 'subject' => 'Science', 'chapter' => 'Electricity'], ['Ohm']);
+        mk(['title' => 'Section B test', 'class_level' => '10B', 'subject' => 'Science'], ['Lenses']);
+        mk(['title' => 'GK for all', 'class_level' => '', 'subject' => ''], ['Capitals']);
+        mk(['title' => 'Maths test', 'class_level' => '10', 'subject' => 'Maths'], ['Zeroes']);
+        mk(['title' => 'Group test', 'class_level' => '10', 'subject' => 'Science', 'groups' => [$g]], ['Light']);
+        mk(['title' => 'Draft test', 'class_level' => '10', 'subject' => 'Science', 'published' => false], ['Light']);
+        mk(['title' => 'Class 9 test', 'class_level' => '9', 'subject' => 'Science'], ['Speed']);
+    """
+
+    def run_page(self, get):
+        if not shutil.which("php"):
+            self.skipTest("PHP is not installed")
+        check = subprocess.run(["php", "-r", "exit(class_exists('PDO') && in_array('sqlite', PDO::getAvailableDrivers()) ? 0 : 1);"])
+        if check.returncode:
+            self.skipTest("PHP has no pdo_sqlite")
+        code = self.SETUP + "$_GET = json_decode($argv[1], true); require 'choose-exam.php';"
+        sessions = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, sessions, True)
+        result = subprocess.run(["php", "-d", "error_reporting=-1", "-d", "display_errors=stderr", "-d", "session.save_path=" + sessions,
+                                 "-r", code, "--", json.dumps(get)], capture_output=True, text=True, cwd=HTML_SITE)
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout[-2000:])
+        self.assertEqual(result.stderr.strip(), "")
+        return result.stdout
+
+    def test_class_first_then_subject_then_exams(self):
+        page = self.run_page({})
+        self.assertIn('id="step-class"', page)
+        self.assertNotIn('id="step-subject"', page)
+        self.assertNotIn("data-cx-exam", page)
+        self.assertIn('href="choose-exam.php?class=10"', page)
+        self.assertIn("1 exam open to every class", page)
+        page = self.run_page({"class": "10"})
+        self.assertIn('id="step-subject"', page)
+        self.assertNotIn("data-cx-exam", page)
+        self.assertIn('href="choose-exam.php?class=10&amp;subject=Science"', page)
+        page = self.run_page({"subject": "Science"})          # no class: still step 1
+        self.assertIn('id="step-class"', page)
+        self.assertNotIn("data-cx-exam", page)
+        page = self.run_page({"class": "10", "subject": "Science"})
+        self.assertIn('id="step-exams"', page)
+        self.assertIn('<script src="choose-exam.php?js=', page)
+
+    def test_exams_by_section_and_topic(self):
+        data = json.loads(self.run_page({"json": "1", "class": "10", "subject": "science"}))
+        self.assertTrue(data["ok"])
+        self.assertEqual(data["subject"], "Science")
+        self.assertEqual([s["label"] for s in data["sections"]],
+                         ["Class 10 · all sections", "Class 10 · Section A", "Class 10 · Section B", "Open to every class"])
+        whole = data["sections"][0]
+        self.assertEqual([(g["label"], [e["title"] for e in g["exams"]]) for g in whole["groups"]],
+                         [("Light", ["Light test"]), ("The whole subject", ["Full test"])])
+        titles = {e["title"] for s in data["sections"] for g in s["groups"] for e in g["exams"]}
+        self.assertNotIn("Draft test", titles)              # not published
+        self.assertNotIn("Group test", titles)              # only for a group
+        self.assertNotIn("Class 9 test", titles)
+        self.assertNotIn("Maths test", titles)
+        self.assertEqual(data["count"], 5)
+        self.assertEqual([t["value"] for t in data["topics"]],
+                         ["Capitals", "Electricity", "Lenses", "Light", "Ohm", "Reflection", "Refraction"])
+        text = json.dumps(data)
+        self.assertNotIn('"answer"', text)
+        self.assertNotIn('"options"', text)
+        light = json.loads(self.run_page({"json": "1", "class": "10", "subject": "Science", "topic": "light"}))
+        self.assertEqual(sorted(e["title"] for s in light["sections"] for g in s["groups"] for e in g["exams"]), ["Light test"])
+
+    def test_odd_input_is_text(self):
+        page = self.run_page({"class": '<script>alert(1)</script>', "subject": '"><img src=x onerror=alert(2)>'})
+        self.assertNotIn("<script>alert(1)", page)
+        self.assertNotIn("<img src=x", page)
+        self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", page)
+        page = self.run_page({"class": ["10"], "subject": ["x"]})
+        self.assertIn('id="step-class"', page)
+
+    def test_script_and_rules(self):
+        script = self.run_page({"js": "1"})
+        self.assertIn('document.querySelector("[data-cx]")', script)
+        self.assertNotIn("<?", script)
+        page = self.PAGE.read_text(encoding="utf-8")
+        self.assertIn("$mine = $me ? exams_public($me) : $public;", page)   # a student sees only what they may start
+        self.assertIn("if (!$me || !student_csrf_ok() || ($_POST['action'] ?? '') !== 'class')", page)
+        self.assertIn("if (!ctype_digit($new) || (int) $new < 1 || (int) $new > 12)", page)
+        self.assertIn("student_set_choice($me['email']", page)
+        self.assertIn("catch (DbUnavailable | PDOException $e)", page)
+        self.assertRegex("choose-exam.php", rf"^({re.search(r'RewriteRule \^\((.+)\)\$ html_site/\$1 \[L\]', (HTML_SITE.parent / '.htaccess').read_text()).group(1)})$")
+        self.assertNotRegex("choose-exam.php", re.search(r'<FilesMatch "(.+)">', (HTML_SITE / ".htaccess").read_text()).group(1))
