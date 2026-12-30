@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Student Cart Online prototype</title>
+<style>
+/* VOICE everyday: a friendly study site for school students, with a calm working admin behind it
+   IDEA the real website (studentcartonline.in) as clickable screens: what a student and the admin actually see
+   PICTURE each screen is the picture: the exam card, the timed paper, the UPI pay slip, the admin tables
+   COLOUR the site's own indigo #3b3fd8 / #22248f, soft indigo ground, green for passed and approved, red for problems
+   TYPE the site's system sans (Segoe UI, Roboto, Noto Sans Bengali), weights 800 / 600 / 400
+   LAYOUT prototype bar on top; site screens full width with header and footer; admin with a side list (a scroll row on phones) */
+:root{color-scheme:light dark;--brand:#3b3fd8;--deep:#22248f;--soft:light-dark(#eef0ff,#23264f);--ink:light-dark(#1d2033,#e8e9f5);--muted:light-dark(#5f6480,#a3a7c6);--line:light-dark(#e3e6f2,#2f3360);--bg:light-dark(#f5f6fb,#12142b);--card:light-dark(#fff,#1b1e3d);--green:light-dark(#0f8a5b,#4fd3a0);--red:light-dark(#c4320a,#ff8a70);--amber:light-dark(#8a5a00,#f5c26b);--gsoft:light-dark(#e6f7ef,#123628);--rsoft:light-dark(#fdecea,#3d1c17);--asoft:light-dark(#fff6e0,#3a2e12)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans","Noto Sans Bengali",Arial,sans-serif;overflow-x:clip}
+a{color:light-dark(#3b3fd8,#9fa3ff)}
+h1,h2,h3{line-height:1.12;letter-spacing:-.02em;margin:0 0 .45em;text-wrap:balance}
+h1{font-size:clamp(32px,5vw,48px);font-weight:800}
+h2{font-size:clamp(22px,3vw,30px);font-weight:800}
+h3{font-size:18px;font-weight:700}
+p{margin:0 0 1em}
+button,input,select,textarea{font:inherit;font-size:16px;color:inherit}
+.wrap{max-width:1180px;margin:0 auto;padding:0 max(16px,4vw)}
+.muted{color:var(--muted)}
+.small{font-size:14px}
+.nowrap{white-space:nowrap}
+.proto{position:relative;z-index:90;background:#0d0f26;color:#fff;font-size:14px}
+.proto .wrap{display:flex;gap:10px;align-items:center;padding-block:8px;flex-wrap:wrap}
+.proto b{font-weight:700;margin-right:4px}
+.proto .row{display:flex;gap:6px;overflow-x:auto;scrollbar-width:thin;flex:1 1 420px;padding-bottom:2px}
+.proto a{flex:none;color:#c9ccff;text-decoration:none;padding:6px 10px;border-radius:8px;border:1px solid #2c2f5a}
+.proto a[aria-current]{background:var(--brand);color:#fff;border-color:var(--brand)}
+.proto .grp{color:#8c90c9;flex:none;align-self:center}
+.hdr{background:linear-gradient(90deg,var(--deep),var(--brand));color:#fff}
+.hdr .wrap{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:64px;flex-wrap:wrap}
+.logo{display:inline-flex;gap:10px;align-items:center;color:#fff!important;text-decoration:none;font-weight:800;font-size:18px}
+.logo svg{width:34px;height:34px}
+.nav{display:flex;gap:4px;flex-wrap:wrap;list-style:none;margin:0;padding:6px 0}
+.nav a{color:#fff!important;text-decoration:none;padding:8px 12px;border-radius:10px;font-weight:600;font-size:15px}
+.nav a[aria-current]{background:rgba(255,255,255,.18)}
+.nav .pill{background:#fff;color:var(--deep)!important}
+.notice-bar{background:var(--asoft);color:var(--amber);text-align:center;padding:9px 16px;font-weight:600;font-size:15px}
+.band{padding-block:clamp(28px,4vw,60px)}
+.alt{background:var(--card);border-block:1px solid var(--line)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:10px 20px;border-radius:12px;border:2px solid transparent;background:var(--brand);color:#fff!important;font-weight:700;text-decoration:none;cursor:pointer}
+.btn:hover{background:var(--deep)}
+.btn:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible{outline:3px solid #8f93f0;outline-offset:2px}
+.btn.ghost{background:transparent;color:var(--brand)!important;border-color:var(--brand)}
+.btn.light{background:#fff;color:var(--deep)!important}
+.btn.sm{min-height:36px;padding:6px 14px;font-size:14px;border-radius:10px}
+.btn.danger{background:transparent;color:var(--red)!important;border-color:var(--red)}
+.btn.ok{background:var(--green)}
+.btns{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:clamp(16px,2.4vw,24px)}
+.grid{display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr))}
+.g2{display:grid;gap:22px;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));align-items:start}
+.tag{display:inline-block;padding:2px 10px;border-radius:999px;font-size:13px;font-weight:700;background:var(--soft);color:var(--brand);white-space:nowrap}
+.tag.ok{background:var(--gsoft);color:var(--green)}
+.tag.bad{background:var(--rsoft);color:var(--red)}
+.tag.warn{background:var(--asoft);color:var(--amber)}
+.note{border-radius:12px;padding:12px 16px;margin:0 0 18px;background:var(--soft);color:var(--ink);border:1px solid var(--line)}
+.note.warn{background:var(--rsoft);color:var(--red);border-color:transparent}
+.note.ok{background:var(--gsoft);color:var(--green);border-color:transparent}
+.hero{background:linear-gradient(135deg,var(--deep),var(--brand) 70%);color:#fff;overflow:hidden}
+.hero .wrap{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:clamp(20px,4vw,56px);align-items:center;padding-block:clamp(32px,6vw,72px)}
+.hero p{font-size:18px;color:#dfe1ff;max-width:34em}
+.paper{background:#fff;color:#1d2033;border-radius:18px;padding:22px;box-shadow:0 24px 60px rgba(8,10,50,.35);transform:rotate(1.2deg)}
+.paper .bar{display:flex;justify-content:space-between;align-items:center;background:var(--deep);color:#fff;margin:-22px -22px 16px;padding:12px 18px;border-radius:18px 18px 0 0}
+.paper .t{font-variant-numeric:tabular-nums;font-weight:800;font-size:22px;background:rgba(255,255,255,.15);padding:2px 12px;border-radius:8px}
+.opt{display:flex;gap:10px;align-items:center;border:2px solid #e3e6f2;border-radius:12px;padding:10px 14px;margin-top:8px;font-weight:600}
+.opt.on{border-color:#3b3fd8;background:#eef0ff}
+.dot{width:18px;height:18px;border-radius:50%;border:2px solid #9aa0c8;flex:none}
+.opt.on .dot{border:6px solid #3b3fd8}
+.stat{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:14px}
+.stat .card{padding:16px}
+.stat b{display:block;font-size:clamp(24px,3vw,32px);font-weight:800;letter-spacing:-.02em}
+.exam-card h3{margin-bottom:4px}
+.facts{list-style:none;padding:0;margin:14px 0;display:grid;gap:6px}
+.steps{counter-reset:s;display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr))}
+.steps div{counter-increment:s;padding-top:52px;position:relative}
+.steps div::before{content:counter(s);position:absolute;top:0;left:0;width:40px;height:40px;border-radius:50%;background:var(--brand);color:#fff;font-weight:800;display:grid;place-items:center}
+.field{display:grid;gap:6px;margin-bottom:14px}
+.field label{font-weight:600;font-size:15px}
+.field input,.field select,.field textarea{width:100%;min-height:44px;padding:10px 12px;border:2px solid var(--line);border-radius:10px;background:var(--card)}
+.check{display:flex;gap:10px;align-items:flex-start;margin-bottom:12px}
+.check input{width:20px;height:20px;margin-top:3px;flex:none;accent-color:var(--brand)}
+.form{max-width:520px}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;color:var(--muted);font-weight:700}
+td.num,th.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.ftr{background:#0d0f26;color:#c9ccff;margin-top:auto}
+.ftr .wrap{display:flex;justify-content:space-between;gap:18px;flex-wrap:wrap;padding-block:26px;font-size:14px}
+.ftr a{color:#fff}
+.page{display:flex;flex-direction:column;min-height:100svh}
+.ph{padding-block:clamp(24px,4vw,44px);background:var(--card);border-bottom:1px solid var(--line)}
+.ph p{margin:0;color:var(--muted)}
+.ebar{position:sticky;top:0;z-index:20;background:var(--deep);color:#fff}
+.ebar .wrap{display:flex;justify-content:space-between;align-items:center;gap:14px;padding-block:10px;flex-wrap:wrap}
+.timer{font-variant-numeric:tabular-nums;font-size:26px;font-weight:800;background:rgba(255,255,255,.15);padding:2px 14px;border-radius:10px}
+.q{margin-bottom:16px}
+.q legend{font-weight:700;color:var(--brand);padding:0;margin-bottom:6px}
+.q p{font-size:18px;font-weight:600}
+.qo{display:flex;gap:12px;align-items:center;border:2px solid var(--line);border-radius:12px;padding:10px 14px;margin-top:8px;cursor:pointer;min-height:48px}
+.qo input{width:20px;height:20px;accent-color:var(--brand)}
+.qo:has(input:checked){border-color:var(--brand);background:var(--soft)}
+.away .qs{visibility:hidden}
+.ov{position:fixed;inset:0;z-index:95;background:rgba(13,15,48,.93);display:grid;place-items:center;padding:16px;overflow-y:auto}
+.ov[hidden]{display:none}
+.ov .card{max-width:560px;width:100%}
+.ov ul{padding-left:20px}
+.score{display:grid;place-items:center;text-align:center;border-radius:16px;padding:22px;background:var(--gsoft);color:var(--green)}
+.score b{font-size:clamp(48px,8vw,72px);line-height:1;font-weight:800;letter-spacing:-.03em}
+.score.fail{background:var(--rsoft);color:var(--red)}
+.cert{background:#fffdf6;color:#2a2410;border:10px double #b28a2c;border-radius:6px;padding:clamp(18px,4vw,40px);text-align:center}
+.cert h2{font-family:Georgia,"Times New Roman",serif;font-size:clamp(26px,4vw,38px);color:#7a5a12}
+.cert .who{font-family:Georgia,serif;font-size:clamp(26px,4.5vw,40px);font-style:italic;border-bottom:1px solid #b28a2c;display:inline-block;padding:0 24px 4px;margin:6px 0 14px}
+.cover{height:150px;border-radius:12px;margin-bottom:14px;display:grid;place-items:end start;padding:14px;color:#fff;font-weight:800;font-size:20px;line-height:1.15}
+.price{font-size:24px;font-weight:800}
+.slip{display:grid;grid-template-columns:minmax(0,220px) minmax(0,1fr);gap:22px;align-items:start}
+.qr{background:#fff;padding:12px;border-radius:14px;border:1px solid var(--line)}
+.qr svg{display:block;width:100%;height:auto}
+.checks{list-style:none;padding:0;margin:10px 0 0;display:grid;gap:6px;font-size:15px}
+.checks li{padding-left:26px;position:relative}
+.checks li::before{content:"✓";position:absolute;left:0;color:var(--green);font-weight:800}
+.checks li.x::before{content:"✗";color:var(--red)}
+.spin{width:22px;height:22px;border:3px solid var(--soft);border-top-color:var(--brand);border-radius:50%;animation:r 1s linear infinite;flex:none}
+@keyframes r{to{transform:rotate(1turn)}}
+@media(prefers-reduced-motion:reduce){.spin{animation:none}.paper{transform:none}}
+.adm{display:grid;grid-template-columns:230px minmax(0,1fr);gap:0;flex:1}
+.side{background:var(--card);border-right:1px solid var(--line);padding:18px 12px}
+.side a{display:flex;justify-content:space-between;gap:8px;padding:10px 12px;border-radius:10px;color:var(--ink);text-decoration:none;font-weight:600;font-size:15px}
+.side a[aria-current]{background:var(--soft);color:var(--brand)}
+.side .n{background:var(--red);color:#fff;border-radius:999px;padding:0 8px;font-size:12px;line-height:20px}
+.main{padding:clamp(18px,3vw,32px) max(16px,3vw);display:grid;gap:22px;align-content:start}
+.main>header h1{font-size:clamp(26px,3.4vw,36px);margin-bottom:4px}
+.main>header p{margin:0;color:var(--muted)}
+fieldset.box{border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin:6px 0 16px}
+fieldset.box legend{font-weight:700;padding:0 6px}
+.drop{border:2px dashed var(--line);border-radius:14px;padding:18px;text-align:center}
+.bars{display:grid;gap:8px}
+.bars div{display:grid;grid-template-columns:7.5em minmax(0,1fr) 3em;gap:10px;align-items:center;font-size:14px}
+.bars i{display:block;height:12px;border-radius:6px;background:var(--brand)}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#0d0f26;color:#fff;padding:12px 18px;border-radius:12px;z-index:99;box-shadow:0 10px 30px rgba(0,0,0,.3);max-width:calc(100% - 32px)}
+details summary{cursor:pointer;font-weight:600}
+@media(max-width:860px){.hero .wrap{grid-template-columns:minmax(0,1fr)}.paper{transform:none}.adm{grid-template-columns:minmax(0,1fr)}.side{display:flex;overflow-x:auto;gap:6px;border-right:0;border-bottom:1px solid var(--line);padding:10px 12px}.side a{flex:none}.side .lbl{display:none}}
+@media(max-width:600px){.slip{grid-template-columns:minmax(0,1fr)}.qr{max-width:240px}table{font-size:13px}th,td{padding:8px 6px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0;text-align:right}.stack td::before{content:attr(data-l);color:var(--muted);font-weight:600;text-align:left}.stack td.num{text-align:right}.nav a{padding:6px 9px}}
+</style>
+</head>
+<body>
+<div class="proto"><div class="wrap"><b>Prototype</b><span class="grp">Sample content · nothing is saved</span><nav class="row" id="pnav" aria-label="Prototype screens"></nav></div></div>
+<div id="app"></div>
+<script>
+{
+const LOGO='<svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#fff"/><path d="M32 14 8 25l24 11 18-8.3V40h4V25L32 14Z" fill="#3b3fd8"/><path d="M18 33v8c0 4 6.3 8 14 8s14-4 14-8v-8l-14 6.4L18 33Z" fill="#8f93f0"/></svg>';
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const rs=s=>'₹'+s.toLocaleString('en-IN');
+const SITE=[['home','Home'],['exams','Exams'],['exam','Exam details'],['take','Taking an exam'],['result','Result'],['certificate','Certificate'],['shop','Shop'],['order','Pay by UPI'],['account','My account'],['login','Log in'],['register','Register'],['contact','Contact']];
+const ADMIN=[['admin-login','Sign in'],['admin','Overview'],['admin-exams','Exams'],['admin-exam','Edit exam'],['admin-results','Results'],['admin-shop','Shop'],['admin-certs','Certificates'],['admin-messages','Messages'],['admin-students','Students'],['admin-settings','Settings']];
+const exams=[
+ {id:1,title:'Class 9 Science – Unit Test 1',subject:'Science',cls:'9',chapter:'Atoms and Molecules',mins:20,q:25,marks:25,pass:33,open:true,results:48},
+ {id:2,title:'Class 10 Maths – Linear Equations',subject:'Maths',cls:'10',chapter:'Pair of Linear Equations',mins:30,q:20,marks:40,pass:40,open:true,results:36},
+ {id:3,title:'General Knowledge – India',subject:'GK',cls:'',chapter:'States and capitals',mins:15,q:30,marks:30,pass:33,open:true,results:71},
+ {id:4,title:'Computer Basics – Quiz 2',subject:'Computers',cls:'8',chapter:'Input and output devices',mins:10,q:15,marks:15,pass:50,open:true,results:22},
+ {id:5,title:'Class 8 English – Grammar',subject:'English',cls:'8',chapter:'Tenses',mins:20,q:25,marks:25,pass:33,open:false,results:0}];
+const items=[
+ {id:'a',type:'Notes',title:'Class 10 Science – Chapter notes',price:49,size:'18 MB PDF',c1:'#14a06a',c2:'#0b6b47'},
+ {id:'b',type:'Question bank',title:'Class 10 Maths – 500 solved questions',price:99,size:'42 MB PDF',c1:'#3b3fd8',c2:'#22248f'},
+ {id:'c',type:'E-book',title:'General Knowledge 2026 – India and World',price:29,size:'9 MB PDF',c1:'#e8890c',c2:'#a85d00'},
+ {id:'d',type:'Notes',title:'Class 9 Science – Atoms and Molecules',price:19,size:'6 MB PDF',c1:'#8b5cf6',c2:'#5b35c4'}];
+const results=[
+ {d:'06 Dec, 10:42',name:'Priya Sen',email:'priya@example.com',exam:1,score:'21 / 25',pct:84,pass:true,time:'14 min 05 s',note:'',leaves:0},
+ {d:'06 Dec, 10:15',name:'Arjun Das',email:'arjun@example.com',exam:2,score:'18 / 40',pct:45,pass:true,time:'27 min 40 s',note:'left the exam 1 time',leaves:1},
+ {d:'06 Dec, 09:58',name:'Riya Paul',email:'riya@example.com',exam:1,score:'7 / 25',pct:28,pass:false,time:'6 min 12 s',note:'sent by itself: too many times out of the exam; left the exam 3 times',leaves:3},
+ {d:'05 Dec, 19:20',name:'Sourav Roy',email:'sourav@example.com',exam:3,score:'26 / 30',pct:86.7,pass:true,time:'11 min 30 s',note:'',leaves:0},
+ {d:'05 Dec, 18:04',name:'Ananya Ghosh',email:'ananya@example.com',exam:4,score:'12 / 15',pct:80,pass:true,time:'8 min 51 s',note:'',leaves:0},
+ {d:'05 Dec, 17:31',name:'Rahul Saha',email:'rahul@example.com',exam:2,score:'31 / 40',pct:77.5,pass:true,time:'29 min 02 s',note:'time ran out',leaves:0}];
+const orders=[
+ {id:'SCO-58213',d:'06 Dec, 10:51',name:'Priya Sen',item:'b',amt:99,utr:'634012345678',ai:'ok',by:'',status:'waiting',why:'Amount ₹99, UTR, “Success”, your UPI ID and today’s date all match.'},
+ {id:'SCO-58207',d:'06 Dec, 10:30',name:'Arjun Das',item:'a',amt:49,utr:'634098765432',ai:'ok',by:'ai',status:'approved',why:'Approved by the AI: two looks agreed on every check.'},
+ {id:'SCO-58199',d:'06 Dec, 09:12',name:'Rohit Kar',item:'c',amt:29,utr:'633911112222',ai:'fake',by:'',status:'waiting',why:'⚠ Looks fake: the amount reads ₹2.90 and the date is from last week.'},
+ {id:'SCO-58180',d:'05 Dec, 21:40',name:'Sneha Dey',item:'d',amt:19,utr:'633955554444',ai:'unsure',by:'',status:'waiting',why:'⚠ Suspicious: the screenshot is cropped; the payee cannot be read.'},
+ {id:'SCO-58151',d:'05 Dec, 16:02',name:'Ananya Ghosh',item:'b',amt:99,utr:'633977776666',ai:'ok',by:'admin',status:'approved',why:'Approved by you.'}];
+const msgs=[
+ {from:'Mousumi Biswas',email:'mousumi@example.com',d:'06 Dec, 09:40',sub:'Certificate name spelling',text:'My son’s certificate says “Arjun Dass”. Can you correct it to Arjun Das?',need:'Wants a certificate corrected',draft:'Hello Mousumi, thank you for letting us know. We have corrected the name to Arjun Das; the new certificate link is in your son’s account under My certificates. Best wishes, Student Cart Online',done:false},
+ {from:'Tanmoy Roy',email:'tanmoy@example.com',d:'05 Dec, 20:12',sub:'Paid but no download',text:'I paid ₹49 for Science notes, UTR 633988887777, but cannot download.',need:'Payment check: waits for you',draft:'Hello Tanmoy, we are checking UTR 633988887777 now. Once the money shows in our UPI app, the download opens in My account → My purchases. Thank you for your patience.',done:false},
+ {from:'Ishita Paul',email:'ishita@example.com',d:'04 Dec, 18:30',sub:'Class 7 exams?',text:'Will you add exams for Class 7?',need:'Asks about Class 7 exams',draft:'Hello Ishita, Class 7 exams are being written and will open this month. Keep an eye on the Exams page.',done:true}];
+const students=[['Priya Sen','priya@example.com','10','CBSE','04 Dec 2026'],['Arjun Das','arjun@example.com','10','TBSE','03 Dec 2026'],['Riya Paul','riya@example.com','9','CBSE','03 Dec 2026'],['Sourav Roy','sourav@example.com','College','—','01 Dec 2026'],['Ananya Ghosh','ananya@example.com','8','TBSE','30 Nov 2026']];
+const certs=[['SCO-7K3M-Q9XP','Priya Sen','Class 9 Science – Unit Test 1','84%','06 Dec 2026',true],['SCO-H4TR-2WMB','Sourav Roy','General Knowledge – India','86.7%','05 Dec 2026',true],['SCO-9PZD-K7EN','Rahul Saha','Class 10 Maths – Linear Equations','77.5%','05 Dec 2026',false]];
+const questions=[
+ {t:'Which of these is the smallest particle of an element that can take part in a chemical reaction?',o:['Molecule','Atom','Ion','Electron'],a:1},
+ {t:'The atomicity of ozone (O₃) is',o:['1','2','3','4'],a:2},
+ {t:'Water is made of hydrogen and oxygen in the ratio of mass',o:['1 : 8','2 : 1','8 : 1','1 : 2'],a:0},
+ {t:'The symbol of sodium is',o:['So','S','Na','Sd'],a:2},
+ {t:'One mole of any substance contains 6.022 × 10²³ particles. This number is called the ____ constant.',o:null,a:'Avogadro'}];
+const state={answers:{},leaves:0,started:false,away:false,sent:false,timer:null,left:1200,paid:false,checking:false,auto:true,lock:true,lockLimit:3,adminIn:false};
+const toast=t=>{const d=document.createElement('div');d.className='toast';d.setAttribute('role','status');d.textContent=t;document.body.appendChild(d);setTimeout(()=>d.remove(),2600)};
+const statusTag=o=>o.status==='approved'?'<span class="tag ok">Approved'+(o.by==='ai'?' · by the AI':'')+'</span>':o.status==='rejected'?'<span class="tag bad">Rejected</span>':'<span class="tag warn">Waiting</span>';
+const aiTag=v=>v==='ok'?'<span class="tag ok">Looks genuine</span>':v==='fake'?'<span class="tag bad">⚠ Looks fake</span>':'<span class="tag warn">⚠ Suspicious</span>';
+const item=id=>items.find(i=>i.id===id);
+const exam=id=>exams.find(e=>e.id===id);
+
+function shell(cur,body){
+  const nav=[['home','Home'],['exams','Exams'],['shop','Shop'],['contact','Contact']].map(([h,l])=>`<li><a href="#${h}"${cur===h?' aria-current="page"':''}>${l}</a></li>`).join('');
+  return `<div class="page"><div class="notice-bar">New: Class 10 Maths question bank in the Shop</div>
+  <header class="hdr"><div class="wrap"><a class="logo" href="#home">${LOGO}<span>Student Cart Online</span></a>
+  <ul class="nav">${nav}<li><a href="#account"${cur==='account'?' aria-current="page"':''}>My account</a></li><li><a class="pill" href="#register">Register free</a></li></ul></div></header>
+  <main>${body}</main>
+  <footer class="ftr"><div class="wrap"><div><b style="color:#fff">Student Cart Online</b><br>Online exams, certificates and study material.</div>
+  <div><a href="#contact">Contact</a> · Privacy · Terms · Refunds · <a href="#admin-login">Admin</a></div><div>© 2026 studentcartonline.in</div></div></footer></div>`;
+}
+function head(t,p){return `<section class="ph"><div class="wrap"><h1>${t}</h1>${p?`<p>${p}</p>`:''}</div></section>`}
+function examCard(e){return `<div class="card exam-card"><span class="tag">${esc(e.subject)}${e.cls?' · Class '+e.cls:''}</span><h3 style="margin-top:10px">${esc(e.title)}</h3><p class="muted small">${esc(e.chapter)}</p>
+  <p class="small">⏱️ ${e.mins} min · ❓ ${e.q} questions · ✅ pass ${e.pass}%</p><a class="btn sm" href="#exam">Take this exam</a></div>`}
+
+const V={};
+V.home=()=>shell('home',`<section class="hero"><div class="wrap"><div><h1 style="color:#fff">Practise. Take the test. Know your result at once.</h1>
+ <p>Timed online exams for Class 6 to 12, GK and computers. See your marks and every answer the moment you submit, get a certificate when you pass, and buy notes and question banks by UPI.</p>
+ <div class="btns"><a class="btn light" href="#exams">See the exams</a><a class="btn ghost" style="color:#fff!important;border-color:#fff" href="#register">Register free</a></div></div>
+ <div class="paper" aria-hidden="true"><div class="bar"><span><b>Class 9 Science</b><br><span style="font-size:13px;opacity:.85">7 / 25 answered</span></span><span class="t">14:32</span></div>
+ <div style="color:#3b3fd8;font-weight:700;font-size:14px">Question 8 of 25</div><div style="font-weight:600;margin:4px 0 6px">The symbol of sodium is</div>
+ <div class="opt"><span class="dot"></span>So</div><div class="opt on"><span class="dot"></span>Na</div><div class="opt"><span class="dot"></span>Sd</div></div></div></section>
+ <section class="band"><div class="wrap"><div class="stat"><div class="card"><b>4</b>exams open now</div><div class="card"><b>177</b>results this week</div><div class="card"><b>2</b>certificates issued today</div><div class="card"><b>₹19</b>notes from</div></div></div></section>
+ <section class="band alt"><div class="wrap"><h2>How it works</h2><div class="steps" style="margin-top:18px">
+ <div><h3>Register</h3><p class="muted">Your name, email and class. You are logged in straight away.</p></div>
+ <div><h3>Pick an exam</h3><p class="muted">By class, subject or chapter. The time and pass mark are shown first.</p></div>
+ <div><h3>Take it in full screen</h3><p class="muted">The timer runs; answers save as you go and the exam is sent when time is up.</p></div>
+ <div><h3>See your result</h3><p class="muted">Score, marked answers, and a certificate when you pass.</p></div></div></div></section>
+ <section class="band"><div class="wrap"><div class="btns" style="justify-content:space-between;margin-bottom:16px"><h2 style="margin:0">Open exams</h2><a href="#exams">All exams →</a></div>
+ <div class="grid">${exams.filter(e=>e.open).slice(0,3).map(examCard).join('')}</div></div></section>
+ <section class="band alt"><div class="wrap"><div class="btns" style="justify-content:space-between;margin-bottom:16px"><h2 style="margin:0">Notes and question banks</h2><a href="#shop">Shop →</a></div>
+ <div class="grid">${items.slice(0,3).map(shopCard).join('')}</div></div></section>`);
+V.exams=()=>shell('exams',head('Exams','Free practice tests. Log in, press Start, and see your result the moment you submit.')+`<section class="band"><div class="wrap">
+ <div class="btns" style="margin-bottom:18px"><span class="tag">All</span><span class="tag" style="background:transparent;border:1px solid var(--line)">Science</span><span class="tag" style="background:transparent;border:1px solid var(--line)">Maths</span><span class="tag" style="background:transparent;border:1px solid var(--line)">GK</span><span class="tag" style="background:transparent;border:1px solid var(--line)">Computers</span></div>
+ <div class="grid">${exams.filter(e=>e.open).map(examCard).join('')}</div></div></section>`);
+V.exam=()=>{const e=exams[0];return shell('exams',head(esc(e.title),'Science · Class 9 · '+esc(e.chapter))+`<section class="band"><div class="wrap g2"><div class="card">
+ <p>Answer all questions. Each question carries 1 mark. Read every option before you choose.</p>
+ <ul class="facts"><li>⏱️ <b>${e.mins} minutes</b></li><li>❓ <b>${e.q} questions</b>, ${e.marks} marks</li><li>✅ Pass mark: <b>${e.pass}%</b></li><li>🔁 Attempts allowed: 1</li></ul>
+ <h3>Before you start</h3><ul class="muted"><li>The timer starts when you press <b>Start exam</b> and keeps running if you leave the page.</li><li>Your answers are saved as you go; the exam is sent by itself when the time is up.</li>
+ <li><b style="color:var(--ink)">Full screen:</b> the exam opens in full screen. Leaving it (Esc, another tab, window or app) is counted; after 3 times your exam is sent by itself. Close other tabs and apps first.</li></ul>
+ <a class="btn" href="#take" style="margin-top:6px">Start exam</a></div>
+ <div class="card"><h3>Your results for this exam</h3><p class="muted">You have not taken this exam yet.</p><h3 style="margin-top:20px">Also open</h3>${exams.slice(1,4).map(x=>`<p style="margin:0 0 8px"><a href="#exam">${esc(x.title)}</a> <span class="muted small">· ${x.mins} min</span></p>`).join('')}</div></div></section>`)};
+V.take=()=>{const e=exams[0];const n=Object.keys(state.answers).length;const mm=String(Math.floor(state.left/60)).padStart(2,'0'),ss=String(state.left%60).padStart(2,'0');
+ const ov=!state.started||state.away?`<div class="ov" role="dialog" aria-modal="true" aria-labelledby="lt"><div class="card"><h2 id="lt">${state.started?'You left the exam':'This exam runs in full screen'}</h2>
+ ${state.leaves?`<p class="note warn">You have left the exam ${state.leaves} time${state.leaves>1?'s':''} of 3.${state.leaves===2?' If you leave once more, your exam is sent by itself.':''}</p>`:''}
+ <ul><li>The questions show only in full screen. Stay in it until you finish.</li><li><b>Leaving counts</b>: Esc, another tab, window or app, or opening this page again. After <b>3 times</b> your exam is sent by itself.</li><li>The timer keeps running while you are out. Answers are saved as you go.</li><li>Copying, right-click and printing are turned off. Press <b>Finish exam</b> when you are done.</li></ul>
+ <p class="small muted" id="fsnote"></p><div class="btns"><button class="btn" id="go">${state.started?'Back to the exam in full screen':'Start the exam in full screen'}</button>${state.started?'':'<a class="btn ghost" href="#exam">Not now</a>'}</div></div></div>`:'';
+ return `<div class="page${!state.started||state.away?' away':''}"><div class="ebar"><div class="wrap"><div><b>${esc(e.title)}</b><br><span class="small" style="opacity:.85"><span id="cnt">${n}</span> / ${questions.length} answered</span></div>
+ <div class="btns"><span class="timer" id="tm" role="timer">${mm}:${ss}</span><button class="btn light sm" id="fin">Finish exam</button></div></div></div>
+ <main class="band"><div class="wrap qs" style="max-width:820px"><p class="note small">Prototype: 5 sample questions. Press Esc or switch tab to see the full-screen warning.</p>
+ ${questions.map((q,i)=>`<fieldset class="card q"><legend>Question ${i+1} of ${questions.length} <span class="tag" style="margin-left:6px">1 mark</span></legend><p>${esc(q.t)}</p>
+ ${q.o?q.o.map((o,j)=>`<label class="qo"><input type="radio" name="q${i}" value="${j}"${state.answers[i]===j?' checked':''}>${esc(o)}</label>`).join(''):`<div class="field"><label for="fb${i}" class="small muted">Your answer</label><input id="fb${i}" data-fb="${i}" value="${esc(state.answers[i]||'')}" placeholder="Type your answer" autocomplete="off"></div>`}</fieldset>`).join('')}
+ <div class="card btns" style="justify-content:space-between"><span class="muted" id="left">You have answered ${n} of ${questions.length} questions.</span><button class="btn" id="fin2">Submit exam</button></div></div></main>${ov}
+ <div class="ov" id="ask" hidden role="dialog" aria-modal="true" aria-labelledby="at"><div class="card"><h2 id="at">Submit your answers?</h2><p id="askt"></p><div class="btns"><button class="btn" id="yes">Submit exam</button><button class="btn ghost" id="no">Back to the questions</button></div></div></div></div>`};
+V.result=()=>{let c=0;questions.forEach((q,i)=>{const g=state.answers[i];if(q.o?g===q.a:String(g||'').trim().toLowerCase()===q.a.toLowerCase())c++});const has=Object.keys(state.answers).length;const sc=has?c:4,pct=Math.round(sc/questions.length*1000)/10,pass=pct>=33;
+ return shell('exams',head('Class 9 Science – Unit Test 1','Submitted 06 Dec 2026, 10:42 · time taken '+(has?Math.max(1,Math.round((1200-state.left)/60)):14)+' min')+`<section class="band"><div class="wrap g2"><div class="card">
+ <div class="score${pass?'':' fail'}"><b>${pct}%</b><span style="font-weight:700">${pass?'Passed':'Not passed'}</span></div>
+ <div class="stat" style="margin-top:16px;text-align:center"><div><b>${sc} / ${questions.length}</b><span class="small muted">Score</span></div><div><b style="color:var(--green)">${sc}</b><span class="small muted">Correct</span></div><div><b style="color:var(--red)">${questions.length-sc-(has?questions.length-has:0)}</b><span class="small muted">Wrong</span></div><div><b>${has?questions.length-has:0}</b><span class="small muted">Not answered</span></div></div>
+ ${state.sent?'<p class="note warn" style="margin-top:16px">Your exam was sent by itself because you left full screen 3 times.</p>':state.leaves?`<p class="note warn" style="margin-top:16px">You left full screen ${state.leaves} time${state.leaves>1?'s':''} during the exam.</p>`:''}
+ <div class="btns" style="margin-top:14px">${pass?'<a class="btn" href="#certificate">🏅 Get your certificate</a>':''}<a class="btn ghost" href="#account">My account</a><a class="btn ghost" href="#exams">More exams</a></div></div>
+ <div class="card"><h3>Your answers</h3>${questions.map((q,i)=>{const g=state.answers[i];const ok=q.o?g===q.a:String(g||'').trim().toLowerCase()===q.a.toLowerCase();const shown=has?ok:i!==2;return `<div style="border-left:5px solid ${g===undefined&&has?'var(--line)':shown?'var(--green)':'var(--red)'};padding:4px 0 4px 12px;margin-bottom:12px">
+ <div class="small muted">Question ${i+1} · ${g===undefined&&has?'Not answered':shown?'Correct':'Wrong'}</div><div style="font-weight:600">${esc(q.t)}</div><div class="small">Correct answer: <b>${esc(q.o?q.o[q.a]:q.a)}</b></div></div>`}).join('')}</div></div></section>`)};
+V.certificate=()=>shell('account',head('Your certificate','Print it or save it as a PDF. Anyone can check it with its number.')+`<section class="band"><div class="wrap" style="max-width:860px"><div class="cert">
+ <div style="font-weight:800;letter-spacing:.02em;color:#22248f">Student Cart Online</div><h2>Certificate of Achievement</h2><p>This is to certify that</p><div class="who">Priya Sen</div>
+ <p>of Class 9 has passed <b>Class 9 Science – Unit Test 1</b><br>(Chapter: Atoms and Molecules) with <b>21 / 25 marks (84%)</b>.</p>
+ <p style="font-family:Georgia,serif;font-style:italic">For careful work and a clear grasp of atoms, molecules and the mole concept.</p>
+ <div class="btns" style="justify-content:space-between;margin-top:28px;font-size:14px"><span>Issued 06 Dec 2026</span><span>No. <b>SCO-7K3M-Q9XP</b></span><span>Examination team</span></div></div>
+ <div class="btns" style="margin-top:18px"><button class="btn" data-t="On the real site this opens the print dialog.">Print / save as PDF</button><a class="btn ghost" href="#account">My account</a></div></div></section>`);
+function shopCard(i){return `<div class="card"><div class="cover" style="background:linear-gradient(135deg,${i.c1},${i.c2})">${esc(i.title)}</div><span class="tag">${i.type}</span>
+ <h3 style="margin-top:8px">${esc(i.title)}</h3><p class="muted small">${i.size} · download after payment</p><div class="btns" style="justify-content:space-between"><span class="price">${rs(i.price)}</span><a class="btn sm" href="#order">Buy</a></div></div>`}
+V.shop=()=>shell('shop',head('Shop','E-books, notes and question banks. Pay by any UPI app; the download opens once the payment is confirmed.')+`<section class="band"><div class="wrap"><div class="grid">${items.map(shopCard).join('')}</div></div></section>`);
+function qr(){let s=7,h='';const N=29,r=()=>(s=s*16807%2147483647)/2147483647;const fin=(x,y)=>`<rect x="${x}" y="${y}" width="7" height="7" fill="#111"/><rect x="${x+1}" y="${y+1}" width="5" height="5" fill="#fff"/><rect x="${x+2}" y="${y+2}" width="3" height="3" fill="#111"/>`;
+ for(let y=0;y<N;y++)for(let x=0;x<N;x++){if((x<8&&y<8)||(x>20&&y<8)||(x<8&&y>20))continue;if(r()>.52)h+=`<rect x="${x}" y="${y}" width="1" height="1"/>`}
+ return `<svg viewBox="-1 -1 31 31" role="img" aria-label="Sample UPI QR code (not scannable)"><rect x="-1" y="-1" width="31" height="31" fill="#fff"/><g fill="#111">${h}</g>${fin(0,0)}${fin(22,0)}${fin(0,22)}</svg>`}
+V.order=()=>{const i=items[1];return shell('shop',head('Pay for your order','Order SCO-58214 · '+esc(i.title))+`<section class="band"><div class="wrap g2"><div class="card">
+ <h2>1. Scan and pay ${rs(i.price)}</h2><div class="slip"><div class="qr">${qr()}<p class="small muted" style="text-align:center;margin:6px 0 0">Sample QR</p></div>
+ <div><p>Open Google Pay, PhonePe, Paytm or any UPI app, scan the code and pay exactly <b>${rs(i.price)}</b>.</p><p class="small">UPI ID: <b>studentcart@okaxis</b><br>Name: <b>Student Cart Online</b></p><p class="small muted">After paying, the app shows a 12-digit UTR (also called UPI Ref. No.). Take a screenshot of that screen.</p></div></div></div>
+ <div class="card" id="pay">${state.paid?paidCard():state.checking?`<div class="btns"><span class="spin"></span><b>Checking your payment… (this can take a minute)</b></div><ul class="checks" style="margin-top:14px"><li>UTR is 12 digits and never used before</li><li>First AI look: amount, UTR, “Success”, payee, date</li><li class="x" style="opacity:.6">Second AI look, not told what to expect…</li></ul>`:`
+ <h2>2. Send the UTR and screenshot</h2><form id="utrf" novalidate><div class="field"><label for="utr">UTR / UPI Ref. No. (12 digits)</label><input id="utr" inputmode="numeric" maxlength="14" placeholder="e.g. 634012345678"></div>
+ <div class="field"><label for="shot">Screenshot of the payment</label><input id="shot" type="file" accept="image/*"></div><p class="small muted" id="utrmsg">The AI checks the screenshot. When every check passes, your download opens at once; otherwise the admin checks it.</p>
+ <button class="btn">Send for checking</button></form>`}</div></div></section>`)};
+function paidCard(){return `<p class="note ok"><b>✅ Your payment was checked and confirmed. Your download is ready!</b></p><ul class="checks"><li>Amount ₹99 seen by both AI looks</li><li>UTR ${esc(state.utr||'634012345678')} matches and was never used before</li><li>Status “Success”, payee studentcart@okaxis</li><li>Paid today, within minutes of pressing Buy</li><li>No signs of editing; confidence 96%</li></ul><div class="btns" style="margin-top:14px"><button class="btn" data-t="On the real site the PDF downloads.">⬇ Download (42 MB)</button><a class="btn ghost" href="#account">My purchases</a></div>`}
+V.account=()=>shell('account',head('My account','Priya Sen · priya@example.com · Class 10, CBSE')+`<section class="band"><div class="wrap g2"><div class="card"><h2>My results</h2><div class="scroll"><table class="stack"><thead><tr><th>Exam</th><th class="num">Score</th><th>Result</th></tr></thead><tbody>
+ <tr><td data-l="Exam"><a href="#result">Class 9 Science – Unit Test 1</a><br><span class="small muted">06 Dec 2026</span></td><td class="num" data-l="Score">21 / 25 (84%)</td><td data-l="Result"><span class="tag ok">Passed</span></td></tr>
+ <tr><td data-l="Exam">General Knowledge – India<br><span class="small muted">02 Dec 2026</span></td><td class="num" data-l="Score">9 / 30 (30%)</td><td data-l="Result"><span class="tag bad">Not passed</span></td></tr></tbody></table></div>
+ <h3 style="margin-top:20px">Open exams</h3><p><a href="#exam">Class 10 Maths – Linear Equations</a> · <a href="#exam">Computer Basics – Quiz 2</a></p></div>
+ <div style="display:grid;gap:22px"><div class="card"><h2>My purchases</h2>${[['b','approved'],['a','waiting']].map(([id,st])=>`<div class="btns" style="justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--line)"><span><b>${esc(item(id).title)}</b><br><span class="small muted">${rs(item(id).price)} · ${st==='approved'?'paid 06 Dec':'UTR sent, being checked'}</span></span>${st==='approved'?'<button class="btn sm" data-t="On the real site the file downloads.">Download</button>':'<span class="tag warn">Checking</span>'}</div>`).join('')}</div>
+ <div class="card"><h2>My certificates</h2><p><a href="#certificate">Class 9 Science – Unit Test 1</a> <span class="small muted">· SCO-7K3M-Q9XP</span></p><h3 style="margin-top:18px">Change password</h3><div class="field"><label for="np">New password</label><input id="np" type="password" autocomplete="new-password"></div><button class="btn ghost sm" data-t="Password changed (prototype).">Change password</button></div></div></div></section>`);
+V.login=()=>shell('login',head('Log in','Log in to take exams, see your results and download what you bought.')+`<section class="band"><div class="wrap"><form class="card form" data-go="account"><div class="field"><label for="le">Email</label><input id="le" type="email" value="priya@example.com" autocomplete="email"></div>
+ <div class="field"><label for="lp">Password</label><input id="lp" type="password" value="sample-pass" autocomplete="current-password"></div><div class="btns"><button class="btn">Log in</button><a href="#login" data-t="A reset link is emailed (prototype).">Forgot your password?</a></div><p class="small muted" style="margin-top:14px">New here? <a href="#register">Register free</a></p></form></div></section>`);
+V.register=()=>shell('register',head('Register free','One minute. You are logged in straight away.')+`<section class="band"><div class="wrap"><form class="card form" data-go="exams" style="max-width:640px"><div class="g2" style="gap:0 16px"><div class="field"><label for="rf">First name</label><input id="rf" autocomplete="given-name"></div><div class="field"><label for="rl">Last name</label><input id="rl" autocomplete="family-name"></div></div>
+ <div class="field"><label for="re">Email</label><input id="re" type="email" autocomplete="email"></div><div class="g2" style="gap:0 16px"><div class="field"><label for="rc">Class</label><select id="rc"><option>6</option><option>7</option><option>8</option><option>9</option><option selected>10</option><option>11</option><option>12</option><option>College</option><option>Other</option></select></div>
+ <div class="field"><label for="rb">Board</label><select id="rb"><option>CBSE</option><option>TBSE</option><option>WBBSE</option><option>ICSE</option><option>Other</option></select></div></div>
+ <div class="field"><label for="rp">Password (8 characters or more)</label><input id="rp" type="password" autocomplete="new-password"></div><div class="field"><label for="rg">Parent / guardian email (optional)</label><input id="rg" type="email"></div>
+ <label class="check"><input type="checkbox" id="rt"><span>I agree to the terms and privacy policy.</span></label><button class="btn">Create my account</button></form></div></section>`);
+V.contact=()=>shell('contact',head('Contact us','Questions about exams, payments or certificates. We usually answer within a day.')+`<section class="band"><div class="wrap g2"><form class="card" data-t="Message sent. A copy is saved for the admin (prototype)."><div class="field"><label for="cn">Your name</label><input id="cn"></div><div class="field"><label for="ce">Email</label><input id="ce" type="email"></div>
+ <div class="field"><label for="cs">Subject</label><input id="cs"></div><div class="field"><label for="cm">Message</label><textarea id="cm" rows="5"></textarea></div><button class="btn">Send message</button></form>
+ <div class="card"><h3>Other ways to reach us</h3><p>Email: help@studentcartonline.in</p><p>WhatsApp: +91 98765 43210 <span class="small muted">(sample)</span></p><p class="muted">For a payment, add your 12-digit UTR so we can find it quickly.</p></div></div></section>`);
+
+function admin(cur,title,sub,body){
+  const waiting=orders.filter(o=>o.status==='waiting').length,un=msgs.filter(m=>!m.done).length;
+  const links=[['admin','Overview'],['admin-exams','Exams'],['admin-results','Results'],['admin-shop','Shop',waiting],['admin-certs','Certificates'],['admin-messages','Messages',un],['admin-students','Students'],['admin-settings','Settings']];
+  return `<div class="page"><header class="hdr"><div class="wrap"><a class="logo" href="#admin">${LOGO}<span>Website admin</span></a><ul class="nav"><li><a href="#home">View website</a></li><li><a href="#admin-login">Sign out</a></li></ul></div></header>
+  <div class="adm"><nav class="side" aria-label="Admin"><p class="small muted lbl" style="margin:0 12px 8px">Student Cart Online</p>${links.map(([h,l,n])=>`<a href="#${h}"${cur===h||(cur==='admin-exam'&&h==='admin-exams')?' aria-current="page"':''}>${l}${n?`<span class="n">${n}</span>`:''}</a>`).join('')}</nav>
+  <div class="main"><header><h1>${title}</h1><p>${sub}</p></header>${body}</div></div></div>`;
+}
+V['admin-login']=()=>`<div class="page"><header class="hdr"><div class="wrap"><a class="logo" href="#home">${LOGO}<span>Student Cart Online</span></a></div></header><main class="band" style="flex:1"><div class="wrap"><form class="card form" data-go="admin" style="margin:0 auto">
+ <h1 style="font-size:32px">Admin sign-in</h1><p class="muted">For the website owner. The prototype opens with any password.</p><div class="field"><label for="ap">Admin password</label><input id="ap" type="password" autocomplete="current-password"></div><button class="btn">Sign in</button></form></div></main></div>`;
+V.admin=()=>{const waiting=orders.filter(o=>o.status==='waiting');return admin('admin','Website admin','Exams, results, students, the shop and everything sent through the website’s forms.',`
+ <div class="stat"><div class="card"><b>${exams.filter(e=>e.open).length}</b>Exams open</div><div class="card"><b>177</b>Results this week</div><div class="card"><b>${students.length}</b>Students</div><div class="card"><b style="color:var(--amber)">${waiting.length}</b>Payments to check</div><div class="card"><b>${msgs.filter(m=>!m.done).length}</b>Messages waiting</div></div>
+ <div class="g2"><div class="card"><div class="btns" style="justify-content:space-between"><h2 style="margin:0">Payments to check</h2><a href="#admin-shop">Shop →</a></div>${waiting.map(o=>`<div style="padding:12px 0;border-bottom:1px solid var(--line)"><div class="btns" style="justify-content:space-between"><b>${esc(o.name)} · ${rs(o.amt)}</b>${aiTag(o.ai)}</div><div class="small muted">UTR ${o.utr} · ${esc(item(o.item).title)}</div></div>`).join('')}</div>
+ <div class="card"><h2>Pass rate by exam</h2><div class="bars" style="margin-top:12px">${[['Science 9',81],['Maths 10',64],['GK India',88],['Computers',73]].map(([l,v])=>`<div><span>${l}</span><i style="width:${v}%"></i><span class="num">${v}%</span></div>`).join('')}</div>
+ <h3 style="margin-top:22px">Checks</h3><ul class="checks"><li>Gemini AI key added …KLMN</li><li>MySQL database student2_exam_portal connected</li><li>Form emails: last test sent 04 Dec</li></ul></div></div>`)};
+V['admin-exams']=()=>admin('admin-exams','Exams','Write exams, add their questions (by hand, from a question paper, or with AI from a PDF) and open them for students.',`
+ <div class="btns"><a class="btn" href="#admin-exam">+ New exam</a></div><div class="card scroll"><table class="stack"><thead><tr><th>Exam</th><th class="num">Questions</th><th class="num">Time</th><th>Status</th><th class="num">Results</th><th></th></tr></thead><tbody>
+ ${exams.map(e=>`<tr><td data-l="Exam"><b>${esc(e.title)}</b><br><span class="small muted">${esc(e.chapter)}</span></td><td class="num" data-l="Questions">${e.q}</td><td class="num" data-l="Time">${e.mins} min</td><td data-l="Status">${e.open?'<span class="tag ok">Open</span>':'<span class="tag">Draft</span>'}</td><td class="num" data-l="Results">${e.results}</td><td data-l=""><a class="btn sm ghost" href="#admin-exam">Edit</a></td></tr>`).join('')}</tbody></table></div>`);
+V['admin-exam']=()=>{const e=exams[0];return admin('admin-exam',esc(e.title),'Its settings, its questions, and whether students can take it.',`
+ <div class="btns"><span class="tag ok">Open for students</span><button class="btn sm ghost" data-t="Exam closed (prototype).">Close the exam</button><a class="btn sm ghost" href="#exam">See it as a student</a></div>
+ <div class="g2"><form class="card" data-t="Settings saved (prototype)."><h2>Settings</h2><div class="field"><label for="xt">Title</label><input id="xt" value="${esc(e.title)}"></div>
+ <div class="stat" style="grid-template-columns:repeat(auto-fit,minmax(7.5em,1fr));gap:0 12px"><div class="field"><label for="xs">Subject</label><input id="xs" value="Science"></div><div class="field"><label for="xc">Class</label><input id="xc" value="9"></div><div class="field"><label for="xd">Minutes</label><input id="xd" type="number" value="20"></div><div class="field"><label for="xp">Pass mark %</label><input id="xp" type="number" value="33"></div></div>
+ <label class="check"><input type="checkbox" checked><span>Shuffle the questions for each student</span></label><label class="check"><input type="checkbox" checked><span>Show the correct answers with the result</span></label>
+ <fieldset class="box"><legend>Full-screen exam</legend><label class="check"><input type="checkbox" id="xl"${state.lock?' checked':''}><span>Run the exam in full screen: questions only show in full screen, and leaving it is counted</span></label>
+ <div class="field"><label for="xn">Send the exam by itself after leaving this many times</label><input id="xn" type="number" min="0" max="20" value="${state.lockLimit}" style="max-width:8em"><span class="small muted">0 = only count. With 3, the student is warned the 1st and 2nd time.</span></div></fieldset><button class="btn">Save settings</button></form>
+ <div style="display:grid;gap:22px"><div class="card"><h2>Add questions</h2><div class="drop"><b>1. Question paper PDF</b><p class="small muted" style="margin:4px 0 10px">Typed or scanned, up to 2 GB</p><div class="btns" style="justify-content:center"><button class="btn sm ghost" data-t="Reads typed PDFs in your browser (prototype).">Read the questions</button><button class="btn sm" data-t="The AI reads the paper and works out answers (prototype).">Read with AI</button></div></div>
+ <div class="drop" style="margin-top:12px"><b>2. Answer key PDF</b> <span class="small muted">(optional)</span><div class="btns" style="justify-content:center;margin-top:10px"><button class="btn sm ghost" data-t="Answers added by question number (prototype).">Add answers with AI</button></div></div>
+ <details style="margin-top:14px"><summary>Paste a question paper</summary><textarea rows="4" style="width:100%;margin-top:8px;border:2px solid var(--line);border-radius:10px;padding:10px;background:var(--card)">1. The symbol of sodium is (a) So (b) Na (c) Sd Answer: b</textarea></details></div>
+ <div class="card"><h2>Questions (${e.q})</h2>${questions.slice(0,4).map((q,i)=>`<div style="padding:10px 0;border-bottom:1px solid var(--line)"><div class="btns" style="justify-content:space-between"><b class="small" style="color:var(--brand)">Q${i+1} · ${q.o?'Multiple choice':'Fill in the blank'}</b><span class="small"><a href="#admin-exam">Edit</a></span></div><div class="small">${esc(q.t)}</div><div class="small muted">Answer: ${esc(q.o?q.o[q.a]:q.a)}</div></div>`).join('')}<p class="small muted" style="margin:10px 0 0">…and ${e.q-4} more</p></div></div></div>`)};
+V['admin-results']=()=>admin('admin-results','Results','Every finished exam: score, marked answers, time taken, and how often the student left full screen.',`
+ <div class="stat"><div class="card"><b>${results.length}</b>Results</div><div class="card"><b>${results.filter(r=>r.pass).length}</b>Passed</div><div class="card"><b>${(results.reduce((a,r)=>a+r.pct,0)/results.length).toFixed(1)}%</b>Average</div><div class="card"><b style="color:var(--red)">${results.filter(r=>r.leaves).length}</b>Left full screen</div></div>
+ <div class="card scroll"><div class="btns" style="margin-bottom:12px"><input aria-label="Search" placeholder="Search name or email…" style="min-height:40px;padding:6px 12px;border:2px solid var(--line);border-radius:10px;background:var(--card);flex:1 1 220px"><button class="btn sm ghost" data-t="Downloads a CSV on the real site.">Download (CSV)</button></div>
+ <table class="stack"><thead><tr><th>Date</th><th>Student</th><th>Exam</th><th class="num">Score</th><th>Result</th><th class="num">Time</th></tr></thead><tbody>
+ ${results.map((r,i)=>`<tr><td class="nowrap" data-l="Date">${r.d}</td><td data-l="Student"><b>${esc(r.name)}</b><br><span class="small muted">${esc(r.email)}</span></td><td data-l="Exam">${esc(exam(r.exam).title)}</td><td class="num" data-l="Score">${r.score}<br><span class="small muted">${r.pct}%</span></td>
+ <td data-l="Result"><span class="tag ${r.pass?'ok':'bad'}">${r.pass?'Passed':'Not passed'}</span>${r.note?`<br><span class="small muted">${esc(r.note)}</span>`:''}</td><td class="num" data-l="Time">${r.time}</td></tr>`).join('')}</tbody></table></div>
+ <div class="card"><h2>Riya Paul – Class 9 Science</h2><p class="muted">Full screen: left the exam <b>3 times</b> (sent by itself at 3).</p><ul class="small"><li>09:52:10 – started in full screen</li><li>09:54:41 – went to another tab or app</li><li>09:54:58 – came back to the exam</li><li>09:56:20 – left full screen</li><li>09:56:31 – came back to the exam</li><li>09:58:02 – opened the exam page again</li></ul></div>`);
+V['admin-shop']=()=>admin('admin-shop','Shop','Sell e-books, notes and question banks. Buyers pay by UPI and send the UTR; the AI checks it and emails you.',`
+ <div class="card"><h2>Payments</h2><p class="small muted">Open your UPI app: if the money with that UTR arrived, approve. Nobody can download before that, unless the AI approved it (then check it too).</p>${orders.map((o,i)=>`<div style="padding:14px 0;border-top:1px solid var(--line)" id="o${i}">
+ <div class="btns" style="justify-content:space-between"><span><b>${esc(o.name)}</b> · ${esc(item(o.item).title)} · <b class="nowrap">${rs(o.amt)}</b></span>${statusTag(o)}</div>
+ <div class="small muted">${o.id} · ${o.d} · UTR <b style="color:var(--ink)">${o.utr}</b></div><div class="btns small" style="margin-top:6px">${aiTag(o.ai)}<span>${esc(o.why)}</span></div>
+ ${o.status==='waiting'?`<div class="btns" style="margin-top:10px"><button class="btn sm ok" data-ap="${i}">Approve</button><button class="btn sm danger" data-rj="${i}">Reject</button><button class="btn sm ghost" data-t="Opens the buyer's screenshot (prototype).">Screenshot</button></div>`:o.by==='ai'?`<div class="btns" style="margin-top:10px"><button class="btn sm danger" data-rj="${i}">Lock again – payment not found</button></div>`:''}</div>`).join('')}</div>
+ <div class="g2"><div class="card"><h2>Items</h2>${items.map(i=>`<div class="btns" style="justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line)"><span><b>${esc(i.title)}</b><br><span class="small muted">${i.type} · ${i.size}</span></span><span class="tag ok">On sale · ${rs(i.price)}</span></div>`).join('')}<button class="btn sm" style="margin-top:12px" data-t="Add an item: title, price, file up to 3 GB (prototype).">+ Add an item</button></div>
+ <form class="card" data-t="Payment settings saved (prototype)."><h2>Payment</h2><div class="field"><label for="su">UPI ID</label><input id="su" value="studentcart@okaxis"></div><div class="field"><label for="sq">UPI QR code picture</label><input id="sq" type="file" accept="image/*"></div><div class="field"><label for="sm">Email these admins to check each UTR</label><input id="sm" value="owner@example.com, helper@example.com"></div>
+ <fieldset class="box"><legend>Approval by the AI</legend><label class="check"><input type="checkbox" id="sa"${state.auto?' checked':''}><span>Let the AI approve a payment by itself when every check passes</span></label><div class="stat" style="gap:0 12px"><div class="field"><label for="sx">Highest price (₹)</label><input id="sx" type="number" value="500"></div><div class="field"><label for="sd">Approvals per day</label><input id="sd" type="number" value="25"></div></div>
+ <p class="small muted" style="margin:0">Two AI looks (the second is not told what to expect), a new UTR and screenshot, exact amount, your UPI ID, today's date. A screenshot is not proof: check each one in your UPI app.</p></fieldset><button class="btn">Save</button></form></div>`);
+V['admin-certs']=()=>admin('admin-certs','Certificates','Make certificates by hand, from a result, or for everyone who passed an exam. Anyone can check one by its number.',`
+ <div class="btns"><button class="btn" data-t="Certificates made for 3 students who passed (prototype).">Make for everyone who passed an exam</button><button class="btn ghost" data-t="Opens the form to make one by hand (prototype).">Make one by hand</button></div>
+ <div class="card scroll"><table class="stack"><thead><tr><th>Number</th><th>Student</th><th>Exam</th><th class="num">Marks</th><th>Issued</th><th>Email</th></tr></thead><tbody>${certs.map(c=>`<tr><td class="nowrap" data-l="Number"><a href="#certificate">${c[0]}</a></td><td data-l="Student">${esc(c[1])}</td><td data-l="Exam">${esc(c[2])}</td><td class="num" data-l="Marks">${c[3]}</td><td class="nowrap" data-l="Issued">${c[4]}</td><td data-l="Email">${c[5]?'<span class="tag ok">Sent</span>':'<button class="btn sm ghost" data-t="Link emailed (prototype).">Email link</button>'}</td></tr>`).join('')}</tbody></table></div>`);
+V['admin-messages']=()=>admin('admin-messages','Contact messages','The AI says what each person needs and writes a reply; you check it and send it. Payments always wait for you.',
+ msgs.map((m,i)=>`<div class="card"><div class="btns" style="justify-content:space-between"><span><b>${esc(m.sub)}</b> · ${esc(m.from)} <span class="small muted">${esc(m.email)} · ${m.d}</span></span>${m.done?'<span class="tag ok">Answered</span>':'<span class="tag warn">Waiting</span>'}</div>
+ <p style="margin:10px 0">${esc(m.text)}</p><p class="small"><span class="tag">AI</span> ${esc(m.need)}</p>${m.done?'':`<div class="field"><label for="dr${i}">Reply written by the AI (change it if needed)</label><textarea id="dr${i}" rows="3">${esc(m.draft)}</textarea></div><div class="btns"><button class="btn sm" data-sent="${i}">Send reply</button><button class="btn sm ghost" data-sent="${i}">Mark answered</button></div>`}</div>`).join(''));
+V['admin-students']=()=>admin('admin-students','Students','Everyone who registered. You can set a new password for a student who forgot theirs.',`<div class="card scroll"><table class="stack"><thead><tr><th>Name</th><th>Email</th><th>Class</th><th>Board</th><th>Registered</th><th></th></tr></thead><tbody>
+ ${students.map(s=>`<tr><td data-l="Name"><b>${esc(s[0])}</b></td><td data-l="Email">${esc(s[1])}</td><td data-l="Class">${s[2]}</td><td data-l="Board">${s[3]}</td><td class="nowrap" data-l="Registered">${s[4]}</td><td data-l=""><button class="btn sm ghost" data-t="New password: kqmt4-x7pzr (prototype).">New password</button></td></tr>`).join('')}</tbody></table></div>`);
+V['admin-settings']=()=>admin('admin-settings','Settings','Contact details, the notice bar, form emails, the AI key, the database and your admin password.',`<div class="g2">
+ <form class="card" data-t="Saved (prototype)."><h2>On the website</h2><div class="field"><label for="w1">Help email</label><input id="w1" value="help@studentcartonline.in"></div><div class="field"><label for="w2">WhatsApp number</label><input id="w2" value="919876543210"></div><div class="field"><label for="w3">Notice bar</label><input id="w3" value="New: Class 10 Maths question bank in the Shop"></div><button class="btn">Save</button></form>
+ <form class="card" data-t="AI settings saved (prototype)."><h2>AI</h2><div class="field"><label for="k1">Google Gemini key</label><input id="k1" placeholder="Gemini key added …KLMN"></div><div class="field"><label for="k2">Claude key (optional, takes over when Gemini is busy)</label><input id="k2" placeholder="Not added"></div><div class="field"><label for="k3">Speed</label><select id="k3"><option>Fast</option><option>Careful</option></select></div>
+ <div class="field"><label for="k4">AI replies to messages</label><select id="k4"><option>Write a draft</option><option>Send at once</option></select></div><button class="btn">Save</button></form>
+ <form class="card" data-t="Connected (prototype)."><h2>Database</h2><p class="small muted">MySQL database: student2_exam_portal</p><div class="field"><label for="d1">Database name</label><input id="d1" value="youruser_student2_exam_portal"></div><div class="field"><label for="d2">User</label><input id="d2" value="youruser_site"></div><div class="btns"><button class="btn">Connect and move the data</button><button type="button" class="btn ghost" data-t="Downloads the .sql file on the real site.">Download the database (.sql)</button></div></form>
+ <form class="card" data-t="Password changed (prototype)."><h2>Admin password</h2><div class="field"><label for="p1">New password</label><input id="p1" type="password" autocomplete="new-password"></div><button class="btn">Change password</button></form></div>`);
+
+const app=document.getElementById('app'),pnav=document.getElementById('pnav');
+function stopTimer(){clearInterval(state.timer);state.timer=null}
+function render(){
+  const r=(location.hash||'#home').slice(1);const view=V[r]?r:'home';
+  if(view!=='take')stopTimer();
+  app.innerHTML=V[view]();
+  pnav.innerHTML='<span class="grp">Website</span>'+SITE.map(([h,l])=>`<a href="#${h}"${h===view?' aria-current="page"':''}>${l}</a>`).join('')+'<span class="grp">Admin</span>'+ADMIN.map(([h,l])=>`<a href="#${h}"${h===view?' aria-current="page"':''}>${l}</a>`).join('');
+  const cur=pnav.querySelector('[aria-current]');if(cur)cur.scrollIntoView({block:'nearest',inline:'center'});
+  if(view==='take')bindTake();
+  if(view==='order')bindOrder();
+}
+function fsEl(){return document.fullscreenElement||document.webkitFullscreenElement}
+function bindTake(){
+  const go=document.getElementById('go');
+  if(go)go.addEventListener('click',()=>{const el=document.documentElement,req=el.requestFullscreen||el.webkitRequestFullscreen;
+    const begin=()=>{state.started=true;state.away=false;if(!state.timer)state.timer=setInterval(tick,1000);render()};
+    if(!req){begin();return}
+    try{const p=req.call(el);if(p&&p.then)p.then(begin).catch(()=>{begin();toast('This preview blocked full screen. On the real site the questions only show in full screen.')});else begin()}catch(e){begin()}});
+  const ask=document.getElementById('ask');
+  const open=()=>{const n=Object.keys(state.answers).length,l=questions.length-n;document.getElementById('askt').textContent=(l?l+(l===1?' question is':' questions are')+' not answered. ':'')+'Submit your answers now? You cannot change them afterwards.';ask.hidden=false;document.getElementById('no').focus()};
+  document.getElementById('fin').addEventListener('click',open);document.getElementById('fin2').addEventListener('click',open);
+  document.getElementById('no').addEventListener('click',()=>{ask.hidden=true});
+  document.getElementById('yes').addEventListener('click',()=>finish(false));
+  app.querySelectorAll('input[type=radio]').forEach(i=>i.addEventListener('change',()=>{state.answers[+i.name.slice(1)]=+i.value;count()}));
+  app.querySelectorAll('[data-fb]').forEach(i=>i.addEventListener('input',()=>{const k=+i.dataset.fb;if(i.value.trim())state.answers[k]=i.value;else delete state.answers[k];count()}));
+}
+function count(){const n=Object.keys(state.answers).length;const c=document.getElementById('cnt'),l=document.getElementById('left');if(c)c.textContent=n;if(l)l.textContent='You have answered '+n+' of '+questions.length+' questions.'}
+function tick(){state.left=Math.max(0,state.left-1);const t=document.getElementById('tm');if(t)t.textContent=String(Math.floor(state.left/60)).padStart(2,'0')+':'+String(state.left%60).padStart(2,'0');if(!state.left)finish(false)}
+function finish(sent){stopTimer();state.sent=sent;const leaving=fsEl();if(leaving&&document.exitFullscreen)document.exitFullscreen().catch(()=>{});state.done=true;location.hash='result'}
+function leave(){if((location.hash||'')!=='#take'||!state.started||state.away||state.done)return;state.leaves++;state.away=true;if(state.leaves>=state.lockLimit&&state.lockLimit>0){finish(true);return}render()}
+document.addEventListener('fullscreenchange',()=>{if(!fsEl())leave()});
+document.addEventListener('webkitfullscreenchange',()=>{if(!fsEl())leave()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)leave()});
+document.addEventListener('contextmenu',e=>{if(location.hash==='#take'&&state.started)e.preventDefault()});
+document.addEventListener('copy',e=>{if(location.hash==='#take'&&state.started)e.preventDefault()});
+function bindOrder(){const f=document.getElementById('utrf');if(!f)return;f.addEventListener('submit',e=>{e.preventDefault();const v=document.getElementById('utr').value.replace(/\s/g,''),m=document.getElementById('utrmsg');
+  if(!/^\d{12}$/.test(v)){m.textContent='The UTR is the 12-digit number in your UPI app, e.g. 634012345678.';m.style.color='var(--red)';return}
+  state.utr=v;state.checking=true;render();setTimeout(()=>{state.checking=false;state.paid=true;if((location.hash||'')==='#order')render()},1800)})}
+app.addEventListener('click',e=>{
+  const t=e.target.closest('[data-t]');if(t&&t.tagName!=='FORM'){e.preventDefault();toast(t.dataset.t);return}
+  const a=e.target.closest('[data-ap]'),j=e.target.closest('[data-rj]'),s=e.target.closest('[data-sent]');
+  if(a){const o=orders[+a.dataset.ap];o.status='approved';o.by='admin';o.why='Approved by you.';toast('Approved. The buyer is emailed and can download.');render()}
+  if(j){const o=orders[+j.dataset.rj];o.status='rejected';o.why='Rejected: payment not found in the UPI app.';toast('Rejected. The buyer is emailed the reason.');render()}
+  if(s){msgs[+s.dataset.sent].done=true;toast('Reply sent.');render()}
+});
+app.addEventListener('submit',e=>{const f=e.target;if(f.id==='utrf')return;e.preventDefault();if(f.dataset.t)toast(f.dataset.t);
+  if(f.querySelector('#xl')){state.lock=f.querySelector('#xl').checked;state.lockLimit=Math.max(0,+f.querySelector('#xn').value||0)}
+  if(f.querySelector('#sa'))state.auto=f.querySelector('#sa').checked;
+  if(f.dataset.go){if(f.dataset.go==='exams')toast('Account created. You are logged in.');location.hash=f.dataset.go}});
+window.addEventListener('hashchange',()=>{if(location.hash==='#take'&&state.done){Object.assign(state,{answers:{},leaves:0,started:false,away:false,sent:false,done:false,left:1200})}render();window.scrollTo(0,0)});
+render();
+}
+</script>
+</body>
+</html>

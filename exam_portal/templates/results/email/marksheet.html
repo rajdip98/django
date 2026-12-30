@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{{ sheet.title }}</title></head>
+<body style="margin:0;padding:0;background:#f5f6fb;font-family:Arial,Helvetica,'Noto Sans','Noto Sans Bengali',sans-serif;color:#1d2033;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f5f6fb;padding:24px 12px;">
+<tr><td align="center">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:640px;background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #e3e6f2;">
+    <tr><td style="background:#22248f;background:linear-gradient(90deg,#22248f,#3b3fd8);padding:20px 28px;color:#ffffff;">
+      <div style="font-size:20px;font-weight:bold;">{{ site_name }}</div>
+      <div style="font-size:14px;opacity:.85;">Marksheet</div>
+    </td></tr>
+    <tr><td style="padding:28px;">
+      <p style="margin:0 0 16px;font-size:16px;">Dear {{ student.first_name|default:student.username }},</p>
+      <p style="margin:0 0 20px;font-size:15px;line-height:1.5;">Your marksheet is ready. Here is a summary; open the full marksheet to print it or save it as a PDF.</p>
+
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 18px;font-size:14px;">
+        <tr><td style="padding:2px 0;color:#5f6480;width:110px;">Marksheet</td><td style="padding:2px 0;font-weight:bold;">{{ sheet.title }}</td></tr>
+        <tr><td style="padding:2px 0;color:#5f6480;">Serial no.</td><td style="padding:2px 0;">{{ sheet.serial }}</td></tr>
+        <tr><td style="padding:2px 0;color:#5f6480;">Student</td><td style="padding:2px 0;">{{ student.get_full_name|default:student.username }}{% if sheet.class_level %} · Class {{ sheet.class_level }}{% endif %}{% if sheet.board %} · {{ sheet.board.name }}{% endif %}</td></tr>
+      </table>
+
+      <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;font-size:14px;margin:0 0 18px;">
+        <tr style="background:#eef0ff;">
+          <th align="left" style="padding:8px 10px;border:1px solid #d9dcef;">Subject</th>
+          <th align="right" style="padding:8px 10px;border:1px solid #d9dcef;">Marks</th>
+          <th align="right" style="padding:8px 10px;border:1px solid #d9dcef;">%</th>
+          <th align="center" style="padding:8px 10px;border:1px solid #d9dcef;">Grade</th>
+        </tr>
+        {% for row in sheet.rows %}
+        <tr>
+          <td style="padding:8px 10px;border:1px solid #e3e6f2;">{{ row.subject }}{% for subject, comment in sheet.subject_comments.items %}{% if subject == row.subject and comment %}<div style="color:#5f6480;font-size:12px;margin-top:2px;">{{ comment }}</div>{% endif %}{% endfor %}</td>
+          <td align="right" style="padding:8px 10px;border:1px solid #e3e6f2;white-space:nowrap;">{{ row.score }} / {{ row.out_of }}</td>
+          <td align="right" style="padding:8px 10px;border:1px solid #e3e6f2;">{{ row.percent }}</td>
+          <td align="center" style="padding:8px 10px;border:1px solid #e3e6f2;font-weight:bold;">{{ row.grade }}</td>
+        </tr>
+        {% endfor %}
+        <tr style="background:#f8f9fd;font-weight:bold;">
+          <td style="padding:8px 10px;border:1px solid #e3e6f2;">Total</td>
+          <td align="right" style="padding:8px 10px;border:1px solid #e3e6f2;white-space:nowrap;">{{ sheet.total_score }} / {{ sheet.total_out_of }}</td>
+          <td align="right" style="padding:8px 10px;border:1px solid #e3e6f2;">{{ sheet.percentage }}</td>
+          <td align="center" style="padding:8px 10px;border:1px solid #e3e6f2;">{{ sheet.grade }}</td>
+        </tr>
+      </table>
+
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 18px;">
+        <tr>
+          <td align="center" style="padding:12px;background:#eef0ff;border-radius:8px;width:33%;"><div style="font-size:12px;color:#5f6480;">Grade</div><div style="font-size:20px;font-weight:bold;color:#22248f;">{{ sheet.grade }}</div></td>
+          <td style="width:8px;"></td>
+          <td align="center" style="padding:12px;background:#eef0ff;border-radius:8px;width:33%;"><div style="font-size:12px;color:#5f6480;">CGPA</div><div style="font-size:20px;font-weight:bold;color:#22248f;">{{ sheet.cgpa }}</div></td>
+          <td style="width:8px;"></td>
+          <td align="center" style="padding:12px;background:{% if sheet.result == 'pass' %}#e5f7ef{% else %}#fff2df{% endif %};border-radius:8px;width:33%;"><div style="font-size:12px;color:#5f6480;">Result</div><div style="font-size:16px;font-weight:bold;color:{% if sheet.result == 'pass' %}#0e7a50{% else %}#a85f00{% endif %};">{{ sheet.get_result_display }}</div></td>
+        </tr>
+      </table>
+
+      {% if sheet.remark %}
+      <div style="border-left:4px solid #3b3fd8;background:#f8f9fd;padding:12px 16px;margin:0 0 22px;font-size:14px;line-height:1.55;">
+        <div style="font-weight:bold;margin-bottom:4px;">Teacher's remark</div>
+        {{ sheet.remark|linebreaksbr }}
+      </div>
+      {% endif %}
+
+      <p style="margin:0 0 22px;text-align:center;">
+        <a href="{{ view_url }}" style="display:inline-block;background:#3b3fd8;color:#ffffff;text-decoration:none;font-weight:bold;padding:12px 24px;border-radius:8px;">View and print marksheet</a>
+      </p>
+      <p style="margin:0;font-size:12px;color:#5f6480;line-height:1.5;">You need to log in to open the marksheet. Anyone (for example a school) can check that it is genuine at <a href="{{ verify_url }}" style="color:#3b3fd8;">{{ verify_url }}</a></p>
+    </td></tr>
+    <tr><td style="padding:16px 28px;background:#f8f9fd;border-top:1px solid #e3e6f2;font-size:12px;color:#5f6480;line-height:1.5;">
+      {% if support_email or support_phone %}Questions? Reply to this email{% if support_phone %} or call {{ support_phone }}{% endif %}.<br>{% endif %}
+      You get this email because a marksheet was made for your account on <a href="{{ home_url }}" style="color:#3b3fd8;">{{ site_name }}</a>.
+    </td></tr>
+  </table>
+</td></tr>
+</table>
+</body>
+</html>

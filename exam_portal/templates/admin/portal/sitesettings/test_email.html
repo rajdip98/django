@@ -1,0 +1,28 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+{% block breadcrumbs %}
+<div class="breadcrumbs"><a href="{% url 'admin:index' %}">{% translate 'Home' %}</a> › <a href="{% url 'admin:portal_sitesettings_changelist' %}">Site settings</a> › Test email</div>
+{% endblock %}
+{% block content %}
+{% if not configured %}
+  <p class="errornote">Email is not set up: emails are only written to the server log, nobody receives them.</p>
+  <p>To send real emails, set these on the hosting service (or in the <code>.env</code> file) and restart the site:</p>
+  <pre>EMAIL_HOST=smtp.gmail.com
+EMAIL_PORT=587
+EMAIL_HOST_USER=you@gmail.com
+EMAIL_HOST_PASSWORD=your-app-password
+DEFAULT_FROM_EMAIL=Exam Portal &lt;you@gmail.com&gt;</pre>
+  <p class="help">For Gmail, turn on 2-step verification and create an “App password” in your Google account; use that, not your normal password. DEPLOY.md (“Sending email”) has more.</p>
+{% endif %}
+<table>
+  <tr><th>Mail server</th><td>{% if host %}{{ host }}:{{ port }}{% else %}–{% endif %}</td></tr>
+  <tr><th>Log in as</th><td>{{ user|default:"–" }}</td></tr>
+  <tr><th>Sent from</th><td>{{ from_email }}</td></tr>
+  <tr><th>Links in emails</th><td>{{ site_url }}</td></tr>
+</table>
+<form method="post" style="margin-top:1.5em">{% csrf_token %}
+  <label for="to">Send a test email to</label>
+  <input type="email" name="to" id="to" value="{{ to }}" required style="width:20em">
+  <input type="submit" class="default" value="Send test email">
+</form>
+{% endblock %}

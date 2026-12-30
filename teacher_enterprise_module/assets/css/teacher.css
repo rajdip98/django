@@ -1,0 +1,21 @@
+/* Teacher space: light and clean, with wallet cards. */
+.tm-role-teacher .tm-sidebar { background: #fff; border-right: 1px solid var(--tm-line); }
+.tm-role-teacher .tm-sidebar .tm-brand { color: var(--tm-navy); }
+.tm-role-teacher .tm-sidebar li a { color: #33445f; }
+.tm-role-teacher .tm-sidebar li a:hover { background: #eef4ff; }
+.tm-role-teacher .tm-sidebar li a.is-active { background: #e4eeff; color: var(--tm-accent-dark); font-weight: 700; }
+.tm-role-teacher .tm-sidebar-foot { border-top: 1px solid var(--tm-line); color: var(--tm-muted); }
+.tm-wallet-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; margin-bottom: 22px; }
+.tm-wallet-card { border-radius: 14px; padding: 18px; color: #fff; background: linear-gradient(135deg, #1f5fcc, #2f7bf6); box-shadow: var(--tm-shadow); display: flex; flex-direction: column; gap: 4px; }
+.tm-wallet-card.tm-wc-held { background: linear-gradient(135deg, #a15c00, #e3a008); }
+.tm-wallet-card.tm-wc-earned { background: linear-gradient(135deg, #0c6447, #12805c); }
+.tm-wallet-card.tm-wc-out { background: linear-gradient(135deg, #0b1f3a, #1d4580); }
+.tm-wallet-card span { font-size: .8rem; opacity: .9; text-transform: uppercase; letter-spacing: .5px; }
+.tm-wallet-card strong { font-size: 1.6rem; }
+.tm-wallet-card small { opacity: .85; }
+.tm-catalogue-item { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; flex-wrap: wrap; }
+.tm-student-exam { display: flex; justify-content: space-between; gap: 14px; flex-wrap: wrap; align-items: center; }
+.tm-option { display: flex; gap: 8px; align-items: center; padding: 6px 8px; border: 1px solid var(--tm-line); border-radius: 8px; margin: 6px 0; font-weight: 500; color: var(--tm-text); cursor: pointer; }
+.tm-option input { width: auto; }
+.tm-result-ok { color: var(--tm-ok); font-weight: 700; }
+.tm-result-bad { color: var(--tm-bad); font-weight: 700; }

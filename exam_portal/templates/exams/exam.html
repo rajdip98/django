@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% block title %}{{ exam.title }}{% endblock %}
+{% block body_class %}exam-page{% endblock %}
+{% block navbar %}{% endblock %}
+{% block footer %}{% endblock %}
+{% block main_class %}container-fluid px-0{% endblock %}
+{% block content %}
+<div class="exam-topbar sticky-top bg-brand text-white shadow-sm">
+  <div class="container d-flex align-items-center justify-content-between py-2 gap-2">
+    <div class="text-truncate">
+      <div class="fw-bold text-truncate">{{ exam.title }}</div>
+      <div class="small opacity-75"><span id="answered-count">0</span> / {{ slots|length }} <span data-ui="answered">answered</span></div>
+    </div>
+    <div class="d-flex align-items-center gap-2">
+      {% if languages|length > 1 %}
+        <label class="visually-hidden" for="exam-language" data-ui="language">Language</label>
+        <select id="exam-language" class="form-select form-select-sm language-select" title="Language">
+          {% for code, name in languages %}<option value="{{ code }}"{% if code == current_language %} selected{% endif %}>{{ name }}</option>{% endfor %}
+        </select>
+      {% endif %}
+      <div id="timer" class="timer" role="timer" aria-live="off" title="Time left">
+        <i class="bi bi-stopwatch"></i> <span id="timer-text">--:--</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="container py-4">
+  <div class="row g-4">
+    <div class="col-lg-9">
+      <form method="post" action="{% url 'submit_exam' attempt.pk %}" id="exam-form"
+            data-seconds-left="{{ seconds_left }}" data-storage-key="exam-attempt-{{ attempt.pk }}"
+            data-language="{{ current_language }}">
+        {% csrf_token %}
+        <input type="hidden" name="language" id="language-input" value="{{ current_language }}">
+        {% for slot in slots %}{% with q=slot.question %}
+          <div class="card question-card border-0 shadow-sm mb-3" id="q{{ slot.position }}" data-question="{{ q.id }}">
+            <div class="card-body">
+              <div class="d-flex justify-content-between mb-2 gap-2">
+                <span class="fw-bold text-brand"><span data-ui="question">Question</span> {{ slot.position }}</span>
+                <span>
+                  {% if q.question_type != "mcq" %}<span class="badge bg-brand-soft text-brand">{{ q.get_question_type_display }}</span>{% endif %}
+                  <span class="badge text-bg-light border">{{ q.marks }} mark{{ q.marks|pluralize }}</span>
+                </span>
+              </div>
+              {% for code, text in q.lang_texts %}
+                <p class="question-text" data-lang="{{ code }}" lang="{{ code }}"{% if code != current_language %} hidden{% endif %}>{{ text|linebreaksbr }}</p>
+              {% endfor %}
+              {% if q.uses_choices %}
+                {% for c in q.ordered_choices %}
+                  <label class="choice">
+                    <input type="radio" class="form-check-input" name="question_{{ q.id }}" value="{{ c.id }}">
+                    {% for code, text in c.lang_texts %}<span data-lang="{{ code }}" lang="{{ code }}"{% if code != current_language %} hidden{% endif %}>{{ text }}</span>{% endfor %}
+                  </label>
+                {% endfor %}
+              {% else %}
+                <label class="visually-hidden" for="answer-{{ q.id }}">Your answer to question {{ slot.position }}</label>
+                <input type="text" class="form-control blank-answer" id="answer-{{ q.id }}" name="question_{{ q.id }}"
+                       maxlength="300" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Type your answer" data-ui-placeholder="type_answer">
+              {% endif %}
+              <button type="button" class="btn btn-link btn-sm px-0 clear-answer" data-ui="clear">Clear answer</button>
+            </div>
+          </div>
+        {% endwith %}{% endfor %}
+        <button type="button" class="btn btn-brand btn-lg w-100 d-lg-none" data-bs-toggle="modal" data-bs-target="#confirmSubmit" data-ui="submit">Submit exam</button>
+      </form>
+    </div>
+
+    <div class="col-lg-3">
+      <div class="card border-0 shadow-sm sticky-lg-top question-nav-card">
+        <div class="card-body">
+          <h2 class="h6 fw-bold" data-ui="questions">Questions</h2>
+          <div class="question-nav">
+            {% for slot in slots %}
+              <a href="#q{{ slot.position }}" class="qnav-btn" data-question="{{ slot.question_id }}">{{ slot.position }}</a>
+            {% endfor %}
+          </div>
+          <div class="small text-muted mt-3">
+            <span class="legend answered"></span> Answered
+            <span class="legend ms-2"></span> Not answered
+          </div>
+          <button type="button" class="btn btn-brand w-100 mt-3" data-bs-toggle="modal" data-bs-target="#confirmSubmit" data-ui="submit">Submit exam</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="confirmSubmit" tabindex="-1" aria-labelledby="confirmSubmitLabel" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 class="modal-title h5" id="confirmSubmitLabel">Submit exam?</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <p class="mb-1">You have answered <strong id="modal-answered">0</strong> of {{ slots|length }} questions.</p>
+        <p class="text-danger mb-0" id="modal-unanswered-warning" hidden><span id="modal-unanswered">0</span> question(s) are still unanswered.</p>
+        <p class="small text-muted mt-2 mb-0">You cannot change your answers after submitting.</p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Keep working</button>
+        <button type="button" class="btn btn-brand" id="confirm-submit-btn">Yes, submit</button>
+      </div>
+    </div>
+  </div>
+</div>
+{{ ui_strings|json_script:"exam-ui-strings" }}
+{% endblock %}

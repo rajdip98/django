@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Revision · {{ exam.title }}{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-9">
+    <a href="{% url 'exam_detail' exam.pk %}" class="small text-decoration-none"><i class="bi bi-arrow-left"></i> Back to the exam</a>
+    <h1 class="h3 fw-bold mt-2">Revision: {% if exam.chapter %}{{ exam.chapter.name }}{% else %}{{ exam.title }}{% endif %}</h1>
+    <p class="text-muted">These short and conceptual questions are for practice and are not marked. Try to answer each one yourself before you open the model answer.</p>
+    {% if languages|length > 1 %}
+      <form method="get" class="d-flex align-items-center gap-2 mb-3">
+        <label for="revision-language" class="small text-muted"><i class="bi bi-translate"></i> Language</label>
+        <select id="revision-language" name="lang" class="form-select form-select-sm w-auto" onchange="this.form.submit()">
+          {% for code, name in languages %}<option value="{{ code }}"{% if code == language %} selected{% endif %}>{{ name }}</option>{% endfor %}
+        </select>
+        <noscript><button class="btn btn-sm btn-outline-secondary">Go</button></noscript>
+      </form>
+    {% endif %}
+
+    {% for q in questions %}
+      <div class="card border-0 shadow-sm mb-3">
+        <div class="card-body">
+          <div class="d-flex flex-wrap justify-content-between gap-2 mb-2">
+            <span class="fw-bold text-brand">{{ forloop.counter }}. {{ q.get_question_type_display }}</span>
+            <span>
+              <span class="badge difficulty-{{ q.difficulty }}">{{ q.get_difficulty_display }}</span>
+              {% if q.source_reference %}<span class="badge text-bg-light border"><i class="bi bi-book"></i> {{ q.source_reference }}</span>{% endif %}
+            </span>
+          </div>
+          <p class="question-text mb-2" lang="{{ language }}">{{ q.display_text|linebreaksbr }}</p>
+          <details>
+            <summary class="text-brand fw-semibold">Show model answer</summary>
+            <div class="mt-2 p-3 bg-light rounded-3">{{ q.display_answer|linebreaksbr }}</div>
+            {% if q.display_explanation %}<div class="small text-muted mt-2"><i class="bi bi-lightbulb"></i> {{ q.display_explanation|linebreaksbr }}</div>{% endif %}
+          </details>
+        </div>
+      </div>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

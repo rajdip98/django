@@ -1,0 +1,32 @@
+{% extends "pages/_page.html" %}
+{% block title %}About us{% endblock %}
+{% block page_title %}About us{% endblock %}
+{% block lead %}We make good exam practice simple, affordable and available to every learner.{% endblock %}
+{% block body_wrapper %}prose{% endblock %}
+{% block page_body %}
+<h2>Who we are</h2>
+<p>{{ site_name }} is an online examination portal for learners of every age: school students preparing for board exams, young people preparing for competitive and job exams, college students and adults who simply enjoy learning.</p>
+<p>We started with a simple idea: practice works best when you can see exactly where you went wrong, straight away. Every exam on our portal is timed like the real thing and shows your marks, the correct answers and your rank the moment you submit.</p>
+
+<h2>What we offer</h2>
+<ul>
+  <li><strong>Timed online exams</strong> in many subjects, with multiple-choice questions and instant marking.</li>
+  <li><strong>Board exam practice</strong> for CBSE and TBSE students, organised by class and chapter.</li>
+  <li><strong>Exams in your language</strong>: many exams are available in English, Bengali and Hindi.</li>
+  <li><strong>Answer review</strong> after every attempt, so each test teaches you something.</li>
+  <li><strong>Leaderboards and certificates</strong> to celebrate good results.</li>
+  <li><strong>AI marksheets</strong> that bring all your results together, with grades and personal remarks.</li>
+  <li><strong>A wallet with UPI payments</strong> for paid exams: scan the QR code with any UPI app.</li>
+</ul>
+
+<h2>Our promise</h2>
+<ul>
+  <li>Fair, carefully checked questions.</li>
+  <li>Honest pricing: many exams are free and fees are always shown before you start.</li>
+  <li>Your data stays private. We never sell it. Read our <a href="{% url 'privacy' %}">privacy policy</a>.</li>
+  <li>Real people answer your questions. <a href="{% url 'contact' %}">Contact us</a> any time.</li>
+</ul>
+
+<h2>For schools and coaching centres</h2>
+<p>Teachers can run class tests on the portal and create marksheets for a whole class in one go. If you would like to use {{ site_name }} for your institution, <a href="{% url 'contact' %}">get in touch</a>.</p>
+{% endblock %}

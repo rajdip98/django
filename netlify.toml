@@ -1,0 +1,6 @@
+# Netlify only serves static files, so it shows studyai.html. The Django exam
+# portal in exam_portal/ needs a Python host (Vercel, Render, Railway, a VPS).
+[[redirects]]
+  from = "/"
+  to = "/studyai.html"
+  status = 200

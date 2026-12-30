@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}AI control centre{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
+  <div>
+    <h1 class="h3 fw-bold mb-0"><i class="bi bi-robot"></i> AI control centre</h1>
+    <p class="text-muted mb-0 small">Tell the assistant what to do by chat or voice. Important changes always wait for your approval, and every change is logged.</p>
+  </div>
+  <a href="{% url 'admin:control_aiaction_changelist' %}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-journal-text"></i> Full audit log</a>
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-8">
+    <div class="card border-0 shadow-sm mb-4">
+      <div class="card-body">
+        <h2 class="h6 fw-bold">New instruction</h2>
+        {% if control.ai_paused %}
+          <div class="alert alert-warning small mb-0">The AI is paused. Resume it on the right to give instructions.</div>
+        {% else %}
+          {% url 'control:new_conversation' as action_url %}
+          {% include "control/_composer.html" %}
+          <div class="small text-muted mt-2">Try:
+            <button type="button" class="btn btn-link btn-sm p-0 example">How many students registered today?</button> ·
+            <button type="button" class="btn btn-link btn-sm p-0 example">Revenue report for the last 30 days</button> ·
+            <button type="button" class="btn btn-link btn-sm p-0 example">Which active students have less than ₹10 in their wallet?</button> ·
+            <button type="button" class="btn btn-link btn-sm p-0 example">Every day at 10 pm write today's exam report</button>
+          </div>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="card border-0 shadow-sm mb-4">
+      <div class="card-body">
+        <h2 class="h6 fw-bold">Waiting for your approval {% if pending %}<span class="badge text-bg-warning">{{ pending|length }}</span>{% endif %}</h2>
+        {% for action in pending %}
+          {% include "control/_action.html" %}
+          {% if action.conversation %}<div class="small mb-3"><a href="{% url 'control:conversation' action.conversation.pk %}">Open the conversation</a></div>{% endif %}
+        {% empty %}
+          <p class="text-muted small mb-0">Nothing is waiting.</p>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="card border-0 shadow-sm mb-4">
+      <div class="card-body">
+        <h2 class="h6 fw-bold">Conversations</h2>
+        <div class="list-group list-group-flush">
+          {% for c in conversations %}
+            <a href="{% url 'control:conversation' c.pk %}" class="list-group-item list-group-item-action px-0 d-flex justify-content-between gap-2">
+              <span class="text-truncate">{% if c.source == "scheduled" %}<i class="bi bi-alarm"></i> {% endif %}{{ c }}</span>
+              <span class="small text-muted text-nowrap">{% if c.is_busy %}<span class="spinner-border spinner-border-sm"></span>{% endif %} {{ c.updated_at|date:"d M, H:i" }}</span>
+            </a>
+          {% empty %}<p class="text-muted small mb-0">No conversations yet.</p>{% endfor %}
+        </div>
+      </div>
+    </div>
+
+    <div class="card border-0 shadow-sm">
+      <div class="card-body">
+        <h2 class="h6 fw-bold">Recent AI changes</h2>
+        {% for action in recent_actions %}{% include "control/_action.html" %}{% empty %}<p class="text-muted small mb-0">No changes yet.</p>{% endfor %}
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="card border-0 shadow-sm mb-4 border-start border-4 border-danger">
+      <div class="card-body">
+        <h2 class="h6 fw-bold text-danger"><i class="bi bi-exclamation-octagon"></i> Emergency controls</h2>
+        <form method="post" action="{% url 'control:settings' %}" class="d-grid gap-2">
+          {% csrf_token %}
+          {% if control.ai_paused %}
+            <button name="change" value="resume" class="btn btn-success"><i class="bi bi-play-fill"></i> Resume AI</button>
+          {% else %}
+            <button name="change" value="pause" class="btn btn-outline-danger"><i class="bi bi-pause-fill"></i> Pause AI</button>
+          {% endif %}
+          {% if control.mode == "autonomous" %}
+            <button name="change" value="mode" class="btn btn-outline-danger" onclick="this.form.mode.value='assisted'"><i class="bi bi-hand-index"></i> Disable autonomous mode</button>
+          {% endif %}
+          {% if site.maintenance_mode %}
+            <button name="change" value="maintenance_off" class="btn btn-success"><i class="bi bi-door-open"></i> End maintenance mode</button>
+          {% else %}
+            <button name="change" value="maintenance_on" class="btn btn-outline-danger" onclick="return confirm('Students will not be able to use the site. Continue?')"><i class="bi bi-cone-striped"></i> Emergency maintenance</button>
+          {% endif %}
+          {% if control.ai_access_revoked %}
+            <button name="change" value="restore" class="btn btn-success"><i class="bi bi-key"></i> Restore AI permission</button>
+          {% else %}
+            <button name="change" value="revoke" class="btn btn-danger" onclick="return confirm('The AI will not be able to change anything, and waiting changes are cancelled. Continue?')"><i class="bi bi-shield-x"></i> Revoke AI access</button>
+          {% endif %}
+          <input type="hidden" name="mode" value="">
+        </form>
+        <ul class="small text-muted mt-3 mb-0 ps-3">
+          <li>AI: <strong>{% if control.ai_paused %}paused{% else %}running{% endif %}</strong></li>
+          <li>Changes: <strong>{% if control.ai_access_revoked %}revoked{% else %}allowed by mode{% endif %}</strong></li>
+          <li>Website: <strong>{% if site.maintenance_mode %}maintenance mode{% else %}open{% endif %}</strong></li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="card border-0 shadow-sm mb-4">
+      <div class="card-body">
+        <h2 class="h6 fw-bold">Mode</h2>
+        <form method="post" action="{% url 'control:settings' %}">
+          {% csrf_token %}
+          <input type="hidden" name="change" value="mode">
+          {% for value, label in modes %}
+            <div class="form-check mb-2">
+              <input class="form-check-input" type="radio" name="mode" id="mode-{{ value }}" value="{{ value }}" {% if control.mode == value %}checked{% endif %} onchange="this.form.submit()">
+              <label class="form-check-label small" for="mode-{{ value }}">{{ label }}</label>
+            </div>
+          {% endfor %}
+          <noscript><button class="btn btn-sm btn-outline-secondary">Save</button></noscript>
+        </form>
+        <p class="small text-muted mb-0">In every mode the AI cannot create or delete admins, change passwords or security settings, delete data or close the site permanently. Money, fee changes, publishing AI-written questions and maintenance mode always need your approval.</p>
+      </div>
+    </div>
+
+    <div class="card border-0 shadow-sm mb-4">
+      <div class="card-body">
+        <h2 class="h6 fw-bold"><i class="bi bi-alarm"></i> Daily tasks</h2>
+        {% for task in schedules %}
+          <div class="d-flex justify-content-between align-items-start gap-2 small mb-2">
+            <div><strong>{{ task.run_at|time:"H:i" }}</strong> {{ task.instruction|truncatechars:90 }}
+              {% if task.last_run_at %}<div class="text-muted">Last run {{ task.last_run_at|date:"d M, H:i" }}</div>{% endif %}</div>
+            <form method="post" action="{% url 'control:toggle_schedule' task.pk %}">{% csrf_token %}
+              <button class="btn btn-sm {% if task.enabled %}btn-outline-secondary{% else %}btn-outline-success{% endif %}">{% if task.enabled %}Stop{% else %}Resume{% endif %}</button></form>
+          </div>
+        {% empty %}
+          <p class="small text-muted mb-0">None. Ask the assistant, e.g. “Every day at 10 pm write today's exam report”.</p>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="card border-0 shadow-sm">
+      <div class="card-body">
+        <h2 class="h6 fw-bold">Control log</h2>
+        {% for e in events %}
+          <div class="small mb-1"><span class="text-muted">{{ e.created_at|date:"d M, H:i" }}</span> {{ e.user|default:"—" }}: {{ e.description }}</div>
+        {% empty %}<p class="small text-muted mb-0">No changes yet.</p>{% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block extra_js %}<script src="{% static 'js/control.js' %}"></script>{% endblock %}

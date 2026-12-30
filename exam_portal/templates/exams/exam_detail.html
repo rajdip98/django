@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}{{ exam.title }}{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-8">
+    <div class="card border-0 shadow-sm">
+      <div class="card-body p-4 p-md-5">
+        {% if exam.category %}<span class="badge bg-brand-soft text-brand"><i class="bi {{ exam.category.icon }}"></i> {{ exam.category }}</span>{% endif %}
+        <span class="badge text-bg-light border">{{ exam.subject }}</span>
+        {% if exam.chapter %}<span class="badge text-bg-light border"><i class="bi bi-bookmark"></i> {{ exam.chapter.name }}</span>{% endif %}
+        {% if exam.board %}<span class="badge text-bg-primary">{{ exam.board }}</span>{% endif %}
+        {% if exam.class_level %}<span class="badge text-bg-light border">{{ exam.get_class_level_display }}</span>{% endif %}
+        <h1 class="h3 fw-bold mt-2">{{ exam.title }}</h1>
+        {% if exam.description %}<p class="text-muted">{{ exam.description|linebreaksbr }}</p>{% endif %}
+
+        <div class="row g-3 my-3 text-center">
+          {% with total=exam.total_marks count=exam.attempt_question_count %}
+          <div class="col-6 col-md-3"><div class="stat-card"><div class="stat-value">{{ count }}</div><div class="stat-label">Questions</div></div></div>
+          <div class="col-6 col-md-3"><div class="stat-card"><div class="stat-value">{{ exam.duration }}</div><div class="stat-label">Minutes</div></div></div>
+          <div class="col-6 col-md-3"><div class="stat-card"><div class="stat-value">{% if total is not None %}{{ total }}{% else %}–{% endif %}</div><div class="stat-label">{% if total is not None %}Total marks{% else %}Marks vary{% endif %}</div></div></div>
+          <div class="col-6 col-md-3"><div class="stat-card"><div class="stat-value">{{ exam.pass_percentage }}%</div><div class="stat-label">To pass</div></div></div>
+          {% endwith %}
+        </div>
+
+        <h2 class="h6 fw-bold">Instructions</h2>
+        <ul class="small">
+          <li>The timer starts as soon as you click <strong>Start</strong> and cannot be paused.</li>
+          <li>Multiple-choice and True / False questions have exactly one correct answer. For fill-in-the-blank questions, type the missing word or phrase (spelling counts; capital letters do not).</li>
+          {% if exam.attempt_question_count < exam.num_questions %}
+            <li><i class="bi bi-shuffle"></i> Each attempt draws <strong>{{ exam.attempt_question_count }}</strong> questions at random from a bank of {{ exam.num_questions }}. When you retake the exam you get the questions you have seen least.</li>
+          {% endif %}
+          {% if exam.shuffle_questions or exam.shuffle_options %}
+            <li>The order of the {% if exam.shuffle_questions %}questions{% endif %}{% if exam.shuffle_questions and exam.shuffle_options %} and {% endif %}{% if exam.shuffle_options %}options{% endif %} changes in every attempt.</li>
+          {% endif %}
+          {% if exam.negative_marks %}
+            <li class="text-danger">Negative marking: <strong>{{ exam.negative_marks|floatformat:"-2" }}</strong> mark{{ exam.negative_marks|pluralize }} deducted for each wrong answer. Unanswered questions are not penalised.</li>
+          {% else %}
+            <li>There is no negative marking.</li>
+          {% endif %}
+          <li>Your answers are submitted automatically when the time runs out.</li>
+          {% if languages|length > 1 %}<li><i class="bi bi-translate"></i> You can take this exam in {% for code, name in languages %}{{ name }}{% if not forloop.last %}, {% endif %}{% endfor %}, and switch language at any time during the exam.</li>{% endif %}
+          {% if exam.fee %}<li><i class="bi bi-wallet2"></i> Fee: <strong>₹{{ exam.fee|floatformat:"-2" }}</strong>, paid from your wallet when you start{% if exam.allow_retake %} (each attempt){% endif %}. Your balance: ₹{{ balance }}.</li>{% endif %}
+          {% if not exam.allow_retake %}<li>You can take this exam <strong>only once</strong>.</li>{% endif %}
+          {% if exam.available_from or exam.available_until %}
+            <li>Exam window:
+              {% if exam.available_from %}opens <strong>{{ exam.available_from|date:"d M Y, H:i" }}</strong>{% endif %}
+              {% if exam.available_from and exam.available_until %} · {% endif %}
+              {% if exam.available_until %}closes <strong>{{ exam.available_until|date:"d M Y, H:i" }}</strong>{% endif %}
+            </li>
+          {% endif %}
+        </ul>
+
+        {% if revision_count %}
+          <a href="{% url 'revision' exam.pk %}" class="btn btn-outline-secondary w-100 mt-3"><i class="bi bi-book"></i> Revise this chapter: {{ revision_count }} short and conceptual question{{ revision_count|pluralize }} with answers</a>
+        {% endif %}
+
+        {% if can_start %}
+          <form method="post" action="{% url 'start_exam' exam.pk %}" class="mt-4">
+            {% csrf_token %}
+            {% if languages|length > 1 and not open_attempt %}
+              <label class="form-label fw-semibold" for="start-language"><i class="bi bi-translate"></i> Exam language</label>
+              <select class="form-select mb-3" id="start-language" name="language">
+                {% for code, name in languages %}<option value="{{ code }}"{% if code == default_language %} selected{% endif %}>{{ name }}</option>{% endfor %}
+              </select>
+            {% endif %}
+            {% if exam.fee and not open_attempt and balance < exam.fee %}
+              <div class="alert alert-warning small">Your wallet has ₹{{ balance }}; this exam costs ₹{{ exam.fee|floatformat:"-2" }}. <a href="{% url 'wallet' %}">Add money</a> first.</div>
+            {% endif %}
+            <button class="btn btn-brand btn-lg w-100">
+              {% if open_attempt %}Resume exam{% elif exam.fee %}Pay ₹{{ exam.fee|floatformat:"-2" }} and start{% else %}Start exam{% endif %}
+            </button>
+          </form>
+        {% elif not is_open %}
+          <div class="alert alert-warning mt-4 mb-0">
+            {% if exam.is_upcoming %}This exam opens on <strong>{{ exam.available_from|date:"d M Y, H:i" }}</strong>. Please come back then.
+            {% else %}This exam is closed.{% endif %}
+            {% if last_attempt %}<a href="{% url 'result_detail' last_attempt.pk %}">View your result</a>.{% endif %}
+          </div>
+        {% else %}
+          <div class="alert alert-info mt-4 mb-0">
+            You have already taken this exam.
+            {% if last_attempt %}<a href="{% url 'result_detail' last_attempt.pk %}">View your result</a>.{% endif %}
+          </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

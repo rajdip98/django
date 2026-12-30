@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}{% block head_title %}{% endblock head_title %}{% endblock %}
+{% block page %}
+<div class="row justify-content-center">
+  <div class="{% block layout_width %}col-md-8 col-lg-6{% endblock %}">
+    <div class="card shadow-sm border-0 auth-card">
+      <div class="card-body p-4 p-md-5">
+        {% block content %}{% endblock content %}
+      </div>
+    </div>
+    {% if user.is_authenticated %}{% block manage_menu %}{% endblock %}{% endif %}
+  </div>
+</div>
+{% block extra_body %}{% endblock extra_body %}
+{% endblock page %}

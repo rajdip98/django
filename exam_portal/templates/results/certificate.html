@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Certificate · {{ attempt.exam.title }}{% endblock %}
+{% block content %}
+<div class="text-center mb-3 no-print">
+  <button onclick="window.print()" class="btn btn-success"><i class="bi bi-printer"></i> Print / Save as PDF</button>
+  <a href="{% url 'result_detail' attempt.pk %}" class="btn btn-outline-secondary">Back to result</a>
+</div>
+<div class="certificate mx-auto">
+  <div class="certificate-inner text-center">
+    <i class="bi bi-mortarboard-fill cert-icon"></i>
+    <h1 class="cert-title">Certificate of Achievement</h1>
+    <p class="mb-1">This is to certify that</p>
+    <h2 class="cert-name">{{ attempt.student.get_full_name|default:attempt.student.username }}</h2>
+    <p class="mb-1">has successfully passed the examination</p>
+    <h3 class="h4 fw-bold">{{ attempt.exam.title }}</h3>
+    <p class="text-muted">{{ attempt.exam.subject }}</p>
+    <p class="mt-3">with a score of <strong>{{ attempt.score|floatformat:"-2" }} / {{ attempt.total_marks }}</strong> ({{ attempt.percentage|floatformat:0 }}%)</p>
+    <div class="d-flex justify-content-between mt-5 small text-muted cert-footer">
+      <div>Date<br><strong class="text-dark">{{ attempt.submitted_at|date:"d F Y" }}</strong></div>
+      <div>Certificate ID<br><strong class="text-dark">EP-{{ attempt.exam_id }}-{{ attempt.pk|stringformat:"06d" }}</strong></div>
+    </div>
+  </div>
+</div>
+{% endblock %}

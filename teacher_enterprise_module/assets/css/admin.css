@@ -1,0 +1,16 @@
+/* Admin console: dark navy sidebar on a white workspace. */
+.tm-role-admin .tm-sidebar { background: var(--tm-navy); color: #dbe6f7; }
+.tm-role-admin .tm-sidebar .tm-brand { color: #fff; border-bottom: 1px solid rgba(255, 255, 255, .08); }
+.tm-role-admin .tm-sidebar li a { color: #c4d3ea; }
+.tm-role-admin .tm-sidebar li a:hover { background: var(--tm-navy-2); color: #fff; }
+.tm-role-admin .tm-sidebar li a.is-active { background: var(--tm-accent); color: #fff; }
+.tm-role-admin .tm-sidebar-foot { border-top: 1px solid rgba(255, 255, 255, .08); color: #c4d3ea; }
+.tm-role-admin .tm-topbar { background: #fff; }
+.tm-role-admin .tm-stat { border-top: 3px solid var(--tm-navy-3); }
+.tm-role-admin .tm-stat-ok { border-top-color: var(--tm-ok); }
+.tm-role-admin .tm-stat-warn { border-top-color: #e3a008; }
+.tm-role-admin .tm-stat-bad { border-top-color: var(--tm-bad); }
+.tm-role-admin .tm-table th { background: #eef2f8; }
+.tm-lock-chip { display: inline-flex; align-items: center; gap: 4px; background: var(--tm-bad-bg); color: var(--tm-bad); border-radius: 20px; padding: 1px 8px; font-size: .75rem; font-weight: 700; }
+.tm-bulkbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 10px 12px; background: #f6f8fc; border: 1px solid var(--tm-line); border-radius: 10px; margin-bottom: 12px; }
+.tm-bulkbar input[type=text] { max-width: 320px; }

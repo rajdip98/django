@@ -1,0 +1,5 @@
+{% extends "admin/change_list.html" %}
+{% block object-tools-items %}
+  {% if perms.portal.add_notification %}<li><a href="{% url 'admin:portal_notification_broadcast' %}" class="addlink">Send to students</a></li>{% endif %}
+  {{ block.super }}
+{% endblock %}

@@ -1,0 +1,37 @@
+{% extends "pages/_page.html" %}
+{% block title %}Refund and cancellation policy{% endblock %}
+{% block page_title %}Refund and cancellation policy{% endblock %}
+{% block lead %}How wallet top-ups, exam fees and refunds work.{% endblock %}
+{% block updated %}<p class="text-muted small">Last updated: 5 December 2026</p>{% endblock %}
+{% block body_wrapper %}prose{% endblock %}
+{% block page_body %}
+<h2>1. How payments work</h2>
+<p>To take paid exams, you add money to your {{ site_name }} wallet by paying with UPI and entering the 12-digit UPI transaction ID (UTR). We check each payment by hand and then add the money to your wallet, usually within a few hours and always within 2 working days. When you start a paid exam, its fee is taken from your wallet.</p>
+
+<h2>2. Payments that were not credited</h2>
+<p>If you paid but the money has not reached your wallet within 2 working days, <a href="{% url 'contact' %}">contact us</a> with your registered email, the amount, the date and the UTR. If we confirm we received the payment, we add it to your wallet or refund it to the UPI account it came from.</p>
+
+<h2>3. Duplicate or wrong payments</h2>
+<p>If you paid twice by mistake or paid more than you meant to, tell us within 7 days. Once we confirm the extra payment reached us, we refund it to the UPI account it came from within 7 working days, or add it to your wallet if you prefer.</p>
+
+<h2>4. Rejected top-up requests</h2>
+<p>If we cannot find a payment matching the UTR you entered, the request is rejected and you will see a note explaining why. If you believe this is a mistake, contact us with a screenshot of the payment and we will check again.</p>
+
+<h2>5. Exam fees</h2>
+<ul>
+  <li>An exam fee is taken when you start the exam. Once an exam has started, the fee is not refundable, including when you leave early, run out of time or do not pass.</li>
+  <li>If a technical problem on our side (for example, the website was down) stopped you from taking or finishing a paid exam, contact us within 7 days. After checking, we return the fee to your wallet or let you take the exam again.</li>
+  <li>Problems on your side, such as a weak internet connection or a phone that switched off, do not qualify for a refund.</li>
+</ul>
+
+<h2>6. Cancelled exams</h2>
+<p>If we cancel a paid exam after you have paid for it, we return the full fee to your wallet.</p>
+
+<h2>7. Unused wallet balance</h2>
+<p>Wallet balance does not expire while your account is open. If you want to close your account, you can ask for your unused balance to be refunded to the UPI account the money came from, after we check your payments. Balance taken away because of cheating or fraud is not refunded.</p>
+
+<h2>8. How to ask for a refund</h2>
+<p><a href="{% url 'contact' %}">Contact us</a> with your registered email address, the amount, the date, the UTR and the reason. We reply within 2 working days. Approved refunds to UPI are sent within 7 working days; how quickly they show in your account depends on your bank.</p>
+
+<p class="muted small">We will never ask for your UPI PIN, OTP or password to give a refund. Anyone who does is not from {{ site_name }}.</p>
+{% endblock %}

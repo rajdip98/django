@@ -1,0 +1,74 @@
+{% extends "pages/_page.html" %}
+{% block title %}Contact us{% endblock %}
+{% block page_title %}Contact us{% endblock %}
+{% block lead %}Questions about an exam, a payment or your account? We are happy to help.{% endblock %}
+{% block body_wrapper %}{% endblock %}
+{% block page_body %}
+<div class="row g-4">
+  <div class="col-md-6">
+    {% if site_settings.support_email or site_settings.support_phone %}
+      {% if site_settings.support_email %}
+        <div class="card border-0 shadow-sm mb-3"><div class="card-body d-flex gap-3 align-items-center">
+          <i class="bi bi-envelope fs-3 text-brand"></i>
+          <div><div class="fw-bold">Email</div><a href="mailto:{{ site_settings.support_email }}">{{ site_settings.support_email }}</a></div>
+        </div></div>
+      {% endif %}
+      {% if site_settings.support_phone %}
+        <div class="card border-0 shadow-sm mb-3"><div class="card-body d-flex gap-3 align-items-center">
+          <i class="bi bi-telephone fs-3 text-brand"></i>
+          <div><div class="fw-bold">Phone / WhatsApp</div><a href="tel:{{ site_settings.support_phone|cut:' ' }}">{{ site_settings.support_phone }}</a></div>
+        </div></div>
+      {% endif %}
+      <p class="text-muted small">We usually reply within one working day.</p>
+    {% else %}
+      <div class="alert alert-secondary">Our email address and phone number will appear here soon.</div>
+      {% if user.is_staff %}
+        <div class="alert alert-warning small"><i class="bi bi-info-circle"></i> Staff: add a support email and phone number in
+          <a href="{% url 'admin:portal_sitesettings_changelist' %}">Admin → Site settings</a> and they appear here and in the footer.</div>
+      {% endif %}
+    {% endif %}
+      <div class="card border-0 shadow-sm mb-3"><div class="card-body">
+      <h2 class="h6 fw-bold"><i class="bi bi-wallet2"></i> Payment problem?</h2>
+      <p class="small text-muted mb-0">Include your registered email, the amount, the date and the 12-digit UPI transaction ID (UTR) so we can find your payment quickly.
+        You can see the status of every top-up on your <a href="{% url 'wallet' %}">wallet page</a>. Never share your UPI PIN, OTP or password with anyone.</p>
+    </div></div>
+    <div class="card border-0 shadow-sm"><div class="card-body">
+      <h2 class="h6 fw-bold"><i class="bi bi-question-circle"></i> Quick answers</h2>
+      <p class="small text-muted mb-0">Most questions about accounts, exams, results and payments are answered in our <a href="{% url 'faq' %}">FAQ</a>.</p>
+    </div></div>
+  </div>
+  <div class="col-md-6">
+    <div class="card border-0 shadow-sm"><div class="card-body p-4">
+      <h2 class="h5 fw-bold mb-3"><i class="bi bi-chat-dots"></i> Send us a message</h2>
+      <form method="post" action="{% url 'contact' %}" novalidate>
+        {% csrf_token %}
+        {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+        {% for field in form %}
+          {% if field.name == "website" %}
+            <div class="visually-hidden" aria-hidden="true">{{ field.label_tag }}{{ field }}</div>
+          {% else %}
+            <div class="mb-3">
+              <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+              {% if field.name == "topic" %}
+                <select name="topic" id="{{ field.id_for_label }}" class="form-select{% if field.errors %} is-invalid{% endif %}">
+                  {% for value, label in field.field.choices %}<option value="{{ value }}"{% if field.value|stringformat:"s" == value|stringformat:"s" %} selected{% endif %}>{{ label }}</option>{% endfor %}
+                </select>
+              {% elif field.name == "message" %}
+                <textarea name="message" id="{{ field.id_for_label }}" rows="5" maxlength="5000" required class="form-control{% if field.errors %} is-invalid{% endif %}">{{ field.value|default_if_none:"" }}</textarea>
+              {% else %}
+                <input type="{% if field.name == 'email' %}email{% elif field.name == 'phone' %}tel{% else %}text{% endif %}" name="{{ field.name }}" id="{{ field.id_for_label }}"
+                       value="{{ field.value|default_if_none:'' }}" class="form-control{% if field.errors %} is-invalid{% endif %}"
+                       {% if field.field.required %}required{% endif %} maxlength="{{ field.field.max_length|default:100 }}"
+                       autocomplete="{% if field.name == 'email' %}email{% elif field.name == 'phone' %}tel{% else %}name{% endif %}">
+              {% endif %}
+              {% for error in field.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+            </div>
+          {% endif %}
+        {% endfor %}
+        <button type="submit" class="btn btn-brand"><i class="bi bi-send"></i> Send message</button>
+        <p class="small text-muted mt-3 mb-0">We reply by email. Never send your password, UPI PIN or OTP.</p>
+      </form>
+    </div></div>
+  </div>
+</div>
+{% endblock %}

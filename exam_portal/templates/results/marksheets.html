@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}My Marksheet{% endblock %}
+{% block content %}
+<div class="row justify-content-center"><div class="col-lg-9">
+  <h1 class="h3 fw-bold mb-2"><i class="bi bi-file-earmark-text"></i> My Marksheet</h1>
+  <p class="text-muted">Your marksheet is made automatically from your exam results: the best score of each exam, grouped by subject, with CBSE grades and a teacher's remark written by AI. You can print it or save it as a PDF.</p>
+
+  <div class="card border-0 shadow-sm mb-4">
+    <div class="card-body p-4">
+      {% if has_results %}
+        <form method="post" class="d-flex flex-wrap gap-3 align-items-end">
+          {% csrf_token %}
+          {% if can_scope %}
+          <div>
+            <label class="form-label small fw-semibold" for="scope">Which exams?</label>
+            <select name="scope" id="scope" class="form-select">
+              <option value="all">All my exams</option>
+              <option value="class">Only {% if profile.board %}{{ profile.board }} {% endif %}{% if profile.class_level %}Class {{ profile.class_level }} {% endif %}exams</option>
+            </select>
+          </div>
+          {% endif %}
+          <button class="btn btn-brand"><i class="bi bi-magic"></i> Create my marksheet</button>
+        </form>
+      {% else %}
+        <p class="mb-0">Finish at least one exam and your marksheet can be made. <a href="{% url 'dashboard' %}">Take an exam</a>.</p>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if sheets %}
+  <div class="card border-0 shadow-sm">
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0">
+        <thead class="table-light"><tr><th>Marksheet</th><th>Subjects</th><th>%</th><th>Grade</th><th>Result</th><th>Date</th><th></th></tr></thead>
+        <tbody>
+        {% for s in sheets %}
+          <tr>
+            <td class="fw-semibold">{{ s.title }}</td>
+            <td>{{ s.rows|length }}</td>
+            <td>{{ s.percentage }}%</td>
+            <td><span class="badge text-bg-primary">{{ s.grade }}</span></td>
+            <td>{% if s.result == "pass" %}<span class="badge text-bg-success">Pass</span>{% else %}<span class="badge text-bg-warning">Needs improvement</span>{% endif %}</td>
+            <td class="small text-muted">{{ s.created_at|date:"d M Y" }}</td>
+            <td class="text-end"><a href="{% url 'marksheet_detail' s.pk %}" class="btn btn-sm btn-outline-secondary">Open</a></td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% endif %}
+</div></div>
+{% endblock %}

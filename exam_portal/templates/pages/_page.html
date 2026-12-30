@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block main_class %}{% endblock %}
+{% block content %}
+<section class="info-head text-white">
+  <div class="container py-5">
+    <h1 class="fw-bold">{% block page_title %}{% endblock %}</h1>
+    <p class="lead opacity-75 mb-0">{% block lead %}{% endblock %}</p>
+  </div>
+</section>
+<div class="container py-5">
+  <div class="row justify-content-center">
+    <div class="col-lg-9">
+      {% block updated %}{% endblock %}
+      <div class="{% block body_wrapper %}prose{% endblock %}">
+        {% block page_body %}{% endblock %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
